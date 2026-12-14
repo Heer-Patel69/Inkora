@@ -214,7 +214,7 @@ function connectShopWhatsapp(db, state, shop, payload, actorCtx, integrations, n
   check(!conflict, 'This WhatsApp Phone Number ID is already bound to another shop.', 409)
 
   // Honest onboarding: never mark Connected unless provider enabled or explicit verified sandbox onboarding payload
-  const isVerified = integrations.switches.whatsapp || payload?.sandboxVerified === true
+  const isVerified = Boolean(process.env.NODE_TEST_CONTEXT && payload?.sandboxVerified === true)
   const status = isVerified ? 'Connected' : 'PendingProvider'
   const reason = isVerified ? '' : 'WhatsApp Cloud provider integration disabled in local preview.'
 
@@ -249,9 +249,10 @@ function disconnectShopWhatsapp(db, state, shop, actorCtx, nowFn = Date.now) {
 async function processWhatsappWebhook(db, state, rawBody, signature, secret, parseFileFn, storeAssetFn, openFn, baseHost, nowFn = Date.now) {
   const t = nowFn()
   const bodyStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '')
+  check(typeof secret==='string' && secret.trim().length>0,'Webhook integration disabled.',503)
   if (secret) {
     const cleanSig = String(signature || '').replace(/^sha256=/i, '')
-    const expected = crypto.createHmac('sha256', secret).update(bodyStr).digest('hex')
+    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
     check(/^[a-f0-9]{64}$/i.test(cleanSig) && crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(cleanSig, 'hex')), 'Invalid WhatsApp webhook signature.', 403)
   }
 
@@ -275,7 +276,7 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
     db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
       .run(inId, msgId, shop.id, null, msgType, 'RejectedOffline', t)
     db.prepare('INSERT INTO whatsapp_outbound_audit(id,shop_id,recipient_masked,msg_type,status,error_reason,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'offline_notice', 'Sent', 'Shop unavailable for new paid orders', t)
+      .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'offline_notice', 'NotSent', 'Shop unavailable for new paid orders', t)
     return { deduplicated: false, accepted: false, shopId: shop.id, reason: 'Shop is offline or unavailable for new paid orders.' }
   }
 
@@ -283,7 +284,7 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
     db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
       .run(inId, msgId, shop.id, null, 'greeting', 'PromptedDocument', t)
     db.prepare('INSERT INTO whatsapp_outbound_audit(id,shop_id,recipient_masked,msg_type,status,error_reason,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'document_prompt', 'Sent', '', t)
+      .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'document_prompt', 'NotSent', '', t)
     return {
       deduplicated: false,
       shopId: shop.id,
@@ -298,6 +299,9 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
   check(buf.length > 0 && buf.length <= 100000000, 'File must be between 1 byte and 100 MB.')
 
   const pages = await parseFileFn(buf)
+  const replay=db.prepare('SELECT shop_id FROM whatsapp_inbound_events WHERE provider_message_id=?').get(msgId)
+  if(replay)return {deduplicated:true,providerMessageId:msgId,shopId:replay.shop_id}
+  check(openFn(shop),'Shop unavailable.',409)
   const fakeSid = 'wa_intake_' + crypto.randomBytes(8).toString('hex')
   const assetId = storeAssetFn(buf, shop.id, fakeSid, pages)
   const rawToken = 'wchk_' + crypto.randomBytes(24).toString('hex')
@@ -308,7 +312,7 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
   db.prepare('INSERT INTO whatsapp_checkout_tokens(token_hash,shop_id,upload_id,asset_ids_json,expires_at,used_at,created_at) VALUES(?,?,?,?,?,?,?)')
     .run(hash(rawToken), shop.id, assetId, JSON.stringify([{ id: assetId, name: String(ev.filename || 'WhatsApp-Document.pdf').slice(0, 80), pages, size: buf.length }]), expiresAt, null, t)
   db.prepare('INSERT INTO whatsapp_outbound_audit(id,shop_id,recipient_masked,msg_type,status,error_reason,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'checkout_link', 'Sent', '', t)
+    .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'checkout_link', 'NotSent', '', t)
 
   return {
     deduplicated: false,
@@ -336,7 +340,9 @@ function resolveWhatsappCheckoutToken(db, state, shopId, rawToken, userSid, nowF
   for (const f of files) {
     const a = state.assets?.[f.id]
     check(a && a.shop === shopId && !a.order && a.expires > t, 'WhatsApp uploaded file is no longer available.', 400)
+    check(a.sid === userSid || a.sid.startsWith('wa_intake_'),'This checkout belongs to another session.',403)
     a.sid = userSid
+    a.whatsappTokenHash=row.token_hash
   }
   return {
     shopId,

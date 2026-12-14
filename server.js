@@ -345,6 +345,13 @@ function handle(path,b,user,sid,buf,pages){
  for(const g of groups)for(const f of g.files)state.assets[f.id].order=id
  const pickupMinutes=b.pickupMinutes??0,instructions=String(b.instructions??'').trim()
  check([0,30,60,120].includes(pickupMinutes)&&instructions.length<=200,'Check the pickup time and instructions.')
+ const waFiles=groups.flatMap(g=>g.files).filter(f=>state.assets[f.id].whatsappTokenHash)
+ if(waFiles.length||b.waToken){
+ const token=crypto.createHash('sha256').update(String(b.waToken||'')).digest('hex')
+ check(waFiles.length&&waFiles.every(f=>state.assets[f.id].whatsappTokenHash===token),'Invalid WhatsApp checkout.',403)
+ check(!b.paymentMethod||String(b.paymentMethod).toLowerCase()==='online','WhatsApp requires online payment.')
+ check(db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=? AND expires_at>? AND used_at IS NULL').run(now(),token,m.id,now()).changes===1,'Checkout no longer available.',409)
+ }
  const src=b.waToken?'WhatsApp':b.source==='QR'?'QR':'Web',lHash=layoutHash(groups)
  check(!(src==='WhatsApp'&&String(b.paymentMethod||'').toLowerCase()==='cash'),'WhatsApp print orders require online payment only (Cash is disabled).')
  const order={id,sid,source:src,layoutHash:lHash,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
@@ -579,6 +586,8 @@ const server=http.createServer(async(req,res)=>{
    const stageMap={spooling:'start',printing:'start',completed:'done',needs_confirmation:'fail',failed:'fail'}
    const op=stageMap[b.stage]||b.stage
    check(['start','done','fail','heartbeat'].includes(op),'Invalid job event stage.')
+   const claim=agent.access(state,secret,b.ticket)
+   check(claim.id===mJob[1],'Job mismatch',403)
    if(op==='start'&&state.claims?.[b.ticket]?.stage==='Processing'){
     syncAgentTelemetry('start',b,{},secret)
     return send({ok:true,stage:'Processing',correlationId})
@@ -708,7 +717,7 @@ const server=http.createServer(async(req,res)=>{
     state.assets[aid]={sid:sessId,shop:shopId,size:bytes.length,pages:pgCount,expires:now()+30*minute}
     return aid
    }
-   const out=await qrWaService.processWhatsappWebhook(db,state,raw,req.headers['x-hub-signature-256']||req.headers['x-razorpay-signature'],process.env.WHATSAPP_APP_SECRET||process.env.RAZORPAY_WEBHOOK_SECRET,parseFile,storeAsset,open,'http://'+host,now)
+   const out=await qrWaService.processWhatsappWebhook(db,state,raw,req.headers['x-hub-signature-256'],process.env.WHATSAPP_APP_SECRET,parseFile,storeAsset,open,'http://'+host,now)
    save()
    return send(out)
   }
@@ -1186,7 +1195,7 @@ const server=http.createServer(async(req,res)=>{
   }
   check(false,'Unknown v1 endpoint',404)
  }
- const types={'/printer.webp':'image/webp','/app.js':'text/javascript','/style.css':'text/css','/logo.svg':'image/svg+xml','/press.svg':'image/svg+xml'}
+ const types={'/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain','/printer.webp':'image/webp','/app.js':'text/javascript','/style.css':'text/css','/logo.svg':'image/svg+xml','/press.svg':'image/svg+xml'}
  const file=Object.hasOwn(types,path)?path:'/index.html'
  send(fs.readFileSync('public'+file),types[file]||'text/html; charset=utf-8')
  }catch(e){

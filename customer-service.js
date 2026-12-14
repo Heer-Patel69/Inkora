@@ -9,7 +9,7 @@ const hash = v => crypto.createHash('sha256').update(String(v)).digest('hex')
 
 function getPublicShop(state, slug, publicShopFn, openFn) {
   const s = (state.shops || []).find(x => x.id === slug)
-  check(s, 'Shop not found.', 404)
+  check(s && !s.banned, 'Shop not found.', 404)
   const pub = publicShopFn(s)
   return {
     ...pub,

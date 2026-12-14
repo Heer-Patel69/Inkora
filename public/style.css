@@ -920,6 +920,10 @@ dialog iframe[title="A4 preview"]{height:65vh;width:100%;border:0}
  .reviewing .editor #quote>.dark{position:static}
 }
 
+dialog.qrScanner{max-height:94dvh;width:min(94vw,510px);overflow:auto}.finder{position:relative;overflow:hidden;border-radius:20px;background:#10141b}.finder video{width:100%;height:min(41dvh,370px);display:block;object-fit:cover}.finder span{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(62%,30dvh);aspect-ratio:1;border:3px solid #00c7ef;box-shadow:0 0 0 400px #10141b66;border-radius:18px}.qrScanner button,.qrScanner summary{min-height:44px}.qrScanner [hidden]{display:none!important}.qrScanner [aria-pressed=true]{background:#ffcf15;color:#10141b}.qrScanner h2{font-size:clamp(18px,5vw,25px)}.qrScanner h2:before{content:"";display:inline-block;width:30px;height:30px;background:url(/logo.svg) center/contain no-repeat;vertical-align:middle;margin-right:9px}
+
+.shopShell .dock[hidden]{display:none!important}
+
 .saShell{display:grid;grid-template-columns:230px 1fr;gap:22px;margin:24px 0 60px;align-items:start}
 .saNav{position:sticky;top:16px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .saNav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;font-weight:600;font-size:14px;color:var(--sub)}

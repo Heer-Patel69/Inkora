@@ -24,10 +24,11 @@ function sheetSvgPreview(g,i){
  const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)||Math.abs(ox)>15||Math.abs(oy)>15
  const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
-  const pageNum=Math.min(totalPages,pg+idx)
+  const pageNum=pg+idx
+  if(pageNum>totalPages)return ""
   const pw=Math.min(sw,Math.max(10,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
   const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const dx=(align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
+  const dx=(['left','tl','bl'].includes(align)?sx:['right','tr','br'].includes(align)?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
   const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="#9cb5c9" stroke-dasharray="2 2"/>`+
    (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff479622"/>`:'')+
@@ -46,7 +47,7 @@ function layoutChoices(g,i){
  <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline'):''}</div></div>
  <div class="tileGroup"><small>Align &amp; rotate</small><div class="actions">${['top','center','bottom','left','right'].map(a=>btn('setLayoutProp:'+i+':align:'+a,a,align===a?'dark':'outline')).join('')}${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>
  <div class="two">${slider('margin','Margin',0,35,5,' mm')}${['left','right','top','bottom'].map(k=>slider(k,'Crop '+k,0,45,0,'%')).join('')}</div>
- ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} onchange="groups[${i}].layoutAck=this.checked;drawGroups()"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
+ ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} data-layout-ack="${i}"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
  <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply to all groups','outline'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
 }
 function whatsappPanel(s){
@@ -57,7 +58,7 @@ function whatsappPanel(s){
  ${lastSync?row('Last webhook sync',date(lastSync)):''}
  ${(wa?.waUrl||s.whatsapp?.waUrl)?row('Public WhatsApp link',`<a href="${esc(wa?.waUrl||s.whatsapp.waUrl)}" target="_blank">${esc(wa?.waUrl||s.whatsapp.waUrl)}</a>`)+`<div class="row"><span>WhatsApp QR</span><img alt="WhatsApp QR" width="96" height="96" src="/qr?shop=${esc(s.id)}&wa=1"></div>`:''}
  ${wa?.errorReason?`<div class="saBanner"><strong>Provider notice:</strong> ${esc(wa.errorReason)}</div>`:''}
- ${isOwner?form('connectWhatsappForm',field('Meta WABA ID','wabaId',wa?.wabaId||'','required minlength="4"')+field('Phone Number ID','phoneNumberId',wa?.phoneNumberId||'','required minlength="4"')+field('Business WhatsApp Number','businessNumber',wa?.businessNumber||'','required placeholder="+919876543210"')+'<label class="check"><input type="checkbox" name="sandboxVerified" value="true">Sandbox verified onboarding token</label>',wa?.connected?'Reconnect / Update':'Connect WhatsApp'):'<p>Only the shop owner can configure WhatsApp onboarding.</p>'}
+ ${isOwner?form('connectWhatsappForm',field('Meta WABA ID','wabaId',wa?.wabaId||'','required minlength="4"')+field('Phone Number ID','phoneNumberId',wa?.phoneNumberId||'','required minlength="4"')+field('Business WhatsApp Number','businessNumber',wa?.businessNumber||'','required placeholder="+919876543210"'),wa?.connected?'Reconnect / Update':'Connect WhatsApp'):'<p>Only the shop owner can configure WhatsApp onboarding.</p>'}
  ${isOwner&&wa?.connected?`<div class="actions">${btn('waDisconnect','Disconnect WhatsApp','outline')}</div>`:''}
  ${wa?`<h3>Recent WhatsApp inbound &amp; outbound diagnostics</h3><p><small>${esc(wa.billingNote||'')}</small></p><div class="saTableWrap"><table class="saTable"><thead><tr><th>Direction</th><th>Type</th><th>Status</th><th>Detail / Cost note</th></tr></thead><tbody>
  ${(wa.inboundEvents||[]).slice(0,5).map(e=>`<tr><td>Inbound</td><td>${esc(e.msg_type)}</td><td>${esc(e.status)}</td><td><small>${esc(e.provider_message_id)}</small></td></tr>`).join('')}
@@ -75,7 +76,7 @@ async function openProof(g,f){
  if(!r.ok)throw Error((await r.json()).error)
  if(proofUrl)URL.revokeObjectURL(proofUrl)
  proofUrl=URL.createObjectURL(await r.blob())
- modal('A4 layout preview','<p>First selected page · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="InkOra-proof.pdf" href="'+proofUrl+'">Download proof</a>')
+ modal('A4 layout preview','<p>First selected sheet · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="InkOra-proof.pdf" href="'+proofUrl+'">Download proof</a>')
  dialog.addEventListener('close',()=>{URL.revokeObjectURL(proofUrl);proofUrl=null},{once:true})
 }
 function reviewDetails(){

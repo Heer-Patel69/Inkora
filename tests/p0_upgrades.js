@@ -265,6 +265,7 @@ test('SO-WA & WA-INT-01: Official Meta onboarding honesty, HMAC webhooks, dedup,
   // Customer resolves token cleanly, sets guest session, reserves order (Cash disallowed for WhatsApp; Demo/Razorpay allowed), pays into unified Print Queue
   const resolved = await customer.v1(`/v1/shops/campus/whatsapp-checkout?token=${mRes.checkoutToken}`)
   assert.equal(resolved.files.length, 1)
+  await client().v1('/v1/shops/campus/whatsapp-checkout?token='+mRes.checkoutToken,'GET',null,403)
   assert.equal(resolved.onlinePaymentOnly, true)
   assert.equal(resolved.cashAllowed, false)
   await customer.api('guest', { name: 'Riya WA', mobile: '9876540001' })

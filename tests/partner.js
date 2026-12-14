@@ -12,6 +12,7 @@ process.env.INKORA_ADMIN = 'partner-super-secret'
 let clock = Date.now()
 Date.now = () => clock
 
+process.env.RAZORPAY_WEBHOOK_SECRET='test-only-partner-webhook'
 const { server, db } = require('../server')
 const host = 'http://127.0.0.1:4838'
 
@@ -35,6 +36,7 @@ function makeClient() {
       if (bodyObj !== null) {
         opts.headers['Content-Type'] = 'application/json'
         opts.body = JSON.stringify(bodyObj)
+        if(url.startsWith('/v1/webhooks/'))opts.headers['x-razorpay-signature']=require('node:crypto').createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).update(opts.body).digest('hex')
       }
       const r = await fetch(host + url, opts)
       if (r.headers.has('set-cookie')) cookie = r.headers.getSetCookie().map(v => v.split(';')[0]).join('; ')

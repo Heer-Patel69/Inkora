@@ -786,25 +786,15 @@ async function compose(f){
  composed=new File([blob],tool+'-A4.jpg',{type:'image/jpeg'})
  const el=$('#sheetPreview');el.replaceChildren(canvas);el.insertAdjacentHTML('beforeend',btn('useSheet','Add to order','dark'))
 }
-async function scanQR(file){
- if(!('BarcodeDetector' in window))throw Error('Use your phone camera to open the shop QR or paste the link.')
- const bmp=await createImageBitmap(file)
- try{const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);openShopUrl(codes[0]?.rawValue)}finally{bmp.close()}
-}
-async function openShopUrl(value){
- const raw=String(value||'').trim()
- let targetPath='',id=''
- if(/^[a-z0-9-]{2,40}$/i.test(raw)){id=raw.toLowerCase();targetPath='/s/'+id}
- else{
-  let url
-  try{url=new URL(raw.startsWith('/')?location.origin+raw:raw)}catch{}
-  id=url?.pathname.split('/')[2]||''
-  if(url?.origin!==location.origin||!id||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link or code (e.g. campus).')
-  targetPath='/s/'+id
- }
- const r=await fetch('/v1/public/shops/'+encodeURIComponent(id))
- if(!r.ok)throw Error('Shop not found. Check the QR link or shop code.')
- stopCamQr?.()
+async function openShopUrl(value,gen){
+ const id=shopCode(value,location.origin)
+ if(!id)throw Error(qrText('Invalid InkOra shop QR.','दुकान का QR अमान्य है।','દુકાનનો QR અમાન્ય છે.'))
+ const targetPath='/s/'+id
+ const resolved=window.inkPreview?shop(id):await v1Get('/v1/public/shops/'+encodeURIComponent(id)).catch(()=>null)
+ if(gen!==undefined&&(gen!==cameraGeneration||!dialog.open))return
+ if(!resolved||resolved.id!==id||resolved.banned)throw Error(qrText('Shop unavailable. Check your link or connection.','दुकान उपलब्ध नहीं है। लिंक या इंटरनेट जाँचें।','દુકાન ઉપલબ્ધ નથી. લિંક અથવા ઇન્ટરનેટ તપાસો.'))
+ shops=shops.filter(x=>x.id!==id).concat(resolved);data.shops=shops
+ stopCamQr()
  if(selected&&id!==selected.id&&groups.some(g=>g.files.length)){
   const nextShop=shop(id)?.name||id
   return modal('Switch shops?',`<p>You have unsaved print files at <b>${esc(selected.name)}</b>. Switching to <b>${esc(nextShop)}</b> will discard that draft.</p><div class="actions">${btn('close','Keep current draft','outline')}${btn('confirmSwitchShop:'+targetPath,'Switch shop & discard draft','dark')}</div>`)
@@ -1419,10 +1409,11 @@ function sheetSvgPreview(g,i){
  const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)||Math.abs(ox)>15||Math.abs(oy)>15
  const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
-  const pageNum=Math.min(totalPages,pg+idx)
+  const pageNum=pg+idx
+  if(pageNum>totalPages)return ""
   const pw=Math.min(sw,Math.max(10,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
   const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const dx=(align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
+  const dx=(['left','tl','bl'].includes(align)?sx:['right','tr','br'].includes(align)?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
   const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="#9cb5c9" stroke-dasharray="2 2"/>`+
    (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff479622"/>`:'')+
@@ -1441,7 +1432,7 @@ function layoutChoices(g,i){
  <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline'):''}</div></div>
  <div class="tileGroup"><small>Align &amp; rotate</small><div class="actions">${['top','center','bottom','left','right'].map(a=>btn('setLayoutProp:'+i+':align:'+a,a,align===a?'dark':'outline')).join('')}${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>
  <div class="two">${slider('margin','Margin',0,35,5,' mm')}${['left','right','top','bottom'].map(k=>slider(k,'Crop '+k,0,45,0,'%')).join('')}</div>
- ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} onchange="groups[${i}].layoutAck=this.checked;drawGroups()"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
+ ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} data-layout-ack="${i}"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
  <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply to all groups','outline'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
 }
 function whatsappPanel(s){
@@ -1452,7 +1443,7 @@ function whatsappPanel(s){
  ${lastSync?row('Last webhook sync',date(lastSync)):''}
  ${(wa?.waUrl||s.whatsapp?.waUrl)?row('Public WhatsApp link',`<a href="${esc(wa?.waUrl||s.whatsapp.waUrl)}" target="_blank">${esc(wa?.waUrl||s.whatsapp.waUrl)}</a>`)+`<div class="row"><span>WhatsApp QR</span><img alt="WhatsApp QR" width="96" height="96" src="/qr?shop=${esc(s.id)}&wa=1"></div>`:''}
  ${wa?.errorReason?`<div class="saBanner"><strong>Provider notice:</strong> ${esc(wa.errorReason)}</div>`:''}
- ${isOwner?form('connectWhatsappForm',field('Meta WABA ID','wabaId',wa?.wabaId||'','required minlength="4"')+field('Phone Number ID','phoneNumberId',wa?.phoneNumberId||'','required minlength="4"')+field('Business WhatsApp Number','businessNumber',wa?.businessNumber||'','required placeholder="+919876543210"')+'<label class="check"><input type="checkbox" name="sandboxVerified" value="true">Sandbox verified onboarding token</label>',wa?.connected?'Reconnect / Update':'Connect WhatsApp'):'<p>Only the shop owner can configure WhatsApp onboarding.</p>'}
+ ${isOwner?form('connectWhatsappForm',field('Meta WABA ID','wabaId',wa?.wabaId||'','required minlength="4"')+field('Phone Number ID','phoneNumberId',wa?.phoneNumberId||'','required minlength="4"')+field('Business WhatsApp Number','businessNumber',wa?.businessNumber||'','required placeholder="+919876543210"'),wa?.connected?'Reconnect / Update':'Connect WhatsApp'):'<p>Only the shop owner can configure WhatsApp onboarding.</p>'}
  ${isOwner&&wa?.connected?`<div class="actions">${btn('waDisconnect','Disconnect WhatsApp','outline')}</div>`:''}
  ${wa?`<h3>Recent WhatsApp inbound &amp; outbound diagnostics</h3><p><small>${esc(wa.billingNote||'')}</small></p><div class="saTableWrap"><table class="saTable"><thead><tr><th>Direction</th><th>Type</th><th>Status</th><th>Detail / Cost note</th></tr></thead><tbody>
  ${(wa.inboundEvents||[]).slice(0,5).map(e=>`<tr><td>Inbound</td><td>${esc(e.msg_type)}</td><td>${esc(e.status)}</td><td><small>${esc(e.provider_message_id)}</small></td></tr>`).join('')}
@@ -1470,7 +1461,7 @@ async function openProof(g,f){
  if(!r.ok)throw Error((await r.json()).error)
  if(proofUrl)URL.revokeObjectURL(proofUrl)
  proofUrl=URL.createObjectURL(await r.blob())
- modal('A4 layout preview','<p>First selected page · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="InkOra-proof.pdf" href="'+proofUrl+'">Download proof</a>')
+ modal('A4 layout preview','<p>First selected sheet · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="InkOra-proof.pdf" href="'+proofUrl+'">Download proof</a>')
  dialog.addEventListener('close',()=>{URL.revokeObjectURL(proofUrl);proofUrl=null},{once:true})
 }
 function reviewDetails(){
@@ -1533,6 +1524,7 @@ async function v1Get(url){
 }
 
 async function v1Send(url,method,body){
+ if(window.inkPreview)throw Error('Read-only preview. Use the local pilot for this action.')
  const r=await fetch(url,{method,headers:{'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
  const res=await r.json()
  if(!r.ok||res.error)throw Error(res.error||'Request failed ('+r.status+')')
@@ -2506,6 +2498,99 @@ function legalPage(slug = '') {
   ${cards}`
 }
 
+let cameraGeneration=0,readTimer,cameraFacing='environment',torchOn=false
+function qrText(en,hi,gu){return lang==='hi'?hi:lang==='gu'?gu:en}
+function stopCamQr(){
+ cameraGeneration++
+ clearTimeout(readTimer)
+ camStream?.getTracks().forEach(t=>t.stop())
+ camStream=null;torchOn=false
+ const v=dialog.querySelector?.('#qrVideo')
+ if(v)v.srcObject=null
+ dialog.classList?.remove('qrScanner')
+}
+function shopCode(raw,origin){
+ raw=String(raw||'').trim()
+ if(/^[a-z0-9-]{2,40}$/i.test(raw))return raw.toLowerCase()
+ let u
+ try{u=new URL(raw,origin)}catch{return null}
+ if(u.origin!==origin||u.username||u.password||u.search||u.hash||!/^https?:$/.test(u.protocol))return null
+ return /^\/(?:shop|s)\/([a-z0-9-]{2,40})\/?$/.exec(u.pathname)?.[1]||null
+}
+function qrMessage(message){
+ const label=$('#qrStatus')
+ if(label)label.textContent=message
+}
+async function startScanner(facing='environment'){
+ stopCamQr()
+ cameraFacing=facing
+ const gen=cameraGeneration
+ const t=qrText
+ modal(t('Scan shop QR','दुकान का QR स्कैन करें','દુકાનનો QR સ્કેન કરો'),
+ '<div class="stack"><div class="finder"><video id="qrVideo" playsinline autoplay muted></video><span></span></div>'+
+ '<div role="status" id="qrStatus">'+t('Starting camera…','कैमरा चालू हो रहा है…','કૅમેરો શરૂ થઈ રહ્યો છે…')+'</div>'+
+ '<div class="actions">'+btn('retryQr',t('Retry','फिर कोशिश करें','ફરી પ્રયાસ કરો'))+
+ btn('flipQr',t('Switch camera','कैमरा बदलें','કૅમેરો બદલો'),'outline','hidden')+
+ btn('lightQr',t('Torch','टॉर्च','ટોર્ચ'),'outline','hidden aria-pressed="false"')+'</div>'+
+ '<details><summary>'+t('Enter a shop link or code','दुकान का लिंक या कोड डालें','દુકાનની લિંક અથવા કોડ નાખો')+'</summary>'+
+ form('qrLink',field(t('Shop link or code','लिंक या कोड','લિંક અથવા કોડ'),'url'),t('Open shop','दुकान खोलें','દુકાન ખોલો'))+'</details>'+
+ btn('findQr',t('Find shops','दुकानें खोजें','દુકાનો શોધો'),'plain')+'</div>')
+ dialog.classList.add('qrScanner')
+ dialog.querySelector('button').focus()
+ const video=$('#qrVideo')
+ const active=()=>gen===cameraGeneration&&dialog.open&&video.isConnected&&!document.hidden
+ try{
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error()
+ const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280}}})
+ if(!active()){stream.getTracks().forEach(tr=>tr.stop());return}
+ camStream=stream;video.srcObject=stream;await video.play()
+ if(!active())return
+ const track=stream.getVideoTracks()[0]
+ const caps=track.getCapabilities?.()||{}
+ dialog.querySelector('[data-act="lightQr"]').hidden=!caps.torch
+ const list=await navigator.mediaDevices.enumerateDevices().catch(()=>[])
+ if(!active())return
+ dialog.querySelector('[data-act="flipQr"]').hidden=list.filter(d=>d.kind==='videoinput').length<2
+ qrMessage(t('Point your camera at the InkOra shop QR.','कैमरा दुकान के InkOra QR पर रखें।','કૅમેરો દુકાનના InkOra QR સામે રાખો.'))
+ let native
+ try{if(window.BarcodeDetector)native=new BarcodeDetector({formats:['qr_code']})}catch{}
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
+ async function read(){
+ if(!active())return
+ let raw
+ if(video.readyState>=2){
+ if(native)try{raw=(await native.detect(video))[0]?.rawValue}catch{native=null}
+ if(!raw&&window.jsQR&&video.videoWidth){
+ const scale=Math.min(1,850/Math.max(video.videoWidth,video.videoHeight))
+ canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale)
+ ctx.drawImage(video,0,0,canvas.width,canvas.height)
+ const frame=ctx.getImageData(0,0,canvas.width,canvas.height)
+ raw=window.jsQR(frame.data,frame.width,frame.height)?.data
+ }
+ }
+ if(!active())return
+ if(raw){
+ try{await openShopUrl(raw,gen)}catch(e){if(active()){stopCamQr();qrMessage(e.message)}}
+ return
+ }
+ readTimer=setTimeout(()=>read().catch(()=>{if(active()){stopCamQr();qrMessage(t('Retry scanning','फिर स्कैन करें','ફરી સ્કેન કરો'))}}),260)
+ }
+ await read()
+ }catch(e){
+ if(!active())return
+ stopCamQr()
+ qrMessage(e.name==='NotAllowedError'?t('Allow camera access in browser settings and retry.','ब्राउज़र में कैमरे की अनुमति दें और फिर कोशिश करें।','બ્રાઉઝરમાં કૅમેરાની મંજૂરી આપીને ફરી પ્રયાસ કરો.'):t('Camera unavailable. Retry or enter the shop code.','कैमरा उपलब्ध नहीं है। दुकान का कोड डालें।','કૅમેરો ઉપલબ્ધ નથી. દુકાનનો કોડ નાખો.'))
+ }
+}
+async function toggleQrLight(button){
+ const track=camStream?.getVideoTracks()[0]
+ if(!track)return
+ await track.applyConstraints({advanced:[{torch:!torchOn}]})
+ torchOn=!torchOn;button.setAttribute('aria-pressed',String(torchOn))
+}
+window.addEventListener?.('pagehide',stopCamQr)
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&dialog.open&&$('#qrVideo')){stopCamQr();qrMessage(qrText('Tap Retry to restart the camera.','कैमरा दोबारा शुरू करें।','કૅમેરો ફરી શરૂ કરો.'))}})
+
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||[]).map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'/>').join('')+'</svg>'
@@ -2524,6 +2609,7 @@ const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
 const shop=id=>shops.find(s=>s.id===id)
 async function api(action,body={}){
+ if(window.inkPreview){if(action==='state'){const copy=structuredClone(window.inkPreview);if(!location.pathname.startsWith('/merchant'))delete copy.shop;return copy}throw Error('Read-only preview. Use the local pilot for this action.')}
  const r=await fetch('/api/'+action,{method:'POST',headers:{'X-InkOra':'1',...(action==='upload'?{'X-InkOra-Shop':selected.id}:{})},body:body instanceof File?body:JSON.stringify(body)})
  const result=await r.json()
  if(result.error)throw Error(result.error)
@@ -2549,7 +2635,7 @@ function go(url){
  window.scrollTo({top:0,behavior:'instant'})
 }
 if(typeof history!=='undefined')history.scrollRestoration='manual'
-window.onpopstate=e=>{render();window.scrollTo({top:e.state?.y||0,behavior:'instant'})}
+window.onpopstate=e=>{if(dialog.open){stopCamQr();dialog.close()}render();window.scrollTo({top:e.state?.y||0,behavior:'instant'})}
 function refreshShops(){
  const y=$('#near').getBoundingClientRect().top
  home()
@@ -2576,6 +2662,7 @@ function builder(s){
   waLoadedToken=waParam
   fetch('/v1/shops/'+encodeURIComponent(s.id)+'/whatsapp-checkout?token='+encodeURIComponent(waParam))
    .then(r=>r.json()).then(res=>{
+    if(waLoadedToken!==waParam||draftShop!==s.id)return
     if(res.error)return toast(res.error)
     waToken=waParam
     groups[0].files=(res.files||[]).map(f=>({...f,url:'',range:'',colors:'',image:false}))
@@ -2587,6 +2674,7 @@ function builder(s){
 }
 function drawGroups(){
  const body=$('#shopBody')
+ const dock=$('.shopShell .dock');if(dock)dock.hidden=groups.some(g=>g.files.length>0)
  if(!groups.some(g=>g.files.length)){
  step='options';groups=[{...newGroup(),name:tr('Group')+' 1'}]
  body.className=''
@@ -2623,7 +2711,7 @@ async function upload(i,files){
 }
 async function reserve(){
  if(groups.some(g=>Object.keys(g.layout||{}).length)&&!data.layoutVersion)throw Error('Open the updated preview to save layout changes.')
- if(groups.some(g=>g.layout&&(g.layout.fit==='Fill'||Number(g.layout.scale||100)>100||['left','right','top','bottom'].some(k=>Number(g.layout[k]||0)>0))&&!g.layoutAck))throw Error('Confirm the Fill/crop edge warning before continuing.')
+ if(groups.some(g=>g.layout&&(g.layout.fit==='Fill'||Math.abs(g.layout.offsetX||0)>15||Math.abs(g.layout.offsetY||0)>15||Number(g.layout.scale||100)>100||['left','right','top','bottom'].some(k=>Number(g.layout[k]||0)>0))&&!g.layoutAck))throw Error('Confirm the Fill/crop edge warning before continuing.')
  if(!data.phone)return login(false,reserve)
  if(!data.experience&&(instructions||pickupMinutes||groups.some(g=>g.orientation==='Landscape')))throw Error('Open the updated InkOra preview to send new print options to the shop.')
  const o=await api('reserve',{...requestBody(),...(waToken?{waToken,source:'WhatsApp'}:{source:path.startsWith('/s/')?'QR':'Web'}),request:crypto.randomUUID()})
@@ -2654,9 +2742,9 @@ function orders(id){
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
 const ownerOffsets=new Map()
 let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
-function stopCamQr(){camStream?.getTracks?.().forEach(t=>t.stop());camStream=null}
 function pushLayoutUndo(g){g.layoutHistory??=[];g.layoutHistory.push(JSON.parse(JSON.stringify(g.layout||{})));if(g.layoutHistory.length>15)g.layoutHistory.shift()}
 function loadShopTabData(t){
+ if(window.inkPreview)return
  if(!data?.shop||typeof fetch==='undefined')return
  const id=encodeURIComponent(data.shop.id)
  if(t==='Subscription'&&data.shopRole!=='employee')fetch('/v1/shops/'+id+'/subscription').then(r=>r.json()).then(r=>{shopSubCache=r;if(tab==='Subscription')merchant()}).catch(()=>{})
@@ -2730,6 +2818,7 @@ function renderMerchant(){
 function device(p){return printerCard(p)}
 function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
 function render(){
+ if(window.inkPreview&&data){if(location.pathname.startsWith('/merchant'))data.shop=window.inkPreview.shop;else delete data.shop}
  journeyCleanup?.();journeyCleanup=null
  path=location.pathname
  shell()
@@ -2818,27 +2907,12 @@ async function action(a){
  const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
  await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
  }
- if(key==='scan')return modal('Scan shop QR',`<div class="stack">${btn('startCamQr',icon('ScanLine',17)+' '+tr('Start camera scanner'),'dark')}<div id="qrCamArea"></div>`+form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link or code','url','','required placeholder="http://…/s/campus or campus"'),'Open shop')+'</div>')
- if(key==='startCamQr'){
-  const area=$('#qrCamArea');stopCamQr()
-  try{
-   if(!navigator.mediaDevices?.getUserMedia)throw Error('No camera API')
-   camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
-   area.innerHTML='<video autoplay playsinline muted style="width:100%;max-height:220px;border-radius:12px;background:#000"></video><small>Point camera at an InkOra shop QR or upload image below.</small>'
-   const vid=area.querySelector('video');vid.srcObject=camStream
-   if('BarcodeDetector' in window){
-    const det=new BarcodeDetector({formats:['qr_code']})
-    const loop=async()=>{if(!camStream||!dialog.open)return stopCamQr();try{const res=await det.detect(vid);if(res[0]?.rawValue){stopCamQr();return openShopUrl(res[0].rawValue)}}catch{}setTimeout(loop,350)}
-    loop()
-   }else{area.insertAdjacentHTML('beforeend','<small>Live QR decode unsupported on this browser; upload a QR photo or enter shop code below.</small>')}
-  }catch{
-   stopCamQr()
-   area.innerHTML='<div class="saBanner">Camera unavailable or permission denied. Upload a QR image or enter the shop link/code below.</div>'
-   dialog.querySelector('[name="url"]')?.focus()
-  }
-  return
- }
- if(key==='confirmSwitchShop'){dialog.close();draftShop=null;groups=[];return go(i)}
+ if(key==='scan')return void startScanner().catch(e=>toast(e.message))
+ if(key==='retryQr')return void startScanner(cameraFacing)
+ if(key==='flipQr')return void startScanner(cameraFacing==='environment'?'user':'environment')
+ if(key==='lightQr')return toggleQrLight(dialog.querySelector('[data-act="lightQr"]'))
+ if(key==='findQr'){stopCamQr();dialog.close();return go('/#near')}
+ if(key==='confirmSwitchShop'){groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));dialog.close();draftShop=null;groups=[];return go(i)}
  if(key==='qrPresetLang'&&data.shop){
   const presets={en:['Scan to Print','Upload · Pay · Collect'],hi:['प्रिंट के लिए स्कैन करें','अपलोड · भुगतान · पिकअप'],gu:['પ્રિન્ટ માટે સ્કૅન કરો','અપલોડ · ચુકવણી · પિકઅપ']}
   const [ctaText,customSubtitle]=presets[i]||presets.en
@@ -2864,7 +2938,7 @@ async function action(a){
  if(key==='slots'){extras=Math.max(1,extras+Number(i));$('#slots').textContent=extras;$('#cost').innerHTML=cost();return}
  if(key==='period'){period=+i;return merchant()}
  if(key==='coords')return navigator.geolocation.getCurrentPosition(p=>{document.querySelector('[name=lat]').value=p.coords.latitude.toFixed(6);document.querySelector('[name=lon]').value=p.coords.longitude.toFixed(6)},()=>toast('Location unavailable. Enter coordinates manually.'))
- if(key==='close')return dialog.close()
+ if(key==='close'){if($('#qrVideo'))stopCamQr();return dialog.close()}
  if(key==='login')return data.phone||data.shop?modal('Account','<div class="stack"><p>'+esc(data.phone||'')+' '+esc(data.shop?.owner||'')+'</p>'+(data.shop?btn('switch','My shop'):'')+(data.phone?btn('customer','Edit guest details'):'')+btn('logout','Sign out & forget','dark')+'</div>'):login()
  if(key==='switch'){dialog.close();return go('/merchant')}
  if(key==='customer')return login()
@@ -2939,7 +3013,7 @@ async function submit(f){
   qrPhotoDraft=null;qrDraft=null;await sync();merchant();toast('QR poster design saved & published');return
  }
  if(key==='connectWhatsappForm'){
-  waStatusCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/whatsapp/connect','POST',{wabaId:b.wabaId,phoneNumberId:b.phoneNumberId,businessNumber:b.businessNumber,sandboxVerified:!!b.sandboxVerified})
+  waStatusCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/whatsapp/connect','POST',{wabaId:b.wabaId,phoneNumberId:b.phoneNumberId,businessNumber:b.businessNumber})
   await sync();merchant();toast(waStatusCache.connected?'WhatsApp connected':'Onboarding verification pending');return
  }
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
@@ -2956,7 +3030,7 @@ async function submit(f){
  return path.startsWith('/login')?go('/orders'):render()
  }
  if(key==='compose')return compose(f)
- if(key==='qrLink')return openShopUrl(b.url)
+ if(key==='qrLink'){stopCamQr();try{await openShopUrl(b.url)}catch(e){qrMessage(e.message)}return}
  if(key==='search'){query=b.q;cards();return $('#near').scrollIntoView({behavior:'smooth'})}
  if(key==='otp'){
  otp=b;const result=await api('otp',b)
@@ -3006,6 +3080,7 @@ document.oninput=({target:t})=>{
  }
  if(t.dataset.layout){
  const idx=t.closest('[data-group]').dataset.group,g=groups[idx]
+ if(!t.dataset.edited){pushLayoutUndo(g);t.dataset.edited='1'}
  g.layout??={};g.layout[t.dataset.layout]=t.type==='range'?Number(t.value):t.value
  g.layoutAck=false
  if(t.type==='range')t.parentElement.querySelector('output').textContent=t.value+t.dataset.unit
@@ -3034,12 +3109,14 @@ document.oninput=({target:t})=>{
  if(t.dataset.prop==='mode')drawGroups();else quote()
 }
 document.onchange=e=>{
+ if(e.target.dataset.layoutAck!==undefined){groups[e.target.dataset.layoutAck].layoutAck=e.target.checked;return}
+ if(e.target.dataset.layout){delete e.target.dataset.edited;return drawGroups()}
  if(e.target.matches('#devices input[type=checkbox]')){
  const parent=e.target.closest('.device')
  parent.querySelector('.deviceIcon .badge').outerHTML=status(e.target.checked?tr('Active'):tr('Offline'),e.target.checked)
  return printerLimit()
  }
- if(e.target.dataset.local){if(e.target.dataset.local==='qr'&&e.target.files[0])run(()=>scanQR(e.target.files[0]));if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
+ if(e.target.dataset.local){if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
 let sheetDrag=null
@@ -3060,7 +3137,7 @@ document.onpointermove=e=>{
  const preview=document.querySelector('[data-group="'+sheetDrag.idx+'"] .sheetPreviewBox')
  if(preview)preview.outerHTML=sheetSvgPreview(g,sheetDrag.idx)
 }
-document.onpointerup=()=>{if(sheetDrag){sheetDrag=null;drawGroups()}}
+document.onpointercancel=document.onpointerup=()=>{if(sheetDrag){sheetDrag=null;drawGroups()}}
 dialog.addEventListener?.('close',stopCamQr)
 setInterval(async()=>{
  if(busy||dialog.open||document.hidden)return

@@ -7,9 +7,10 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js tests/legal_payments.js tests/p0_upgrades.js",
+    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js tests/legal_payments.js tests/p0_upgrades.js tests/scan.js",
     "agent": "node agent-launch.js",
-    "build": "node build.js"
+    "build": "node build.js",
+    "preview:build": "node build.js && node build-preview.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.800.0",

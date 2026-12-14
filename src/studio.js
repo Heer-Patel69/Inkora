@@ -97,25 +97,15 @@ async function compose(f){
  composed=new File([blob],tool+'-A4.jpg',{type:'image/jpeg'})
  const el=$('#sheetPreview');el.replaceChildren(canvas);el.insertAdjacentHTML('beforeend',btn('useSheet','Add to order','dark'))
 }
-async function scanQR(file){
- if(!('BarcodeDetector' in window))throw Error('Use your phone camera to open the shop QR or paste the link.')
- const bmp=await createImageBitmap(file)
- try{const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);openShopUrl(codes[0]?.rawValue)}finally{bmp.close()}
-}
-async function openShopUrl(value){
- const raw=String(value||'').trim()
- let targetPath='',id=''
- if(/^[a-z0-9-]{2,40}$/i.test(raw)){id=raw.toLowerCase();targetPath='/s/'+id}
- else{
-  let url
-  try{url=new URL(raw.startsWith('/')?location.origin+raw:raw)}catch{}
-  id=url?.pathname.split('/')[2]||''
-  if(url?.origin!==location.origin||!id||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link or code (e.g. campus).')
-  targetPath='/s/'+id
- }
- const r=await fetch('/v1/public/shops/'+encodeURIComponent(id))
- if(!r.ok)throw Error('Shop not found. Check the QR link or shop code.')
- stopCamQr?.()
+async function openShopUrl(value,gen){
+ const id=shopCode(value,location.origin)
+ if(!id)throw Error(qrText('Invalid InkOra shop QR.','दुकान का QR अमान्य है।','દુકાનનો QR અમાન્ય છે.'))
+ const targetPath='/s/'+id
+ const resolved=window.inkPreview?shop(id):await v1Get('/v1/public/shops/'+encodeURIComponent(id)).catch(()=>null)
+ if(gen!==undefined&&(gen!==cameraGeneration||!dialog.open))return
+ if(!resolved||resolved.id!==id||resolved.banned)throw Error(qrText('Shop unavailable. Check your link or connection.','दुकान उपलब्ध नहीं है। लिंक या इंटरनेट जाँचें।','દુકાન ઉપલબ્ધ નથી. લિંક અથવા ઇન્ટરનેટ તપાસો.'))
+ shops=shops.filter(x=>x.id!==id).concat(resolved);data.shops=shops
+ stopCamQr()
  if(selected&&id!==selected.id&&groups.some(g=>g.files.length)){
   const nextShop=shop(id)?.name||id
   return modal('Switch shops?',`<p>You have unsaved print files at <b>${esc(selected.name)}</b>. Switching to <b>${esc(nextShop)}</b> will discard that draft.</p><div class="actions">${btn('close','Keep current draft','outline')}${btn('confirmSwitchShop:'+targetPath,'Switch shop & discard draft','dark')}</div>`)

@@ -517,8 +517,9 @@ function approvePartnerPayout(db, payoutId, payload, ctx, integrations, nowFn = 
 function processPayoutWebhook(db, rawBody, signature, secret, nowFn = Date.now) {
   const t = nowFn()
   const bodyStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '')
+  check(typeof secret==='string' && secret.trim().length>0,'Webhook integration disabled.',503)
   if (secret) {
-    const expected = crypto.createHmac('sha256', secret).update(bodyStr).digest('hex')
+    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
     check(signature && /^[a-f0-9]{64}$/i.test(signature) && crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(signature, 'hex')), 'Invalid payout webhook signature.', 403)
   }
   const ev = JSON.parse(bodyStr || '{}')
