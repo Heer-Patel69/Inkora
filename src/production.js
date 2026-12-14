@@ -7,13 +7,13 @@ function agentPanel(compact){
  const capLabel=cap===null?'Unlimited':(cap??1)
  const isOwner=data.shopRole!=='employee'
  const jobs=a.jobs.map(j=>'<div class="order stack">'+row('#'+esc(j.id)+' · '+esc(data.shop.printers[j.printer]?.name),status(j.stage,j.stage!=='Review'))+(j.stage==='Review'?'<p>'+esc(j.reason)+'</p>'+btn('resolvePrint:'+j.id+':'+j.index,'Check output'):'')+'</div>').join('')
- const dlBar=`<div class="actions"><a class="outline" download="InkOraSetup.exe" href="/download/InkOraSetup.exe">${icon('Download',16)} Setup (.exe)</a><a class="outline" download="InkOra-Windows-Agent.zip" href="/download/InkOra-Windows-Agent.zip">${icon('Download',16)} Portable tray (.zip)</a>${link('/download','Install guide','plain')}</div>`
+ const dlBar=`<div class="actions"><a class="outline" download="InkoraSetup.exe" href="/download/InkoraSetup.exe">${icon('Download',16)} Windows setup · unsigned pilot</a>${link('/download','Install guide','plain')}</div>`
  const codeBanner=lastPairCode&&lastPairCode.expires>Date.now()?`<div class="order stack"><div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Single-use pairing code (5 min expiry) · ${btn('copyPairCode','Copy code')}</small></div>`:''
  return box('InkOra Agent',row(icon('Monitor',21)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
  dlBar+
- (a.devices||[]).map(d=>row(esc(d.kind||'PC')+' · '+esc(d.device),isOwner?btn('removePC:'+d.device,'Disconnect','outline'):status('Connected'))).join('')+
+ (a.devices||[]).map(d=>row(esc(d.pc||d.kind||'PC')+' · '+esc(d.device)+' · '+(d.online?'Online':'Offline')+' · '+esc(d.version||'—')+' · '+(d.local?.length??'?')+' printers'+(d.online?(d.local||[]).filter(q=>!['Busy','Unknown'].includes(q.status)).map(q=>status(esc(q.name)+' · '+esc(q.status),false)).join(''):''),isOwner?btn('removePC:'+d.device,'Disconnect','outline'):status('Connected'))).join('')+
  (a.device?row(esc(a.kind||'Windows')+' · '+esc(a.device),esc(a.version||'Pending'))+row('Last seen',a.lastSeen?date(a.lastSeen):'Waiting')+row('Printer slots configured',data.shop.printers.length):'')+
- (a.paired?row(a.physical?'Windows print queue':'Demo · No paper used',a.count+' groups processed'):'<p>Download and open InkOraSetup.exe or InkOraAgent.exe on your shop PC, then enter a pairing code.</p>')+codeBanner+jobs+
+ (a.paired?row(a.physical?'Windows print queue':'Demo · No paper used',a.count+' groups processed'):'<p>Download and open InkoraSetup.exe on your shop PC, then enter a pairing code.</p>')+codeBanner+jobs+
  (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page (consent)','outline'):'')+'</div>')+
  (a.paired?'<small>Only paired agents within your plan cap can process the shop queue. New orders pause if all agents go offline.</small>':''))
 }

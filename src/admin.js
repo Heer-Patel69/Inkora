@@ -318,27 +318,22 @@ function downloadAgentPage(){
  const a=data.agent
  const isOwner=s&&data.shopRole!=='employee'
  return `<section class="panel stack">
-  <div class="eyebrow"><i></i> InkOra · Windows Agent (0.4.0 pilot)</div>
+  <div class="eyebrow"><i></i> InkOra · Windows Agent (0.4.1 pilot)</div>
   <h1>Download InkOra Desktop Agent</h1>
-  <p>Connect your Windows 10/11 x64 shop PC to accept online print queues automatically. Works as a background Windows Service or a lightweight tray app.</p>
+  <p>Connect your Windows 10/11 x64 shop PC to accept online print queues automatically. Works as a background Windows Service with a desktop window and tray.</p>
   <div class="dlCards">
    <article class="order stack">
-    <strong>Windows Service Setup (Recommended)</strong>
+    <strong>Windows desktop + service + tray · unsigned test build</strong>
     <p>Installs InkOraPilot LocalService with automatic startup, crash recovery, SQLite WAL queue, and DPAPI credential storage. Requires Administrator approval.</p>
-    <a class="dark" download="InkOraSetup.exe" href="/download/InkOraSetup.exe">${icon('Download',18)} Download InkOraSetup.exe</a>
+    <a class="dark" download="InkoraSetup.exe" href="/download/InkoraSetup.exe">${icon('Download',18)} Download InkoraSetup.exe</a>
    </article>
-   <article class="order stack">
-    <strong>Portable Tray App Bundle (.zip)</strong>
-    <p>Contains <code>InkOraAgent.exe</code>, <code>pdfium.dll</code>, and licenses. Extract and run with no installer or admin elevation needed.</p>
-    <a class="outline" download="InkOra-Windows-Agent.zip" href="/download/InkOra-Windows-Agent.zip">${icon('Download',18)} Download InkOra-Windows-Agent.zip</a>
-    <a class="plain" download="InkOraAgent.exe" href="/download/InkOraAgent.exe">Direct InkOraAgent.exe only</a>
-   </article>
+
   </div>
   <div class="order stack">
    <h3>Pairing instructions</h3>
    <p>1. Keep the InkOra server running on this computer (<code>http://localhost:4178</code>).</p>
    <p>2. ${s?(isOwner?btn('agentCode','Generate 5-minute pairing code','dark'):'Sign in as the shop owner to generate a pairing code.'):link('/merchant','Open Shop owner → Device setup','dark')}</p>
-   <p>3. Run <b>InkOraSetup.exe</b> (or right-click the tray icon → <b>Pair shop</b>) and enter the single-use code within 5 minutes.</p>
+   <p>3. Run <b>InkoraSetup.exe</b> and enter the single-use code within 5 minutes.</p>
    ${lastPairCode&&lastPairCode.expires>Date.now()?`<div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Valid for 5 minutes · ${btn('copyPairCode','Copy code')}</small>`:''}
    ${a?`<p>Current connected PCs: <b>${(a.devices||[]).length}</b></p>`:''}
   </div>

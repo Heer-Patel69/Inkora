@@ -1,0 +1,122 @@
+using System;
+using System.Windows.Forms;
+using System.IO;
+using System.IO.Pipes;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Printing;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Security.Principal;
+using System.Security.AccessControl;
+using System.Threading;
+using System.Collections.Generic;
+
+class Desktop:Form{
+ static readonly string[] nav={"Overview","Printers","Connected PCs","Jobs & history","Errors & recovery","Settings & support"};
+ int page;
+ Summary state=new Summary();
+ QueueInfo[] local=new QueueInfo[0];
+ bool running,alive;
+ string issue="",alert="";
+ NotifyIcon tray;
+ Label title=new Label(),note=new Label(),foot=new Label();
+ FlowLayoutPanel actions=new FlowLayoutPanel(),side=new FlowLayoutPanel();
+ DataGridView grid=new DataGridView();
+ TextBox code=new TextBox{Width=180,MaxLength=32},filter=new TextBox{Width=180};
+ ComboBox period=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
+ bool wide=false;
+ readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=8000};
+ void Add(FlowLayoutPanel parent,string label,Action click){
+ var b=Brand.Button(label);b.UseMnemonic=false;b.Click+=(s,e)=>click();
+ if(parent==side){b.Width=185;b.AutoSize=false;b.BackColor=Color.FromArgb(34,41,53);b.ForeColor=Color.White;b.FlatAppearance.BorderSize=0;b.TextAlign=ContentAlignment.MiddleLeft;}
+ parent.Controls.Add(b);
+ }
+ void Open(){Show();WindowState=FormWindowState.Normal;Activate();}
+ void Web(){Process.Start("http://localhost:4178/merchant");}
+ Desktop(){
+ Text="InkOra  •  Print manager";Icon=Brand.Logo;Font=new Font("Segoe UI",10);BackColor=Color.White;
+ AutoScaleMode=AutoScaleMode.Dpi;Size=new Size(1100,680);MinimumSize=new Size(800,520);StartPosition=FormStartPosition.CenterScreen;
+ side.Dock=DockStyle.Left;side.Width=217;side.BackColor=Brand.Ink;side.Padding=new Padding(10,22,0,0);side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
+ side.Controls.Add(new Label{Text="      InkOra",Image=Brand.Logo.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",20,FontStyle.Bold),ForeColor=Color.White,Size=new Size(185,78)});
+ for(int i=0;i<nav.Length;i++){int j=i;Add(side,nav[i],()=>Go(j));}
+ Add(side,"Open web dashboard  ↗",Web);
+ var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(22,12,22,10)};
+ title.Dock=DockStyle.Top;title.Height=66;title.Font=new Font(Font.FontFamily,21,FontStyle.Bold);title.TextAlign=ContentAlignment.MiddleLeft;
+ note.Dock=DockStyle.Top;note.Height=65;note.Padding=new Padding(10);note.TextAlign=ContentAlignment.MiddleLeft;
+ actions.Dock=DockStyle.Top;actions.Height=70;actions.Padding=new Padding(0,9,0,0);actions.AutoScroll=true;
+ foot.Dock=DockStyle.Bottom;foot.Height=50;foot.TextAlign=ContentAlignment.MiddleLeft;
+ grid.Dock=DockStyle.Fill;grid.BackgroundColor=Color.White;grid.BorderStyle=BorderStyle.None;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.AllCells;grid.ReadOnly=true;grid.RowHeadersVisible=false;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;grid.RowTemplate.Height=40;grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersDefaultCellStyle.BackColor=Brand.Ink;grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersHeight=40;grid.DefaultCellStyle.SelectionBackColor=Color.LightCyan;grid.DefaultCellStyle.SelectionForeColor=Brand.Ink;grid.AlternatingRowsDefaultCellStyle.BackColor=Color.WhiteSmoke;
+ body.Controls.AddRange(new Control[]{grid,actions,note,title,foot});Controls.Add(body);Controls.Add(side);
+ period.Items.AddRange(new object[]{"Today","Yesterday","Last 7 days","Last 30 days","All available"});period.SelectedIndex=0;period.Text="Today";period.SelectedIndexChanged+=(s,e)=>Draw();filter.TextChanged+=(s,e)=>Draw();
+ var menu=new ContextMenuStrip();menu.Items.Add("Open InkOra",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
+ tray=new NotifyIcon{Icon=Icon,Visible=true,Text="InkOra",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
+ FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
+ FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();Shown+=async(s,e)=>{await RefreshData();timer.Start();};Go(0);
+ }
+ void Go(int n){
+ page=n;title.Text=nav[n];actions.Controls.Clear();
+ for(int i=0;i<nav.Length;i++){side.Controls[i+1].BackColor=i==n?Brand.Cyan:Color.FromArgb(34,41,53);side.Controls[i+1].ForeColor=i==n?Brand.Ink:Color.White;}
+ if(!state.paired&&n==0){actions.Controls.Add(code);Add(actions,"Pair shop",async()=>await RefreshData("pair:"+code.Text.Trim()));}
+ if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide)Add(actions,"Test print",Test);Add(actions,"Routing",Web);}
+ if(n==0&&state.paired||n==3)actions.Controls.Add(period);
+ if(n==3)actions.Controls.Add(filter);
+ if(n==4||n==5)Add(actions,"Owner controls",Web);
+ if(n==5)Add(actions,"Support",()=>Process.Start("http://localhost:4178/help"));
+ Add(actions,"Refresh",async()=>await RefreshData());Draw();
+ }
+ async Task RefreshData(string command="status"){
+ if(running)return;running=true;bool prior=state.paired;issue="";
+ try{
+ var next=await Task.Run(()=>{using(var p=new NamedPipeClientStream(".",InkAgent.PipeName,PipeDirection.InOut,PipeOptions.None,TokenImpersonationLevel.Identification)){
+ p.Connect(1600);
+ if(!p.GetAccessControl().GetOwner(typeof(SecurityIdentifier)).Equals(new SecurityIdentifier(WellKnownSidType.LocalServiceSid,null)))throw new UnauthorizedAccessException();
+ var w=new BinaryWriter(p);w.Write(command);w.Flush();return new JavaScriptSerializer().Deserialize<Summary>(new BinaryReader(p).ReadString());}});
+ state=next;alive=true;
+ }catch{alive=false;issue="Service unavailable. Start or repair InkOra on this PC.";}
+ try{local=await Task.Run(()=>QueueInfo.Read());}catch{issue+=" Printer discovery failed. Check Print Spooler.";}
+ running=false;if(prior!=state.paired){code.Clear();Go(state.paired&&command!="status"?1:0);}else Draw();
+ }
+ void Test(){
+ if(wide||grid.CurrentRow==null)return;
+ var q=local.FirstOrDefault(x=>x.name==Convert.ToString(grid.CurrentRow.Cells[0].Value));
+ if(q==null||q.Virtual||MessageBox.Show("Send one test page to "+q.name+"?","InkOra",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+ try{using(var d=new PrintDocument()){d.PrinterSettings.PrinterName=q.name;d.DocumentName="InkOra test";d.PrintPage+=(s,e)=>e.Graphics.DrawString("InkOra   /   Test page",Font,Brushes.Black,100,120);d.Print();MessageBox.Show("Submitted. Check physical output.");}}catch(Exception e){MessageBox.Show(e.Message);}
+ }
+ void Table(string columns,IEnumerable<string[]> rows){
+ string prev=grid.CurrentRow==null?"":Convert.ToString(grid.CurrentRow.Cells[0].Value);grid.Columns.Clear();foreach(var c in columns.Split('|'))grid.Columns.Add(c,c);
+ if(columns.StartsWith("Shop overview")||columns.StartsWith("Diagnostics"))grid.Columns[1].AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
+ foreach(var r in rows){int i=grid.Rows.Add(r);if(r[0]==prev)grid.CurrentCell=grid.Rows[i].Cells[0];}
+ if(grid.Rows.Count==0)grid.Rows.Add("No records available");
+ }
+ void Draw(){
+ var empty=new string[0][];var problems=(state.faults??empty).Concat(local.Where(q=>!q.Virtual&&q.status!="Unknown"&&q.status!="Busy").Select(q=>new[]{Environment.MachineName,q.name,q.status,"Check printer"})).ToArray();
+ string message=issue!=""?issue:state.error??(!state.paired?"Enter the connection code from Device setup.":problems.Length>0?problems.Length+" alerts • "+problems[0][1]+" • "+problems[0][2]:state.shop+"   /   "+Environment.MachineName+"   •   Pilot — simulated jobs only");
+ bool warn=issue!=""||state.error!=null||problems.Length>0;
+ note.BackColor=warn?Color.MistyRose:Color.LightCyan;note.Text=message;
+ if(warn&&message!=alert)tray.ShowBalloonTip(5000,"InkOra",message,ToolTipIcon.Warning);alert=warn?message:"";
+ tray.Text="InkOra • "+(warn?"Check service or printers":state.paired?"Connected":"Pairing required");
+ foot.Text="Service "+(alive?"connected":"offline")+"    •    Backend "+(!alive||state.stale?"stale":state.sync==null?"waiting":"connected")+"    •    Last sync "+(state.sync??"—")+"    •    v0.4.1";
+ var pcs=state.pcs??empty;var printers=state.printers??empty;
+ var today=DateTime.UtcNow.AddMinutes(330).Date;
+ var jobs=(state.jobs??empty).Where(r=>{DateTime dt;if(!DateTime.TryParse(r[5],out dt))return period.SelectedIndex==4;int days=(today-dt.ToUniversalTime().AddMinutes(330).Date).Days;return period.SelectedIndex==4||(period.SelectedIndex<2?days==period.SelectedIndex:days>=0&&days<(period.SelectedIndex==2?7:30));}).ToArray();
+ if(page==0)Table("Shop overview   /   IST|Observed value",new[]{new[]{"Shop",state.shop??"Waiting for pairing"},new[]{"Connected PCs",state.pcs==null?"Unknown":pcs.Count(r=>r[3]=="Online")+" online / "+pcs.Length+" registered"},new[]{"Local Windows queues",local.Length.ToString()},new[]{"Shop printers",state.printers==null?"Unknown":printers.Length.ToString()},new[]{"Physical output","Unknown • verify at printer"},new[]{"Online jobs",state.jobs==null?"Unknown":jobs.Count(r=>r[1]!="Offline").ToString()},new[]{"Offline events",state.jobs==null?"Unknown":jobs.Count(r=>r[1]=="Offline").ToString()},new[]{"Pending / active",state.jobs==null?"Unknown":jobs.Count(r=>r[2]=="Queued")+" / "+jobs.Count(r=>r[2]=="Printing")},new[]{"Requested pages • online",state.jobs==null?"Unknown":jobs.Where(r=>r[1]!="Offline"&&r[3]!="?").Sum(r=>(long)Convert.ToInt32(r[3])*Convert.ToInt32(r[4])).ToString()},new[]{"Offline pages • reported",state.monitor==null||state.monitor.Contains("unavailable")?"Unknown":jobs.Where(r=>r[1]=="Offline").Sum(r=>Convert.ToInt32(r[3])).ToString()},new[]{"Alerts",problems.Length.ToString()},new[]{"History scope","Latest 500 groups and events"}});
+ if(page==1){if(wide)Table("Registered printer|Routing|State",printers);else Table("Windows queue|Driver status|Jobs|Capabilities|Driver|Port",local.Select(q=>new[]{q.name,q.Virtual?"Virtual":q.status,q.depth,q.capabilities,q.driver,q.port}));}
+ if(page==2)Table("Device|PC|Location|Status|Last seen UTC|Version|Printers",pcs);
+ if(page==3)Table("Reference|Source|Status|Pages|Copies|UTC|Payment|Printer|Colour pages",jobs.Where(r=>String.Join(" ",r).IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0));
+ if(page==4)Table("Job or PC|Printer|Action or alert|Output",problems);
+ if(page==5)Table("Diagnostics|Details",new[]{new[]{"Computer",Environment.MachineName},new[]{"Plan PC slots",state.cap??"Unknown"},new[]{"Offline history",state.monitor??"Unknown"},new[]{"Updates","Unsigned test channel • manual only"},new[]{"Routing and disconnect","Open owner controls"},new[]{"Hardware status","Windows driver • unknown until reported"}});
+ }
+ public static int Run(string[] args){
+ Application.EnableVisualStyles();
+ bool first;using(var guard=new Mutex(true,@"Local\InkOraDesktop041",out first)){
+ if(!first){var h=FindWindow(null,"InkOra  •  Print manager");ShowWindow(h,9);SetForegroundWindow(h);return 0;}
+ var d=new Desktop();
+ if(args.Length==2&&args[0]=="--capture"){d.Shown+=(s,e)=>{for(int i=0;i<nav.Length;i++){d.Go(i);d.Refresh();using(var b=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(b,new Rectangle(0,0,d.Width,d.Height));b.Save(Path.Combine(args[1],"screen"+i+".png"));}}Application.Exit();};}
+ Application.Run(d);return 0;}
+ }
+ [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool ShowWindow(IntPtr h,int n);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);
+}

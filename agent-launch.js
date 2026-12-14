@@ -9,7 +9,8 @@ function launch(){
  const env={...process.env}
  for(const name of Object.keys(env))if(/^(R2_|RAZORPAY_|SUPABASE_|INKORA_ADMIN|INKORA_DEMO_TOKEN)/i.test(name))delete env[name]
  if(!fs.existsSync(paired)&&fs.existsSync(tokenFile))env.INKORA_DEMO_TOKEN=fs.readFileSync(tokenFile,'utf8')
- const agent=spawn(executable,[],{env,windowsHide:true,stdio:'ignore',detached:true})
+ const installed=fs.existsSync(path.join(process.env.ProgramFiles,"InkOraPilot","InkOraAgent.exe"))
+ const agent=spawn(executable,installed?[]:["--legacy-tray"],{env,windowsHide:true,stdio:'ignore',detached:true})
  agent.on('error',e=>console.error('Agent did not start:',e.message))
  agent.unref()
  if(!process.argv.includes('--background'))spawn('explorer.exe',[url+'/merchant'],{windowsHide:true}).unref()
@@ -27,7 +28,7 @@ async function start(){
  }
  const {server,demoAgent}=require('./server')
  server.once('listening',()=>{
- if(!fs.existsSync(paired)){
+ if(!fs.existsSync(paired)&&!fs.existsSync(path.join(process.env.ProgramFiles,"InkOraPilot","InkOraAgent.exe"))){
  const secret=fs.existsSync(tokenFile)?fs.readFileSync(tokenFile,'utf8'):crypto.randomBytes(32).toString('hex')
  if(demoAgent(secret))fs.writeFileSync(tokenFile,secret,{mode:0o600})
  }

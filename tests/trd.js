@@ -72,9 +72,9 @@ test('TRD architecture, agent v1 endpoints, correlation IDs, fencing claims, off
   assert.equal(manifest.staleThresholdSeconds, 90)
   assert.equal(manifest.minPollIntervalMs, 5000)
   assert.equal(manifest.idleRestartRequired, true)
-  assert.equal(manifest.rollbackSupported, true)
+  assert.equal(manifest.rollbackSupported, false)
   assert.ok(manifest.setup.sha256.length === 64)
-  assert.ok(manifest.tray.sha256.length === 64)
+  assert.equal(manifest.tray,undefined)
   assert.ok(manifest.signature.length === 64)
 
   // 2. Correlation IDs & structured error code on denied request
@@ -98,6 +98,9 @@ test('TRD architecture, agent v1 endpoints, correlation IDs, fencing claims, off
   const ag2 = await agentCall('/v1/agents/pair', null, { code: pCode2 })
   assert.ok(ag2.secret)
 
+  await agentCall('/v1/agents/shop-summary','bad',{},403)
+  const snap=await agentCall('/v1/agents/shop-summary',ag1.secret,{pc:"Pilot",local:[{name:"Queue A",status:"Unknown"}]})
+  assert.equal(snap.pcs.length,2);assert.equal(snap.shop,"Campus Prints");assert.ok(!JSON.stringify(snap).includes(ag1.secret))
   // Allowlisted command via /v1/admin/agents/:id/commands
   await admin.v1('/v1/admin/agents/campus/commands', 'POST', { command: 'rm -rf /', reason: 'Bad shell' }, 400)
   await admin.v1('/v1/admin/agents/campus/commands', 'POST', { command: 'refresh_printers', reason: 'Sync queues' })

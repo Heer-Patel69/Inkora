@@ -1,0 +1,69 @@
+using System;
+using System.Diagnostics.Eventing.Reader;
+using System.Runtime.InteropServices;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+
+partial class InkAgent{
+ static string monitorState="Waiting for pairing";
+ static partial class Journal{
+ [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+ delegate int ReadRow(IntPtr ctx,int count,IntPtr values,IntPtr columns);
+ [DllImport("winsqlite3.dll",EntryPoint="sqlite3_exec",CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]
+ static extern int Query(IntPtr db,byte[] sql,ReadRow cb,IntPtr ctx,IntPtr error);
+ static List<string> Read(string sql){
+ var rows=new List<string>();
+ if(Query(db,Encoding.UTF8.GetBytes(sql+"\0"),(c,n,v,k)=>{rows.Add(Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(v)));return 0;},IntPtr.Zero,IntPtr.Zero)!=0)throw new InvalidOperationException();
+ return rows;
+ }
+ public static async Task Observe(){
+ const string channel="Microsoft-Windows-PrintService/Operational";
+ Sql("CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,body TEXT);CREATE TABLE IF NOT EXISTS cursor307(last INTEGER);");
+ while(!stopping){
+ if(key!=""){
+ try{
+ var cursor=Read("SELECT last FROM cursor307").FirstOrDefault();
+ if(cursor==null){
+ using(var log=new EventLogReader(new EventLogQuery(channel,PathType.LogName,"*"){ReverseDirection=true}))
+ using(var e=log.ReadEvent()){cursor=(e==null?0:e.RecordId.Value).ToString();Sql("INSERT INTO cursor307 VALUES("+cursor+")");}
+ }
+ var printers=QueueInfo.Read();
+ using(var log=new EventLogReader(new EventLogQuery(channel,PathType.LogName,"*[System[(EventID=307) and (EventRecordID > "+cursor+")]]"))){
+ for(int i=0;i<80;i++)using(var ev=log.ReadEvent()){
+ if(ev==null)break;
+ var p=ev.Properties;
+ if(p.Count>=8&&ev.TimeCreated.HasValue){
+ var q=printers.FirstOrDefault(x=>x.name==Convert.ToString(p[4].Value));
+ int pages;
+ if(q!=null&&!q.Virtual&&!q.name.StartsWith(@"\\")&&!Convert.ToString(p[1].Value).StartsWith("InkOra ",StringComparison.OrdinalIgnoreCase)&&Int32.TryParse(Convert.ToString(p[7].Value),out pages)&&pages>0&&pages<50000){
+ long timestamp=new DateTimeOffset(ev.TimeCreated.Value).ToUnixTimeMilliseconds();
+ string id;
+ using(var sha=SHA256.Create())id=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Environment.MachineName+"|"+ev.RecordId+"|"+timestamp))).Replace("-","");
+ var body=new JavaScriptSerializer().Serialize(new{eventId=id,printerId=q.name,observedAt=timestamp,pages,source="spooler307"});
+ Sql("INSERT OR IGNORE INTO outbox VALUES('"+id+"','"+Convert.ToBase64String(Encoding.UTF8.GetBytes(body))+"')");
+ }}
+ Sql("UPDATE cursor307 SET last="+ev.RecordId.Value);
+ }}
+ monitorState="PrintService events • spooler estimates";
+ }catch{monitorState="PrintService history unavailable";}
+ try{
+ var rows=Read("SELECT body FROM outbox LIMIT 25");
+ if(rows.Count>0){
+ var codec=new JavaScriptSerializer();
+ var events=rows.Select(b=>codec.DeserializeObject(Encoding.UTF8.GetString(Convert.FromBase64String(b)))).ToArray();
+ var result=codec.Deserialize<Ack>(Encoding.UTF8.GetString(await Request("v1/agents/offline-events/batch",new{events})));
+ foreach(string id in result.accepted.Concat(result.duplicate))if(System.Text.RegularExpressions.Regex.IsMatch(id,"^[A-F0-9]{64}$"))Sql("DELETE FROM outbox WHERE id='"+id+"'");
+ }
+ monitorState+=" • Pending "+Read("SELECT count(*) FROM outbox")[0];
+ }catch{monitorState+=" • Pending sync";}
+ }
+ await Task.Delay(15000);
+ }
+ }
+ class Ack{public string[] accepted,duplicate;}
+ }
+}

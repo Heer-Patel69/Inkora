@@ -22,9 +22,9 @@ partial class InkAgent {
  protected override void OnStart(string[] args){
  stopping=false;
  var credential=Path.Combine(machineRoot,"device.dat");
- key=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(credential),null,DataProtectionScope.LocalMachine));
+ if(File.Exists(credential))key=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(credential),null,DataProtectionScope.LocalMachine));
  simulation=true;
- worker=Task.Run(async ()=>{Journal.Open(machineRoot);await Loop();});
+ worker=Task.Run(async ()=>{Journal.Open(machineRoot);StartBridge();await Task.WhenAll(Loop(),Journal.Observe());});
  worker.ContinueWith(t=>Environment.Exit(1),TaskContinuationOptions.OnlyOnFaulted);
  }
  protected override void OnStop(){stopping=true;RequestAdditionalTime(30000);worker.Wait(25000);}
@@ -39,7 +39,7 @@ partial class InkAgent {
  return 0;
  }catch{MessageBox.Show("Pairing failed. Check the local backend and generate a new code.");return 1;}
  }
- static class Journal {
+ static partial class Journal {
  [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Unicode,ExactSpelling=true)]
  static extern int sqlite3_open16(string file,out IntPtr db);
  [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]

@@ -1302,7 +1302,7 @@ function agentPanel(compact){
  const label=a.online?'Connected':a.paused?'Paused':'Offline'
  const jobs=a.jobs.map(j=>'<div class="order stack">'+row('#'+esc(j.id)+' · '+esc(data.shop.printers[j.printer]?.name),status(j.stage,j.stage!=='Review'))+(j.stage==='Review'?'<p>'+esc(j.reason)+'</p>'+btn('resolvePrint:'+j.id+':'+j.index,'Check output'):'')+'</div>').join('')
  return box('InkOra Agent',row(icon('Monitor',21)+' Windows',status(a.paired?label:'Not paired',a.online))+
- (compact?'':'<a class="outline" download href="/download/InkOraSetup.exe">Download Windows setup · unsigned pilot</a>')+
+ (compact?'':'<a class="outline" download href="/InkoraSetup.exe">Download Windows setup · unsigned pilot</a>')+
  (a.devices||[]).map(d=>row(esc(d.kind||'PC')+' · '+esc(d.device),btn('removePC:'+d.device,'Disconnect','outline'))).join('')+
  (a.device?row(esc(a.kind||'Windows')+' · '+esc(a.device),esc(a.version||'Pending'))+row('Last seen',a.lastSeen?date(a.lastSeen):'Waiting')+row('Printer slots configured',data.shop.printers.length):'')+
  (a.paired?row(a.physical?'Windows print queue':'Demo · No paper used',a.count+' groups processed'):'<p>Open InkOraAgent.exe on your shop PC, then pair it using the tray menu.</p>')+jobs+

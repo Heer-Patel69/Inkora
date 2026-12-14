@@ -507,32 +507,24 @@ const server=http.createServer(async(req,res)=>{
  const host=req.headers.host
  check(['127.0.0.1:'+port,'localhost:'+port].includes(host),'Local preview only',403)
  const url=new URL(req.url,'http://'+host), path=url.pathname
- if(path==='/download/InkOraSetup.exe'){
- res.setHeader('Content-Disposition','attachment; filename="InkOraSetup.exe"')
+ if(path==='/download/InkoraSetup.exe'){
+ res.setHeader('Content-Disposition','attachment; filename="InkoraSetup.exe"')
  return send(fs.readFileSync('agent/InkOraSetup.exe'),'application/octet-stream')
  }
- if(path==='/download/InkOraAgent.exe'){
- res.setHeader('Content-Disposition','attachment; filename="InkOraAgent.exe"')
- return send(fs.readFileSync('agent/InkOraAgent.exe'),'application/octet-stream')
- }
- if(path==='/download/InkOra-Windows-Agent.zip'){
- res.setHeader('Content-Disposition','attachment; filename="InkOra-Windows-Agent.zip"')
- return send(ownerService.getPortableAgentZip(__dirname),'application/zip')
- }
+ if(path.startsWith('/download/')){res.statusCode=404;return send({error:'Use InkoraSetup.exe'})}
  if(path==='/agent-version')return send('InkOra Agent 1','text/plain')
  if(path==='/icons.js')return send('window.icons='+JSON.stringify(icons),'text/javascript')
  if(path==='/v1/agents/update-manifest'&&req.method==='GET'){
   const sha=p=>fs.existsSync(p)?crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'):''
   const payload={
-   version:'0.4.0',
+   version:'0.4.1',
    channel:'pilot',
    heartbeatIntervalSeconds:60,
    staleThresholdSeconds:90,
    minPollIntervalMs:5000,
    idleRestartRequired:true,
-   rollbackSupported:true,
-   setup:{url:'/download/InkOraSetup.exe',sha256:sha('agent/InkOraSetup.exe')},
-   tray:{url:'/download/InkOraAgent.exe',sha256:sha('agent/InkOraAgent.exe')},
+   rollbackSupported:false,
+   setup:{url:'/download/InkoraSetup.exe',sha256:sha('agent/InkOraSetup.exe')},
    generatedAt:now()
   }
   const secret=process.env.INKORA_ADMIN||'inkora-manifest-dev'
@@ -550,6 +542,19 @@ const server=http.createServer(async(req,res)=>{
    check(tries.length<12,'Wait one minute before retrying.',429);attempts.set('pair-local',[...tries,now()])
    const out=transact(()=>agent.dispatch(state,secret,b,'pair',finishClaim,compatible))
    return send({...out,heartbeatIntervalSeconds:60,pollIntervalMs:5000,correlationId})
+  }
+
+  if(sub==='shop-summary'){
+   const [s,w]=agent.auth(state,secret)
+   if(typeof b.pc==='string')w.pc=b.pc.slice(0,64)
+   if(Array.isArray(b.local))w.local=b.local.slice(0,40).map(x=>({name:String(x.name).slice(0,100),status:String(x.status).slice(0,50)}))
+   const pcs=agent.devices(state,s.id).map(d=>[d.device,d.pc||'Unknown',d.device===w.device?'This PC':'Remote',agent.online(d)?'Online':'Offline',d.seen?new Date(d.seen).toISOString():'Never',d.version||'Unknown',String(d.local?.length??'?')])
+   const printers=s.printers.map(p=>[p.name,p.active?'Enabled':'Disabled',p.job?'Busy':'Unknown'])
+   const jobs=state.orders.filter(o=>o.shop===s.id&&o.paid).flatMap(o=>o.groups.map((g,i)=>[o.id,o.source||'Online',g.done?'Completed':o.status,String(g.pages??'?'),String(g.copies),new Date(o.paid).toISOString(),o.status==='Refunded'?'Refunded':'Paid',s.printers[g.printer]?.name||'Unassigned',String(g.colour??'?')]))
+   for(const e of db.prepare('SELECT * FROM offline_events WHERE shop_id=? ORDER BY observed_at DESC LIMIT 500').all(s.id))jobs.push([e.id,'Offline',e.status,String(e.pages),String(e.copies),new Date(e.observed_at).toISOString(),e.status==='Detected'?'Unrecorded':'Manual',e.printer_id||'Unknown',e.color===1?String(e.pages):e.color===0?'0':'?'])
+   const faults=agent.status(state,s).jobs.filter(j=>j.stage==='Review').map(j=>[j.id,s.printers[j.printer]?.name||'Unknown','Check output before retry','Unknown'])
+   for(const d of agent.devices(state,s.id))if(agent.online(d))for(const p of d.local||[])if(/offline|error|jam|paper out|fault/i.test(p.status))faults.push([d.pc,p.name,p.status,'Unknown'])
+   return send({shop:s.name,cap:s.agentCap===null?'Unlimited':String(s.agentCap||1),pcs,printers,jobs:jobs.sort((a,b)=>b[5].localeCompare(a[5])).slice(0,500),faults})
   }
   if(sub==='heartbeat'){
    const [s,w]=agent.auth?agent.auth(state,secret):(() => {throw Object.assign(Error('Agent auth unavailable'),{status:500})})()
@@ -587,7 +592,7 @@ const server=http.createServer(async(req,res)=>{
    const events=Array.isArray(b.events)?b.events:[]
    check(events.length<=100,'Maximum 100 events per batch.')
    const results=transact(()=>events.map(ev=>ownerService.ingestOfflineEvent(db,s,{...ev,deviceId:w.device},now)))
-   return send({ok:true,shopId:s.id,processed:results.length,results,correlationId})
+   return send({ok:true,shopId:s.id,processed:results.length,results,accepted:results.filter(x=>!x.deduplicated).map(x=>x.event.event_id),duplicate:results.filter(x=>x.deduplicated).map(x=>x.event.event_id),rejected:[],correlationId})
   }
   check(false,'Unknown agent endpoint',404)
  }

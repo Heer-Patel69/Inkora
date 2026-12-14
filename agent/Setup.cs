@@ -35,23 +35,28 @@ class Setup {
  foreach(var e in a.Entries)using(var s=e.Open())s.CopyTo(Stream.Null);
  return a.GetEntry("InkOraAgent.exe")!=null&&a.GetEntry("pdfium.dll")!=null?0:1;}
  }
- if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
- if(args.Length>0)return 2;
- if(MessageBox.Show("InkOra Windows x64 pilot\n\nInstall a background service with automatic startup and recovery, or remove it. Administrator approval is needed. Keep the local InkOra backend running. No physical prints in service mode.","InkOra Setup",MessageBoxButtons.OKCancel)!=DialogResult.OK)return 2;
- Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--manage"){UseShellExecute=true,Verb="runas"});return 0;
- }
+ Application.EnableVisualStyles();
+ if(args.Length==0){Application.Run(new Wizard());return 0;}
+ if(args.Length==2&&args[0]=="--capture"){var f=new Wizard();f.Shown+=(a,b)=>{using(var pic=new System.Drawing.Bitmap(f.Width,f.Height)){f.DrawToBitmap(pic,new System.Drawing.Rectangle(0,0,f.Width,f.Height));pic.Save(args[1]);}f.Close();};Application.Run(f);return 0;}
+ if(args.Length!=2||!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)||!(args[0]=="--install"||args[0]=="--remove"))return 2;
+ var user=new SecurityIdentifier(args[1]);
  bool exists=false;
  foreach(var s in ServiceController.GetServices())if(s.ServiceName==name)exists=true;
  if(exists){
- if(MessageBox.Show("Remove the InkOra pilot service? Finish jobs first. Revoke the device in the dashboard. Diagnostic history is retained.","InkOra",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 2;
  using(var s=new ServiceController(name)){if(s.Status!=ServiceControllerStatus.Stopped){s.Stop();s.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(45));}}
+ if(args[0]=="--install"){
+ string backup=install+".backup-"+Guid.NewGuid().ToString("N");
+ try{Directory.Move(install,backup);Directory.CreateDirectory(install);Extract(install);File.WriteAllText(Path.Combine(data,"operator.sid"),user.Value);Wizard.Links(true);Sc("start "+name);return 0;}
+ catch{if(Directory.Exists(backup)){if(Directory.Exists(install))Directory.Move(install,install+".failed-"+Guid.NewGuid().ToString("N"));Directory.Move(backup,install);}Sc("start "+name);throw;}
+ }
+ Wizard.Links(false);
  Sc("delete "+name);
  File.Delete(Path.Combine(data,"device.dat"));
  foreach(var file in new[]{"InkOraAgent.exe","pdfium.dll"})File.Delete(Path.Combine(install,file));
  ArchiveFolders();
  MessageBox.Show("Service removed. Local history and license notices retained.");return 0;
  }
- if(MessageBox.Show("Install InkOra as an automatic Local Service? Windows 10/11 x64 pilot. Use a shop pairing code from localhost:4178. No real printing.","InkOra",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 2;
+ if(args[0]=="--remove")return 2;
  if(Directory.Exists(data))throw new Exception("Archive the existing InkOraPilot data folder before reinstalling.");
  var acl=new DirectorySecurity();acl.SetAccessRuleProtection(true,false);
  foreach(var sid in new[]{WellKnownSidType.BuiltinAdministratorsSid,WellKnownSidType.LocalSystemSid,WellKnownSidType.LocalServiceSid}){
@@ -60,12 +65,12 @@ class Setup {
  Directory.CreateDirectory(install);Extract(install);
  Directory.CreateDirectory(data,acl);
  var exe=Path.Combine(install,"InkOraAgent.exe");
- try{Run(exe,"--provision");}catch{ArchiveFolders();throw;}
+ File.WriteAllText(Path.Combine(data,"operator.sid"),user.Value);
  Sc("create "+name+" binPath= \"\\\""+exe+"\\\" --service\" start= auto obj= \"NT AUTHORITY\\LocalService\" DisplayName= \"InkOra Pilot Agent\"");
  Sc("failure "+name+" reset= 86400 actions= restart/10000/restart/30000/restart/60000");
  Sc("start "+name);
  using(var s=new ServiceController(name))s.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(30));
- MessageBox.Show("InkOra service started. Check the connection in Device setup.");return 0;
- }catch(Exception e){MessageBox.Show(e.Message,"InkOra Setup");return 1;}
+ Wizard.Links(true);return 0;
+ }catch(Exception e){if(args.Length>0&&args[0]=="--capture")return 7;MessageBox.Show(e.Message,"InkOra Setup");return 1;}
  }
 }

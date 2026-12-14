@@ -64,7 +64,7 @@ partial class InkAgent:ApplicationContext {
  icon.Text="InkOra | "+msg.Substring(0,Math.Min(48,msg.Length));
  }
  static async Task<byte[]> Request(string op,object body){
- using(var req=new HttpRequestMessage(HttpMethod.Post,host+"agent/"+op)){
+ using(var req=new HttpRequestMessage(HttpMethod.Post,host+(op.StartsWith("v1/")?op:"agent/"+op))){
  req.Headers.Add("X-InkOra","agent");
  if(key!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
  req.Content=new StringContent(new JavaScriptSerializer().Serialize(body),Encoding.UTF8,"application/json");
@@ -143,7 +143,7 @@ partial class InkAgent:ApplicationContext {
  if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
- var j=await Call("poll",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.0",kind=asService?"Service":"Tray"});
+ var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.1",kind=asService?"Service":"Tray"});
  connected=j;
  wait=4500+new Random().Next(1001);
  if(j.ticket!=null){
@@ -210,6 +210,8 @@ partial class InkAgent:ApplicationContext {
  try{ProcessPdf(new Job{copies=1,colour=new bool[]{false,true}},File.ReadAllBytes(args[1]));return 0;}
  catch(Exception e){File.WriteAllText(args[1]+".error",e.ToString());return 1;}
  }
+ if(args.Length>0&&args[0]=="--legacy-tray"&&File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"InkOraPilot","InkOraAgent.exe")))return 2;
+ if(args.Length==0||args[0]=="--desktop"||args[0]=="--capture")return Desktop.Run(args);
  bool first;
  using(var guard=new Mutex(true,@"Local\InkOraAgent4178",out first)){
  if(!first)return 2;

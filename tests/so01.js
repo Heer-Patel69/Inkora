@@ -55,24 +55,14 @@ test.after(() => {
   db.close()
 })
 
-test('Desktop Agent downloads (Setup EXE, Tray EXE, Portable ZIP) and pairing', async () => {
-  const setupRes = await fetch(host + '/download/InkOraSetup.exe')
+test('Desktop Agent downloads (unified installer only) and pairing', async () => {
+  const setupRes = await fetch(host + '/download/InkoraSetup.exe')
   assert.equal(setupRes.status, 200)
   const setupBuf = Buffer.from(await setupRes.arrayBuffer())
   assert.equal(setupBuf.subarray(0, 2).toString('ascii'), 'MZ')
 
-  const exeRes = await fetch(host + '/download/InkOraAgent.exe')
-  assert.equal(exeRes.status, 200)
-  const exeBuf = Buffer.from(await exeRes.arrayBuffer())
-  assert.equal(exeBuf.subarray(0, 2).toString('ascii'), 'MZ')
-
-  const zipRes = await fetch(host + '/download/InkOra-Windows-Agent.zip')
-  assert.equal(zipRes.status, 200)
-  const zipBuf = Buffer.from(await zipRes.arrayBuffer())
-  assert.equal(zipBuf.subarray(0, 2).toString('ascii'), 'PK')
-  assert.ok(zipBuf.includes(Buffer.from('InkOraAgent.exe')))
-  assert.ok(zipBuf.includes(Buffer.from('pdfium.dll')))
-
+  assert.deepEqual(setupBuf,require('fs').readFileSync('agent/InkOraSetup.exe'))
+  for(const p of ['InkOraAgent.exe','InkOra-Windows-Agent.zip'])assert.equal((await fetch(host+'/download/'+p)).status,404)
   const dlPage = await (await fetch(host + '/download')).text()
   assert.equal(dlPage.includes('InkOra'), true)
 })

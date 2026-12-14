@@ -10,7 +10,7 @@ const worker=(state,id)=>{const all=devices(state,id);return all.find(online)||a
 const issues=(state,id)=>Object.values(state.claims||{}).filter(c=>c.shop===id)
 function status(state,s){
  const w=worker(state,s.id)
- return {devices:devices(state,s.id).map(({device,kind,seen,count})=>({device,kind,seen,count})),version:w?.version,device:w?.device,kind:w?.kind,lastSeen:w?.seen,paired:!!w,online:online(w),physical:!!w?.physical,paused:!!w?.paused,count:w?.count||0,
+ return {devices:devices(state,s.id).map(d=>({device:d.device,kind:d.kind,seen:d.seen,count:d.count,pc:d.pc,version:d.version,online:online(d),local:d.local})),version:w?.version,device:w?.device,kind:w?.kind,lastSeen:w?.seen,paired:!!w,online:online(w),physical:!!w?.physical,paused:!!w?.paused,count:w?.count||0,
  jobs:issues(state,s.id).map(c=>({id:c.id,index:c.index,stage:c.stage,printer:c.printer,reason:c.reason}))}
 }
 function pair(state,id,secret){
