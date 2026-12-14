@@ -7,6 +7,7 @@ const planService=require('./plan-service')
 const adminService=require('./admin-service')
 const ownerService=require('./owner-service')
 const customerService=require('./customer-service')
+const partnerService=require('./partner-service')
 const http=require('node:http'), fs=require('node:fs'), crypto=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
@@ -173,6 +174,7 @@ function creditPartner(s,kind,amount){
 function handle(path,b,user,sid,buf,pages){
  const shopActor=ownerService.resolveShopActor(db,state,user),s=shopActor?.shop
  const adminCtx=adminService.resolveAdminContext(db,user),admin=!!adminCtx
+ const partnerCtx=partnerService.resolvePartnerContext(db,state,user)
  const o=state.orders.find(x=>x.id===b.id)
  const own=o&&user.phone&&o.sid===sid
  const owner=o&&s&&o.shop===s.id
@@ -191,28 +193,26 @@ function handle(path,b,user,sid,buf,pages){
   const canPartners=adminCtx&&adminCtx.permissions.includes('partners:read')
   const canShops=adminCtx&&adminCtx.permissions.includes('shops:read')
   const canAudit=adminCtx&&adminCtx.permissions.includes('audit:read')
-  return {catalog:state.catalog,publishedCatalog:planService.getPublishedCatalog(db),agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
+  return {catalog:state.catalog,publishedCatalog:planService.getPublishedCatalog(db),agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
  orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
  queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
  tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.sid===sid).map(({phone,sid,...t})=>t),
  directory:canShops?state.shops:undefined,audit:canAudit?state.audit.slice(0,100):undefined}
  }
  if(path==='partner'){
- const name=String(b.name||'').trim(),city=String(b.city||'').trim(),email=String(b.email||'').trim().toLowerCase()
- check(name.length>=2&&name.length<=65&&city.length>=2&&city.length<=70&&email.length<=120&&/^[^ @]+@[^ @]+[.][^ @]+$/.test(email),'Enter a name, city and valid email.')
- state.partners??=[]
- if(!state.partners.some(p=>p.email===email))state.partners.unshift({name,city,email,time:now(),id:uid(),status:'Pending'})
- return {}
+ return partnerService.applyPartnerApplication(db,state,b,now)
+ }
+ if(path==='partnerLogin'){
+ return partnerService.partnerLogin(db,state,user,b,now)
+ }
+ if(path==='partnerLogout'){
+ return partnerService.partnerLogout(db,user,now)
  }
  if(path==='partnerDecision'){
  adminService.requireAdmin(adminCtx,'partners:write')
- const p=state.partners?.find(p=>p.id===b.id)
- check(p&&['Approved','Declined'].includes(b.status))
- const before={status:p.status,code:p.code||null}
- if(b.status==='Approved'&&!p.code)p.code=uid().slice(0,10).toUpperCase()
- p.status=b.status;audit('Partner '+b.status)
- recordAudit(db,{actor:adminCtx.actor,actorRole:adminCtx.role,action:'partner.'+b.status.toLowerCase(),targetType:'partner',targetId:p.id,reason:b.reason||'Partner decision',before,after:{status:p.status,code:p.code||null},createdAt:now()})
- return {}
+ const out=partnerService.partnerDecision(db,state,b.id,b,adminCtx,now)
+ audit('Partner '+b.status)
+ return out
  }
  if(path==='review'){
  check(own&&o.status==='Collected','Collect your order first.',403)
@@ -245,9 +245,11 @@ function handle(path,b,user,sid,buf,pages){
  m=shop(slug,String(b.name).slice(0,60),String(b.address).slice(0,100),b.pin,null,200,1000,null,null,null,c.login)
  const ref=String(b.partnerCode||'').trim().toUpperCase()
  if(ref){
+ partnerService.syncLegacyPartners(db,state)
  const partner=state.partners?.find(p=>p.code===ref&&p.status==='Approved')
  check(partner&&partner.email.toLowerCase()!==c.login.toLowerCase(),'Enter an approved partner code from another account.')
  m.referrer=partner.id
+ db.prepare('INSERT OR IGNORE INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at) VALUES(?,?,0,NULL,?,?)').run(m.id,partner.id,'registration',now())
  }
  m.until=now()+30*day;m.needsDevice=true;state.shops.push(m)
  }
@@ -405,11 +407,17 @@ function handle(path,b,user,sid,buf,pages){
   const agentCap=ver.entitlements.unlimitedAgents?null:ver.entitlements.maxAgents+q.extra_agents
   check(slots===null||s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
   check(agentCap===null||agent.devices(state,s.id).length<=agentCap,'Disconnect extra PCs before switching.')
+  if(b.event&&s.billing.some(x=>x.event===b.event))return {}
+  const isFirstPaid=!s.billing.length
+  const prevCycle=String(s.billing.at(-1)?.cycle||'').toLowerCase()
+  const isUpgradeFromMonthly=!isFirstPaid&&prevCycle==='monthly'&&['yearly','lifetime'].includes(q.cycle)
   const dur=q.cycle==='day_pass'?day:q.cycle==='yearly'?365*day:q.cycle==='lifetime'?36500*day:30*day
   s.slots=slots;s.agentCap=agentCap;s.plan=ver.name.en;s.until=q.cycle==='lifetime'?now()+dur:Math.max(now(),s.until)+dur
-  s.billing.push({time:now(),amount:q.amount_paise,cycle:q.cycle,event:b.event||uid(),snapshot:{id:q.plan_id,version:ver.versionNumber,extra:q.extra_printers}})
+  const payEvent=b.event||('quote:'+q.id)
+  s.billing.push({time:now(),amount:q.amount_paise,cycle:q.cycle,event:payEvent,snapshot:{id:q.plan_id,version:ver.versionNumber,extra:q.extra_printers}})
   db.prepare("UPDATE billing_quotes SET status='used' WHERE id=?").run(q.id)
   planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:q.plan_id,planVersionId:q.plan_version_id,cycle:q.cycle,amountPaise:q.amount_paise,extraPrinters:q.extra_printers,extraAgents:q.extra_agents,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_quote:'+q.id})
+  partnerService.recordSubscriptionCommission(db,state,s,{sourcePaymentId:payEvent,planId:q.plan_id,cycle:q.cycle,amountPaise:q.amount_paise,isFirstPaid,isUpgradeFromMonthly,nowFn:now})
  }else{
   const name=({Basic:'Cyan',Plus:'Magenta'})[b.plan]||b.plan,p=state.catalog.plans.find(x=>x.name===name)
   const cycle=b.cycle||'Monthly'
@@ -420,15 +428,17 @@ function handle(path,b,user,sid,buf,pages){
   const slots=p.printers===null?null:p.printers+b.extra
   check(slots===null||s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
   check(p.agents===null||agent.devices(state,s.id).length<=p.agents,'Disconnect extra PCs before switching.')
-  const first=!s.billing.length
+  const isFirstPaid=!s.billing.length
+  const prevCycle=String(s.billing.at(-1)?.cycle||'').toLowerCase()
+  const cycleLower=cycle.toLowerCase()
+  const isUpgradeFromMonthly=!isFirstPaid&&prevCycle==='monthly'&&['yearly','lifetime'].includes(cycleLower)
   s.slots=slots;s.agentCap=p.agents;s.plan=name;s.until=Math.max(now(),s.until)+(cycle==='Monthly'?30:365)*day
   const amount=p[cycle]+state.catalog.extraPrinter*b.extra
-  s.billing.push({time:now(),amount,cycle,event:b.event||uid(),snapshot:{...p,version:state.catalog.version,extra:b.extra}})
+  const payEvent=b.event||uid()
+  s.billing.push({time:now(),amount,cycle,event:payEvent,snapshot:{...p,version:state.catalog.version,extra:b.extra}})
   const pid=planService.resolveShopPlanId(db,name),ver=pid?planService.getLatestPublishedVersion(db,pid):null
-  if(ver)planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:pid,planVersionId:ver.id,cycle:cycle.toLowerCase(),amountPaise:amount,extraPrinters:b.extra,extraAgents:0,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_renew'})
-  const n=state.shops.filter(x=>x.referrer===s.referrer&&x.until>now()&&!x.banned&&x.billing.length).length
-  if(first&&cycle==='Monthly')creditPartner(s,'Activation',p.bonus)
-  else if(!first&&cycle===s.billing.at(-2).cycle)creditPartner(s,'Renewal',Math.round(amount*(n>10?15:10)/100))
+  if(ver)planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:pid,planVersionId:ver.id,cycle:cycleLower,amountPaise:amount,extraPrinters:b.extra,extraAgents:0,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_renew'})
+  partnerService.recordSubscriptionCommission(db,state,s,{sourcePaymentId:payEvent,planId:pid||name.toLowerCase(),cycle:cycleLower,amountPaise:amount,isFirstPaid,isUpgradeFromMonthly,nowFn:now})
  }
  }else check(false,'Unknown action',404)
  audit(path);return {}
@@ -510,7 +520,7 @@ const server=http.createServer(async(req,res)=>{
  for await(const c of req){n+=c.length;check(n<=(upload?1e8:5e6),'File or request too large.',413);chunks.push(c)}
  const buf=Buffer.concat(chunks),b=upload?{shop:req.headers['x-inkora-shop']}:JSON.parse(buf.toString()||'{}')
  const pages=upload?await parseFile(buf):null
- if(['otp','verify','admin','staffLogin','acceptInvite'].includes(action)){
+ if(['otp','verify','admin','staffLogin','acceptInvite','partnerLogin'].includes(action)){
  const tries=(attempts.get(sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set(sid,tries)
  }
  transact(tick)
@@ -544,7 +554,22 @@ const server=http.createServer(async(req,res)=>{
    const chunks=[];let n=0
    for await(const c of req){n+=c.length;check(n<=1e6,'Too large',413);chunks.push(c)}
    const raw=Buffer.concat(chunks)
-   return send(transact(()=>adminService.processWebhook(db,state,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
+   return send(transact(()=>{
+    const out=adminService.processWebhook(db,state,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)
+    if(!out.deduplicated){
+     const ev=JSON.parse(raw.toString('utf8')||'{}')
+     if(ev.sourcePaymentId&&['subscription.refunded','refund.processed','chargeback.created'].includes(ev.event)){
+      partnerService.reverseCommissionForPayment(db,state,ev.sourcePaymentId,ev.reason||ev.event,now)
+     }
+    }
+    return out
+   }))
+  }
+  if(path==='/v1/webhooks/payouts'&&req.method==='POST'){
+   const chunks=[];let n=0
+   for await(const c of req){n+=c.length;check(n<=1e6,'Too large',413);chunks.push(c)}
+   const raw=Buffer.concat(chunks)
+   return send(transact(()=>partnerService.processPayoutWebhook(db,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
   }
   if(isMut)check(req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
   let m
@@ -617,6 +642,36 @@ const server=http.createServer(async(req,res)=>{
    const targetShop=b.shopId||sActor?.shop.id
    check(targetShop&&(sActor?.shop.id===targetShop&&sActor.role==='owner'||ctx?.permissions.includes('plans:write')),'Shop owner or Super Admin required',403)
    return send(planService.createBillingQuote(db,state,targetShop,b,now))
+  }
+  // Partner Program & Wallet v1 routes
+  if(path==='/v1/referrals/validate'&&req.method==='POST'){
+   return send(b.bindShop?transact(()=>partnerService.validateAndBindReferral(db,state,user,b,now)):partnerService.validateAndBindReferral(db,state,user,b,now))
+  }
+  if(path==='/v1/partner/apply'&&req.method==='POST'){
+   return send(transact(()=>partnerService.applyPartnerApplication(db,state,b,now)))
+  }
+  if(path==='/v1/partner/login'&&req.method==='POST'){
+   const tries=(attempts.get('plogin:'+sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set('plogin:'+sid,tries)
+   return send(transact(()=>partnerService.partnerLogin(db,state,user,b,now)))
+  }
+  if(path==='/v1/partner/logout'&&req.method==='POST'){
+   return send(transact(()=>partnerService.partnerLogout(db,user,now)))
+  }
+  if(path==='/v1/partner/dashboard'&&req.method==='GET'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send(transact(()=>partnerService.getPartnerDashboard(db,state,pCtx,now)))
+  }
+  if(path==='/v1/partner/shops'&&req.method==='GET'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send({shops:partnerService.getPartnerShops(db,state,pCtx)})
+  }
+  if(path==='/v1/partner/kyc'&&req.method==='POST'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send(transact(()=>partnerService.submitPartnerKycAndBeneficiary(db,pCtx,b,integrations,now)))
+  }
+  if(path==='/v1/partner/withdrawals'&&req.method==='POST'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send(transact(()=>partnerService.requestPartnerWithdrawal(db,state,pCtx,b,integrations,now)))
   }
   // SO-01 Shop Owner Dashboard v1 routes
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/overview$/))&&req.method==='GET'){
@@ -744,7 +799,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(path==='/v1/admin/partners'&&req.method==='GET'){
    adminService.requireAdmin(ctx,'partners:read')
-   return send(adminService.listPartners(db,state))
+   return send(adminService.listPartners(db,state,now))
   }
   if((m=path.match(/^\/(?:v1\/)?admin\/partners\/([^/]+)\/approve$/))&&req.method==='POST'){
    adminService.requireAdmin(ctx,'partners:write')
@@ -753,6 +808,16 @@ const server=http.createServer(async(req,res)=>{
   if((m=path.match(/^\/v1\/admin\/partners\/([^/]+)\/referral$/))&&req.method==='POST'){
    adminService.requireAdmin(ctx,'partners:write')
    return send(transact(()=>adminService.changePartnerReferral(db,state,m[1],b,ctx,now)))
+  }
+  if(path==='/v1/admin/commissions/reverse'&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'finance:write')
+   const reason=String(b.reason||'').trim()
+   check(b.sourcePaymentId&&reason.length>=3,'sourcePaymentId and reversal reason required.')
+   return send(transact(()=>{
+    const reversedIds=partnerService.reverseCommissionForPayment(db,state,b.sourcePaymentId,reason,now)
+    recordAudit(db,{actor:ctx.actor,actorRole:ctx.role,action:'finance.reverse_commission',targetType:'commission',targetId:String(b.sourcePaymentId),reason,requestId:ctx.requestId,after:{reversedIds},createdAt:now()})
+    return {reversedIds}
+   }))
   }
   if(path==='/v1/admin/support'&&req.method==='GET'){
    adminService.requireAdmin(ctx,'support:read')

@@ -581,6 +581,150 @@ const MIGRATIONS = [
         );
       `)
     }
+  },
+  {
+    version: 5,
+    name: '005_partner_program_wallet',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS partners (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          phone TEXT NOT NULL DEFAULT '',
+          email TEXT UNIQUE NOT NULL,
+          city TEXT NOT NULL,
+          college TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'Pending',
+          rejection_reason TEXT NOT NULL DEFAULT '',
+          code TEXT UNIQUE,
+          kyc_status TEXT NOT NULL DEFAULT 'Pending',
+          payout_mode TEXT NOT NULL DEFAULT 'manual',
+          access_hash TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS partner_applications (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          phone TEXT NOT NULL DEFAULT '',
+          email TEXT NOT NULL,
+          city TEXT NOT NULL,
+          college TEXT NOT NULL DEFAULT '',
+          terms_accepted INTEGER NOT NULL DEFAULT 1,
+          status TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS partner_kyc_refs (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          ref_id TEXT NOT NULL,
+          status TEXT NOT NULL,
+          masked_pan TEXT NOT NULL DEFAULT '',
+          verified_at INTEGER,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS referral_codes (
+          code TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS shop_referrals (
+          shop_id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          locked INTEGER NOT NULL DEFAULT 0,
+          locked_at INTEGER,
+          source TEXT NOT NULL DEFAULT 'registration',
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS commission_rule_versions (
+          id TEXT PRIMARY KEY,
+          version INTEGER NOT NULL,
+          activation_cyan_paise INTEGER NOT NULL,
+          activation_magenta_paise INTEGER NOT NULL,
+          activation_yellow_paise INTEGER NOT NULL,
+          tier1_bps INTEGER NOT NULL,
+          tier2_bps INTEGER NOT NULL,
+          tier2_min_shops INTEGER NOT NULL,
+          hold_days INTEGER NOT NULL,
+          min_withdraw_paise INTEGER NOT NULL,
+          upgrade_bonus_paise INTEGER NOT NULL,
+          effective_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS commission_events (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          source_payment_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          rule_version INTEGER NOT NULL,
+          tier_bps_snapshot INTEGER NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          release_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          UNIQUE(source_payment_id, event_type)
+        );
+        CREATE TABLE IF NOT EXISTS wallet_entries (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          direction TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          commission_event_id TEXT,
+          payout_request_id TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS payout_beneficiaries (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          masked_account TEXT NOT NULL,
+          provider_ref TEXT NOT NULL DEFAULT '',
+          verified INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS payout_requests (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          beneficiary_id TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          mode TEXT NOT NULL DEFAULT 'manual',
+          status TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          approved_by TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS payout_attempts (
+          id TEXT PRIMARY KEY,
+          payout_request_id TEXT NOT NULL,
+          idempotency_key TEXT UNIQUE NOT NULL,
+          provider_ref TEXT,
+          status TEXT NOT NULL,
+          error_reason TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS partner_sessions (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          revoked_at INTEGER
+        );
+      `)
+      const t = Date.now()
+      db.prepare(`
+        INSERT OR IGNORE INTO commission_rule_versions(
+          id,version,activation_cyan_paise,activation_magenta_paise,activation_yellow_paise,
+          tier1_bps,tier2_bps,tier2_min_shops,hold_days,min_withdraw_paise,upgrade_bonus_paise,effective_at
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run('rule_v1', 1, 5000, 20000, 40000, 1000, 1500, 11, 7, 50000, 20000, t)
+    }
   }
 ]
 

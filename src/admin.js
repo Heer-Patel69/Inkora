@@ -246,20 +246,26 @@ function saFinanceHtml(p){
   <div class="saKpi"><small>Refunds</small><strong>${money(p.totals.refundsPaise)}</strong></div>
   <div class="saKpi"><small>Provider switches</small><strong>${p.providerSwitches.razorpay?'Live/Test':'Off'} / ${p.providerSwitches.payouts?'Payouts On':'Payouts Off'}</strong></div>
  </div>
+ <h3>Partner payout requests (${(p.payoutRequests||[]).length})</h3>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
+ ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td>${esc(pr.partner_name||pr.partner_id)}</td><td>${money(pr.amount_paise)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
  <h3>Immutable ledger (latest ${p.ledger.length})</h3>
  <div class="saTableWrap"><table class="saTable"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
  ${p.ledger.slice(0,30).map(l=>`<tr><td>${esc(l.kind)}</td><td>${esc(l.direction)}</td><td>${esc(l.shop_id||'-')}</td><td>${esc(l.order_id||'-')}</td><td>${money(l.amount_paise)}</td><td>${esc(l.source)}</td><td>${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function saPartnersHtml(p){
- return box('Partners & referral attribution',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Partner</th><th>Contact</th><th>Status & Code</th><th>Tier & Shops</th><th>Rewards</th><th>Actions</th></tr></thead><tbody>
- ${p.partners.map(pt=>`<tr><td><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)}</small></td>
- <td><small>${esc(pt.maskedEmail)}</small><br><small>${esc(pt.kycStatus)}</small></td>
+ return box('Partners & referral attribution',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Partner</th><th>KYC & Mode</th><th>Status & Code</th><th>Tier & Shops</th><th>Wallet (Pending / Avail / Paid)</th><th>Actions</th></tr></thead><tbody>
+ ${p.partners.map(pt=>`<tr><td><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)} · ${esc(pt.maskedEmail)}</small></td>
+ <td><small>KYC: ${esc(pt.kycStatus)}</small><br><small>${esc(pt.payoutMode)}</small></td>
  <td>${esc(pt.status)} ${pt.code?'· <b>'+esc(pt.code)+'</b>':''}</td>
  <td>${pt.tierRatePct}% · ${pt.activePayingShops} active / ${pt.referredShops.length} total</td>
- <td>${money(pt.ledgerTotalPaise)}</td>
- <td class="actions">${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saPartner:'+pt.id+':Approved','Approve')+btn('saPartner:'+pt.id+':Declined','Decline'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner applications yet.</td></tr>'}</tbody></table>`+
- (saHasPerm('partners:write')?`<h3>Audited referral override</h3>${form('saRefFix',field('Shop ID','shopId','','required')+field('Approved Partner ID (blank to clear)','partnerId','','')+field('Dispute / audit reason','reason','','required minlength="3"'),'Update attribution')}`:''))
+ <td>${money(pt.wallet?.pendingPaise||0)} / ${money(pt.wallet?.availablePaise||0)} / ${money(pt.wallet?.paidPaise||0)}</td>
+ <td class="actions">${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saPartner:'+pt.id+':Approved','Approve')+btn('saPartner:'+pt.id+':Declined','Decline'):''}${saHasPerm('partners:write')&&pt.status==='Approved'?btn('saPartner:'+pt.id+':Suspended','Suspend'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner applications yet.</td></tr>'}</tbody></table></div>`+
+ `<h3>Pending payout requests (${(p.pendingPayouts||[]).length})</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Request ID</th><th>Partner</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+ ${(p.pendingPayouts||[]).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td><small>${esc(pr.partner_id)}</small></td><td>${money(pr.amount_paise)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="5">No pending partner payout requests.</td></tr>'}</tbody></table></div>`+
+ (saHasPerm('partners:write')?`<h3>Audited referral override</h3>${form('saRefFix',field('Shop ID','shopId','','required')+field('Approved Partner ID (blank to clear)','partnerId','','')+field('Dispute / audit reason','reason','','required minlength="3"'),'Update attribution')}`:'')+
+ (saHasPerm('finance:write')?`<h3>Reverse commission on refunded payment</h3>${form('saReverseComm',field('Source payment event ID','sourcePaymentId','','required')+field('Refund / chargeback reason','reason','','required minlength="3"'),'Reverse commission')}`:''))
 }
 
 function saSupportHtml(p){
@@ -411,6 +417,10 @@ async function handleAdminAction(key,i,j){
  }
  if(key==='saPartner'){
   modal('Partner decision',form('saPartnerForm','<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="status" value="'+esc(j)+'">'+field('Audit reason','reason','','required minlength="3"'),'Confirm '+esc(j)))
+  return true
+ }
+ if(key==='saPayoutDecision'){
+  modal('Partner payout '+esc(j),form('saPayoutDecisionForm','<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="status" value="'+esc(j)+'">'+field('Audit reason','reason','','required minlength="3"'),'Confirm '+esc(j)))
   return true
  }
  if(key==='saTicketEdit'){

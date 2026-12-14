@@ -879,7 +879,8 @@ function inclusions(i){
 function access(merchant,reg,allowSwitch,emp=false){
  const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
  const title=emp?'Employee invite sign in':merchant?(reg?'Register your shop':'Shop owner sign in'):'Sign in to InkOra'
- const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode','','maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"'):''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
+ const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
+ const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode',refPreset,'maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"'):''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
  return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant||emp?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant||emp?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
  ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
  <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Orders are private to this browser session. No OTP required.</small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
@@ -922,10 +923,6 @@ function revealInk(){
  e.target.animate([{opacity:0,transform:'translateY(24px)'},{opacity:1,transform:'translateY(0)'}],{duration:590,easing:'ease-out'})
  }))
  $$('.steps,.voices,.joinInk,.ownerBanner,.faqs').forEach(el=>observer.observe(el))
-}
-function partnerPage(){
- return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · Partner pilot</div><h1>Help local print shops go online.</h1><p>Your role is setup only. Help each new shop configure its rates, printer and QR code.</p></div><img src="/press.svg" alt=""></section>
- ${benefits()}${journey(true)}<div id="partnerApply" class="partnerApply">${box('Partner application',form('partner','<p>Local pilot only. Use test details. Rewards are simulated. No cash is paid in this demo.</p>'+field('Your name','name','','required minlength="2" maxlength="65"')+field('City','city','','required minlength="2" maxlength="70"')+field('Email address','email','','required type="email" maxlength="120"'),'Submit application'))}</div>`
 }
 function partnerInbox(){
  return box('Partner applications',(data.partners||[]).map(p=>'<div class="stack">'+row(esc(p.name)+' · '+esc(p.city),esc(p.status))+esc(p.email)+(p.code?row("Partner code",esc(p.code))+row("Demo rewards",money((p.ledger||[]).reduce((n,e)=>n+e.amount,0))):"")+(p.status==='Pending'?'<div class="actions">'+btn('decision:'+p.id+':Approved','Approve')+btn('decision:'+p.id+':Declined','Decline')+'</div>':'')+'</div>').join('')||'No applications yet.')
@@ -1614,20 +1611,26 @@ function saFinanceHtml(p){
   <div class="saKpi"><small>Refunds</small><strong>${money(p.totals.refundsPaise)}</strong></div>
   <div class="saKpi"><small>Provider switches</small><strong>${p.providerSwitches.razorpay?'Live/Test':'Off'} / ${p.providerSwitches.payouts?'Payouts On':'Payouts Off'}</strong></div>
  </div>
+ <h3>Partner payout requests (${(p.payoutRequests||[]).length})</h3>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
+ ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td>${esc(pr.partner_name||pr.partner_id)}</td><td>${money(pr.amount_paise)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
  <h3>Immutable ledger (latest ${p.ledger.length})</h3>
  <div class="saTableWrap"><table class="saTable"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
  ${p.ledger.slice(0,30).map(l=>`<tr><td>${esc(l.kind)}</td><td>${esc(l.direction)}</td><td>${esc(l.shop_id||'-')}</td><td>${esc(l.order_id||'-')}</td><td>${money(l.amount_paise)}</td><td>${esc(l.source)}</td><td>${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function saPartnersHtml(p){
- return box('Partners & referral attribution',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Partner</th><th>Contact</th><th>Status & Code</th><th>Tier & Shops</th><th>Rewards</th><th>Actions</th></tr></thead><tbody>
- ${p.partners.map(pt=>`<tr><td><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)}</small></td>
- <td><small>${esc(pt.maskedEmail)}</small><br><small>${esc(pt.kycStatus)}</small></td>
+ return box('Partners & referral attribution',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Partner</th><th>KYC & Mode</th><th>Status & Code</th><th>Tier & Shops</th><th>Wallet (Pending / Avail / Paid)</th><th>Actions</th></tr></thead><tbody>
+ ${p.partners.map(pt=>`<tr><td><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)} · ${esc(pt.maskedEmail)}</small></td>
+ <td><small>KYC: ${esc(pt.kycStatus)}</small><br><small>${esc(pt.payoutMode)}</small></td>
  <td>${esc(pt.status)} ${pt.code?'· <b>'+esc(pt.code)+'</b>':''}</td>
  <td>${pt.tierRatePct}% · ${pt.activePayingShops} active / ${pt.referredShops.length} total</td>
- <td>${money(pt.ledgerTotalPaise)}</td>
- <td class="actions">${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saPartner:'+pt.id+':Approved','Approve')+btn('saPartner:'+pt.id+':Declined','Decline'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner applications yet.</td></tr>'}</tbody></table>`+
- (saHasPerm('partners:write')?`<h3>Audited referral override</h3>${form('saRefFix',field('Shop ID','shopId','','required')+field('Approved Partner ID (blank to clear)','partnerId','','')+field('Dispute / audit reason','reason','','required minlength="3"'),'Update attribution')}`:''))
+ <td>${money(pt.wallet?.pendingPaise||0)} / ${money(pt.wallet?.availablePaise||0)} / ${money(pt.wallet?.paidPaise||0)}</td>
+ <td class="actions">${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saPartner:'+pt.id+':Approved','Approve')+btn('saPartner:'+pt.id+':Declined','Decline'):''}${saHasPerm('partners:write')&&pt.status==='Approved'?btn('saPartner:'+pt.id+':Suspended','Suspend'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner applications yet.</td></tr>'}</tbody></table></div>`+
+ `<h3>Pending payout requests (${(p.pendingPayouts||[]).length})</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Request ID</th><th>Partner</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+ ${(p.pendingPayouts||[]).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td><small>${esc(pr.partner_id)}</small></td><td>${money(pr.amount_paise)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="5">No pending partner payout requests.</td></tr>'}</tbody></table></div>`+
+ (saHasPerm('partners:write')?`<h3>Audited referral override</h3>${form('saRefFix',field('Shop ID','shopId','','required')+field('Approved Partner ID (blank to clear)','partnerId','','')+field('Dispute / audit reason','reason','','required minlength="3"'),'Update attribution')}`:'')+
+ (saHasPerm('finance:write')?`<h3>Reverse commission on refunded payment</h3>${form('saReverseComm',field('Source payment event ID','sourcePaymentId','','required')+field('Refund / chargeback reason','reason','','required minlength="3"'),'Reverse commission')}`:''))
 }
 
 function saSupportHtml(p){
@@ -1781,6 +1784,10 @@ async function handleAdminAction(key,i,j){
   modal('Partner decision',form('saPartnerForm','<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="status" value="'+esc(j)+'">'+field('Audit reason','reason','','required minlength="3"'),'Confirm '+esc(j)))
   return true
  }
+ if(key==='saPayoutDecision'){
+  modal('Partner payout '+esc(j),form('saPayoutDecisionForm','<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="status" value="'+esc(j)+'">'+field('Audit reason','reason','','required minlength="3"'),'Confirm '+esc(j)))
+  return true
+ }
  if(key==='saTicketEdit'){
   modal('Update support ticket',form('saTicketForm','<input type="hidden" name="id" value="'+esc(i)+'">'+select('status',['Open','Answered','Resolved','Escalated'],'Answered')+select('priority',['Low','Normal','High','Urgent'],'Normal')+field('Category','category','General')+field('Reply to shop/customer','reply','','')+field('Internal note','note','',''),'Save ticket'))
   return true
@@ -1833,6 +1840,236 @@ for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કર�
  const [k,...v]=row.split('|');dictionary.set(k,v)
 }
 
+function partnerQrSvg(code) {
+  const txt = String(code || 'INKORA')
+  let cells = ''
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 7; x++) {
+      const ch = txt.charCodeAt((y * 7 + x) % txt.length)
+      const border = (x < 2 && y < 2) || (x > 4 && y < 2) || (x < 2 && y > 4)
+      const on = border || ((ch + x * 3 + y * 5) % 2 === 0)
+      if (on) cells += `<rect x="${8 + x * 8}" y="${8 + y * 8}" width="7" height="7" rx="1" fill="#16191d"/>`
+    }
+  }
+  return `<svg width="72" height="72" viewBox="0 0 72 72" aria-label="Referral QR for ${esc(txt)}" style="background:#fff;border:1px solid #d7dde5;border-radius:10px;flex-shrink:0">${cells}</svg>`
+}
+
+function partnerPage() {
+  const portalBanner = data.partner
+    ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
+    : `<div class="panel row"><div><strong>${tr('Already an InkOra partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
+
+  return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · ${tr('Partner Program')}</div><h1>Help local print shops go online.</h1><p>Your role is setup only. Help each new shop configure its rates, printer and QR code.</p><div class="actions">${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a></div></div><img src="/press.svg" alt=""></section>
+  ${portalBanner}
+  ${box(tr('Commission & payout rules'), `
+   <div class="saKpis">
+    <div class="saKpi"><small>${tr('First paid monthly activation')}</small><strong>Cyan ₹50 · Magenta ₹200 · Yellow ₹400</strong></div>
+    <div class="saKpi"><small>${tr('Renewal rate (1–10 / 11+ active shops)')}</small><strong>10% / 15%</strong></div>
+    <div class="saKpi"><small>${tr('Monthly → Yearly / Lifetime upgrade')}</small><strong>₹200 ${tr('bonus')} + 10%</strong></div>
+    <div class="saKpi"><small>${tr('Hold & minimum withdrawal')}</small><strong>7 ${tr('days')} · ₹500</strong></div>
+   </div>
+   <p><small>${tr('₹29 Day pass earns ₹0 commission. Customer data, uploaded files, and shop printing revenue remain strictly private.')}</small></p>
+  `)}
+  ${benefits()}${journey(true)}
+  <div id="partnerApply" class="partnerApply">${box('Partner application', form('partner',
+    `<p>${tr('Apply to receive a referral code once Super Admin approves your account. Pending partners cannot generate active referrals.')}</p>` +
+    field('Your name', 'name', '', 'required minlength="2" maxlength="65"') +
+    field(tr('Mobile number (+91)'), 'phone', '', 'inputmode="numeric" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile"') +
+    field('Email address', 'email', '', 'required type="email" maxlength="120"') +
+    field('City', 'city', '', 'required minlength="2" maxlength="70"') +
+    field(tr('Campus / Organization (optional)'), 'college', '', 'maxlength="80"') +
+    field(tr('Portal passcode (min 6 chars)'), 'passcode', '', 'type="password" required minlength="6" autocomplete="new-password"') +
+    `<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required> ${tr('I agree to InkOra Partner Program rules (no self-referrals, 7-day hold, KYC required for payouts).')}</label>`,
+    'Submit application'
+  ))}</div>`
+}
+
+function partnerPortal() {
+  if (!data.partner) {
+    return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · ${tr('Partner Portal')}</div><h1>${tr('Partner Portal & Wallet')}</h1><p>${tr('Sign in to monitor your referred shops, 7-day hold commissions, KYC status, and withdrawal requests.')}</p></div><img src="/press.svg" alt=""></section>
+    <div class="saSplit">
+     ${box(tr('Partner Sign In'), form('partnerLogin',
+       field('Email address', 'email', '', 'required type="email" autocomplete="email"') +
+       field(tr('Passcode'), 'passcode', '', 'type="password" required minlength="6"'),
+       tr('Sign in to Partner Portal')
+     ))}
+     ${box(tr('New to the Partner Program?'), `<p>${tr('Earn fixed activation rewards on first monthly plan and 10%–15% recurring commission on renewals.')}</p><div class="actions">${link('/partners#partnerApply', tr('Apply as a Partner'), 'dark')}</div>`)}
+    </div>`
+  }
+
+  const d = data.partner
+  const p = d.partner
+  const w = d.wallet
+  const t = d.tier
+  const shopsList = d.shops || []
+  const origin = typeof location !== 'undefined' && location.origin && location.origin !== 'null' ? location.origin : 'http://localhost:4178'
+  const refUrl = p.code ? `${origin}/login/register?ref=${encodeURIComponent(p.code)}` : ''
+  const pendingBanner = p.status !== 'Approved'
+    ? `<div class="saBanner"><strong>${tr('Account status')}: ${esc(p.status)}</strong> · ${tr('Referrals cannot be activated until Super Admin approves your application.')} ${p.rejectionReason ? '(' + esc(p.rejectionReason) + ')' : ''}</div>`
+    : ''
+  const kycNotice = !data.integrations?.kyc
+    ? `<small>${tr('Live KYC provider is disabled in local preview. Verification stays Pending until completed via provider webhook.')}</small>`
+    : ''
+
+  return `<section class="panel row">
+    <div><div class="eyebrow"><i></i> ${tr('Partner Portal')}</div><h1>${esc(p.name)}</h1><small>${esc(p.city)} · ${esc(p.email)}</small></div>
+    <div class="actions">${status(p.status, p.status === 'Approved')}${status('KYC: ' + p.kycStatus, p.kycStatus === 'Verified')}${btn('partnerLogout', tr('Sign out'), 'outline')}</div>
+  </section>
+  ${pendingBanner}
+  <div class="saKpis">
+   <div class="saKpi"><small>${tr('Pending (7-day hold)')}</small><strong>${money(w.pendingPaise)}</strong></div>
+   <div class="saKpi"><small>${tr('Available to withdraw')}</small><strong>${money(w.availablePaise)}</strong></div>
+   <div class="saKpi"><small>${tr('Reserved / Processing')}</small><strong>${money(w.reservedPaise)}</strong></div>
+   <div class="saKpi"><small>${tr('Paid out')} · ${tr('Reversed')}: ${money(w.reversedPaise)}</small><strong>${money(w.paidPaise)}</strong></div>
+  </div>
+  ${box(tr('Referral code & tier progress'), `
+   <div class="saSplit">
+    <div class="stack">
+     <div class="row">${partnerQrSvg(p.code || 'PENDING')}<div class="stack">
+      <div><small>${tr('Referral code')}</small><br><strong style="font-size:1.3rem;letter-spacing:.08em">${esc(p.code || tr('Pending approval'))}</strong></div>
+      ${p.code ? `<small>${esc(refUrl)}</small><div class="actions">${btn('copyRefCode:' + p.code, tr('Copy code'), 'outline')}${btn('copyRefLink:' + refUrl, tr('Copy invite link'), 'outline')}</div>` : ''}
+     </div></div>
+    </div>
+    <div class="stack">
+     ${row(tr('Active paying referred shops'), `${t.activePayingShops} · ${tr('Current renewal rate')}: ${t.currentRenewalRatePct}%`)}
+     <progress max="${t.nextTierThreshold}" value="${Math.min(t.activePayingShops, t.nextTierThreshold)}"></progress>
+     <small>${t.activePayingShops >= t.nextTierThreshold
+       ? tr('15% partner renewal tier active (11+ active paying shops).')
+       : `${t.nextTierThreshold - t.activePayingShops} ${tr('more active paying shops to unlock 15% renewal rate (currently 10%).')}`}</small>
+     <small>${tr('Rule: Day pass ₹29 = ₹0 · Upgrade bonus ₹200 + 10% · Hold 7 days · Min withdrawal ₹500.')}</small>
+    </div>
+   </div>
+  `)}
+  ${box(`${tr('My referred shops')} (${shopsList.length})`, `
+   <p><small>${tr('Referred shop business contact only. Customer personal data, uploaded files, and shop printing revenue remain strictly private.')}</small></p>
+   <div class="saTableWrap"><table class="saTable"><thead><tr><th>${tr('Shop')}</th><th>${tr('Plan')}</th><th>${tr('Status')}</th><th>${tr('Renewal / Expiry')}</th><th>${tr('Business contact')}</th></tr></thead><tbody>
+   ${shopsList.map(s => `<tr><td><strong>${esc(s.name)}</strong><br><small>${esc(s.address)} · ${esc(s.pin)}</small></td><td>${esc(s.plan)}</td><td>${status(s.status, s.status === 'Active')}</td><td>${s.renewalDate ? date(s.renewalDate) : '-'}</td><td><a href="mailto:${esc(s.businessContact)}">${esc(s.businessContact)}</a></td></tr>`).join('') || `<tr><td colspan="5">${tr('No referred shops bound yet.')}</td></tr>`}
+   </tbody></table></div>
+  `)}
+  <div class="saSplit">
+   ${box(tr('KYC & payout beneficiary'), `
+    <p>${row(tr('KYC Status'), status(p.kycStatus, p.kycStatus === 'Verified'))}${row(tr('Payout mode'), esc(p.payoutMode))}</p>
+    ${kycNotice}
+    ${(d.beneficiaries || []).map(b => row(`${esc(b.kind)} · ${esc(b.masked_account)}`, status(b.verified ? tr('Verified') : tr('Pending verification'), !!b.verified))).join('')}
+    ${form('partnerKyc',
+      field(tr('PAN number (optional)'), 'pan', '', 'maxlength="10" placeholder="ABCDE1234F"') +
+      select('kind', ['UPI', 'Bank'], 'UPI') +
+      field(tr('UPI ID or Bank account number'), 'account', '', 'required minlength="4" placeholder="name@upi or account number"'),
+      tr('Save KYC & beneficiary')
+    )}
+   `)}
+   ${box(tr('Withdraw funds'), `
+    <p>${row(tr('Minimum withdrawal'), money(t.minWithdrawPaise))}${row(tr('Available balance'), money(w.availablePaise))}</p>
+    ${form('partnerWithdraw',
+      field(tr('Amount in ₹ (min ₹500)'), 'rupees', Math.max(500, Math.floor(w.availablePaise / 100)), 'type="number" min="500" step="1" required') +
+      ((d.beneficiaries || []).length ? select('beneficiaryId', d.beneficiaries.map(b => b.id), d.beneficiaries[0].id) : ''),
+      tr('Request withdrawal')
+    )}
+    <h3>${tr('Withdrawal history')}</h3>
+    <div class="saTableWrap"><table class="saTable"><thead><tr><th>ID</th><th>${tr('Amount')}</th><th>${tr('Status')}</th><th>${tr('Note')}</th></tr></thead><tbody>
+    ${(d.payouts || []).map(pr => `<tr><td><small>${esc(pr.id)}</small></td><td>${money(pr.amount_paise)}</td><td>${status(pr.status, pr.status === 'Paid')}</td><td><small>${esc(pr.reason)}</small></td></tr>`).join('') || `<tr><td colspan="4">${tr('No withdrawal requests yet.')}</td></tr>`}
+    </tbody></table></div>
+   `)}
+  </div>
+  ${box(tr('Commission ledger events'), `
+   <div class="saTableWrap"><table class="saTable"><thead><tr><th>${tr('Event')}</th><th>${tr('Shop')}</th><th>${tr('Rate snapshot')}</th><th>${tr('Amount')}</th><th>${tr('Status')}</th><th>${tr('Release / Hold')}</th></tr></thead><tbody>
+   ${(d.recentEvents || []).map(ev => `<tr><td>${esc(ev.event_type)}</td><td>${esc(ev.shop_id)}</td><td>${ev.tier_bps_snapshot ? (ev.tier_bps_snapshot / 100) + '%' : tr('Fixed')}</td><td>${money(ev.amount_paise)}</td><td>${status(ev.status, ev.status === 'Available')}</td><td>${date(ev.release_at)}</td></tr>`).join('') || `<tr><td colspan="6">${tr('No commission events yet.')}</td></tr>`}
+   </tbody></table></div>
+  `)}`
+}
+
+async function handlePartnerAction(key, i) {
+  if (key === 'partnerSignInModal') {
+    modal(tr('Partner Sign In'), form('partnerLogin',
+      field('Email address', 'email', '', 'required type="email"') +
+      field(tr('Passcode'), 'passcode', '', 'type="password" required minlength="6"'),
+      tr('Sign in to Partner Portal')
+    ))
+    return true
+  }
+  if (key === 'partnerLogout') {
+    await api('partnerLogout')
+    await sync()
+    render()
+    toast(tr('Signed out'))
+    return true
+  }
+  if (key === 'copyRefCode' || key === 'copyRefLink') {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) await navigator.clipboard.writeText(i).catch(() => {})
+    toast(tr('Copied to clipboard'))
+    return true
+  }
+  return false
+}
+
+async function handlePartnerSubmit(key, b) {
+  if (key === 'partnerLogin') {
+    await api('partnerLogin', b)
+    dialog.close()
+    await sync()
+    go('/partner')
+    toast(tr('Welcome back'))
+    return true
+  }
+  if (key === 'partnerKyc') {
+    const out = await v1Send('/v1/partner/kyc', 'POST', b)
+    await sync()
+    render()
+    toast(`${tr('Saved')} · KYC: ${out.kycStatus}`)
+    return true
+  }
+  if (key === 'partnerWithdraw') {
+    const out = await v1Send('/v1/partner/withdrawals', 'POST', {
+      amountPaise: Math.round(Number(b.rupees) * 100),
+      beneficiaryId: b.beneficiaryId || undefined
+    })
+    await sync()
+    render()
+    toast(`${tr('Requested')} · ${out.status}`)
+    return true
+  }
+  if (key === 'bindReferral') {
+    const out = await v1Send('/v1/referrals/validate', 'POST', { code: b.code, bindShop: true })
+    await sync()
+    render()
+    toast(`${tr('Linked to partner')}: ${out.partnerName}`)
+    return true
+  }
+  if (key === 'saPayoutDecisionForm') {
+    await v1Send('/v1/admin/payouts/' + encodeURIComponent(b.id) + '/approve', 'POST', { status: b.status, reason: b.reason })
+    dialog.close()
+    await saRefresh(true)
+    toast(tr('Payout updated'))
+    return true
+  }
+  if (key === 'saReverseComm') {
+    const out = await v1Send('/v1/admin/commissions/reverse', 'POST', { sourcePaymentId: b.sourcePaymentId, reason: b.reason })
+    await saRefresh(true)
+    toast(`Reversed ${out.reversedIds.length} event(s)`)
+    return true
+  }
+  return false
+}
+
+for (const row of [
+  'Partner Program|પાર્ટનર પ્રોગ્રામ|पार्टनर प्रोग्राम',
+  'Partner Portal|પાર્ટનર પોર્ટલ|पार्टनर पोर्टल',
+  'Partner Portal & Wallet|પાર્ટનર પોર્ટલ અને વોલેટ|पार्टनर पोर्टल और वॉलेट',
+  'Open Partner Portal|પાર્ટનર પોર્ટલ ખોલો|पार्टनर पोर्टल खोलें',
+  'Partner Sign In|પાર્ટનર સાઇન ઇન|पार्टनर साइन इन',
+  'Pending (7-day hold)|બાકી (7-દિવસ હોલ્ડ)|बाकी (7-दिन होल्ड)',
+  'Available to withdraw|ઉપાડવા માટે ઉપલબ્ધ|निकासी के लिए उपलब्ध',
+  'Commission & payout rules|કમિશન અને ચૂકવણીના નિયમો|कमीशन और भुगतान नियम',
+  'My referred shops|મારી રેફરલ દુકાનો|मेरी रेफ़रल दुकानें',
+  'KYC & payout beneficiary|KYC અને બેંક/UPI વિગતો|KYC और भुगतान खाता',
+  'Withdraw funds|રકમ ઉપાડો|राशि निकालें',
+  'Withdrawal history|ઉપાડનો ઇતિહાસ|निकासी इतिहास',
+  'Commission ledger events|કમિશન ખાતાવહી|कमीशन लेजर'
+]) {
+  const [k, ...v] = row.split('|')
+  dictionary.set(k, v)
+}
+
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||[]).map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'/>').join('')+'</svg>'
@@ -1882,7 +2119,7 @@ function refreshShops(){
 }
 function shell(){
  $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}</nav><div class="actions">${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}</div></div>`
- $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/download','Download Agent')}${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
+ $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/partner','Partner Portal')}${link('/download','Download Agent')}${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
  main.className='wrap'
 }
 function storefront(i){
@@ -2010,7 +2247,10 @@ function renderMerchant(){
  if(tab==='Printers')dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots===null?"Unlimited":s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
  if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
- if(tab==='Subscription')dash.innerHTML+=box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+s.billing.map(x=>row(date(x.time),money(x.amount))).join(''))+plans(true)
+ if(tab==='Subscription'){
+  const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
+  dash.innerHTML+=box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+refStatus+s.billing.map(x=>row(date(x.time),money(x.amount))).join(''))+plans(true)
+ }
  if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
 }
@@ -2027,6 +2267,7 @@ function render(){
  else if(route==='track')trackView(id)
  else if(route==='login'){afterLogin=null;main.innerHTML=access(id==='owner'||id==='register',id==='register',true,id==='employee')}
  else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
+ else if(route==='partner')main.innerHTML=partnerPortal()
  else if(route==='plans')main.innerHTML=plans()
  else if(route==='download')main.innerHTML=downloadAgentPage()
  else if(route==='merchant')merchant()
@@ -2042,6 +2283,7 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(await handleAdminAction(key,i,j))return
+ if(await handlePartnerAction(key,i,j))return
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
  if(key==='agentCode'){
@@ -2159,8 +2401,9 @@ async function action(a){
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
  if(await handleAdminSubmit(key,b,f))return
+ if(await handlePartnerSubmit(key,b,f))return
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
- if(key==='partner'){await api(key,b);main.innerHTML=box('Application saved','<p>Saved locally for admin review. No email was sent.</p>'+link('/','Find shops','dark'));scrollTo(0,0);return}
+ if(key==='partner'){await api(key,{...b,termsAccepted:!!b.termsAccepted});main.innerHTML=box('Application saved','<p>Saved locally for admin review. Once approved by Super Admin, sign in at the Partner Portal.</p><div class="actions">'+link('/partner','Open Partner Portal','dark')+link('/','Find shops','outline')+'</div>');scrollTo(0,0);return}
  ownerFields(key,b,f)
  if(key==='readiness'&&!data.layoutVersion)throw Error('Open the updated preview first.')
  if(key==='guest'){

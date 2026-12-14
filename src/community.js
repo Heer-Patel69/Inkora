@@ -30,10 +30,6 @@ function revealInk(){
  }))
  $$('.steps,.voices,.joinInk,.ownerBanner,.faqs').forEach(el=>observer.observe(el))
 }
-function partnerPage(){
- return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · Partner pilot</div><h1>Help local print shops go online.</h1><p>Your role is setup only. Help each new shop configure its rates, printer and QR code.</p></div><img src="/press.svg" alt=""></section>
- ${benefits()}${journey(true)}<div id="partnerApply" class="partnerApply">${box('Partner application',form('partner','<p>Local pilot only. Use test details. Rewards are simulated. No cash is paid in this demo.</p>'+field('Your name','name','','required minlength="2" maxlength="65"')+field('City','city','','required minlength="2" maxlength="70"')+field('Email address','email','','required type="email" maxlength="120"'),'Submit application'))}</div>`
-}
 function partnerInbox(){
  return box('Partner applications',(data.partners||[]).map(p=>'<div class="stack">'+row(esc(p.name)+' · '+esc(p.city),esc(p.status))+esc(p.email)+(p.code?row("Partner code",esc(p.code))+row("Demo rewards",money((p.ledger||[]).reduce((n,e)=>n+e.amount,0))):"")+(p.status==='Pending'?'<div class="actions">'+btn('decision:'+p.id+':Approved','Approve')+btn('decision:'+p.id+':Declined','Decline')+'</div>':'')+'</div>').join('')||'No applications yet.')
 }

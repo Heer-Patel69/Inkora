@@ -1,6 +1,7 @@
 const crypto = require('node:crypto')
 const { recordAudit, withTx } = require('./migrations')
 const planService = require('./plan-service')
+const partnerService = require('./partner-service')
 
 const DAY_MS = 86400000
 const IST_OFFSET_MS = 19800000
@@ -561,6 +562,7 @@ function listFinance(db, state, query, integrations) {
   const { from, to } = parseRange(query)
   const ledger = db.prepare('SELECT * FROM ledger_entries WHERE created_at>=? AND created_at<=? ORDER BY created_at DESC LIMIT 200').all(from, to)
   const settlements = db.prepare('SELECT * FROM settlements ORDER BY created_at DESC LIMIT 100').all()
+  const payoutRequests = db.prepare('SELECT pr.*, p.name AS partner_name, p.email AS partner_email FROM payout_requests pr LEFT JOIN partners p ON p.id=pr.partner_id ORDER BY pr.created_at DESC LIMIT 100').all()
   const refunds = db.prepare('SELECT * FROM refunds ORDER BY created_at DESC LIMIT 100').all()
   const totals = { shopGmvPaise: 0, inkoraSubscriptionPaise: 0, refundsPaise: 0, payoutApprovedPaise: 0 }
   for (const e of ledger) {
@@ -575,11 +577,14 @@ function listFinance(db, state, query, integrations) {
     providerSwitches: { razorpay: integrations.switches.razorpay, payouts: integrations.switches.payouts },
     ledger,
     settlements,
+    payoutRequests,
     refunds
   }
 }
 
 function approvePayout(db, payoutId, payload, ctx, integrations, nowFn = Date.now) {
+  const partnerOut = partnerService.approvePartnerPayout(db, payoutId, payload, ctx, integrations, nowFn)
+  if (partnerOut) return partnerOut
   const t = nowFn()
   const reason = String(payload?.reason || '').trim()
   check(reason.length >= 3, 'Payout approval requires an explicit reason.')
@@ -630,12 +635,19 @@ function processWebhook(db, state, rawBody, signature, secret, nowFn = Date.now)
   })
 }
 
-function listPartners(db, state) {
+function listPartners(db, state, nowFn = Date.now) {
+  partnerService.syncLegacyPartners(db, state)
+  const t = nowFn()
+  const dbPartners = new Map(db.prepare('SELECT * FROM partners').all().map(r => [r.id, r]))
+  const allPayouts = db.prepare('SELECT * FROM payout_requests ORDER BY created_at DESC').all()
   const partners = (state.partners || []).map(p => {
+    const dbRow = dbPartners.get(p.id)
+    const wallet = partnerService.computePartnerWallet(db, p.id, nowFn)
     const referredShops = (state.shops || []).filter(s => s.referrer === p.id)
-    const activePayingCount = referredShops.filter(s => s.plan && s.plan !== 'Trial' && s.until > Date.now()).length
+    const activePayingCount = referredShops.filter(s => s.until > t && !s.banned && (s.billing || []).length > 0).length
     const ratePct = activePayingCount >= 11 ? 15 : 10
     const ledgerTotal = (p.ledger || []).reduce((a, e) => a + e.amount, 0)
+    const payoutRequests = allPayouts.filter(r => r.partner_id === p.id)
     return {
       id: p.id,
       name: p.name,
@@ -643,36 +655,35 @@ function listPartners(db, state) {
       maskedEmail: maskEmail(p.email),
       status: p.status,
       code: p.code || null,
-      kycStatus: 'Not started (raw documents inaccessible)',
+      kycStatus: dbRow?.kyc_status || 'Pending',
       tierRatePct: ratePct,
       activePayingShops: activePayingCount,
       referredShops: referredShops.map(s => ({ id: s.id, name: s.name, plan: s.plan, maskedContact: maskEmail(s.owner) })),
       ledgerTotalPaise: ledgerTotal,
-      payoutMode: 'Manual (hold 7 days, min ₹500)'
+      wallet: {
+        pendingPaise: wallet.pendingPaise,
+        availablePaise: wallet.availablePaise,
+        reservedPaise: wallet.reservedPaise,
+        paidPaise: wallet.paidPaise,
+        reversedPaise: wallet.reversedPaise,
+        negativeAdjustmentPaise: wallet.negativeAdjustmentPaise
+      },
+      payoutRequests,
+      payoutMode: (dbRow?.payout_mode || 'manual') === 'auto'
+        ? 'Automatic (UPI / Route, 7-day hold, min ₹500)'
+        : 'Manual (hold 7 days, min ₹500)'
     }
   })
-  return { partners }
+  return { partners, pendingPayouts: allPayouts.filter(r => ['PendingApproval', 'PendingProvider', 'UnknownPendingReconcile'].includes(r.status)) }
 }
 
 function decidePartner(db, state, partnerId, payload, ctx, nowFn = Date.now) {
-  const p = (state.partners || []).find(x => x.id === partnerId)
-  check(p, 'Partner not found.', 404)
-  const status = payload?.status
-  check(['Approved', 'Declined'].includes(status), 'Invalid partner decision.')
-  const reason = String(payload?.reason || '').trim()
-  check(reason.length >= 3, 'Partner approval/rejection requires an audit reason.')
-  const before = { status: p.status, code: p.code || null }
-  if (status === 'Approved' && !p.code) p.code = crypto.randomBytes(5).toString('hex').toUpperCase()
-  p.status = status
-  recordAudit(db, {
-    actor: ctx.actor, actorRole: ctx.role, action: 'partner.' + status.toLowerCase(),
-    targetType: 'partner', targetId: partnerId, reason, requestId: ctx.requestId,
-    before, after: { status: p.status, code: p.code || null }, createdAt: nowFn()
-  })
-  return { id: partnerId, status: p.status, code: p.code || null }
+  return partnerService.partnerDecision(db, state, partnerId, payload, ctx, nowFn)
 }
 
 function changePartnerReferral(db, state, shopId, payload, ctx, nowFn = Date.now) {
+  const t = nowFn()
+  partnerService.syncLegacyPartners(db, state)
   const s = (state.shops || []).find(x => x.id === shopId)
   check(s, 'Shop not found.', 404)
   const reason = String(payload?.reason || '').trim()
@@ -684,13 +695,24 @@ function changePartnerReferral(db, state, shopId, payload, ctx, nowFn = Date.now
     check(p.email.toLowerCase() !== String(s.owner || '').toLowerCase(), 'Cannot assign shop owner as own referrer.')
   }
   const before = { referrer: s.referrer || null }
-  s.referrer = newPartnerId
-  recordAudit(db, {
-    actor: ctx.actor, actorRole: ctx.role, action: 'partner.referral_override',
-    targetType: 'shop', targetId: shopId, reason, requestId: ctx.requestId,
-    before, after: { referrer: s.referrer }, createdAt: nowFn()
+  return withTx(db, () => {
+    s.referrer = newPartnerId
+    if (newPartnerId) {
+      db.prepare(`
+        INSERT INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at)
+        VALUES(?,?,1,?,'admin_dispute_override',?)
+        ON CONFLICT(shop_id) DO UPDATE SET partner_id=excluded.partner_id, locked=1, locked_at=COALESCE(locked_at,?), source='admin_dispute_override'
+      `).run(shopId, newPartnerId, t, t, t)
+    } else {
+      db.prepare('DELETE FROM shop_referrals WHERE shop_id=?').run(shopId)
+    }
+    recordAudit(db, {
+      actor: ctx.actor, actorRole: ctx.role, action: 'partner.referral_override',
+      targetType: 'shop', targetId: shopId, reason, requestId: ctx.requestId,
+      before, after: { referrer: s.referrer }, createdAt: t
+    })
+    return { shopId, referrer: s.referrer }
   })
-  return { shopId, referrer: s.referrer }
 }
 
 function listSupport(db, state) {
