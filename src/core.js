@@ -33,6 +33,7 @@ function modal(title,html){
 async function sync(){data=await api('state');shops=data.shops}
 function go(url){
  pubMenuOpen=false;ownerMenuOpen=false
+ if(url==='/#near'){if(path!=='/'&&path!=='/shops')history.pushState({y:0},'','/'),render();setTimeout(()=>$('#near')?.scrollIntoView({behavior:'smooth'}),20);return}
  if(url===location.pathname){render();return}
  history.replaceState({y:scrollY},'',location.href)
  history.pushState({y:0},'',url)
@@ -47,7 +48,7 @@ function refreshShops(){
  window.scrollBy({top:$('#near').getBoundingClientRect().top-y,behavior:'instant'})
 }
 function shell(){
- const curShopLink=selected?link('/s/'+selected.id,icon('Store',16)+' '+esc(selected.name),'outline mobShopLink'):''
+ const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' '+tr('Shop'),'outline mobShopLink'):link('/#near',icon('Store',15)+' '+tr('Shop'),'outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
  $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<div id="pubDrawer" class="mobDrawer wrap">${drawerLinks}${link('/merchant','Shop owner dashboard')}${link('/partner','Partner Portal')}${link('/legal','Legal & privacy')}</div>`:'')
  $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/partner','Partner Portal')}${link('/download','Download Agent')}${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
@@ -144,7 +145,9 @@ function orders(id){
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
 const ownerOffsets=new Map()
-let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken=''
+let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
+function stopCamQr(){camStream?.getTracks?.().forEach(t=>t.stop());camStream=null}
+function pushLayoutUndo(g){g.layoutHistory??=[];g.layoutHistory.push(JSON.parse(JSON.stringify(g.layout||{})));if(g.layoutHistory.length>15)g.layoutHistory.shift()}
 function loadShopTabData(t){
  if(!data?.shop||typeof fetch==='undefined')return
  const id=encodeURIComponent(data.shop.id)
@@ -262,9 +265,13 @@ async function action(a){
  if(key==='togglePubMenu'){pubMenuOpen=!pubMenuOpen;return shell()}
  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return merchant()}
  if(key==='queueSrc'){orderSource=i;return merchant()}
- if(key==='setLayoutProp'){const val=a.split(':')[3];groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom'].includes(j)?Number(val):val;groups[i].layoutAck=false;return drawGroups()}
- if(key==='scaleStep'){groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
- if(key==='resetLayout'){groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
+ if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;return drawGroups()}
+ if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
+ if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
+ if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
+ if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
  if(['amount','sideChoice','rotatePage','modeChoice','pages'].includes(key))return updateGroup(key,i,j,a.split(':')[3])
  if(key==='pickupTime'){pickupMinutes=Number(i);drawGroups();return}
  if(key==='bucket'){orderBucket=i;orders();return}
@@ -303,7 +310,34 @@ async function action(a){
  const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
  await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
  }
- if(key==='scan')return modal('Scan shop QR',form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link','url','','type="url" required placeholder="http://…/shop/…"'),'Open shop'))
+ if(key==='scan')return modal('Scan shop QR',`<div class="stack">${btn('startCamQr',icon('ScanLine',17)+' '+tr('Start camera scanner'),'dark')}<div id="qrCamArea"></div>`+form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link or code','url','','required placeholder="http://…/s/campus or campus"'),'Open shop')+'</div>')
+ if(key==='startCamQr'){
+  const area=$('#qrCamArea');stopCamQr()
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw Error('No camera API')
+   camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
+   area.innerHTML='<video autoplay playsinline muted style="width:100%;max-height:220px;border-radius:12px;background:#000"></video><small>Point camera at an InkOra shop QR or upload image below.</small>'
+   const vid=area.querySelector('video');vid.srcObject=camStream
+   if('BarcodeDetector' in window){
+    const det=new BarcodeDetector({formats:['qr_code']})
+    const loop=async()=>{if(!camStream||!dialog.open)return stopCamQr();try{const res=await det.detect(vid);if(res[0]?.rawValue){stopCamQr();return openShopUrl(res[0].rawValue)}}catch{}setTimeout(loop,350)}
+    loop()
+   }else{area.insertAdjacentHTML('beforeend','<small>Live QR decode unsupported on this browser; upload a QR photo or enter shop code below.</small>')}
+  }catch{
+   stopCamQr()
+   area.innerHTML='<div class="saBanner">Camera unavailable or permission denied. Upload a QR image or enter the shop link/code below.</div>'
+   dialog.querySelector('[name="url"]')?.focus()
+  }
+  return
+ }
+ if(key==='confirmSwitchShop'){dialog.close();draftShop=null;groups=[];return go(i)}
+ if(key==='qrPresetLang'&&data.shop){
+  const presets={en:['Scan to Print','Upload · Pay · Collect'],hi:['प्रिंट के लिए स्कैन करें','अपलोड · भुगतान · पिकअप'],gu:['પ્રિન્ટ માટે સ્કૅન કરો','અપલોડ · ચુકવણી · પિકઅપ']}
+  const [ctaText,customSubtitle]=presets[i]||presets.en
+  qrDraft={...(qrDraft||{shopId:data.shop.id}),shopId:data.shop.id,ctaText,customSubtitle}
+  merchant();return
+ }
+ if(key==='resetQrDesign'&&data.shop){qrDraft=null;qrPhotoDraft='';qrDesignCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design','PUT',{templateKey:'cmyk',customHeading:data.shop.name,ctaText:'Scan to Print',customSubtitle:'Upload · Pay · Collect',palette:{accent:'#00bee8',bg:'#ffffff'},layout:{photoCropX:50,photoCropY:50},photoDataUrl:'',includeWhatsapp:false});await sync();merchant();toast('QR poster reset to defaults');return}
  if(key==='receipt')return receipt(data.orders.find(o=>o.id===i))
  if(key==='printReceipt')return window.print()
  if(key==='copyShop'){await navigator.clipboard.writeText(location.origin+'/shop/'+data.shop.id);toast('Link copied');return}
@@ -376,7 +410,7 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){localStorage.removeItem('inkGuest');shopSubCache=null;qrDesignCache=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
@@ -391,10 +425,10 @@ async function submit(f){
   return
  }
  if(key==='qrDesignForm'){
-  const payload={templateKey:b.templateKey,customHeading:b.customHeading,ctaText:b.ctaText,customSubtitle:b.customSubtitle,includeWhatsapp:!!b.includeWhatsapp}
+  const payload={templateKey:b.templateKey,customHeading:b.customHeading,ctaText:b.ctaText,customSubtitle:b.customSubtitle,palette:{accent:b.accentColor||'#00bee8',bg:b.bgColor||'#ffffff'},layout:{photoCropX:Number(b.photoCropX??50),photoCropY:Number(b.photoCropY??50)},includeWhatsapp:!!b.includeWhatsapp}
   if(qrPhotoDraft!==null)payload.photoDataUrl=qrPhotoDraft
   qrDesignCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design','PUT',payload)
-  qrPhotoDraft=null;await sync();merchant();toast('QR poster design saved & published');return
+  qrPhotoDraft=null;qrDraft=null;await sync();merchant();toast('QR poster design saved & published');return
  }
  if(key==='connectWhatsappForm'){
   waStatusCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/whatsapp/connect','POST',{wabaId:b.wabaId,phoneNumberId:b.phoneNumberId,businessNumber:b.businessNumber,sandboxVerified:!!b.sandboxVerified})
@@ -445,6 +479,23 @@ document.onclick=e=>{
 }
 document.onsubmit=e=>{e.preventDefault();run(()=>submit(e.target))}
 document.oninput=({target:t})=>{
+ if(t.dataset.qrlive&&data.shop){
+  qrDraft??={shopId:data.shop.id,palette:{...(qrDesignCache?.palette||{accent:'#00bee8',bg:'#ffffff'})},layout:{...(qrDesignCache?.layout||{photoCropX:50,photoCropY:50})}}
+  const k=t.dataset.qrlive
+  if(k==='accent'||k==='bg')qrDraft.palette={...(qrDraft.palette||{}),[k]:t.value}
+  else if(k==='photoCropX'||k==='photoCropY')qrDraft.layout={...(qrDraft.layout||{}),[k]:Number(t.value)}
+  else if(k==='includeWhatsapp')qrDraft.includeWhatsapp=!!t.checked
+  else qrDraft[k]=t.value
+  const pf=$('.posterFrame');if(pf){
+   pf.style.borderTopColor=qrDraft.palette?.accent||'#00bee8'
+   pf.style.background=qrDraft.palette?.bg||'#ffffff'
+   if(qrDraft.customHeading!=null){const h=pf.querySelector('h2');if(h)h.textContent=qrDraft.customHeading}
+   if(qrDraft.ctaText!=null){const st=pf.querySelector('strong');if(st)st.textContent=qrDraft.ctaText}
+   if(qrDraft.customSubtitle!=null){const p=pf.querySelector('p');if(p)p.textContent=qrDraft.customSubtitle}
+   const im=pf.querySelector('img[alt="Shop photo"]');if(im)im.style.objectPosition=(qrDraft.layout?.photoCropX??50)+'% '+(qrDraft.layout?.photoCropY??50)+'%'
+  }
+  return
+ }
  if(t.dataset.layout){
  const idx=t.closest('[data-group]').dataset.group,g=groups[idx]
  g.layout??={};g.layout[t.dataset.layout]=t.type==='range'?Number(t.value):t.value
@@ -483,6 +534,26 @@ document.onchange=e=>{
  if(e.target.dataset.local){if(e.target.dataset.local==='qr'&&e.target.files[0])run(()=>scanQR(e.target.files[0]));if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
+let sheetDrag=null
+document.onpointerdown=e=>{
+ const svg=e.target.closest('[data-sheet-drag]')
+ if(!svg)return
+ const idx=Number(svg.dataset.sheetDrag),g=groups[idx];if(!g)return
+ pushLayoutUndo(g);g.layout??={}
+ sheetDrag={idx,x:e.clientX,y:e.clientY,ox:Number(g.layout.offsetX||0),oy:Number(g.layout.offsetY||0)}
+ svg.setPointerCapture?.(e.pointerId)
+}
+document.onpointermove=e=>{
+ if(!sheetDrag)return
+ const g=groups[sheetDrag.idx];if(!g)return
+ g.layout.offsetX=Math.max(-100,Math.min(100,Math.round(sheetDrag.ox+(e.clientX-sheetDrag.x)*1.5)))
+ g.layout.offsetY=Math.max(-100,Math.min(100,Math.round(sheetDrag.oy+(e.clientY-sheetDrag.y)*1.5)))
+ g.layoutAck=false
+ const preview=document.querySelector('[data-group="'+sheetDrag.idx+'"] .sheetPreviewBox')
+ if(preview)preview.outerHTML=sheetSvgPreview(g,sheetDrag.idx)
+}
+document.onpointerup=()=>{if(sheetDrag){sheetDrag=null;drawGroups()}}
+dialog.addEventListener?.('close',stopCamQr)
 setInterval(async()=>{
  if(busy||dialog.open||document.hidden)return
  if(path==='/'||path==='/shops'){try{const old=JSON.stringify(shops);await sync();if($('#results')&&!dialog.open&&old!==JSON.stringify(shops))cards()}catch{};return}

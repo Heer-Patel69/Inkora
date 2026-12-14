@@ -18,40 +18,44 @@ function agentPanel(compact){
  (a.paired?'<small>Only paired agents within your plan cap can process the shop queue. New orders pause if all agents go offline.</small>':''))
 }
 function sheetSvgPreview(g,i){
- const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5)
+ const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
  const land=g.orientation==='Landscape',vw=land?150:110,vh=land?110:150,pad=Math.max(4,margin*0.4)
- const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)
+ const totalPages=g.files.reduce((a,f)=>a+count(f.range,f.pages),0)||1,pg=Math.max(1,Math.min(totalPages,Number(g.previewPage||1)))
+ const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)||Math.abs(ox)>15||Math.abs(oy)>15
  const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
+  const pageNum=Math.min(totalPages,pg+idx)
   const pw=Math.min(sw,Math.max(10,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
   const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const dx=align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-pw:sx+(sw-pw)/2
-  const dy=align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2
+  const dx=(align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
+  const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="#9cb5c9" stroke-dasharray="2 2"/>`+
    (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff479622"/>`:'')+
-   `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${idx+1}</text>`
+   `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${pageNum}</text>`
  }).join('')
- return `<div class="sheetPreviewBox"><svg width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects}</svg><div><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><br><small>${tr('Copies')} (${g.copies}×) repeats each sheet; N-up packs distinct pages per sheet.</small></div></div>`
+ return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects}</svg><div><strong>Page ${pg} of ${totalPages}</strong> · <small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><div class="actions" style="margin:6px 0">${btn('previewPageStep:'+i+':-1','◀ Pg','outline',pg<=1?'disabled':'')}${btn('previewPageStep:'+i+':1','Pg ▶','outline',pg>=totalPages?'disabled':'')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small>${tr('Copies')} (${g.copies}×) repeats each sheet; N-up packs distinct pages per sheet.</small></div></div>`
 }
 function layoutChoices(g,i){
  if(!data.layoutVersion)return ''
  const v=g.layout||{},fit=v.fit||'Fit',scale=Number(v.scale??100),align=v.align||'center',nup=Number(v.nup||1),order=v.nupOrder||'side_by_side',rot=Number(v.rotation||0)
- const needsAck=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(v[k]||0)>0)
+ const needsAck=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(v[k]||0)>0)||Math.abs(Number(v.offsetX||0))>15||Math.abs(Number(v.offsetY||0))>15
  const slider=(k,title,min,max,def,unit)=>'<label><span>'+tr(title)+'<output>'+esc(v[k]??def)+unit+'</output></span><input type="range" min="'+min+'" max="'+max+'" value="'+esc(v[k]??def)+'" data-layout="'+k+'" data-unit="'+unit+'"></label>'
  return `<details class="layoutEdit" ${g.layout?'open':''}><summary>${icon('SlidersHorizontal')} ${tr('Fit, resize & crop')}</summary>
  ${sheetSvgPreview(g,i)}
- <div class="tileGroup"><small>Fit &amp; zoom (${scale}%)</small><div class="actions">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,f,fit===f?'dark':'outline')).join('')}${btn('scaleStep:'+i+':-10','−10%','outline')}${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
- <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side','Side-by-side',order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked','Stacked',order==='stacked'?'dark':'outline'):''}</div></div>
+ <div class="tileGroup"><small>Fit &amp; zoom (${scale}% · drag preview or use arrows to position)</small><div class="actions">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,tr(f),fit===f?'dark':'outline')).join('')}${btn('scaleStep:'+i+':-10','−10%','outline')}${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
+ <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline'):''}</div></div>
  <div class="tileGroup"><small>Align &amp; rotate</small><div class="actions">${['top','center','bottom','left','right'].map(a=>btn('setLayoutProp:'+i+':align:'+a,a,align===a?'dark':'outline')).join('')}${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>
  <div class="two">${slider('margin','Margin',0,35,5,' mm')}${['left','right','top','bottom'].map(k=>slider(k,'Crop '+k,0,45,0,'%')).join('')}</div>
- ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} onchange="groups[${i}].layoutAck=this.checked;drawGroups()"><span>Confirm: Fill, scale &gt;100%, or crop may trim edge content.</span></label></div>`:''}
- <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
+ ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} onchange="groups[${i}].layoutAck=this.checked;drawGroups()"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
+ <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply to all groups','outline'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
 }
 function whatsappPanel(s){
  const wa=waStatusCache?.shopId===s.id?waStatusCache:null,isOwner=data.shopRole!=='employee'
+ const lastSync=wa?.inboundEvents?.[0]?.created_at
  return box('WhatsApp Business Cloud API',`<p><small>Official Meta WhatsApp Business Platform onboarding only. Print orders arriving via WhatsApp share this shop's single print queue and require verified online payment only (zero cash, no assumed free message quota).</small></p>
  ${row('Connection status',status(wa?.status||(s.whatsapp?.connected?'Connected':'Disconnected'),!!(wa?.connected||s.whatsapp?.connected)))}
- ${(wa?.waUrl||s.whatsapp?.waUrl)?row('Public WhatsApp link',`<a href="${esc(wa?.waUrl||s.whatsapp.waUrl)}" target="_blank">${esc(wa?.waUrl||s.whatsapp.waUrl)}</a>`):''}
+ ${lastSync?row('Last webhook sync',date(lastSync)):''}
+ ${(wa?.waUrl||s.whatsapp?.waUrl)?row('Public WhatsApp link',`<a href="${esc(wa?.waUrl||s.whatsapp.waUrl)}" target="_blank">${esc(wa?.waUrl||s.whatsapp.waUrl)}</a>`)+`<div class="row"><span>WhatsApp QR</span><img alt="WhatsApp QR" width="96" height="96" src="/qr?shop=${esc(s.id)}&wa=1"></div>`:''}
  ${wa?.errorReason?`<div class="saBanner"><strong>Provider notice:</strong> ${esc(wa.errorReason)}</div>`:''}
  ${isOwner?form('connectWhatsappForm',field('Meta WABA ID','wabaId',wa?.wabaId||'','required minlength="4"')+field('Phone Number ID','phoneNumberId',wa?.phoneNumberId||'','required minlength="4"')+field('Business WhatsApp Number','businessNumber',wa?.businessNumber||'','required placeholder="+919876543210"')+'<label class="check"><input type="checkbox" name="sandboxVerified" value="true">Sandbox verified onboarding token</label>',wa?.connected?'Reconnect / Update':'Connect WhatsApp'):'<p>Only the shop owner can configure WhatsApp onboarding.</p>'}
  ${isOwner&&wa?.connected?`<div class="actions">${btn('waDisconnect','Disconnect WhatsApp','outline')}</div>`:''}

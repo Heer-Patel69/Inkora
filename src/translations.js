@@ -83,7 +83,24 @@ All|બધા|सभी
 Share your storefront|દુકાનની લિંક શેર કરો|दुकान का लिंक शेयर करें
 Coupon is invalid or expired.|કૂપન ખોટું છે કે સમય પૂરો થયો.|कूपन ग़लत है या समय खत्म हो गया।
 Order below coupon minimum.|ઓર્ડરની રકમ ઓછી છે.|ऑर्डर की राशि कम है।
-Coupon usage limit reached.|કૂપન મર્યાદા પૂરી થઈ.|कूपन की सीमा पूरी हुई।`.split('\n')){
+Coupon usage limit reached.|કૂપન મર્યાદા પૂરી થઈ.|कूपन की सीमा पूरी हुई।
+Shop|દુકાન|दुकान
+Scan QR|QR સ્કૅન|QR स्कैन
+Start camera scanner|કૅમેરા સ્કૅનર શરૂ કરો|कैमरा स्कैनर शुरू करें
+Find shops|દુકાનો શોધો|दुकानें खोजें
+My orders|મારા ઓર્ડર|मेरे ऑर्डर
+Plans|પ્લાન|प्लान
+Partners|ભાગીદારો|पार्टनर्स
+Help|મદદ|मदद
+Sections|વિભાગો|अनुभाग
+Not offered by shop|દુકાનમાં ઉપલબ્ધ નથી|दुकान में उपलब्ध नहीं
+B&W printers only|માત્ર બ્લેક-એન્ડ-વ્હાઇટ|केवल ब्लैक-एंड-व्हाइट
+Side-by-side|બાજુ-બાજુમાં|अगल-बगल
+Stacked|ઉપર-નીચે|ऊपर-नीचे
+Fit|ફિટ|फ़िट
+Fill|ભરો|भरें
+Actual size|અસલ માપ|असली आकार
+Offline|ઑફલાઇન|ऑफ़लाइन`.split('\n')){
  const [key,...translations]=line.split('|')
  dictionary.set(key,translations)
 }

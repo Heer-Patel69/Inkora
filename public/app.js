@@ -604,15 +604,17 @@ function ownerFields(key,b,f){
 }
 let orderSearch='',orderStatus='All',orderSource='All',reportDays=30
 function orderExplorer(list){
+ const offlineHtml=[...(data.offlineEvents||[]).map(ev=>`<div class="order stack">${row(date(ev.observed_at)+' · '+ev.pages+'p',status('Observed offline'))}<small>${esc(ev.status)} · ${money(ev.paid_paise??ev.proposed_paise)} (manual / observed, not online gateway)</small></div>`),...(data.shop?.offline||[]).map(w=>`<div class="order stack">${row(date(w.time)+' · '+w.pages+'p',status('Observed offline'))}<small>${money(w.amount)} · Walk-in counter job</small></div>`)].join('')||'<p>No offline activity recorded.</p>'
  const bySrc=orderSource==='All'?list:list.filter(o=>(o.source||'Web')===orderSource)
- return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp'].map(sc=>btn('queueSrc:'+sc,sc,orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+filtered(bySrc)+'</div>')
+ return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+(orderSource==='Offline'?offlineHtml:filtered(bySrc))+'</div>')
 }
 function filtered(list){
  return orderList(list.filter(o=>o.id.includes(orderSearch.trim().toUpperCase())&&(orderStatus==='All'||o.status===orderStatus)),true)
 }
 function queuePanel(s,list){
  const active=list.filter(o=>['Printing','Queued'].includes(o.status)).sort((a,b)=>a.paid-b.paid)
- return box('Print queue','<div class="two">'+s.printers.map(p=>'<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+'</small></div>').join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+orderList(active,true))
+ const shown=orderSource==='All'?active:orderSource==='Offline'?[]:active.filter(o=>(o.source||'Web')===orderSource)
+ return box('Print queue','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two">'+s.printers.map(p=>'<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+'</small></div>').join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+(orderSource==='Offline'?'<p>Observed walk-in activity only. Only online paid orders enter automated printing.</p>':orderList(shown,true)))
 }
 function reportRows(s,list){
  const start=Date.now()-reportDays*86400000
@@ -628,31 +630,35 @@ function download(blob,name){
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
 function shopQr(s){
- const d=qrDesignCache?.shopId===s.id?qrDesignCache:{templateKey:'cmyk',customHeading:s.name,customSubtitle:'Upload · Pay · Collect',ctaText:'Scan to Print',photoDataUrl:'',includeWhatsapp:false,whatsappConnected:!!s.whatsapp?.connected,version:1}
- const isOwner=data.shopRole!=='employee'
+ const base=qrDesignCache?.shopId===s.id?qrDesignCache:{templateKey:'cmyk',customHeading:s.name,customSubtitle:'Upload · Pay · Collect',ctaText:'Scan to Print',palette:{accent:'#00bee8',bg:'#ffffff'},layout:{photoCropX:50,photoCropY:50},photoDataUrl:'',includeWhatsapp:false,whatsappConnected:!!s.whatsapp?.connected,version:0}
+ const d=qrDraft&&qrDraft.shopId===s.id?{...base,...qrDraft,palette:{...base.palette,...(qrDraft.palette||{})},layout:{...base.layout,...(qrDraft.layout||{})}}:base
+ const isOwner=data.shopRole!=='employee',cx=d.layout?.photoCropX??50,cy=d.layout?.photoCropY??50
  return box('QR Studio · Branded poster & stable QR',`<div class="qrLayout">
-  <div class="poster posterFrame" style="border-top-color:${esc(d.palette?.accent||'#00bee8')}">
-   ${d.photoDataUrl?`<img src="${esc(d.photoDataUrl)}" alt="Shop photo" style="width:76px;height:76px;object-fit:cover;border-radius:16px;margin:0 auto 10px;display:block">`:'<img src="/logo.svg" width="44" alt="">'}
+  <div class="poster posterFrame" style="background:${esc(d.palette?.bg||'#ffffff')};border-top-color:${esc(d.palette?.accent||'#00bee8')}">
+   ${d.photoDataUrl?`<img src="${esc(d.photoDataUrl)}" alt="Shop photo" style="width:78px;height:78px;object-fit:cover;object-position:${cx}% ${cy}%;border-radius:16px;margin:0 auto 10px;display:block">`:'<img src="/logo.svg" width="44" alt="">'}
    <h2 translate="no">${esc(d.customHeading||s.name)}</h2>
    <div style="background:#fff;padding:12px;border-radius:12px;display:inline-block"><img alt="Shop QR" class="qr" src="/qr?shop=${s.id}"></div>
    <strong>${esc(d.ctaText||'Scan to Print')}</strong>
    <p>${esc(d.customSubtitle||'Upload · Pay · Collect')}</p>
-   ${d.includeWhatsapp&&d.whatsappUrl?`<small>WhatsApp QR included separately on PDF export (${esc(d.whatsappUrl)})</small>`:''}
-   <small>Route locked: /s/${esc(s.id)} (v${d.version||1})</small>
+   ${d.includeWhatsapp&&d.whatsappConnected?`<div style="margin-top:8px"><div style="background:#fff;padding:8px;border-radius:10px;display:inline-block"><img alt="WhatsApp Ordering QR" width="110" height="110" src="/qr?shop=${esc(s.id)}&wa=1"></div><br><small>WhatsApp Ordering QR</small></div>`:''}
+   <small>Route locked: /s/${esc(s.id)} (${d.version?'v'+d.version:'unsaved draft'}) · Unsaved preview does not alter public QR</small>
   </div>
   <div class="stack">
    <h3>Customize &amp; publish poster</h3>
+   <div class="actions">${btn('qrPresetLang:en','EN','outline')}${btn('qrPresetLang:hi','हिन्दी','outline')}${btn('qrPresetLang:gu','ગુજરાતી','outline')}</div>
    <input readonly aria-label="Shop link" value="${esc((globalThis.location?.origin||'')+'/s/'+s.id)}">
    ${isOwner?form('qrDesignForm',
-    select('templateKey',['cmyk','minimal','bold'],d.templateKey||'cmyk')+
-    field('Poster heading','customHeading',d.customHeading||s.name,'maxlength="60" required')+
-    field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required')+
-    field('Subtitle / hours note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90"')+
+    select('templateKey',['cmyk','minimal','bold'],d.templateKey||'cmyk','data-qrlive="templateKey"')+
+    field('Poster heading','customHeading',d.customHeading||s.name,'maxlength="60" required data-qrlive="customHeading"')+
+    field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required data-qrlive="ctaText"')+
+    field('Subtitle / hours / phone note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90" data-qrlive="customSubtitle"')+
+    `<div class="two"><label>Accent color<input type="color" name="accentColor" value="${esc(d.palette?.accent||'#00bee8')}" data-qrlive="accent"></label><label>Background tint<input type="color" name="bgColor" value="${esc(d.palette?.bg||'#ffffff')}" data-qrlive="bg"></label></div>`+
+    `<div class="two"><label>Photo crop X (${cx}%)<input type="range" name="photoCropX" min="0" max="100" value="${cx}" data-qrlive="photoCropX"></label><label>Photo crop Y (${cy}%)<input type="range" name="photoCropY" min="0" max="100" value="${cy}" data-qrlive="photoCropY"></label></div>`+
     '<label>Shop photo / logo (PNG or JPG)<input type="file" accept=".png,.jpg,.jpeg" data-local="qrPhoto"></label>'+
-    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'}><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
+    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'} data-qrlive="includeWhatsapp"><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
     'Save & publish QR design'
    ):'<p>Only the shop owner can edit the QR poster design.</p>'}
-   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${btn('poster:landscape','Landscape PNG')}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
+   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' QR PNG')}${btn('poster:a4',icon('Download')+' A4 PNG (2480×3508)')}${btn('poster:landscape','Landscape PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${isOwner?btn('resetQrDesign','Reset','outline'):''}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
   </div>
  </div>`)
 }
@@ -785,12 +791,25 @@ async function scanQR(file){
  const bmp=await createImageBitmap(file)
  try{const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);openShopUrl(codes[0]?.rawValue)}finally{bmp.close()}
 }
-function openShopUrl(value){
- let url
- try{url=new URL(value)}catch{}
- const id=url?.pathname.split('/')[2]
- if(url?.origin!==location.origin||!shop(id)||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link from this site.')
- dialog.close();go(url.pathname)
+async function openShopUrl(value){
+ const raw=String(value||'').trim()
+ let targetPath='',id=''
+ if(/^[a-z0-9-]{2,40}$/i.test(raw)){id=raw.toLowerCase();targetPath='/s/'+id}
+ else{
+  let url
+  try{url=new URL(raw.startsWith('/')?location.origin+raw:raw)}catch{}
+  id=url?.pathname.split('/')[2]||''
+  if(url?.origin!==location.origin||!id||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link or code (e.g. campus).')
+  targetPath='/s/'+id
+ }
+ const r=await fetch('/v1/public/shops/'+encodeURIComponent(id))
+ if(!r.ok)throw Error('Shop not found. Check the QR link or shop code.')
+ stopCamQr?.()
+ if(selected&&id!==selected.id&&groups.some(g=>g.files.length)){
+  const nextShop=shop(id)?.name||id
+  return modal('Switch shops?',`<p>You have unsaved print files at <b>${esc(selected.name)}</b>. Switching to <b>${esc(nextShop)}</b> will discard that draft.</p><div class="actions">${btn('close','Keep current draft','outline')}${btn('confirmSwitchShop:'+targetPath,'Switch shop & discard draft','dark')}</div>`)
+ }
+ dialog.close();go(targetPath)
 }
 function receipt(o){
  modal('Order receipt','<div class="stack receipt"><h3>InkOra · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'</div>')
@@ -883,7 +902,24 @@ All|બધા|सभी
 Share your storefront|દુકાનની લિંક શેર કરો|दुकान का लिंक शेयर करें
 Coupon is invalid or expired.|કૂપન ખોટું છે કે સમય પૂરો થયો.|कूपन ग़लत है या समय खत्म हो गया।
 Order below coupon minimum.|ઓર્ડરની રકમ ઓછી છે.|ऑर्डर की राशि कम है।
-Coupon usage limit reached.|કૂપન મર્યાદા પૂરી થઈ.|कूपन की सीमा पूरी हुई।`.split('\n')){
+Coupon usage limit reached.|કૂપન મર્યાદા પૂરી થઈ.|कूपन की सीमा पूरी हुई।
+Shop|દુકાન|दुकान
+Scan QR|QR સ્કૅન|QR स्कैन
+Start camera scanner|કૅમેરા સ્કૅનર શરૂ કરો|कैमरा स्कैनर शुरू करें
+Find shops|દુકાનો શોધો|दुकानें खोजें
+My orders|મારા ઓર્ડર|मेरे ऑर्डर
+Plans|પ્લાન|प्लान
+Partners|ભાગીદારો|पार्टनर्स
+Help|મદદ|मदद
+Sections|વિભાગો|अनुभाग
+Not offered by shop|દુકાનમાં ઉપલબ્ધ નથી|दुकान में उपलब्ध नहीं
+B&W printers only|માત્ર બ્લેક-એન્ડ-વ્હાઇટ|केवल ब्लैक-एंड-व्हाइट
+Side-by-side|બાજુ-બાજુમાં|अगल-बगल
+Stacked|ઉપર-નીચે|ऊपर-नीचे
+Fit|ફિટ|फ़िट
+Fill|ભરો|भरें
+Actual size|અસલ માપ|असली आकार
+Offline|ઑફલાઇન|ऑफ़लाइन`.split('\n')){
  const [key,...translations]=line.split('|')
  dictionary.set(key,translations)
 }
@@ -1182,7 +1218,7 @@ function mobileDock(){
 }
 function storeHeader(s){
  const waBadge=s.whatsapp?.connected&&s.whatsapp?.waUrl?`<a class="badge waBadge" target="_blank" rel="noopener" href="${esc(s.whatsapp.waUrl)}">WhatsApp</a>`:''
- return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${externalMap(s)}</div></div>${locationDetails(s)}`
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
 }
 function customerHome(){
  return `<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
@@ -1191,16 +1227,16 @@ function customerHome(){
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
  <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
-function pressOption(key,label,active,sub='',img=''){
- return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'"')
+function pressOption(key,label,active,sub='',img='',atts=''){
+ return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'" '+atts)
 }
 function printOptions(g,i){
  const rate=g.duplex&&selected.duplex||selected
  return `<div class="printChoices">
  <div class="pickRow"><div><h3>Paper</h3><div class="paperA4">A4 <small>210 × 297 mm</small></div></div>
  <div><h3>Copies</h3><div class="qty">${btn('amount:'+i+':-1',icon('Minus'),'','aria-label="Fewer copies"')}<input aria-label="Copies" type="number" value="${g.copies}" min="1" max="999" data-prop="copies">${btn('amount:'+i+':1',icon('Plus'),'','aria-label="More copies"')}</div></div></div>
- <h3>Print mode</h3><div class="choices">${(selected.colour?['B&W','Colour','Custom']:['B&W']).map((m,k)=>pressOption('modeChoice:'+i+':'+k,m,m===g.mode,k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>')).join('')}</div>
- <div class="pickRow"><div><h3>Sides</h3><div class="choices">${pressOption('sideChoice:'+i+':0','Single-sided',!g.duplex,'',icon('FileText'))}${selected.duplex?pressOption('sideChoice:'+i+':1','Double-sided',g.duplex,'',icon('ClipboardList')):''}</div></div>
+ <h3>Print mode</h3><div class="choices">${['B&W','Colour','Custom'].map((m,k)=>{const dis=!selected.colour&&k>0;return pressOption('modeChoice:'+i+':'+k,m,m===g.mode,dis?tr('B&W printers only'):k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>',dis?'disabled title="'+esc(tr('B&W printers only'))+'"':'')})}</div>
+ <div class="pickRow"><div><h3>Sides</h3><div class="choices">${pressOption('sideChoice:'+i+':0','Single-sided',!g.duplex,'',icon('FileText'))}${pressOption('sideChoice:'+i+':1','Double-sided',!!g.duplex,selected.duplex?'':tr('Not offered by shop'),icon('ClipboardList'),selected.duplex?'':'disabled title="'+esc(tr('Not offered by shop'))+'"')}</div></div>
  <div><h3>Orientation</h3><div class="choices">${['Portrait','Landscape'].map((v,k)=>pressOption('rotatePage:'+i+':'+k,v,(g.orientation||'Portrait')===v,'','<i class="pageSymbol p'+k+'"></i>')).join('')}</div></div></div>
  </div>`
 }
@@ -1377,40 +1413,44 @@ function agentPanel(compact){
  (a.paired?'<small>Only paired agents within your plan cap can process the shop queue. New orders pause if all agents go offline.</small>':''))
 }
 function sheetSvgPreview(g,i){
- const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5)
+ const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
  const land=g.orientation==='Landscape',vw=land?150:110,vh=land?110:150,pad=Math.max(4,margin*0.4)
- const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)
+ const totalPages=g.files.reduce((a,f)=>a+count(f.range,f.pages),0)||1,pg=Math.max(1,Math.min(totalPages,Number(g.previewPage||1)))
+ const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)||Math.abs(ox)>15||Math.abs(oy)>15
  const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
+  const pageNum=Math.min(totalPages,pg+idx)
   const pw=Math.min(sw,Math.max(10,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
   const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const dx=align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-pw:sx+(sw-pw)/2
-  const dy=align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2
+  const dx=(align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
+  const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="#9cb5c9" stroke-dasharray="2 2"/>`+
    (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff479622"/>`:'')+
-   `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${idx+1}</text>`
+   `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${pageNum}</text>`
  }).join('')
- return `<div class="sheetPreviewBox"><svg width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects}</svg><div><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><br><small>${tr('Copies')} (${g.copies}×) repeats each sheet; N-up packs distinct pages per sheet.</small></div></div>`
+ return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects}</svg><div><strong>Page ${pg} of ${totalPages}</strong> · <small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><div class="actions" style="margin:6px 0">${btn('previewPageStep:'+i+':-1','◀ Pg','outline',pg<=1?'disabled':'')}${btn('previewPageStep:'+i+':1','Pg ▶','outline',pg>=totalPages?'disabled':'')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small>${tr('Copies')} (${g.copies}×) repeats each sheet; N-up packs distinct pages per sheet.</small></div></div>`
 }
 function layoutChoices(g,i){
  if(!data.layoutVersion)return ''
  const v=g.layout||{},fit=v.fit||'Fit',scale=Number(v.scale??100),align=v.align||'center',nup=Number(v.nup||1),order=v.nupOrder||'side_by_side',rot=Number(v.rotation||0)
- const needsAck=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(v[k]||0)>0)
+ const needsAck=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(v[k]||0)>0)||Math.abs(Number(v.offsetX||0))>15||Math.abs(Number(v.offsetY||0))>15
  const slider=(k,title,min,max,def,unit)=>'<label><span>'+tr(title)+'<output>'+esc(v[k]??def)+unit+'</output></span><input type="range" min="'+min+'" max="'+max+'" value="'+esc(v[k]??def)+'" data-layout="'+k+'" data-unit="'+unit+'"></label>'
  return `<details class="layoutEdit" ${g.layout?'open':''}><summary>${icon('SlidersHorizontal')} ${tr('Fit, resize & crop')}</summary>
  ${sheetSvgPreview(g,i)}
- <div class="tileGroup"><small>Fit &amp; zoom (${scale}%)</small><div class="actions">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,f,fit===f?'dark':'outline')).join('')}${btn('scaleStep:'+i+':-10','−10%','outline')}${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
- <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side','Side-by-side',order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked','Stacked',order==='stacked'?'dark':'outline'):''}</div></div>
+ <div class="tileGroup"><small>Fit &amp; zoom (${scale}% · drag preview or use arrows to position)</small><div class="actions">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,tr(f),fit===f?'dark':'outline')).join('')}${btn('scaleStep:'+i+':-10','−10%','outline')}${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
+ <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline'):''}</div></div>
  <div class="tileGroup"><small>Align &amp; rotate</small><div class="actions">${['top','center','bottom','left','right'].map(a=>btn('setLayoutProp:'+i+':align:'+a,a,align===a?'dark':'outline')).join('')}${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>
  <div class="two">${slider('margin','Margin',0,35,5,' mm')}${['left','right','top','bottom'].map(k=>slider(k,'Crop '+k,0,45,0,'%')).join('')}</div>
- ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} onchange="groups[${i}].layoutAck=this.checked;drawGroups()"><span>Confirm: Fill, scale &gt;100%, or crop may trim edge content.</span></label></div>`:''}
- <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
+ ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} onchange="groups[${i}].layoutAck=this.checked;drawGroups()"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
+ <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply to all groups','outline'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
 }
 function whatsappPanel(s){
  const wa=waStatusCache?.shopId===s.id?waStatusCache:null,isOwner=data.shopRole!=='employee'
+ const lastSync=wa?.inboundEvents?.[0]?.created_at
  return box('WhatsApp Business Cloud API',`<p><small>Official Meta WhatsApp Business Platform onboarding only. Print orders arriving via WhatsApp share this shop's single print queue and require verified online payment only (zero cash, no assumed free message quota).</small></p>
  ${row('Connection status',status(wa?.status||(s.whatsapp?.connected?'Connected':'Disconnected'),!!(wa?.connected||s.whatsapp?.connected)))}
- ${(wa?.waUrl||s.whatsapp?.waUrl)?row('Public WhatsApp link',`<a href="${esc(wa?.waUrl||s.whatsapp.waUrl)}" target="_blank">${esc(wa?.waUrl||s.whatsapp.waUrl)}</a>`):''}
+ ${lastSync?row('Last webhook sync',date(lastSync)):''}
+ ${(wa?.waUrl||s.whatsapp?.waUrl)?row('Public WhatsApp link',`<a href="${esc(wa?.waUrl||s.whatsapp.waUrl)}" target="_blank">${esc(wa?.waUrl||s.whatsapp.waUrl)}</a>`)+`<div class="row"><span>WhatsApp QR</span><img alt="WhatsApp QR" width="96" height="96" src="/qr?shop=${esc(s.id)}&wa=1"></div>`:''}
  ${wa?.errorReason?`<div class="saBanner"><strong>Provider notice:</strong> ${esc(wa.errorReason)}</div>`:''}
  ${isOwner?form('connectWhatsappForm',field('Meta WABA ID','wabaId',wa?.wabaId||'','required minlength="4"')+field('Phone Number ID','phoneNumberId',wa?.phoneNumberId||'','required minlength="4"')+field('Business WhatsApp Number','businessNumber',wa?.businessNumber||'','required placeholder="+919876543210"')+'<label class="check"><input type="checkbox" name="sandboxVerified" value="true">Sandbox verified onboarding token</label>',wa?.connected?'Reconnect / Update':'Connect WhatsApp'):'<p>Only the shop owner can configure WhatsApp onboarding.</p>'}
  ${isOwner&&wa?.connected?`<div class="actions">${btn('waDisconnect','Disconnect WhatsApp','outline')}</div>`:''}
@@ -1614,14 +1654,14 @@ function saShopsHtml(p,detail){
  const filters=`<div class="saFilters"><label>Search<input id="saQ" value="${esc(saFilters.q)}" placeholder="Shop ID, name, area"></label>
  <label>Status<select id="saStatus"><option value="">All</option>${['Active','Trial','Unactivated','Expired','Suspended'].map(x=>`<option ${saFilters.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
  ${btn('saApplyFilter','Filter','dark')}</div>`
- const table=`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Status</th><th>Plan</th><th>Devices</th><th>GMV</th><th>Contact</th><th></th></tr></thead><tbody>
- ${p.items.map(s=>`<tr><td><strong>${esc(s.name)}</strong><br><small>${esc(s.id)} · ${esc(s.pin)}</small></td>
- <td><span class="saTag ${s.status==='Suspended'?'bad':s.status==='Active'?'ok':'warn'}">${esc(s.status)}</span></td>
- <td>${esc(s.plan)}<br><small>${esc(s.untilIst||'Not activated')}</small></td>
- <td>${s.activePrinters}/${s.printerLimit??'∞'} printers<br><small>${s.agentOnline?'Agent online':s.agentPaired?'Agent stale/paused':'No agent'}</small></td>
- <td>${money(s.gmvPaise)}<br><small>${s.orderCount} orders</small></td>
- <td><small>${esc(s.maskedContact)}</small></td>
- <td>${btn('saPickShop:'+s.id,'Manage')}</td></tr>`).join('')||'<tr><td colspan="7">No shops found.</td></tr>'}</tbody></table></div>`
+ const table=`<div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Shop</th><th>Status</th><th>Plan</th><th>Devices</th><th>GMV</th><th>Contact</th><th></th></tr></thead><tbody>
+ ${p.items.map(s=>`<tr><td data-label="Shop"><strong>${esc(s.name)}</strong><br><small>${esc(s.id)} · ${esc(s.pin)}</small></td>
+ <td data-label="Status"><span class="saTag ${s.status==='Suspended'?'bad':s.status==='Active'?'ok':'warn'}">${esc(s.status)}</span></td>
+ <td data-label="Plan">${esc(s.plan)}<br><small>${esc(s.untilIst||'Not activated')}</small></td>
+ <td data-label="Devices">${s.activePrinters}/${s.printerLimit??'∞'} printers<br><small>${s.agentOnline?'Agent online':s.agentPaired?'Agent stale/paused':'No agent'}</small></td>
+ <td data-label="GMV">${money(s.gmvPaise)}<br><small>${s.orderCount} orders</small></td>
+ <td data-label="Contact"><small>${esc(s.maskedContact)}</small></td>
+ <td data-label="Manage">${btn('saPickShop:'+s.id,'Manage')}</td></tr>`).join('')||'<tr><td colspan="7">No shops found.</td></tr>'}</tbody></table></div>`
  let detailHtml=''
  if(detail){
   const s=detail.shop,e=detail.entitlements
@@ -1676,28 +1716,28 @@ function saPlansHtml(p){
 }
 
 function saOrdersHtml(p){
- return box('Orders & job timelines ('+p.total+')',`<p>Customer file bytes are never accessible in Super Admin.</p><div class="saTableWrap"><table class="saTable"><thead><tr><th>Order</th><th>Shop</th><th>Customer</th><th>Status</th><th>Amount</th><th>Groups & attempts</th><th>Actions</th></tr></thead><tbody>
- ${p.items.map(o=>`<tr><td><strong>#${esc(o.id)}</strong><br><small>${esc(o.createdIst)}</small></td><td>${esc(o.shopId)}</td><td>${esc(o.maskedCustomer)}</td>
- <td><span class="saTag ${o.status==='Refunded'?'bad':o.status==='Ready'||o.status==='Collected'?'ok':'warn'}">${esc(o.status)}</span></td>
- <td>${money(o.amountPaise)}</td>
- <td>${o.groups.map(g=>esc(g.name)+' ('+g.pages+'p)').join(', ')}${o.attempts.length?'<br><small>'+o.attempts.map(a=>esc(a.stage)+': '+esc(a.reason)).join('; ')+'</small>':''}</td>
- <td class="actions">${saHasPerm('orders:write')&&o.groups.some(g=>!g.done)?btn('saRetryOrder:'+o.id,'Retry'):''}${saHasPerm('finance:write')&&o.paid&&o.status!=='Refunded'?btn('saRefundOrder:'+o.id,'Refund'):''}</td></tr>`).join('')||'<tr><td colspan="7">No orders yet.</td></tr>'}</tbody></table></div>`)
+ return box('Orders & job timelines ('+p.total+')',`<p>Customer file bytes are never accessible in Super Admin.</p><div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Order</th><th>Shop</th><th>Customer</th><th>Status</th><th>Amount</th><th>Groups & attempts</th><th>Actions</th></tr></thead><tbody>
+ ${p.items.map(o=>`<tr><td data-label="Order"><strong>#${esc(o.id)}</strong><br><small>${esc(o.createdIst)}</small></td><td data-label="Shop">${esc(o.shopId)}</td><td data-label="Customer">${esc(o.maskedCustomer)}</td>
+ <td data-label="Status"><span class="saTag ${o.status==='Refunded'?'bad':o.status==='Ready'||o.status==='Collected'?'ok':'warn'}">${esc(o.status)}</span></td>
+ <td data-label="Amount">${money(o.amountPaise)}</td>
+ <td data-label="Groups">${o.groups.map(g=>esc(g.name)+' ('+g.pages+'p)').join(', ')}${o.attempts.length?'<br><small>'+o.attempts.map(a=>esc(a.stage)+': '+esc(a.reason)).join('; ')+'</small>':''}</td>
+ <td data-label="Actions" class="actions">${saHasPerm('orders:write')&&o.groups.some(g=>!g.done)?btn('saRetryOrder:'+o.id,'Retry'):''}${saHasPerm('finance:write')&&o.paid&&o.status!=='Refunded'?btn('saRefundOrder:'+o.id,'Refund'):''}</td></tr>`).join('')||'<tr><td colspan="7">No orders yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function saDevicesHtml(p){
  return box('Windows Agents & remote commands',`<p>Offline/unpaired devices are shown stale. Commands remain <strong>PendingAck</strong> until device acknowledges; remote execution is disabled in local preview.</p>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Health</th><th>Heartbeat (IST)</th><th>Mode</th><th>Queue</th><th>Commands</th></tr></thead><tbody>
- ${p.devices.map(d=>`<tr><td><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)} (${d.pairedCount||0} PC)</small></td>
- <td><span class="saTag ${d.stale?'bad':d.health==='Healthy'?'ok':'warn'}">${esc(d.health)}</span></td>
- <td>${esc(d.lastHeartbeatIst||'Never')}</td>
- <td>${d.capabilities.physical?'Physical':'Demo'}</td>
- <td>${d.queuedJobs} queued · ${d.reviewClaims} review</td>
- <td>${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody ></table></div>`)
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Shop</th><th>Health</th><th>Heartbeat (IST)</th><th>Mode</th><th>Queue</th><th>Commands</th></tr></thead><tbody>
+ ${p.devices.map(d=>`<tr><td data-label="Shop"><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)} (${d.pairedCount||0} PC)</small></td>
+ <td data-label="Health"><span class="saTag ${d.stale?'bad':d.health==='Healthy'?'ok':'warn'}">${esc(d.health)}</span></td>
+ <td data-label="Heartbeat">${esc(d.lastHeartbeatIst||'Never')}</td>
+ <td data-label="Mode">${d.capabilities.physical?'Physical':'Demo'}</td>
+ <td data-label="Queue">${d.queuedJobs} queued · ${d.reviewClaims} review</td>
+ <td data-label="Commands">${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody ></table></div>`)
 }
 
 function saPrintersHtml(p){
- return box('Printers (queue vs physical identity)',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Queue identity</th><th>Physical device</th><th>Mode</th><th>Role</th><th>Status</th></tr></thead><tbody>
- ${p.printers.map(pr=>`<tr><td>${esc(pr.shopName)}</td><td>${esc(pr.queueIdentity)}</td><td>${esc(pr.physicalDevice)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.role)}</td><td><span class="saTag">${esc(pr.status)}</span></td></tr>`).join('')}</tbody></table></div>`)
+ return box('Printers (queue vs physical identity)',`<div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Shop</th><th>Queue identity</th><th>Physical device</th><th>Mode</th><th>Role</th><th>Status</th></tr></thead><tbody>
+ ${p.printers.map(pr=>`<tr><td data-label="Shop">${esc(pr.shopName)}</td><td data-label="Queue ID">${esc(pr.queueIdentity)}</td><td data-label="Device">${esc(pr.physicalDevice)}</td><td data-label="Mode">${esc(pr.mode)}</td><td data-label="Role">${esc(pr.role)}</td><td data-label="Status"><span class="saTag">${esc(pr.status)}</span></td></tr>`).join('')}</tbody></table></div>`)
 }
 
 function saFinanceHtml(p){
@@ -1712,17 +1752,17 @@ function saFinanceHtml(p){
  </div>
  ${saHasPerm('finance:write')?`<h3>Run daily settlement reconciliation</h3>${form('saReconcileForm',field('Audit note','reason','Daily provider check','required minlength="3"'),'Run reconciliation')}`:''}
  <h3>Recent reconciliations (${(p.reconciliations||[]).length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Date (UTC)</th><th>Captured</th><th>Refunded</th><th>Payouts</th><th>Discrepancy</th><th>Status</th></tr></thead><tbody>
- ${(p.reconciliations||[]).slice(0,10).map(r=>`<tr><td>${esc(r.run_date_utc)}</td><td>${money(r.captured_paise)}</td><td>${money(r.refunded_paise)}</td><td>${money(r.payout_paise)}</td><td>${money(r.discrepancy_paise)}</td><td>${esc(r.status)}</td></tr>`).join('')||'<tr><td colspan="6">No reconciliations run yet.</td></tr>'}</tbody></table></div>
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Date (UTC)</th><th>Captured</th><th>Refunded</th><th>Payouts</th><th>Discrepancy</th><th>Status</th></tr></thead><tbody>
+ ${(p.reconciliations||[]).slice(0,10).map(r=>`<tr><td data-label="Date (UTC)">${esc(r.run_date_utc)}</td><td data-label="Captured">${money(r.captured_paise)}</td><td data-label="Refunded">${money(r.refunded_paise)}</td><td data-label="Payouts">${money(r.payout_paise)}</td><td data-label="Discrepancy">${money(r.discrepancy_paise)}</td><td data-label="Status">${esc(r.status)}</td></tr>`).join('')||'<tr><td colspan="6">No reconciliations run yet.</td></tr>'}</tbody></table></div>
  <h3>Order refunds &amp; partial adjustments (${(p.orderRefunds||[]).length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Refund ID</th><th>Order</th><th>Kind</th><th>Amount</th><th>Fee Deduct</th><th>Provider Status</th></tr></thead><tbody>
- ${(p.orderRefunds||[]).slice(0,20).map(r=>`<tr><td><small>${esc(r.id)}</small></td><td>${esc(r.order_id)}</td><td>${esc(r.kind)}</td><td>${money(r.amount_paise)}</td><td>${money(r.fee_deduction_paise)}</td><td>${esc(r.provider_status)}</td></tr>`).join('')||'<tr><td colspan="6">No order refunds yet.</td></tr>'}</tbody></table></div>
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Refund ID</th><th>Order</th><th>Kind</th><th>Amount</th><th>Fee Deduct</th><th>Provider Status</th></tr></thead><tbody>
+ ${(p.orderRefunds||[]).slice(0,20).map(r=>`<tr><td data-label="Refund ID"><small>${esc(r.id)}</small></td><td data-label="Order">${esc(r.order_id)}</td><td data-label="Kind">${esc(r.kind)}</td><td data-label="Amount">${money(r.amount_paise)}</td><td data-label="Fee Deduct">${money(r.fee_deduction_paise)}</td><td data-label="Provider Status">${esc(r.provider_status)}</td></tr>`).join('')||'<tr><td colspan="6">No order refunds yet.</td></tr>'}</tbody></table></div>
  <h3>Partner payout requests (${(p.payoutRequests||[]).length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
- ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td>${esc(pr.partner_name||pr.partner_id)}</td><td>${money(pr.amount_paise)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
+ ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td data-label="ID"><small>${esc(pr.id)}</small></td><td data-label="Partner">${esc(pr.partner_name||pr.partner_id)}</td><td data-label="Amount">${money(pr.amount_paise)}</td><td data-label="Mode">${esc(pr.mode)}</td><td data-label="Status">${esc(pr.status)}</td><td data-label="Action" class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
  <h3>Immutable ledger (latest ${p.ledger.length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
- ${p.ledger.slice(0,30).map(l=>`<tr><td>${esc(l.kind)}</td><td>${esc(l.direction)}</td><td>${esc(l.shop_id||'-')}</td><td>${esc(l.order_id||'-')}</td><td>${money(l.amount_paise)}</td><td>${esc(l.source)}</td><td>${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
+ ${p.ledger.slice(0,30).map(l=>`<tr><td data-label="Kind">${esc(l.kind)}</td><td data-label="Direction">${esc(l.direction)}</td><td data-label="Shop">${esc(l.shop_id||'-')}</td><td data-label="Order">${esc(l.order_id||'-')}</td><td data-label="Amount">${money(l.amount_paise)}</td><td data-label="Source">${esc(l.source)}</td><td data-label="Note">${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function saPartnersHtml(p){
@@ -1756,8 +1796,8 @@ function saInfraHtml(p){
 }
 
 function saTeamHtml(p){
- return box('Admin team & RBAC',`<h3>Staff members (${p.sessions.length} active sessions)</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>MFA</th><th>Status</th><th></th></tr></thead><tbody>
- ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${m.mfa_enabled?'Enabled':'Off (pending prod)'}</td><td>${esc(m.status)}</td><td class="actions">${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeSessions:'+m.id,'Kill sessions')+btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="6">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
+  return box('Admin team & RBAC',`<h3>Staff members (${p.sessions.length} active sessions)</h3><div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>MFA</th><th>Status</th><th></th></tr></thead><tbody>
+ ${p.members.map(m=>`<tr><td data-label="Name">${esc(m.name)}</td><td data-label="Email">${esc(m.email)}</td><td data-label="Role">${esc(m.role)}</td><td data-label="MFA">${m.mfa_enabled?'Enabled':'Off (pending prod)'}</td><td data-label="Status">${esc(m.status)}</td><td data-label="Actions" class="actions">${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeSessions:'+m.id,'Kill sessions')+btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="6">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
  (saHasPerm('team:write')?`<h3>Invite staff member</h3>${form('saInviteStaff',field('Name','name','','required')+field('Email','email','','type="email" required')+select('role',p.availableRoles,'Support')+field('Initial passcode','passcode','','type="password" required minlength="6"')+field('Audit reason','reason','Team onboarding','required'),'Invite member')}`:''))
 }
 
@@ -1770,8 +1810,8 @@ function saSettingsHtml(p){
 
 function saAuditHtml(p){
  return box('Redacted audit log ('+p.total+')',`<div class="actions">${saHasPerm('export:read')?'<a class="outline" href="/v1/admin/audit.csv" download="inkora-audit-redacted.csv">Export redacted CSV</a>':''}</div>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>IST</th><th>Actor (Role)</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
- ${p.items.map(a=>`<tr><td><small>${esc(a.createdIst)}</small></td><td>${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td>${esc(a.action)}</td><td>${esc(a.targetType)}:${esc(a.targetId)}</td><td>${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>IST</th><th>Actor (Role)</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
+ ${p.items.map(a=>`<tr><td data-label="IST"><small>${esc(a.createdIst)}</small></td><td data-label="Actor">${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td data-label="Action">${esc(a.action)}</td><td data-label="Target">${esc(a.targetType)}:${esc(a.targetId)}</td><td data-label="Reason">${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function downloadAgentPage(){
@@ -2506,6 +2546,7 @@ function modal(title,html){
 async function sync(){data=await api('state');shops=data.shops}
 function go(url){
  pubMenuOpen=false;ownerMenuOpen=false
+ if(url==='/#near'){if(path!=='/'&&path!=='/shops')history.pushState({y:0},'','/'),render();setTimeout(()=>$('#near')?.scrollIntoView({behavior:'smooth'}),20);return}
  if(url===location.pathname){render();return}
  history.replaceState({y:scrollY},'',location.href)
  history.pushState({y:0},'',url)
@@ -2520,7 +2561,7 @@ function refreshShops(){
  window.scrollBy({top:$('#near').getBoundingClientRect().top-y,behavior:'instant'})
 }
 function shell(){
- const curShopLink=selected?link('/s/'+selected.id,icon('Store',16)+' '+esc(selected.name),'outline mobShopLink'):''
+ const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' '+tr('Shop'),'outline mobShopLink'):link('/#near',icon('Store',15)+' '+tr('Shop'),'outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
  $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<div id="pubDrawer" class="mobDrawer wrap">${drawerLinks}${link('/merchant','Shop owner dashboard')}${link('/partner','Partner Portal')}${link('/legal','Legal & privacy')}</div>`:'')
  $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/partner','Partner Portal')}${link('/download','Download Agent')}${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
@@ -2617,7 +2658,9 @@ function orders(id){
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
 const ownerOffsets=new Map()
-let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken=''
+let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
+function stopCamQr(){camStream?.getTracks?.().forEach(t=>t.stop());camStream=null}
+function pushLayoutUndo(g){g.layoutHistory??=[];g.layoutHistory.push(JSON.parse(JSON.stringify(g.layout||{})));if(g.layoutHistory.length>15)g.layoutHistory.shift()}
 function loadShopTabData(t){
  if(!data?.shop||typeof fetch==='undefined')return
  const id=encodeURIComponent(data.shop.id)
@@ -2735,9 +2778,13 @@ async function action(a){
  if(key==='togglePubMenu'){pubMenuOpen=!pubMenuOpen;return shell()}
  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return merchant()}
  if(key==='queueSrc'){orderSource=i;return merchant()}
- if(key==='setLayoutProp'){const val=a.split(':')[3];groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom'].includes(j)?Number(val):val;groups[i].layoutAck=false;return drawGroups()}
- if(key==='scaleStep'){groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
- if(key==='resetLayout'){groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
+ if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;return drawGroups()}
+ if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
+ if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
+ if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
+ if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
  if(['amount','sideChoice','rotatePage','modeChoice','pages'].includes(key))return updateGroup(key,i,j,a.split(':')[3])
  if(key==='pickupTime'){pickupMinutes=Number(i);drawGroups();return}
  if(key==='bucket'){orderBucket=i;orders();return}
@@ -2776,7 +2823,34 @@ async function action(a){
  const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
  await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
  }
- if(key==='scan')return modal('Scan shop QR',form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link','url','','type="url" required placeholder="http://…/shop/…"'),'Open shop'))
+ if(key==='scan')return modal('Scan shop QR',`<div class="stack">${btn('startCamQr',icon('ScanLine',17)+' '+tr('Start camera scanner'),'dark')}<div id="qrCamArea"></div>`+form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link or code','url','','required placeholder="http://…/s/campus or campus"'),'Open shop')+'</div>')
+ if(key==='startCamQr'){
+  const area=$('#qrCamArea');stopCamQr()
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw Error('No camera API')
+   camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
+   area.innerHTML='<video autoplay playsinline muted style="width:100%;max-height:220px;border-radius:12px;background:#000"></video><small>Point camera at an InkOra shop QR or upload image below.</small>'
+   const vid=area.querySelector('video');vid.srcObject=camStream
+   if('BarcodeDetector' in window){
+    const det=new BarcodeDetector({formats:['qr_code']})
+    const loop=async()=>{if(!camStream||!dialog.open)return stopCamQr();try{const res=await det.detect(vid);if(res[0]?.rawValue){stopCamQr();return openShopUrl(res[0].rawValue)}}catch{}setTimeout(loop,350)}
+    loop()
+   }else{area.insertAdjacentHTML('beforeend','<small>Live QR decode unsupported on this browser; upload a QR photo or enter shop code below.</small>')}
+  }catch{
+   stopCamQr()
+   area.innerHTML='<div class="saBanner">Camera unavailable or permission denied. Upload a QR image or enter the shop link/code below.</div>'
+   dialog.querySelector('[name="url"]')?.focus()
+  }
+  return
+ }
+ if(key==='confirmSwitchShop'){dialog.close();draftShop=null;groups=[];return go(i)}
+ if(key==='qrPresetLang'&&data.shop){
+  const presets={en:['Scan to Print','Upload · Pay · Collect'],hi:['प्रिंट के लिए स्कैन करें','अपलोड · भुगतान · पिकअप'],gu:['પ્રિન્ટ માટે સ્કૅન કરો','અપલોડ · ચુકવણી · પિકઅપ']}
+  const [ctaText,customSubtitle]=presets[i]||presets.en
+  qrDraft={...(qrDraft||{shopId:data.shop.id}),shopId:data.shop.id,ctaText,customSubtitle}
+  merchant();return
+ }
+ if(key==='resetQrDesign'&&data.shop){qrDraft=null;qrPhotoDraft='';qrDesignCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design','PUT',{templateKey:'cmyk',customHeading:data.shop.name,ctaText:'Scan to Print',customSubtitle:'Upload · Pay · Collect',palette:{accent:'#00bee8',bg:'#ffffff'},layout:{photoCropX:50,photoCropY:50},photoDataUrl:'',includeWhatsapp:false});await sync();merchant();toast('QR poster reset to defaults');return}
  if(key==='receipt')return receipt(data.orders.find(o=>o.id===i))
  if(key==='printReceipt')return window.print()
  if(key==='copyShop'){await navigator.clipboard.writeText(location.origin+'/shop/'+data.shop.id);toast('Link copied');return}
@@ -2849,7 +2923,7 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){localStorage.removeItem('inkGuest');shopSubCache=null;qrDesignCache=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
@@ -2864,10 +2938,10 @@ async function submit(f){
   return
  }
  if(key==='qrDesignForm'){
-  const payload={templateKey:b.templateKey,customHeading:b.customHeading,ctaText:b.ctaText,customSubtitle:b.customSubtitle,includeWhatsapp:!!b.includeWhatsapp}
+  const payload={templateKey:b.templateKey,customHeading:b.customHeading,ctaText:b.ctaText,customSubtitle:b.customSubtitle,palette:{accent:b.accentColor||'#00bee8',bg:b.bgColor||'#ffffff'},layout:{photoCropX:Number(b.photoCropX??50),photoCropY:Number(b.photoCropY??50)},includeWhatsapp:!!b.includeWhatsapp}
   if(qrPhotoDraft!==null)payload.photoDataUrl=qrPhotoDraft
   qrDesignCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design','PUT',payload)
-  qrPhotoDraft=null;await sync();merchant();toast('QR poster design saved & published');return
+  qrPhotoDraft=null;qrDraft=null;await sync();merchant();toast('QR poster design saved & published');return
  }
  if(key==='connectWhatsappForm'){
   waStatusCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/whatsapp/connect','POST',{wabaId:b.wabaId,phoneNumberId:b.phoneNumberId,businessNumber:b.businessNumber,sandboxVerified:!!b.sandboxVerified})
@@ -2918,6 +2992,23 @@ document.onclick=e=>{
 }
 document.onsubmit=e=>{e.preventDefault();run(()=>submit(e.target))}
 document.oninput=({target:t})=>{
+ if(t.dataset.qrlive&&data.shop){
+  qrDraft??={shopId:data.shop.id,palette:{...(qrDesignCache?.palette||{accent:'#00bee8',bg:'#ffffff'})},layout:{...(qrDesignCache?.layout||{photoCropX:50,photoCropY:50})}}
+  const k=t.dataset.qrlive
+  if(k==='accent'||k==='bg')qrDraft.palette={...(qrDraft.palette||{}),[k]:t.value}
+  else if(k==='photoCropX'||k==='photoCropY')qrDraft.layout={...(qrDraft.layout||{}),[k]:Number(t.value)}
+  else if(k==='includeWhatsapp')qrDraft.includeWhatsapp=!!t.checked
+  else qrDraft[k]=t.value
+  const pf=$('.posterFrame');if(pf){
+   pf.style.borderTopColor=qrDraft.palette?.accent||'#00bee8'
+   pf.style.background=qrDraft.palette?.bg||'#ffffff'
+   if(qrDraft.customHeading!=null){const h=pf.querySelector('h2');if(h)h.textContent=qrDraft.customHeading}
+   if(qrDraft.ctaText!=null){const st=pf.querySelector('strong');if(st)st.textContent=qrDraft.ctaText}
+   if(qrDraft.customSubtitle!=null){const p=pf.querySelector('p');if(p)p.textContent=qrDraft.customSubtitle}
+   const im=pf.querySelector('img[alt="Shop photo"]');if(im)im.style.objectPosition=(qrDraft.layout?.photoCropX??50)+'% '+(qrDraft.layout?.photoCropY??50)+'%'
+  }
+  return
+ }
  if(t.dataset.layout){
  const idx=t.closest('[data-group]').dataset.group,g=groups[idx]
  g.layout??={};g.layout[t.dataset.layout]=t.type==='range'?Number(t.value):t.value
@@ -2956,6 +3047,26 @@ document.onchange=e=>{
  if(e.target.dataset.local){if(e.target.dataset.local==='qr'&&e.target.files[0])run(()=>scanQR(e.target.files[0]));if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
+let sheetDrag=null
+document.onpointerdown=e=>{
+ const svg=e.target.closest('[data-sheet-drag]')
+ if(!svg)return
+ const idx=Number(svg.dataset.sheetDrag),g=groups[idx];if(!g)return
+ pushLayoutUndo(g);g.layout??={}
+ sheetDrag={idx,x:e.clientX,y:e.clientY,ox:Number(g.layout.offsetX||0),oy:Number(g.layout.offsetY||0)}
+ svg.setPointerCapture?.(e.pointerId)
+}
+document.onpointermove=e=>{
+ if(!sheetDrag)return
+ const g=groups[sheetDrag.idx];if(!g)return
+ g.layout.offsetX=Math.max(-100,Math.min(100,Math.round(sheetDrag.ox+(e.clientX-sheetDrag.x)*1.5)))
+ g.layout.offsetY=Math.max(-100,Math.min(100,Math.round(sheetDrag.oy+(e.clientY-sheetDrag.y)*1.5)))
+ g.layoutAck=false
+ const preview=document.querySelector('[data-group="'+sheetDrag.idx+'"] .sheetPreviewBox')
+ if(preview)preview.outerHTML=sheetSvgPreview(g,sheetDrag.idx)
+}
+document.onpointerup=()=>{if(sheetDrag){sheetDrag=null;drawGroups()}}
+dialog.addEventListener?.('close',stopCamQr)
 setInterval(async()=>{
  if(busy||dialog.open||document.hidden)return
  if(path==='/'||path==='/shops'){try{const old=JSON.stringify(shops);await sync();if($('#results')&&!dialog.open&&old!==JSON.stringify(shops))cards()}catch{};return}

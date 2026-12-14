@@ -6,7 +6,7 @@ const VALID_ALIGNS = ['center', 'top', 'bottom', 'left', 'right', 'tl', 'tr', 'b
 
 function layout(raw = {}) {
   const out = {}
-  for (const [k, min, max, d] of [['scale', 25, 200, 100], ['margin', 0, 35, 5], ['left', 0, 45, 0], ['top', 0, 45, 0], ['right', 0, 45, 0], ['bottom', 0, 45, 0], ['rotation', 0, 270, 0]]) {
+  for (const [k, min, max, d] of [['scale', 25, 200, 100], ['margin', 0, 35, 5], ['left', 0, 45, 0], ['top', 0, 45, 0], ['right', 0, 45, 0], ['bottom', 0, 45, 0], ['rotation', 0, 270, 0], ['offsetX', -100, 100, 0], ['offsetY', -100, 100, 0]]) {
     const n = Number(raw?.[k] ?? d)
     if (!Number.isInteger(n) || n < min || n > max || (k === 'rotation' && n % 90)) {
       throw Object.assign(Error('Invalid layout setting: ' + k), { status: 400 })
@@ -88,8 +88,8 @@ async function composeA4(buffer, pages, options, landscape = false) {
       const factor = (spec.fit === 'Fit' ? Math.min(rx, ry) : spec.fit === 'Fill' ? Math.max(rx, ry) : 1) * spec.scale / 100
       const fw = Math.min(aw * factor, slot.sw), fh = Math.min(ah * factor, slot.sh)
       const { dx, dy } = alignOffsets(spec.align, slot.sw, slot.sh, Math.min(aw * factor, slot.sw), Math.min(ah * factor, slot.sh))
-      const cx = slot.x0 + slot.sw / 2 + dx
-      const cy = slot.y0 + slot.sh / 2 + dy
+      const cx = slot.x0 + slot.sw / 2 + dx + (spec.offsetX * slot.sw / 200)
+      const cy = slot.y0 + slot.sh / 2 + dy - (spec.offsetY * slot.sh / 200)
       const x = (spec.left * w / 100 + cw / 2) * factor
       const y = (spec.bottom * h / 100 + ch / 2) * factor
       const t = angle * Math.PI / 180

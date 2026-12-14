@@ -102,12 +102,25 @@ async function scanQR(file){
  const bmp=await createImageBitmap(file)
  try{const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);openShopUrl(codes[0]?.rawValue)}finally{bmp.close()}
 }
-function openShopUrl(value){
- let url
- try{url=new URL(value)}catch{}
- const id=url?.pathname.split('/')[2]
- if(url?.origin!==location.origin||!shop(id)||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link from this site.')
- dialog.close();go(url.pathname)
+async function openShopUrl(value){
+ const raw=String(value||'').trim()
+ let targetPath='',id=''
+ if(/^[a-z0-9-]{2,40}$/i.test(raw)){id=raw.toLowerCase();targetPath='/s/'+id}
+ else{
+  let url
+  try{url=new URL(raw.startsWith('/')?location.origin+raw:raw)}catch{}
+  id=url?.pathname.split('/')[2]||''
+  if(url?.origin!==location.origin||!id||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link or code (e.g. campus).')
+  targetPath='/s/'+id
+ }
+ const r=await fetch('/v1/public/shops/'+encodeURIComponent(id))
+ if(!r.ok)throw Error('Shop not found. Check the QR link or shop code.')
+ stopCamQr?.()
+ if(selected&&id!==selected.id&&groups.some(g=>g.files.length)){
+  const nextShop=shop(id)?.name||id
+  return modal('Switch shops?',`<p>You have unsaved print files at <b>${esc(selected.name)}</b>. Switching to <b>${esc(nextShop)}</b> will discard that draft.</p><div class="actions">${btn('close','Keep current draft','outline')}${btn('confirmSwitchShop:'+targetPath,'Switch shop & discard draft','dark')}</div>`)
+ }
+ dialog.close();go(targetPath)
 }
 function receipt(o){
  modal('Order receipt','<div class="stack receipt"><h3>InkOra · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'</div>')

@@ -70,7 +70,8 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .editor .split{grid-template-columns:1fr}.editor #quote{position:relative;top:0}
  .helpTopics{grid-template-columns:1fr;gap:22px}
 }
-@media(max-width:720px){
+@media(max-width:760px){
+ html,body{overflow-x:clip}
  .orderHistory,.supportLinks,.dashboard #settings{grid-template-columns:minmax(0,1fr)}
  .supportHub .pageTitle{border-radius:20px}.supportLinks{gap:10px;margin:12px 0 30px}.supportTile{padding:14px 16px}
  .supportTile,.trackLink,.orderStat,.leadOrder,.toolTile{border-radius:18px}

@@ -153,14 +153,14 @@ function saShopsHtml(p,detail){
  const filters=`<div class="saFilters"><label>Search<input id="saQ" value="${esc(saFilters.q)}" placeholder="Shop ID, name, area"></label>
  <label>Status<select id="saStatus"><option value="">All</option>${['Active','Trial','Unactivated','Expired','Suspended'].map(x=>`<option ${saFilters.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
  ${btn('saApplyFilter','Filter','dark')}</div>`
- const table=`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Status</th><th>Plan</th><th>Devices</th><th>GMV</th><th>Contact</th><th></th></tr></thead><tbody>
- ${p.items.map(s=>`<tr><td><strong>${esc(s.name)}</strong><br><small>${esc(s.id)} · ${esc(s.pin)}</small></td>
- <td><span class="saTag ${s.status==='Suspended'?'bad':s.status==='Active'?'ok':'warn'}">${esc(s.status)}</span></td>
- <td>${esc(s.plan)}<br><small>${esc(s.untilIst||'Not activated')}</small></td>
- <td>${s.activePrinters}/${s.printerLimit??'∞'} printers<br><small>${s.agentOnline?'Agent online':s.agentPaired?'Agent stale/paused':'No agent'}</small></td>
- <td>${money(s.gmvPaise)}<br><small>${s.orderCount} orders</small></td>
- <td><small>${esc(s.maskedContact)}</small></td>
- <td>${btn('saPickShop:'+s.id,'Manage')}</td></tr>`).join('')||'<tr><td colspan="7">No shops found.</td></tr>'}</tbody></table></div>`
+ const table=`<div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Shop</th><th>Status</th><th>Plan</th><th>Devices</th><th>GMV</th><th>Contact</th><th></th></tr></thead><tbody>
+ ${p.items.map(s=>`<tr><td data-label="Shop"><strong>${esc(s.name)}</strong><br><small>${esc(s.id)} · ${esc(s.pin)}</small></td>
+ <td data-label="Status"><span class="saTag ${s.status==='Suspended'?'bad':s.status==='Active'?'ok':'warn'}">${esc(s.status)}</span></td>
+ <td data-label="Plan">${esc(s.plan)}<br><small>${esc(s.untilIst||'Not activated')}</small></td>
+ <td data-label="Devices">${s.activePrinters}/${s.printerLimit??'∞'} printers<br><small>${s.agentOnline?'Agent online':s.agentPaired?'Agent stale/paused':'No agent'}</small></td>
+ <td data-label="GMV">${money(s.gmvPaise)}<br><small>${s.orderCount} orders</small></td>
+ <td data-label="Contact"><small>${esc(s.maskedContact)}</small></td>
+ <td data-label="Manage">${btn('saPickShop:'+s.id,'Manage')}</td></tr>`).join('')||'<tr><td colspan="7">No shops found.</td></tr>'}</tbody></table></div>`
  let detailHtml=''
  if(detail){
   const s=detail.shop,e=detail.entitlements
@@ -215,28 +215,28 @@ function saPlansHtml(p){
 }
 
 function saOrdersHtml(p){
- return box('Orders & job timelines ('+p.total+')',`<p>Customer file bytes are never accessible in Super Admin.</p><div class="saTableWrap"><table class="saTable"><thead><tr><th>Order</th><th>Shop</th><th>Customer</th><th>Status</th><th>Amount</th><th>Groups & attempts</th><th>Actions</th></tr></thead><tbody>
- ${p.items.map(o=>`<tr><td><strong>#${esc(o.id)}</strong><br><small>${esc(o.createdIst)}</small></td><td>${esc(o.shopId)}</td><td>${esc(o.maskedCustomer)}</td>
- <td><span class="saTag ${o.status==='Refunded'?'bad':o.status==='Ready'||o.status==='Collected'?'ok':'warn'}">${esc(o.status)}</span></td>
- <td>${money(o.amountPaise)}</td>
- <td>${o.groups.map(g=>esc(g.name)+' ('+g.pages+'p)').join(', ')}${o.attempts.length?'<br><small>'+o.attempts.map(a=>esc(a.stage)+': '+esc(a.reason)).join('; ')+'</small>':''}</td>
- <td class="actions">${saHasPerm('orders:write')&&o.groups.some(g=>!g.done)?btn('saRetryOrder:'+o.id,'Retry'):''}${saHasPerm('finance:write')&&o.paid&&o.status!=='Refunded'?btn('saRefundOrder:'+o.id,'Refund'):''}</td></tr>`).join('')||'<tr><td colspan="7">No orders yet.</td></tr>'}</tbody></table></div>`)
+ return box('Orders & job timelines ('+p.total+')',`<p>Customer file bytes are never accessible in Super Admin.</p><div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Order</th><th>Shop</th><th>Customer</th><th>Status</th><th>Amount</th><th>Groups & attempts</th><th>Actions</th></tr></thead><tbody>
+ ${p.items.map(o=>`<tr><td data-label="Order"><strong>#${esc(o.id)}</strong><br><small>${esc(o.createdIst)}</small></td><td data-label="Shop">${esc(o.shopId)}</td><td data-label="Customer">${esc(o.maskedCustomer)}</td>
+ <td data-label="Status"><span class="saTag ${o.status==='Refunded'?'bad':o.status==='Ready'||o.status==='Collected'?'ok':'warn'}">${esc(o.status)}</span></td>
+ <td data-label="Amount">${money(o.amountPaise)}</td>
+ <td data-label="Groups">${o.groups.map(g=>esc(g.name)+' ('+g.pages+'p)').join(', ')}${o.attempts.length?'<br><small>'+o.attempts.map(a=>esc(a.stage)+': '+esc(a.reason)).join('; ')+'</small>':''}</td>
+ <td data-label="Actions" class="actions">${saHasPerm('orders:write')&&o.groups.some(g=>!g.done)?btn('saRetryOrder:'+o.id,'Retry'):''}${saHasPerm('finance:write')&&o.paid&&o.status!=='Refunded'?btn('saRefundOrder:'+o.id,'Refund'):''}</td></tr>`).join('')||'<tr><td colspan="7">No orders yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function saDevicesHtml(p){
  return box('Windows Agents & remote commands',`<p>Offline/unpaired devices are shown stale. Commands remain <strong>PendingAck</strong> until device acknowledges; remote execution is disabled in local preview.</p>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Health</th><th>Heartbeat (IST)</th><th>Mode</th><th>Queue</th><th>Commands</th></tr></thead><tbody>
- ${p.devices.map(d=>`<tr><td><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)} (${d.pairedCount||0} PC)</small></td>
- <td><span class="saTag ${d.stale?'bad':d.health==='Healthy'?'ok':'warn'}">${esc(d.health)}</span></td>
- <td>${esc(d.lastHeartbeatIst||'Never')}</td>
- <td>${d.capabilities.physical?'Physical':'Demo'}</td>
- <td>${d.queuedJobs} queued · ${d.reviewClaims} review</td>
- <td>${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody ></table></div>`)
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Shop</th><th>Health</th><th>Heartbeat (IST)</th><th>Mode</th><th>Queue</th><th>Commands</th></tr></thead><tbody>
+ ${p.devices.map(d=>`<tr><td data-label="Shop"><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)} (${d.pairedCount||0} PC)</small></td>
+ <td data-label="Health"><span class="saTag ${d.stale?'bad':d.health==='Healthy'?'ok':'warn'}">${esc(d.health)}</span></td>
+ <td data-label="Heartbeat">${esc(d.lastHeartbeatIst||'Never')}</td>
+ <td data-label="Mode">${d.capabilities.physical?'Physical':'Demo'}</td>
+ <td data-label="Queue">${d.queuedJobs} queued · ${d.reviewClaims} review</td>
+ <td data-label="Commands">${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody ></table></div>`)
 }
 
 function saPrintersHtml(p){
- return box('Printers (queue vs physical identity)',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Queue identity</th><th>Physical device</th><th>Mode</th><th>Role</th><th>Status</th></tr></thead><tbody>
- ${p.printers.map(pr=>`<tr><td>${esc(pr.shopName)}</td><td>${esc(pr.queueIdentity)}</td><td>${esc(pr.physicalDevice)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.role)}</td><td><span class="saTag">${esc(pr.status)}</span></td></tr>`).join('')}</tbody></table></div>`)
+ return box('Printers (queue vs physical identity)',`<div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Shop</th><th>Queue identity</th><th>Physical device</th><th>Mode</th><th>Role</th><th>Status</th></tr></thead><tbody>
+ ${p.printers.map(pr=>`<tr><td data-label="Shop">${esc(pr.shopName)}</td><td data-label="Queue ID">${esc(pr.queueIdentity)}</td><td data-label="Device">${esc(pr.physicalDevice)}</td><td data-label="Mode">${esc(pr.mode)}</td><td data-label="Role">${esc(pr.role)}</td><td data-label="Status"><span class="saTag">${esc(pr.status)}</span></td></tr>`).join('')}</tbody></table></div>`)
 }
 
 function saFinanceHtml(p){
@@ -251,17 +251,17 @@ function saFinanceHtml(p){
  </div>
  ${saHasPerm('finance:write')?`<h3>Run daily settlement reconciliation</h3>${form('saReconcileForm',field('Audit note','reason','Daily provider check','required minlength="3"'),'Run reconciliation')}`:''}
  <h3>Recent reconciliations (${(p.reconciliations||[]).length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Date (UTC)</th><th>Captured</th><th>Refunded</th><th>Payouts</th><th>Discrepancy</th><th>Status</th></tr></thead><tbody>
- ${(p.reconciliations||[]).slice(0,10).map(r=>`<tr><td>${esc(r.run_date_utc)}</td><td>${money(r.captured_paise)}</td><td>${money(r.refunded_paise)}</td><td>${money(r.payout_paise)}</td><td>${money(r.discrepancy_paise)}</td><td>${esc(r.status)}</td></tr>`).join('')||'<tr><td colspan="6">No reconciliations run yet.</td></tr>'}</tbody></table></div>
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Date (UTC)</th><th>Captured</th><th>Refunded</th><th>Payouts</th><th>Discrepancy</th><th>Status</th></tr></thead><tbody>
+ ${(p.reconciliations||[]).slice(0,10).map(r=>`<tr><td data-label="Date (UTC)">${esc(r.run_date_utc)}</td><td data-label="Captured">${money(r.captured_paise)}</td><td data-label="Refunded">${money(r.refunded_paise)}</td><td data-label="Payouts">${money(r.payout_paise)}</td><td data-label="Discrepancy">${money(r.discrepancy_paise)}</td><td data-label="Status">${esc(r.status)}</td></tr>`).join('')||'<tr><td colspan="6">No reconciliations run yet.</td></tr>'}</tbody></table></div>
  <h3>Order refunds &amp; partial adjustments (${(p.orderRefunds||[]).length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Refund ID</th><th>Order</th><th>Kind</th><th>Amount</th><th>Fee Deduct</th><th>Provider Status</th></tr></thead><tbody>
- ${(p.orderRefunds||[]).slice(0,20).map(r=>`<tr><td><small>${esc(r.id)}</small></td><td>${esc(r.order_id)}</td><td>${esc(r.kind)}</td><td>${money(r.amount_paise)}</td><td>${money(r.fee_deduction_paise)}</td><td>${esc(r.provider_status)}</td></tr>`).join('')||'<tr><td colspan="6">No order refunds yet.</td></tr>'}</tbody></table></div>
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Refund ID</th><th>Order</th><th>Kind</th><th>Amount</th><th>Fee Deduct</th><th>Provider Status</th></tr></thead><tbody>
+ ${(p.orderRefunds||[]).slice(0,20).map(r=>`<tr><td data-label="Refund ID"><small>${esc(r.id)}</small></td><td data-label="Order">${esc(r.order_id)}</td><td data-label="Kind">${esc(r.kind)}</td><td data-label="Amount">${money(r.amount_paise)}</td><td data-label="Fee Deduct">${money(r.fee_deduction_paise)}</td><td data-label="Provider Status">${esc(r.provider_status)}</td></tr>`).join('')||'<tr><td colspan="6">No order refunds yet.</td></tr>'}</tbody></table></div>
  <h3>Partner payout requests (${(p.payoutRequests||[]).length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
- ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td>${esc(pr.partner_name||pr.partner_id)}</td><td>${money(pr.amount_paise)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
+ ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td data-label="ID"><small>${esc(pr.id)}</small></td><td data-label="Partner">${esc(pr.partner_name||pr.partner_id)}</td><td data-label="Amount">${money(pr.amount_paise)}</td><td data-label="Mode">${esc(pr.mode)}</td><td data-label="Status">${esc(pr.status)}</td><td data-label="Action" class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
  <h3>Immutable ledger (latest ${p.ledger.length})</h3>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
- ${p.ledger.slice(0,30).map(l=>`<tr><td>${esc(l.kind)}</td><td>${esc(l.direction)}</td><td>${esc(l.shop_id||'-')}</td><td>${esc(l.order_id||'-')}</td><td>${money(l.amount_paise)}</td><td>${esc(l.source)}</td><td>${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
+ ${p.ledger.slice(0,30).map(l=>`<tr><td data-label="Kind">${esc(l.kind)}</td><td data-label="Direction">${esc(l.direction)}</td><td data-label="Shop">${esc(l.shop_id||'-')}</td><td data-label="Order">${esc(l.order_id||'-')}</td><td data-label="Amount">${money(l.amount_paise)}</td><td data-label="Source">${esc(l.source)}</td><td data-label="Note">${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function saPartnersHtml(p){
@@ -295,8 +295,8 @@ function saInfraHtml(p){
 }
 
 function saTeamHtml(p){
- return box('Admin team & RBAC',`<h3>Staff members (${p.sessions.length} active sessions)</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>MFA</th><th>Status</th><th></th></tr></thead><tbody>
- ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${m.mfa_enabled?'Enabled':'Off (pending prod)'}</td><td>${esc(m.status)}</td><td class="actions">${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeSessions:'+m.id,'Kill sessions')+btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="6">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
+  return box('Admin team & RBAC',`<h3>Staff members (${p.sessions.length} active sessions)</h3><div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>MFA</th><th>Status</th><th></th></tr></thead><tbody>
+ ${p.members.map(m=>`<tr><td data-label="Name">${esc(m.name)}</td><td data-label="Email">${esc(m.email)}</td><td data-label="Role">${esc(m.role)}</td><td data-label="MFA">${m.mfa_enabled?'Enabled':'Off (pending prod)'}</td><td data-label="Status">${esc(m.status)}</td><td data-label="Actions" class="actions">${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeSessions:'+m.id,'Kill sessions')+btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="6">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
  (saHasPerm('team:write')?`<h3>Invite staff member</h3>${form('saInviteStaff',field('Name','name','','required')+field('Email','email','','type="email" required')+select('role',p.availableRoles,'Support')+field('Initial passcode','passcode','','type="password" required minlength="6"')+field('Audit reason','reason','Team onboarding','required'),'Invite member')}`:''))
 }
 
@@ -309,8 +309,8 @@ function saSettingsHtml(p){
 
 function saAuditHtml(p){
  return box('Redacted audit log ('+p.total+')',`<div class="actions">${saHasPerm('export:read')?'<a class="outline" href="/v1/admin/audit.csv" download="inkora-audit-redacted.csv">Export redacted CSV</a>':''}</div>
- <div class="saTableWrap"><table class="saTable"><thead><tr><th>IST</th><th>Actor (Role)</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
- ${p.items.map(a=>`<tr><td><small>${esc(a.createdIst)}</small></td><td>${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td>${esc(a.action)}</td><td>${esc(a.targetType)}:${esc(a.targetId)}</td><td>${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
+ <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>IST</th><th>Actor (Role)</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
+ ${p.items.map(a=>`<tr><td data-label="IST"><small>${esc(a.createdIst)}</small></td><td data-label="Actor">${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td data-label="Action">${esc(a.action)}</td><td data-label="Target">${esc(a.targetType)}:${esc(a.targetId)}</td><td data-label="Reason">${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
 }
 
 function downloadAgentPage(){

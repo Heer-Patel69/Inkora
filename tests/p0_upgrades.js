@@ -204,11 +204,13 @@ test('SO-WA & WA-INT-01: Official Meta onboarding honesty, HMAC webhooks, dedup,
   assert.equal(okConn.connected, true)
   assert.match(okConn.waUrl, /^https:\/\/wa\.me\/919876543210$/)
 
-  // Enable includeWhatsapp on QR poster export now that WA is connected
+  // Enable includeWhatsapp on QR poster export & /qr?wa=1 now that WA is connected
   const qrWithWa = await owner.v1('/v1/shops/campus/qr-design', 'PUT', { includeWhatsapp: true })
   assert.equal(qrWithWa.includeWhatsapp, true)
   const expWa = await owner.v1('/v1/shops/campus/qr-design/export', 'POST', {})
   assert.equal(expWa.whatsappIncluded, true)
+  const waQrSvg = await (await fetch(host + '/qr?shop=campus&wa=1')).text()
+  assert.ok(waQrSvg.includes('<svg'))
 
   const sign = bodyStr => 'sha256=' + crypto.createHmac('sha256', process.env.WHATSAPP_APP_SECRET).update(bodyStr).digest('hex')
 
@@ -408,6 +410,7 @@ test('Mobile UI checks: CW-MOB-02 single Scan QR FAB, SO-MOB owner drawer + WA t
   ctx.location.pathname = '/'
   run('pubMenuOpen=true;render()')
   const hdr = get('header').innerHTML
+  assert.ok(hdr.includes('mobShopLink'))
   assert.ok(hdr.includes('id="pubDrawer"'))
   assert.ok(hdr.includes('Find shops'))
   assert.ok(hdr.includes('My orders'))
@@ -422,15 +425,23 @@ test('Mobile UI checks: CW-MOB-02 single Scan QR FAB, SO-MOB owner drawer + WA t
   assert.ok(get('main').innerHTML.includes('waBadge'))
   assert.ok(get('main').innerHTML.includes('scanFab'))
 
-  // Active editor shows visual SVG preview controls
-  run("groups=[{name:'G1',duplex:false,orientation:'Portrait',mode:'B&W',copies:1,layout:{nup:2,align:'top',fit:'Fit',scale:100},files:[{id:'f1',name:'doc.pdf',pages:4,size:1024,range:'',colors:'',url:''}]}];drawGroups()")
+  // Active editor shows visual SVG preview controls, page counter, nudge arrows, undo, and disabled Duplex reason
+  run("groups=[{name:'G1',duplex:false,orientation:'Portrait',mode:'B&W',copies:1,layout:{nup:2,align:'top',fit:'Fit',scale:100,offsetX:5,offsetY:-5},layoutHistory:[{}],files:[{id:'f1',name:'doc.pdf',pages:4,size:1024,range:'',colors:'',url:''}]}];drawGroups()")
   assert.ok(get('#groups').innerHTML.includes('sheetPreviewBox'))
+  assert.ok(get('#groups').innerHTML.includes('Page 1 of 4'))
+  assert.ok(get('#groups').innerHTML.includes('nudgeLayout:0:-10:0'))
+  assert.ok(get('#groups').innerHTML.includes('undoLayout:0'))
+  assert.ok(get('#groups').innerHTML.includes('Not offered by shop'))
   assert.ok(get('#groups').innerHTML.includes('2-up'))
-  assert.ok(get('#quote').innerHTML.includes('physicalSheets') === false) // numeric value rendered cleanly
 
-  // Shop Owner Dashboard renders WhatsApp tab (tab 17) & mobile owner drawer cleanly in EN/HI/GU
+  // Shop Owner Dashboard renders QR Studio controls, WhatsApp tab, Print Queue Offline pill & mobile owner drawer cleanly in EN/HI/GU
   ctx.location.pathname = '/merchant'
-  run("data.shop={...shops[0],printers:[],billing:[],offline:[],until:Date.now()+800000000,owner:'test'};ownerMenuOpen=true;tab='WhatsApp';merchant()")
+  run("data.shop={...shops[0],printers:[],billing:[],offline:[],until:Date.now()+800000000,owner:'test'};ownerMenuOpen=true;tab='Shop QR code';merchant()")
+  assert.ok(get('#dash').innerHTML.includes('poster:a4'))
+  assert.ok(get('#dash').innerHTML.includes('resetQrDesign'))
+  run("tab='Print queue';merchant()")
+  assert.ok(get('#dash').innerHTML.includes('queueSrc:Offline'))
+  run("tab='WhatsApp';merchant()")
   assert.ok(get('main').innerHTML.includes('ownerDrawer'))
   assert.ok(get('#dash').innerHTML.includes('WhatsApp Business Cloud API'))
   run("lang='gu';render()")

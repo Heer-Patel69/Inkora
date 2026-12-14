@@ -481,7 +481,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Correlation-Id',correlationId)
  const send=(data,type='application/json')=>{res.setHeader('Content-Type',type);res.end(type==='application/json'?JSON.stringify(data):data)}
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff')
- res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://rsms.me; img-src 'self' blob: https://tile.openstreetmap.org; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://rsms.me; img-src 'self' blob: data: https://tile.openstreetmap.org; media-src 'self' blob: mediastream:; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  const syncAgentTelemetry=(op,reqBody,out,shopSecret)=>{
   if(!shopSecret)return
   const entry=Object.entries(state.workers||{}).find(([,w])=>w.key===crypto.createHash('sha256').update(String(shopSecret)).digest('hex'))
@@ -612,7 +612,13 @@ const server=http.createServer(async(req,res)=>{
  return send(out)
  }
  if(path==='/qr'){
- const id=url.searchParams.get('shop');check(getShop(id));return send(await qr('http://'+host+'/s/'+id),'image/svg+xml')
+ const id=url.searchParams.get('shop');const m=getShop(id);check(m);
+ if(url.searchParams.get('wa')==='1'){
+  const wa=qrWaService.getPublicShopWhatsapp(db,m)
+  check(wa.connected&&wa.waUrl,'WhatsApp not connected for this shop.')
+  return send(await qr(wa.waUrl),'image/svg+xml')
+ }
+ return send(await qr('http://'+host+'/s/'+id),'image/svg+xml')
  }
  if(path.startsWith('/api/')){
  check(req.method==='POST'&&req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)

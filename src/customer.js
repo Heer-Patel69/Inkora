@@ -4,7 +4,7 @@ function mobileDock(){
 }
 function storeHeader(s){
  const waBadge=s.whatsapp?.connected&&s.whatsapp?.waUrl?`<a class="badge waBadge" target="_blank" rel="noopener" href="${esc(s.whatsapp.waUrl)}">WhatsApp</a>`:''
- return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${externalMap(s)}</div></div>${locationDetails(s)}`
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
 }
 function customerHome(){
  return `<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
@@ -13,16 +13,16 @@ function customerHome(){
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
  <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
-function pressOption(key,label,active,sub='',img=''){
- return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'"')
+function pressOption(key,label,active,sub='',img='',atts=''){
+ return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'" '+atts)
 }
 function printOptions(g,i){
  const rate=g.duplex&&selected.duplex||selected
  return `<div class="printChoices">
  <div class="pickRow"><div><h3>Paper</h3><div class="paperA4">A4 <small>210 × 297 mm</small></div></div>
  <div><h3>Copies</h3><div class="qty">${btn('amount:'+i+':-1',icon('Minus'),'','aria-label="Fewer copies"')}<input aria-label="Copies" type="number" value="${g.copies}" min="1" max="999" data-prop="copies">${btn('amount:'+i+':1',icon('Plus'),'','aria-label="More copies"')}</div></div></div>
- <h3>Print mode</h3><div class="choices">${(selected.colour?['B&W','Colour','Custom']:['B&W']).map((m,k)=>pressOption('modeChoice:'+i+':'+k,m,m===g.mode,k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>')).join('')}</div>
- <div class="pickRow"><div><h3>Sides</h3><div class="choices">${pressOption('sideChoice:'+i+':0','Single-sided',!g.duplex,'',icon('FileText'))}${selected.duplex?pressOption('sideChoice:'+i+':1','Double-sided',g.duplex,'',icon('ClipboardList')):''}</div></div>
+ <h3>Print mode</h3><div class="choices">${['B&W','Colour','Custom'].map((m,k)=>{const dis=!selected.colour&&k>0;return pressOption('modeChoice:'+i+':'+k,m,m===g.mode,dis?tr('B&W printers only'):k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>',dis?'disabled title="'+esc(tr('B&W printers only'))+'"':'')})}</div>
+ <div class="pickRow"><div><h3>Sides</h3><div class="choices">${pressOption('sideChoice:'+i+':0','Single-sided',!g.duplex,'',icon('FileText'))}${pressOption('sideChoice:'+i+':1','Double-sided',!!g.duplex,selected.duplex?'':tr('Not offered by shop'),icon('ClipboardList'),selected.duplex?'':'disabled title="'+esc(tr('Not offered by shop'))+'"')}</div></div>
  <div><h3>Orientation</h3><div class="choices">${['Portrait','Landscape'].map((v,k)=>pressOption('rotatePage:'+i+':'+k,v,(g.orientation||'Portrait')===v,'','<i class="pageSymbol p'+k+'"></i>')).join('')}</div></div></div>
  </div>`
 }

@@ -33,15 +33,17 @@ function ownerFields(key,b,f){
 }
 let orderSearch='',orderStatus='All',orderSource='All',reportDays=30
 function orderExplorer(list){
+ const offlineHtml=[...(data.offlineEvents||[]).map(ev=>`<div class="order stack">${row(date(ev.observed_at)+' · '+ev.pages+'p',status('Observed offline'))}<small>${esc(ev.status)} · ${money(ev.paid_paise??ev.proposed_paise)} (manual / observed, not online gateway)</small></div>`),...(data.shop?.offline||[]).map(w=>`<div class="order stack">${row(date(w.time)+' · '+w.pages+'p',status('Observed offline'))}<small>${money(w.amount)} · Walk-in counter job</small></div>`)].join('')||'<p>No offline activity recorded.</p>'
  const bySrc=orderSource==='All'?list:list.filter(o=>(o.source||'Web')===orderSource)
- return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp'].map(sc=>btn('queueSrc:'+sc,sc,orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+filtered(bySrc)+'</div>')
+ return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+(orderSource==='Offline'?offlineHtml:filtered(bySrc))+'</div>')
 }
 function filtered(list){
  return orderList(list.filter(o=>o.id.includes(orderSearch.trim().toUpperCase())&&(orderStatus==='All'||o.status===orderStatus)),true)
 }
 function queuePanel(s,list){
  const active=list.filter(o=>['Printing','Queued'].includes(o.status)).sort((a,b)=>a.paid-b.paid)
- return box('Print queue','<div class="two">'+s.printers.map(p=>'<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+'</small></div>').join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+orderList(active,true))
+ const shown=orderSource==='All'?active:orderSource==='Offline'?[]:active.filter(o=>(o.source||'Web')===orderSource)
+ return box('Print queue','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two">'+s.printers.map(p=>'<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+'</small></div>').join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+(orderSource==='Offline'?'<p>Observed walk-in activity only. Only online paid orders enter automated printing.</p>':orderList(shown,true)))
 }
 function reportRows(s,list){
  const start=Date.now()-reportDays*86400000
@@ -57,31 +59,35 @@ function download(blob,name){
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
 function shopQr(s){
- const d=qrDesignCache?.shopId===s.id?qrDesignCache:{templateKey:'cmyk',customHeading:s.name,customSubtitle:'Upload · Pay · Collect',ctaText:'Scan to Print',photoDataUrl:'',includeWhatsapp:false,whatsappConnected:!!s.whatsapp?.connected,version:1}
- const isOwner=data.shopRole!=='employee'
+ const base=qrDesignCache?.shopId===s.id?qrDesignCache:{templateKey:'cmyk',customHeading:s.name,customSubtitle:'Upload · Pay · Collect',ctaText:'Scan to Print',palette:{accent:'#00bee8',bg:'#ffffff'},layout:{photoCropX:50,photoCropY:50},photoDataUrl:'',includeWhatsapp:false,whatsappConnected:!!s.whatsapp?.connected,version:0}
+ const d=qrDraft&&qrDraft.shopId===s.id?{...base,...qrDraft,palette:{...base.palette,...(qrDraft.palette||{})},layout:{...base.layout,...(qrDraft.layout||{})}}:base
+ const isOwner=data.shopRole!=='employee',cx=d.layout?.photoCropX??50,cy=d.layout?.photoCropY??50
  return box('QR Studio · Branded poster & stable QR',`<div class="qrLayout">
-  <div class="poster posterFrame" style="border-top-color:${esc(d.palette?.accent||'#00bee8')}">
-   ${d.photoDataUrl?`<img src="${esc(d.photoDataUrl)}" alt="Shop photo" style="width:76px;height:76px;object-fit:cover;border-radius:16px;margin:0 auto 10px;display:block">`:'<img src="/logo.svg" width="44" alt="">'}
+  <div class="poster posterFrame" style="background:${esc(d.palette?.bg||'#ffffff')};border-top-color:${esc(d.palette?.accent||'#00bee8')}">
+   ${d.photoDataUrl?`<img src="${esc(d.photoDataUrl)}" alt="Shop photo" style="width:78px;height:78px;object-fit:cover;object-position:${cx}% ${cy}%;border-radius:16px;margin:0 auto 10px;display:block">`:'<img src="/logo.svg" width="44" alt="">'}
    <h2 translate="no">${esc(d.customHeading||s.name)}</h2>
    <div style="background:#fff;padding:12px;border-radius:12px;display:inline-block"><img alt="Shop QR" class="qr" src="/qr?shop=${s.id}"></div>
    <strong>${esc(d.ctaText||'Scan to Print')}</strong>
    <p>${esc(d.customSubtitle||'Upload · Pay · Collect')}</p>
-   ${d.includeWhatsapp&&d.whatsappUrl?`<small>WhatsApp QR included separately on PDF export (${esc(d.whatsappUrl)})</small>`:''}
-   <small>Route locked: /s/${esc(s.id)} (v${d.version||1})</small>
+   ${d.includeWhatsapp&&d.whatsappConnected?`<div style="margin-top:8px"><div style="background:#fff;padding:8px;border-radius:10px;display:inline-block"><img alt="WhatsApp Ordering QR" width="110" height="110" src="/qr?shop=${esc(s.id)}&wa=1"></div><br><small>WhatsApp Ordering QR</small></div>`:''}
+   <small>Route locked: /s/${esc(s.id)} (${d.version?'v'+d.version:'unsaved draft'}) · Unsaved preview does not alter public QR</small>
   </div>
   <div class="stack">
    <h3>Customize &amp; publish poster</h3>
+   <div class="actions">${btn('qrPresetLang:en','EN','outline')}${btn('qrPresetLang:hi','हिन्दी','outline')}${btn('qrPresetLang:gu','ગુજરાતી','outline')}</div>
    <input readonly aria-label="Shop link" value="${esc((globalThis.location?.origin||'')+'/s/'+s.id)}">
    ${isOwner?form('qrDesignForm',
-    select('templateKey',['cmyk','minimal','bold'],d.templateKey||'cmyk')+
-    field('Poster heading','customHeading',d.customHeading||s.name,'maxlength="60" required')+
-    field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required')+
-    field('Subtitle / hours note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90"')+
+    select('templateKey',['cmyk','minimal','bold'],d.templateKey||'cmyk','data-qrlive="templateKey"')+
+    field('Poster heading','customHeading',d.customHeading||s.name,'maxlength="60" required data-qrlive="customHeading"')+
+    field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required data-qrlive="ctaText"')+
+    field('Subtitle / hours / phone note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90" data-qrlive="customSubtitle"')+
+    `<div class="two"><label>Accent color<input type="color" name="accentColor" value="${esc(d.palette?.accent||'#00bee8')}" data-qrlive="accent"></label><label>Background tint<input type="color" name="bgColor" value="${esc(d.palette?.bg||'#ffffff')}" data-qrlive="bg"></label></div>`+
+    `<div class="two"><label>Photo crop X (${cx}%)<input type="range" name="photoCropX" min="0" max="100" value="${cx}" data-qrlive="photoCropX"></label><label>Photo crop Y (${cy}%)<input type="range" name="photoCropY" min="0" max="100" value="${cy}" data-qrlive="photoCropY"></label></div>`+
     '<label>Shop photo / logo (PNG or JPG)<input type="file" accept=".png,.jpg,.jpeg" data-local="qrPhoto"></label>'+
-    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'}><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
+    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'} data-qrlive="includeWhatsapp"><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
     'Save & publish QR design'
    ):'<p>Only the shop owner can edit the QR poster design.</p>'}
-   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${btn('poster:landscape','Landscape PNG')}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
+   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' QR PNG')}${btn('poster:a4',icon('Download')+' A4 PNG (2480×3508)')}${btn('poster:landscape','Landscape PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${isOwner?btn('resetQrDesign','Reset','outline'):''}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
   </div>
  </div>`)
 }
