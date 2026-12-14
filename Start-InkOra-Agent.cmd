@@ -19,6 +19,8 @@ call npm install --no-audit --no-fund
 if errorlevel 1 goto missing
 :run
 echo InkOra demo. Use test files only. Keep this window open.
+node -e "const fs=require('node:fs');if(!fs.existsSync('.env'))fs.writeFileSync('.env','INKORA_ADMIN='+require('node:crypto').randomBytes(32).toString('hex')+'\n',{flag:'wx'})"
+if errorlevel 1 goto missing
 node agent-launch.js %*
 if not errorlevel 1 exit /b 0
 pause

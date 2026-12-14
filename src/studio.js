@@ -8,7 +8,7 @@ function welcome(){
 }
 function homeBottom(){
  return `<section class="ownerBanner"><div><strong>INKORA FOR SHOPS</strong><h2>Give your counter an online queue.</h2><p>Set rates, share a shop QR and manage pickup from one dashboard.</p><div class="actions">${link('/merchant','Register shop '+icon('ArrowRight'),'dark')}${link('/plans','Compare plans','outline')}</div></div>
- <div class="miniPlans">${[['30-day trial',0,'2 active printers'],['Basic',99,'1 active printer'],['Plus',399,'2 active printers']].map(([p,n,d])=>link('/plans','<strong>'+tr(p)+'</strong><b>₹'+n+'</b><small>'+tr(d)+'</small>')).join('')}</div></section>
+ <div class="miniPlans">${data.catalog.plans.map(p=>link('/plans','<strong>'+p.name+'</strong><b>'+money(p.Monthly)+'</b><small>'+(p.printers??'Unlimited')+' printers</small>')).join('')}</div></section>
  <section class="faqs"><h2>Frequently asked questions</h2>${[
  ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
  ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
@@ -48,7 +48,7 @@ function quote(){
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
  ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
  ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Demo checkout only. No money will be charged.</small>`:''}
- ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 1 hour. Files are deleted after simulated printing.</small>`
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
  if(deal){deal=null;couponText='';quote();return}
@@ -101,7 +101,7 @@ function openShopUrl(value){
  let url
  try{url=new URL(value)}catch{}
  const id=url?.pathname.split('/')[2]
- if(url?.origin!==location.origin||!shop(id)||url.pathname!=='/shop/'+id)throw Error('Enter an InkOra shop link from this site.')
+ if(url?.origin!==location.origin||!shop(id)||!['/shop/'+id,'/s/'+id].includes(url.pathname))throw Error('Enter an InkOra shop link from this site.')
  dialog.close();go(url.pathname)
 }
 function receipt(o){
