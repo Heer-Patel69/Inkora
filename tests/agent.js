@@ -1,0 +1,68 @@
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),os=require('node:os')
+const {PDFDocument}=require('pdf-lib')
+process.env.PORT='4849'
+process.env.INKORA_DATA=fs.mkdtempSync(path.join(os.tmpdir(),'ink-agent-test-'))
+const {server,db}=require('../server')
+const host='http://127.0.0.1:4849/'
+let clock=Date.now()
+Date.now=()=>clock
+test.after(()=>{server.close();db.close()})
+function client(){
+ let cookie=''
+ return async(action,b={},code=200)=>{
+ const r=await fetch(host+'api/'+action,{method:'POST',headers:{cookie,'X-InkOra':'1'},body:action==='upload'?b:JSON.stringify(b)})
+ if(r.headers.has('set-cookie')) cookie=r.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ')
+ const data=await r.json();assert.equal(r.status,code,action+' '+data.error);return data
+ }
+}
+async function login(c,login){const {code}=await c('otp',{login});await c('verify',{code})}
+async function agent(op,b={},secret='',status=200){
+ const r=await fetch(host+'agent/'+op,{method:'POST',headers:{'X-InkOra':'agent',Authorization:'Bearer '+secret},body:JSON.stringify(b)})
+ assert.equal(r.status,status,op);return r.json()
+}
+const owner=client(),buyer=client()
+async function order(){
+ const p=await PDFDocument.create();p.addPage().drawText('InkOra test');p.addPage().drawText('Page 2')
+ const file=await buyer('upload',await p.save())
+ const o=await buyer('reserve',{shop:'campus',request:file.id,groups:[{copies:2,mode:'Custom',files:[{id:file.id,colors:'2'}],layout:{left:5,rotation:90}}]})
+ await buyer('pay',{id:o.id});await owner('next',{id:o.id})
+ return o.id
+}
+test('Single-use pairing and native two-page demo job through Windows agent',{skip:process.platform!=='win32'},async()=>{
+ await login(owner,'campus@demo.local');await login(buyer,'9999912345')
+ await buyer('pairAgent',{},403)
+ const code=await owner('pairAgent')
+ const {secret}=await agent('pair',code)
+ await agent('pair',code,'',403);await agent('poll',{},'invalid',403)
+ await agent('poll',{},secret)
+ const id=await order()
+ await new Promise((resolve,reject)=>require('node:child_process').execFile(path.resolve('agent/InkOraAgent.exe'),['--test-job'],{timeout:30000,windowsHide:true,env:{...process.env,INKORA_TEST_TOKEN:secret}},(e,out,err)=>e?reject(Error(e.message+' '+err)):resolve()))
+ const result=await owner('state')
+ assert.equal(result.queue.find(o=>o.id===id).status,'Ready')
+ assert.equal(result.agent.count,1)
+ assert.equal(db.prepare('SELECT count(*) n FROM files').get().n,0)
+ assert.equal((await agent('poll',{},secret)).ticket,undefined)
+})
+test('A lost agent blocks duplicate claims and requires explicit review',async()=>{
+ await login(owner,'campus@demo.local');await login(buyer,'9999912345')
+ const {secret}=await agent('pair',await owner('pairAgent'))
+ await agent('poll',{},secret)
+ const id=await order()
+ const job=await agent('poll',{},secret)
+ assert.equal(job.id,id);assert.deepEqual(job.colour,[false,true]);assert.equal(job.copies,2)
+ assert.equal((await agent('poll',{},secret)).ticket,undefined)
+ await agent('done',job,secret,403)
+ await agent('start',job,secret)
+ clock+=130000
+ const result=await owner('state')
+ assert.equal(result.agent.online,false)
+ assert.equal(result.agent.jobs[0].stage,'Review')
+ assert.equal(result.shops[0].online,false)
+ await agent('done',job,secret,403)
+ await owner('resolveAgent',{id,index:0,choice:'retry'})
+ const second=await agent('poll',{},secret)
+ assert.notEqual(second.ticket,job.ticket)
+ await agent('start',second,secret);await agent('done',second,secret)
+ await agent('done',second,secret,403)
+ assert.equal((await owner('state')).queue.find(o=>o.id===id).status,'Ready')
+})

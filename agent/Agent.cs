@@ -1,0 +1,203 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Drawing;
+using System.Drawing.Printing;
+using System.Windows.Forms;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Text;
+using System.Security.Cryptography;
+using System.Web.Script.Serialization;
+using System.Net.Http;
+using System.Net.Http.Headers;
+class Job {
+ public string ticket,id,shop,secret;
+ public bool duplex,landscape,physical;
+ public int printer,copies;
+ public bool[] colour;
+ public string[] printers;
+}
+class InkAgent:ApplicationContext {
+ static readonly string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent");
+ static string vault=Path.Combine(root,"pair.dat");
+ static string host="http://127.0.0.1:4178/";
+ static HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(85)};
+ static string key="";
+ static bool simulation=true;
+ static volatile bool paused=false,busy=false,stopping=false;
+ static NotifyIcon icon;
+ static ToolStripMenuItem info,pairButton;
+ static int total=0;
+ static string[] mappings=new string[0];
+ static string mapShop="";
+ static Job connected;
+ static bool pairing;
+ static void MapPrinters(){
+ var shop=connected;
+ if(shop==null||shop.printers==null){MessageBox.Show("Connect a shop first.");return;}
+ using(var form=new Form{Text="InkOra | Printer mapping",StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(520,420),Font=new Font("Segoe UI",10),BackColor=Color.White}){
+ var list=new FlowLayoutPanel{Left=18,Top=62,Width=484,Height=276,AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
+ form.Controls.Add(new Label{Text="Windows printers  /  "+shop.shop,Left=22,Top=18,AutoSize=true,Font=new Font("Segoe UI",14,FontStyle.Bold)});
+ form.Controls.Add(list);
+ string[] names=PrinterSettings.InstalledPrinters.Cast<string>().ToArray();
+ var boxes=shop.printers.Select((p,i)=>{
+ list.Controls.Add(new Label{Text=(i+1)+"    "+p,AutoSize=true,Margin=new Padding(4,10,4,5)});
+ var box=new ComboBox{Width=440,DropDownStyle=ComboBoxStyle.DropDownList};
+ box.Items.Add("Unassigned");box.Items.AddRange(names);box.SelectedIndex=0;
+ if(shop.shop==mapShop&&i<mappings.Length&&names.Contains(mappings[i]))box.SelectedItem=mappings[i];
+ list.Controls.Add(box);return box;}).ToArray();
+ var save=new Button{Text="Save for next launch",Left=292,Top=355,Width=200,Height=43,BackColor=Color.FromArgb(118,228,255),FlatStyle=FlatStyle.Flat};
+ save.Click+=(s,e)=>{
+ var entries=boxes.Select(b=>b.SelectedIndex==0?"":b.Text).ToArray();
+ if(entries.All(String.IsNullOrEmpty)){MessageBox.Show("Choose at least one printer.");return;}
+ File.WriteAllLines(Path.Combine(root,"printers.txt"),new[]{shop.shop}.Concat(entries));
+ MessageBox.Show("Mapping saved. Real printing requires server permission and confirmation on restart.");form.Close();
+ };
+ form.Controls.Add(save);form.ShowDialog();
+ }
+ }
+ static void Status(string msg){
+ Console.WriteLine(msg);
+ if(icon==null||stopping)return;
+ info.Text=msg;
+ icon.Text="InkOra | "+msg.Substring(0,Math.Min(48,msg.Length));
+ }
+ static async Task<byte[]> Request(string op,object body){
+ using(var req=new HttpRequestMessage(HttpMethod.Post,host+"agent/"+op)){
+ req.Headers.Add("X-InkOra","agent");
+ if(key!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
+ req.Content=new StringContent(new JavaScriptSerializer().Serialize(body),Encoding.UTF8,"application/json");
+ using(var res=await http.SendAsync(req).ConfigureAwait(false)){
+ res.EnsureSuccessStatusCode();
+ return await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+ }}
+ }
+ static async Task<Job> Call(string op,object body){
+ var bytes=await Request(op,body).ConfigureAwait(false);
+ return new JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(bytes));
+ }
+ static void ProcessPdf(Job j,byte[] pdf){
+ using(var doc=new Pdf(pdf)){
+ if(doc.PageCount!=j.colour.Length||doc.PageCount<1||j.copies<1||j.copies>999)throw new Exception("Invalid print settings");
+ if(simulation){
+ for(int n=0;n<doc.PageCount;n++)using(var page=doc.Render(n,j.colour[n],true)){}
+ return;
+ }
+ if(!j.physical||j.shop!=mapShop||j.printer<0||j.printer>=mappings.Length)throw new Exception("Printer not mapped");
+ using(var print=new PrintDocument()){
+ var settings=print.PrinterSettings;
+ settings.PrinterName=mappings[j.printer];
+ if(!settings.IsValid||settings.PrintToFile||settings.PrinterName.IndexOf("PDF",StringComparison.OrdinalIgnoreCase)>=0||settings.PrinterName.IndexOf("XPS",StringComparison.OrdinalIgnoreCase)>=0)throw new Exception("Choose a physical printer");
+ if(j.duplex&&!settings.CanDuplex||j.colour.Any(c=>c)&&!settings.SupportsColor||j.copies>settings.MaximumCopies)throw new Exception("Unsupported printer options");
+ settings.Copies=(short)j.copies;settings.Collate=true;
+ if(settings.CanDuplex)settings.Duplex=j.duplex?(j.landscape?Duplex.Horizontal:Duplex.Vertical):Duplex.Simplex;
+ print.PrintController=new StandardPrintController();print.DocumentName="InkOra "+j.id;
+ print.DefaultPageSettings.PaperSize=settings.PaperSizes.Cast<PaperSize>().First(p=>p.Kind==PaperKind.A4);
+ print.DefaultPageSettings.Landscape=j.landscape;print.DefaultPageSettings.Color=j.colour.Any(c=>c);
+ int i=0;
+ print.PrintPage+=(sender,e)=>{
+ using(var bmp=doc.Render(i,j.colour[i],false)){
+ e.Graphics.DrawImage(bmp,new RectangleF(-e.PageSettings.HardMarginX,-e.PageSettings.HardMarginY,e.PageBounds.Width,e.PageBounds.Height));
+ }
+ e.HasMorePages=++i<doc.PageCount;
+ };
+ print.Print();
+ if(i!=doc.PageCount)throw new Exception("Incomplete spool");
+ }
+ }
+ }
+ static async Task Work(Job j){
+ var refId=new {ticket=j.ticket,physical=!simulation};
+ using(var timer=new System.Threading.Timer(async _=>{try{await Request("heartbeat",refId);}catch{}},null,15000,15000)){
+ try{
+ var bytes=await Request("document",refId);
+ await Request("start",refId);
+ await Task.Run(()=>ProcessPdf(j,bytes));
+ await Request("done",refId);
+ total++;
+ }catch(Exception e){
+ try{Request("fail",new {ticket=j.ticket,reason="Check output before retrying. "+e.GetType().Name}).GetAwaiter().GetResult();}catch{}
+ throw;
+ }}
+ }
+ static async Task Loop(){
+ int wait=2000;
+ while(!stopping){
+ try{
+ if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
+ var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
+ if(pairing){await Task.Delay(500);continue;}
+ var j=await Call("poll",new {paused,physical=!simulation,available,shop=mapShop});
+ connected=j;
+ wait=2500;
+ if(j.ticket!=null){
+ busy=true;pairButton.Enabled=false;
+ Status((simulation?"Testing ":"Printing ")+j.id);
+ try{await Work(j);}finally{busy=false;pairButton.Enabled=true;}
+ wait=150;
+ }else Status(paused?"Paused":j.physical==simulation?"Mode mismatch - check setup":j.shop+" | "+(simulation?"Demo":"Print")+" | "+total+" done");
+ }catch{Status("Check server, pairing or job review");wait=Math.Min(30000,wait*2);}
+ await Task.Delay(wait);
+ }
+ }
+ static async void Pair(object sender,EventArgs args){
+ if(busy||pairing)return;
+ pairing=true;
+ var code=Microsoft.VisualBasic.Interaction.InputBox("Enter the 5-minute code from Device setup","Pair InkOra Agent","",-1,-1);
+ if(String.IsNullOrWhiteSpace(code)||busy){pairing=false;return;}
+ try{
+ var result=await Call("pair",new {code});
+ File.WriteAllBytes(vault,ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.CurrentUser));
+ key=result.secret;simulation=true;connected=null;Status("Paired with "+result.shop);
+ }catch{MessageBox.Show("Could not pair. Check the code and local server.");}
+ finally{pairing=false;}
+ }
+ InkAgent(){
+ Directory.CreateDirectory(root);
+ key=Environment.GetEnvironmentVariable("INKORA_DEMO_TOKEN")??"";
+ if(key==""&&File.Exists(vault))try{key=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(vault),null,DataProtectionScope.CurrentUser));}catch{}
+ var file=Path.Combine(root,"printers.txt");
+ if(File.Exists(file)&&Environment.GetEnvironmentVariable("INKORA_DEMO_TOKEN")==null){
+ var lines=File.ReadAllLines(file);
+ if(lines.Length>1){
+ mapShop=lines[0];mappings=lines.Skip(1).ToArray();
+ if(Environment.GetEnvironmentVariable("INKORA_ALLOW_PRINT")=="1")simulation=MessageBox.Show("Allow real printing for "+lines[0]+"? This includes demo payments.","InkOra",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes;
+ }
+ }
+ var menu=new ContextMenuStrip();
+ info=new ToolStripMenuItem("Starting InkOra"){Enabled=false};menu.Items.Add(info);
+ menu.Items.Add("Open dashboard",null,(s,e)=>System.Diagnostics.Process.Start("http://localhost:4178/merchant"));
+ pairButton=new ToolStripMenuItem("Pair shop",null,Pair);menu.Items.Add(pairButton);
+ var pause=new ToolStripMenuItem("Pause");pause.Click+=(s,e)=>{paused=!paused;pause.Text=paused?"Resume":"Pause";};menu.Items.Add(pause);
+ menu.Items.Add("Installed printers",null,(s,e)=>MessageBox.Show(String.Join(Environment.NewLine,PrinterSettings.InstalledPrinters.Cast<string>()),"Windows printers"));
+ menu.Items.Add("Map printers",null,(s,e)=>MapPrinters());
+ menu.Items.Add("Exit",null,(s,e)=>{if(busy){MessageBox.Show("Wait until the current group finishes.");return;}stopping=true;icon.Visible=false;icon.Dispose();ExitThread();});
+ icon=new NotifyIcon{Icon=SystemIcons.Application,Visible=true,Text="InkOra Agent",ContextMenuStrip=menu};
+ icon.DoubleClick+=(s,e)=>System.Diagnostics.Process.Start("http://localhost:4178/merchant");
+ var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=async(s,e)=>{t.Stop();await Loop();};t.Start();
+ }
+ [STAThread] static int Main(string[] args){
+ if(args.Length==1&&args[0]=="--test-job"){
+ host="http://127.0.0.1:4849/";
+ key=Environment.GetEnvironmentVariable("INKORA_TEST_TOKEN");
+ if(String.IsNullOrEmpty(key))return 4;
+ try{
+ var job=Call("poll",new {physical=false}).GetAwaiter().GetResult();
+ if(job.ticket==null)return 5;
+ Work(job).GetAwaiter().GetResult();return 0;
+ }catch(Exception e){Console.Error.WriteLine(e.ToString());return 6;}
+ }
+ if(args.Length==2&&args[0]=="--self-test"){
+ try{ProcessPdf(new Job{copies=1,colour=new bool[]{false,true}},File.ReadAllBytes(args[1]));return 0;}
+ catch(Exception e){File.WriteAllText(args[1]+".error",e.ToString());return 1;}
+ }
+ bool first;
+ using(var guard=new Mutex(true,@"Local\InkOraAgent4178",out first)){
+ if(!first)return 2;
+ Application.EnableVisualStyles();Application.Run(new InkAgent());
+ }
+ return 0;
+ }
+}
+

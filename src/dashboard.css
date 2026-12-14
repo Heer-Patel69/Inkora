@@ -1,0 +1,106 @@
+.printReview small{grid-column:1/-1;padding:6px 0;background:white;font-size:13px;color:var(--mute)}
+@media(max-width:720px){
+ .editor:not(:has(#orderNote)) #quote>.dark{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:10;box-shadow:0 0 0 10px white,0 -8px 32px #16293824}
+ body:has(.editor) footer{padding-bottom:100px}
+ .editor #quote{padding:16px}
+ .printReview>*{padding:12px;font-size:14px}
+}
+/* Owner dashboard. Keep the two scroll containers inside the window. */
+body:has(.dashboard){height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body:has(.dashboard) footer{display:none}
+body:has(.dashboard) header{flex:none}
+main.wrap:has(.dashboard){display:flex;flex-direction:column;flex:1;min-height:0;padding-bottom:16px;margin-block:0}
+main.wrap:has(.dashboard) .title{flex:none;margin:18px 0}
+main.wrap:has(.dashboard) .title h1{font-size:clamp(22px,2.1vw,34px);letter-spacing:-.045em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch;gap:clamp(14px,1.6vw,28px)}
+.dashboard aside,#dash{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;min-height:0;max-height:none;position:relative;top:auto;scrollbar-width:thin}
+.dashboard aside{scrollbar-color:#606f86 transparent;padding:14px 10px}
+.dashboard aside button{min-height:44px;padding-inline:13px;gap:12px;line-height:1.28;text-align:left}
+.dashboard aside svg{flex:none}
+.dashboard aside button:nth-child(9){border-top-color:#ffffff25}
+#dash{gap:16px;scrollbar-color:#b6c2cd transparent;padding-right:6px;padding-bottom:20px;scroll-padding:16px}
+#dash>*{flex-shrink:0}
+#dash>.panel{margin:0}
+#dash>small{display:block;font-size:12px;color:#5c6978}
+#dash h2{letter-spacing:-.035em;font-size:clamp(22px,2vw,30px)}
+#dash .order{background:#f6f8fa;padding:18px;border-radius:16px}
+#dash .row{flex-wrap:wrap}
+#dash .row>*{min-width:0}
+#dash .panel>form{gap:20px}
+#dash input,#dash select{border-color:#d7dfe6;min-height:46px;border-radius:11px}
+#dash input[type=checkbox]{min-height:20px}
+#dash label{font-weight:550;font-size:14px;gap:8px}
+#dash .stack>p{max-width:77ch;font-size:15px}
+#dash .plans .tier{padding:22px}
+#dash .plans .price{font-size:38px}
+#dash .capacity{display:flex;align-items:center;gap:10px;font-size:15px;color:#495663}
+.capacity strong{color:var(--ink);background:#d6f6ff;border-radius:24px;padding:7px 13px}
+#slotWarning{color:#b32052;font-weight:550}
+#devices{display:grid;align-items:stretch;grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr))}
+#devices .device{padding:clamp(16px,1.7vw,27px);border-radius:18px;background:#f6f8fa;border:1px solid #e5ebef;gap:18px}
+#devices .device:has(:checked){border-color:#b6e6f0;background:linear-gradient(130deg,#effbff,#f9fcff)}
+.deviceIcon,.switchDevice{display:inline-flex;flex-direction:row;gap:12px;align-items:center}
+.deviceIcon>svg{border-radius:13px;box-shadow:0 2px 6px #28395310;background:white;padding:10px;width:46px;height:46px}
+#devices label:not(.switchDevice){display:grid;min-width:0}
+#devices .two{display:grid;gap:12px}
+#devices select{width:100%;padding:8px 10px}
+#devices .switchDevice{position:relative;white-space:nowrap;display:inline-flex;flex-direction:row;cursor:pointer;flex:none;align-items:center}
+.switchDevice input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}
+.switchDevice span{display:block;background:#bfcad6;width:42px;height:24px;border-radius:20px;padding:3px;transition:background .2s}
+.switchDevice span:after{display:block;content:'';border-radius:50%;width:18px;height:18px;background:white;box-shadow:0 1px 3px #0002;transition:transform .2s}
+.switchDevice input:checked+span{background:#0188a9}.switchDevice input:checked+span:after{transform:translateX(18px)}
+.switchDevice input:focus-visible+span{outline:3px solid #09b6ec;outline-offset:2px}
+#printers>button.outline{border-style:dashed;min-height:50px}
+#settings>button,#settings>label:nth-child(2){grid-column:1/-1}
+#dash #settings button,#printers>.dark{justify-self:start;align-self:start;min-width:200px}
+@media(max-width:990px){
+ main .dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
+ main .dashboard aside{display:none}
+ #dash{padding-right:0}
+ main.wrap:has(.dashboard) .title{margin:10px 0}
+ .toolsGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}
+ .leadingUpload{grid-column:1/-1;min-height:240px;grid-row:auto;padding:28px}.leadingUpload img{width:100%;height:175px}
+ .supportTile{padding:17px;gap:10px;font-size:15px}.supportTile svg:first-child{width:40px;height:40px;padding:8px}
+ .orderBento{grid-template-columns:1fr 1fr}.leadOrder{grid-column:1/-1}.orderStat{flex-direction:row;align-items:center;justify-content:start;font-size:17px;padding:22px}.orderStat strong{font-size:24px}
+ .editor .split{grid-template-columns:1fr}.editor #quote{position:relative;top:0}
+ .helpTopics{grid-template-columns:1fr;gap:22px}
+}
+@media(max-width:720px){
+ .orderHistory,.supportLinks,.dashboard #settings{grid-template-columns:minmax(0,1fr)}
+ .supportHub .pageTitle{border-radius:20px}.supportLinks{gap:10px;margin:12px 0 30px}.supportTile{padding:14px 16px}
+ .supportTile,.trackLink,.orderStat,.leadOrder,.toolTile{border-radius:18px}
+ .helpTopics details,.plans>details{padding:18px}
+ .shophero{grid-template-columns:1fr;gap:14px;padding:20px;border-radius:20px}
+ .shophero>div+div{display:flex;gap:8px;justify-content:space-between}
+ .shophero .badge,.shophero .maplink{font-size:13px;padding:8px 12px}
+ .shophero h1{font-size:28px}.shophero p{font-size:14px}.shopNotes{margin:10px 0}
+ .toolsGrid,.orderBento{gap:10px}.leadingUpload{min-height:200px;padding:24px;grid-template-columns:1.45fr 1fr}
+ .leadingUpload img{height:auto;width:130%}.leadingUpload b{margin-top:4px;font-size:14px;padding:12px 15px}
+ .toolTile{padding:18px 9px;gap:9px;font-size:16px;flex-direction:column;text-align:center}
+ .toolTile svg{width:44px;height:44px;padding:10px}.toolTile small,.trackLink small{font-size:13px}
+ .toolTile:last-child{flex-direction:row;justify-content:center;gap:14px}
+ .recent{margin:24px 0 12px}.recent h2{font-size:20px}
+ .trackLink{padding:16px;gap:10px;font-size:16px}.trackLink svg:first-child{width:40px;height:40px;padding:8px}
+ .editor .panel{padding:16px}.pickRow{grid-template-columns:1fr}.pickRow:first-child{grid-template-columns:1fr 1fr;gap:10px}
+ .paperA4{flex-direction:column;gap:1px}.paperA4 small{font-size:12px}.qty button{min-width:36px}
+ .editor .file{padding:12px}.file .row{flex-wrap:wrap}.editor .optionCard{font-size:13px;padding-inline:3px}
+ .optionCard small{font-size:11px}.editor #quote>.dark{position:sticky;bottom:10px;z-index:2;box-shadow:0 0 0 6px white}
+ .orderBento{margin:20px 0}.leadOrder{min-height:190px}.orderStat{padding:18px 14px;font-size:15px;gap:9px;flex-wrap:wrap}
+ .orderTop h2{font-size:22px}.orderTop .toggle{width:100%;justify-content:space-around}
+ .dashboard form>.dark,#printers>.dark{width:100%}#dash .panel>form{gap:14px}
+ #devices .two{grid-template-columns:1fr}#devices .device{gap:14px;padding:14px}
+ .dashboard .actions{flex-wrap:wrap}.dashboard .panel{padding:16px}
+ body:has(.dock) nav{display:none}
+ body:has(.dock) .bar{padding:10px 0}
+ body:has(.dock) footer{padding-bottom:calc(95px + env(safe-area-inset-bottom))}
+ .dock{position:fixed;bottom:0;left:0;right:0;z-index:12;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center;padding:10px 3px calc(10px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -3px 25px #0f1f3314}
+ .dock a{display:flex;align-items:center;flex-direction:column;font-size:12px;font-weight:550;gap:5px;min-height:44px;justify-content:center}
+ .dock button{min-height:54px;width:54px;background:var(--ink);color:white;border-radius:50%;padding:0;box-shadow:0 0 0 4px #c5f6ff}
+ body:has(.editor) .dock{display:none}
+ .plans .features>div{padding:18px}
+}
+@media(max-width:400px){
+ .leadingUpload strong{font-size:23px}.leadingUpload b{padding:12px;font-size:13px}
+ .bar .actions{gap:4px}.dock a{font-size:11px}
+}
+@media print{.dock{display:none!important}}

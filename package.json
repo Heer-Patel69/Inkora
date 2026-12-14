@@ -1,0 +1,21 @@
+{
+  "name": "inkora",
+  "private": true,
+  "version": "0.3.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js",
+    "agent": "node agent-launch.js",
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.800.0",
+    "pdf-lib": "1.17.1",
+    "sharp": "0.35.6",
+    "lucide": "1.8.0",
+    "qrcode": "1.5.4"
+  }
+}

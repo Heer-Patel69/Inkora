@@ -1,0 +1,114 @@
+const crypto=require('node:crypto')
+const {PDFDocument}=require('pdf-lib')
+const {composeA4}=require('./print-layout')
+const hash=t=>crypto.createHash('sha256').update(String(t)).digest('hex')
+const token=()=>crypto.randomBytes(32).toString('hex')
+const assert=(v,msg='Agent access denied',status=403)=>{if(!v)throw Object.assign(Error(msg),{status})}
+const online=w=>!!w&&Date.now()-w.seen<30000&&!w.paused
+const worker=(state,id)=>state.workers?.[id]
+const issues=(state,id)=>Object.values(state.claims||{}).filter(c=>c.shop===id)
+function status(state,s){
+ const w=worker(state,s.id)
+ return {paired:!!w,online:online(w),physical:!!w?.physical,paused:!!w?.paused,count:w?.count||0,
+ jobs:issues(state,s.id).map(c=>({id:c.id,index:c.index,stage:c.stage,printer:c.printer,reason:c.reason}))}
+}
+function pair(state,id,secret){
+ state.workers??={}
+ state.workers[id]={key:hash(secret),seen:0,paused:true,count:0}
+}
+function extend(state,s,b,action,finish){
+ assert(s)
+ if(action==='resolveAgent'){
+ const c=issues(state,s.id).find(c=>c.id===b.id&&c.index===b.index&&c.stage==='Review')
+ assert(c&&['retry','done'].includes(b.choice))
+ if(b.choice==='done')finish(c)
+ else{
+ const o=state.orders.find(o=>o.id===c.id),g=o.groups[c.index]
+ delete s.printers[c.printer].job;delete g.printer;delete state.claims[c.key]
+ o.status='Printing';o.next=true
+ }
+ return {}
+ }
+ assert(!issues(state,s.id).length&&!s.printers.some(p=>p.job),'Finish or review active jobs first.',409)
+ if(action==='disconnectAgent'){
+ assert(worker(state,s.id))
+ delete state.workers[s.id];delete state.pairCodes?.[s.id]
+ s.paused=Number.MAX_SAFE_INTEGER
+ return {}
+ }
+ const code=token().slice(0,12).toUpperCase()
+ state.pairCodes??={}
+ state.pairCodes[s.id]={digest:hash(code),expires:Date.now()+300000}
+ return {code}
+}
+function expire(state){
+ for(const c of Object.values(state.claims||{})){
+ if(c.stage!=='Review'&&Date.now()>c.until){
+ c.stage='Review';c.reason='Agent timeout. Check the printer before retrying.'
+ }
+ }
+}
+function auth(state,key){
+ const entry=Object.entries(state.workers||{}).find(([,w])=>w.key===hash(key))
+ assert(entry)
+ const shop=state.shops.find(s=>s.id===entry[0])
+ assert(shop&&!shop.banned)
+ return [shop,entry[1]]
+}
+function access(state,key,ticket){
+ const [s]=auth(state,key),c=state.claims?.[ticket]
+ assert(c&&c.shop===s.id&&c.stage!=='Review'&&c.until>Date.now())
+ return c
+}
+function dispatch(state,key,b,action,finish,compatible){
+ const now=Date.now()
+ if(action==='pair'){
+ const id=Object.keys(state.pairCodes||{}).find(id=>state.pairCodes[id].digest===hash(String(b.code).trim().toUpperCase())&&state.pairCodes[id].expires>now)
+ assert(id&&!issues(state,id).length&&!state.shops.find(s=>s.id===id).printers.some(p=>p.job))
+ const secret=token();pair(state,id,secret);delete state.pairCodes[id];return {secret,shop:id}
+ }
+ const [s,w]=auth(state,key)
+ if(action==='poll'){
+ w.seen=now;w.paused=!!b.paused
+ w.physical=b.physical===true&&process.env.INKORA_ALLOW_PRINT==='1'&&!w.demoOnly&&s.id===b.shop
+ if(!!b.physical!==w.physical||w.physical&&!s.printers.some((p,i)=>p.active&&b.available?.includes(i)))w.paused=true
+ const meta={shop:s.id,physical:w.physical,printers:s.printers.map(p=>p.name)}
+ if(w.paused||s.until<=now||!!b.physical!==w.physical||b.busy)return meta
+ state.claims??={}
+ const jobs=state.orders.filter(o=>o.shop===s.id&&o.paid&&['Queued','Printing'].includes(o.status)&&(o.next||now-o.paid>=13000)).sort((a,b)=>Number(!!b.next)-Number(!!a.next)||a.paid-b.paid)
+ for(const o of jobs){
+ for(const [index,g] of o.groups.entries()){
+ if(g.done||g.printer!=null)continue
+ const printer=s.printers.findIndex((p,i)=>!p.job&&!(p.walkEnd>now)&&compatible(p,g.colour)&&(!w.physical||b.available?.includes(i)))
+ if(printer<0)continue
+ const ticket=token()
+ state.claims[ticket]={key:ticket,id:o.id,index,shop:s.id,printer,stage:'Preparing',until:now+120000,physical:w.physical}
+ g.printer=printer;s.printers[printer].job=o.id;o.status='Printing'
+ return {...meta,ticket,id:o.id,printer,copies:g.copies,duplex:g.duplex,landscape:g.orientation==='Landscape',colour:g.files.flatMap(f=>{const set=new Set(f.colors);return f.pages.map(p=>set.has(p))})}
+ }
+ }
+ return meta
+ }
+ const c=access(state,key,b.ticket)
+ if(action==='start'){
+ assert(c.stage==='Preparing'&&c.physical===!!b.physical)
+ c.stage='Processing';c.until=now+120000
+ }else if(action==='heartbeat'){w.seen=now;c.until=now+120000}
+ else if(action==='fail'){c.stage='Review';c.reason=String(b.reason||'Check device').slice(0,160)}
+ else if(action==='done'){
+ assert(c.stage==='Processing')
+ finish(c);w.count++
+ }else assert(false,'Unknown action',404)
+ return {}
+}
+async function documentFor(state,key,ticket,read){
+ const c=access(state,key,ticket)
+ assert(c.stage==='Preparing')
+ const g=state.orders.find(o=>o.id===c.id).groups[c.index],out=await PDFDocument.create()
+ for(const f of g.files){
+ const part=await PDFDocument.load(await composeA4(await read(f.id),f.pages,g.layout,g.orientation==='Landscape'))
+ for(const p of await out.copyPages(part,part.getPageIndices()))out.addPage(p)
+ }
+ return Buffer.from(await out.save())
+}
+module.exports={pair,online,worker,extend,dispatch,expire,status,access,documentFor}

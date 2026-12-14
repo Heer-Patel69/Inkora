@@ -1,0 +1,1734 @@
+let lang=globalThis.localStorage?.getItem('inkora-language')||'en'
+if(!['en','gu','hi'].includes(lang))lang='en'
+const dictionary=new Map(`Find shops|દુકાનો શોધો|दुकानें खोजें
+My orders|મારા ઓર્ડર|मेरे ऑर्डर
+Plans|પ્લાન|प्लान
+Help|મદદ|मदद
+Shop owner|દુકાનદાર|दुकानदार
+Sign in|લૉગ ઇન|लॉग इन
+Account|ખાતું|खाता
+Sign out|લૉગ આઉટ|लॉग आउट
+Print nearby.|નજીકમાં પ્રિન્ટ કરો.|पास में प्रिंट करें।
+Skip the|લાઇનથી|लाइन से
+queue.|બચો.|बचें।
+Upload your files, pay online and collect your prints at a nearby shop.|ફાઇલો અપલોડ કરો, ઑનલાઇન ચૂકવો અને નજીકની દુકાનેથી પ્રિન્ટ મેળવો.|फ़ाइलें अपलोड करें, ऑनलाइन भुगतान करें और नज़दीकी दुकान से प्रिंट लें।
+Enter area, shop or PIN code|વિસ્તાર, દુકાન કે પિન કોડ લખો|इलाका, दुकान या पिन कोड लिखें
+Area, shop or PIN code|વિસ્તાર, દુકાન કે પિન કોડ|इलाका, दुकान या पिन कोड
+Use my current location|મારું હાલનું સ્થાન વાપરો|मेरी मौजूदा लोकेशन इस्तेमाल करें
+Nearby print shops|નજીકની પ્રિન્ટ દુકાનો|नज़दीकी प्रिंट की दुकानें
+List|યાદી|सूची
+Map|નકશો|नक्शा
+Filters|ફિલ્ટર|फ़िल्टर
+Nearest|સૌથી નજીક|सबसे पास
+Sort by|ક્રમ પસંદ કરો|क्रम चुनें
+Shortest wait|સૌથી ઓછી રાહ|सबसे कम इंतज़ार
+Lowest B&W price|સૌથી સસ્તી સાદી પ્રિન્ટ|सबसे सस्ती ब्लैक एंड व्हाइट
+Show shops|દુકાનો બતાવો|दुकानें दिखाएँ
+All shops|બધી દુકાનો|सभी दुकानें
+Online only|ફક્ત ઑનલાઇન|सिर्फ़ ऑनलाइन
+Clear|સાફ કરો|हटाएँ
+shops|દુકાનો|दुकानें
+Demo|ડેમો|डेमो
+Current location|હાલનું સ્થાન|मौजूदा जगह
+Ahmedabad, Gujarat|અમદાવાદ, ગુજરાત|अहमदाबाद, गुजरात
+Ahmedabad|અમદાવાદ|अहमदाबाद
+Gota|ગોતા|गोता
+Sola|સોલા|सोला
+Chandlodia|ચાંદલોડિયા|चांदलोडिया
+Naranpura|નારણપુરા|नारणपुरा
+Navrangpura|નવરંગપુરા|नवरंगपुरा
+Memnagar|મેમનગર|मेमनगर
+Online|ઑનલાઇન|ऑनलाइन
+Offline|ઑફલાઇન|ऑफ़लाइन
+Unavailable|ઉપલબ્ધ નથી|उपलब्ध नहीं
+min wait|મિનિટની રાહ|मिनट इंतज़ार
+B&W|બ્લેક એન્ડ વ્હાઇટ|ब्लैक एंड व्हाइट
+Colour|કલર|रंगीन
+/page|/પાનું|/पेज
+Print here|અહીં પ્રિન્ટ કરો|यहाँ प्रिंट करें
+View shop|દુકાન જુઓ|दुकान देखें
+No matching shops|કોઈ દુકાન મળી નથી|कोई दुकान नहीं मिली
+Try a different area or PIN code.|બીજો વિસ્તાર કે પિન કોડ અજમાવો.|दूसरा इलाका या पिन कोड आज़माएँ।
+Show all shops|બધી દુકાનો બતાવો|सभी दुकानें दिखाएँ
+Map tiles unavailable. Open a shop in OpenStreetMap.|નકશો ઉપલબ્ધ નથી. OpenStreetMap માં દુકાન જુઓ.|नक्शा उपलब्ध नहीं है। दुकान को OpenStreetMap में खोलें।
+Map coordinates unavailable for these shops.|આ દુકાનોનું સ્થાન ઉપલબ્ધ નથી.|इन दुकानों की लोकेशन उपलब्ध नहीं है।
+How it works|કેવી રીતે કામ કરે છે|कैसे काम करता है
+Choose a shop|દુકાન પસંદ કરો|दुकान चुनें
+Compare prices, distance and estimated wait.|ભાવ, અંતર અને અંદાજિત સમયની સરખામણી કરો.|कीमत, दूरी और अनुमानित इंतज़ार की तुलना करें।
+Upload and customise|ફાઇલ અને સેટિંગ્સ પસંદ કરો|फ़ाइल और सेटिंग चुनें
+Choose your pages, colour and copies. Review the total before paying.|પાનાં, રંગ અને નકલો પસંદ કરો. ચૂકવણી પહેલાં કુલ રકમ જુઓ.|पेज, रंग और कॉपी चुनें। भुगतान से पहले कुल राशि देखें।
+Pick up your prints|પ્રિન્ટ લઈ જાઓ|प्रिंट ले जाएँ
+Track your order and share the pickup code at the counter.|ઓર્ડર ટ્રૅક કરો અને કાઉન્ટર પર પિકઅપ કોડ બતાવો.|ऑर्डर ट्रैक करें और काउंटर पर पिकअप कोड दिखाएँ।
+Own a print shop?|તમારી પ્રિન્ટ દુકાન છે?|क्या आपकी प्रिंट की दुकान है?
+Take online orders and track walk-ins with zero walk-in commission.|ઑનલાઇન ઓર્ડર લો. દુકાનના સીધા ઓર્ડર પર શૂન્ય કમિશન.|ऑनलाइन ऑर्डर लें। दुकान पर आए ग्राहकों के ऑर्डर पर शून्य कमीशन।
+Compare plans|પ્લાન સરખાવો|प्लान की तुलना करें
+Terms & privacy|શરતો અને ગોપનીયતા|शर्तें और गोपनीयता
+Admin|એડમિન|एडमिन
+InkOra · Local demo · Sample shops and simulated payments|InkOra · સ્થાનિક ડેમો · નમૂનાની દુકાનો અને ચુકવણી|InkOra · लोकल डेमो · नमूना दुकानें और भुगतान
+Choose files or drop them here|ફાઇલો પસંદ કરો અથવા અહીં મૂકો|फ़ाइलें चुनें या यहाँ छोड़ें
+Print mode|પ્રિન્ટનો પ્રકાર|प्रिंट का प्रकार
+Custom|પાનાં પ્રમાણે|पेज के अनुसार
+Copies|નકલો|कॉपी
+Paper|કાગળ|कागज़
+Print pages|પ્રિન્ટ કરવાનાં પાનાં|प्रिंट के पेज
+Colour pages|રંગીન પાનાં|रंगीन पेज
+All or 1,3-5|બધાં અથવા 1,3-5|सभी या 1,3-5
+None or 2,4|કોઈ નહીં અથવા 2,4|कोई नहीं या 2,4
+Add print group|પ્રિન્ટ ગ્રુપ ઉમેરો|प्रिंट ग्रुप जोड़ें
+Print summary|પ્રિન્ટની વિગતો|प्रिंट का विवरण
+Estimated total|અંદાજિત કુલ|अनुमानित कुल
+Review order|ઓર્ડર તપાસો|ऑर्डर जाँचें
+Demo printing only. Use test files. Unsubmitted uploads expire in 1 hour. Files are deleted after simulated printing.|ડેમો માટે ફક્ત ટેસ્ટ ફાઇલો વાપરો. અધૂરી ફાઇલો એક કલાકમાં અને બાકીની ડેમો પ્રિન્ટ પછી કાઢી નાખવામાં આવે છે.|डेमो में सिर्फ़ टेस्ट फ़ाइलें डालें। अधूरे अपलोड एक घंटे में और बाकी फ़ाइलें डेमो प्रिंट के बाद हटती हैं।
+This shop is offline|આ દુકાન ઑફલાઇન છે|यह दुकान ऑफ़लाइन है
+Find another shop|બીજી દુકાન શોધો|दूसरी दुकान खोजें
+Sign in to InkOra|InkOra માં લૉગ ઇન કરો|InkOra में लॉग इन करें
+Sign in with your mobile number to see your print orders.|ઓર્ડર જોવા મોબાઇલ નંબરથી લૉગ ઇન કરો.|ऑर्डर देखने के लिए मोबाइल नंबर से लॉग इन करें।
+Mobile number (+91)|મોબાઇલ નંબર (+91)|मोबाइल नंबर (+91)
+10-digit mobile number|10 અંકનો મોબાઇલ નંબર|10 अंकों का मोबाइल नंबर
+Local demo only. Use test details. The verification code appears here.|સ્થાનિક ડેમો માટે ટેસ્ટ વિગતો વાપરો. કોડ અહીં દેખાશે.|लोकल डेमो में टेस्ट जानकारी डालें। कोड यहीं दिखेगा।
+Get demo code|ડેમો કોડ મેળવો|डेमो कोड पाएँ
+Verify your details|વિગતો ચકાસો|जानकारी जाँचें
+Demo code|ડેમો કોડ|डेमो कोड
+Six-digit code|છ અંકનો કોડ|छह अंकों का कोड
+Verify|ચકાસો|जाँचें
+Preview|પૂર્વદર્શન|पूर्वावलोकन
+Review your order|તમારો ઓર્ડર તપાસો|अपना ऑर्डर जाँचें
+Total|કુલ|कुल
+Pickup code|પિકઅપ કોડ|पिकअप कोड
+Cancel order|ઓર્ડર રદ કરો|ऑर्डर रद्द करें
+Get help with this order|આ ઓર્ડર માટે મદદ મેળવો|इस ऑर्डर के लिए मदद लें
+View order|ઓર્ડર જુઓ|ऑर्डर देखें
+No orders yet.|હજી કોઈ ઓર્ડર નથી.|अभी कोई ऑर्डर नहीं है।
+Reserved|અનામત|आरक्षित
+Queued|કતારમાં|कतार में
+Printing|પ્રિન્ટ ચાલુ છે|प्रिंट हो रहा है
+Ready|તૈયાર|तैयार
+Collected|મળી ગયું|ले लिया
+Expired|સમય પૂરો|समय समाप्त
+Refunded|રિફંડ થયું|रिफ़ंड हुआ
+Bring your print shop online.|તમારી પ્રિન્ટ દુકાન ઑનલાઇન લાવો.|अपनी प्रिंट की दुकान ऑनलाइन लाएँ।
+Accept files, manage your queue and track walk-ins in one place.|એક જ જગ્યાએ ફાઇલો સ્વીકારો, કતાર સંભાળો અને દુકાનના ઓર્ડર જુઓ.|एक जगह फ़ाइलें लें, कतार सँभालें और दुकान के ऑर्डर देखें।
+Register shop|દુકાન નોંધાવો|दुकान रजिस्टर करें
+Owner sign in|માલિક લૉગ ઇન|मालिक लॉग इन
+Explore demo shop|ડેમો દુકાન જુઓ|डेमो दुकान देखें
+Order workflow|ઓર્ડર પ્રક્રિયા|ऑर्डर की प्रक्रिया
+Files uploaded|ફાઇલો અપલોડ થઈ|फ़ाइलें अपलोड हुईं
+Payment confirmed|ચુકવણી થઈ|भुगतान हुआ
+Ready for pickup|પિકઅપ માટે તૈયાર|पिकअप के लिए तैयार
+Choose your plan|તમારો પ્લાન પસંદ કરો|अपना प्लान चुनें
+Per shop · Monthly|દુકાન દીઠ · માસિક|प्रति दुकान · मासिक
+30-day trial|30 દિવસની ટ્રાયલ|30 दिन का ट्रायल
+Try online orders with two printers.|બે પ્રિન્ટર સાથે ઑનલાઇન ઓર્ડર અજમાવો.|दो प्रिंटर के साथ ऑनलाइन ऑर्डर आज़माएँ।
+2 active printers|2 સક્રિય પ્રિન્ટર|2 सक्रिय प्रिंटर
+1 active printer|1 સક્રિય પ્રિન્ટર|1 सक्रिय प्रिंटर
+Starts when your first device connects.|પહેલું ઉપકરણ જોડાતાં શરૂ થાય છે.|पहला डिवाइस जुड़ने पर शुरू होता है।
+For a counter with one shared printer.|એક પ્રિન્ટરવાળી દુકાન માટે.|एक प्रिंटर वाली दुकान के लिए।
+Replace your printer at no extra cost.|વધારાના ખર્ચ વિના પ્રિન્ટર બદલો.|बिना अतिरिक्त खर्च प्रिंटर बदलें।
+For busy shops running several printers.|ઘણાં પ્રિન્ટર ધરાવતી વ્યસ્ત દુકાનો માટે.|कई प्रिंटर वाली व्यस्त दुकानों के लिए।
+Add printers for ₹149 each per month.|વધારાના પ્રિન્ટર દીઠ દર મહિને ₹149.|हर अतिरिक्त प्रिंटर के लिए ₹149 प्रति माह।
+Start free trial|મફત ટ્રાયલ શરૂ કરો|मुफ़्त ट्रायल शुरू करें
+Choose Basic|Basic પસંદ કરો|Basic चुनें
+Choose Plus|Plus પસંદ કરો|Plus चुनें
+/ month|/ મહિનો|/ महीना
+/ 30 days|/ 30 દિવસ|/ 30 दिन
+Monthly cost calculator|માસિક ખર્ચ ગણો|मासिक खर्च की गणना
+How many printers run at the same time?|એક સાથે કેટલાં પ્રિન્ટર ચાલે છે?|एक साथ कितने प्रिंटर चलते हैं?
+Included in every plan|દરેક પ્લાનમાં સામેલ|हर प्लान में शामिल
+Your own shop link and QR|દુકાનની પોતાની લિંક અને QR|दुकान का अपना लिंक और QR
+Let customers open your shop directly and see your prices.|ગ્રાહકો તમારી દુકાન સીધી ખોલી ભાવ જોઈ શકે છે.|ग्राहक सीधे आपकी दुकान खोलकर भाव देख सकते हैं।
+A shared print queue|એક જ પ્રિન્ટ કતાર|एक प्रिंट कतार
+Keep walk-ins and online jobs organised without interrupting a running print.|ચાલતી પ્રિન્ટ રોક્યા વિના દુકાન અને ઑનલાઇન ઓર્ડર સંભાળો.|चलता प्रिंट रोके बिना दुकान और ऑनलाइन ऑर्डर सँभालें।
+Walk-in analytics|દુકાનના ઓર્ડરનું વિશ્લેષણ|दुकान के ऑर्डर का विश्लेषण
+See page counts and estimated revenue. Walk-ins carry zero platform commission.|પાનાં અને અંદાજિત આવક જુઓ. દુકાનના ઓર્ડર પર શૂન્ય કમિશન.|पेज और अनुमानित कमाई देखें। दुकान के ऑर्डर पर शून्य कमीशन।
+Payment records|ચુકવણીની નોંધ|भुगतान का रिकॉर्ड
+Review online sales and refunds separately from your subscription.|સબ્સ્ક્રિપ્શનથી અલગ ઑનલાઇન વેચાણ અને રિફંડ જુઓ.|सब्सक्रिप्शन से अलग ऑनलाइन बिक्री और रिफ़ंड देखें।
+Private files|ખાનગી ફાઇલો|निजी फ़ाइलें
+Files are deleted after successful printing. Only order records remain.|સફળ પ્રિન્ટ પછી ફાઇલો કાઢી નાખવામાં આવે છે. ફક્ત ઓર્ડરની નોંધ રહે છે.|सफल प्रिंट के बाद फ़ाइलें हट जाती हैं। सिर्फ़ ऑर्डर का रिकॉर्ड रहता है।
+Pickup and support|પિકઅપ અને મદદ|पिकअप और सहायता
+Check pickup codes and answer order issues from your dashboard.|ડૅશબોર્ડ પરથી પિકઅપ કોડ તપાસો અને પ્રશ્નોના જવાબ આપો.|डैशबोर्ड से पिकअप कोड जाँचें और सवालों के जवाब दें।
+Online orders during trial incur only actual gateway charges. Paid transaction fees are pending confirmation. This demo does not collect money.|ટ્રાયલમાં ફક્ત વાસ્તવિક ગેટવે ખર્ચ લાગશે. પેઇડ પ્લાનની ફી નક્કી થવાની બાકી છે. ડેમોમાં પૈસા લેવાતા નથી.|ट्रायल में सिर्फ़ असली गेटवे खर्च लगेगा। पेड प्लान की लेनदेन फीस तय होनी बाकी है। डेमो में पैसे नहीं लिए जाते।
+Frequently asked questions|વારંવાર પૂછાતા પ્રશ્નો|अक्सर पूछे जाने वाले सवाल
+When does my trial begin?|ટ્રાયલ ક્યારે શરૂ થશે?|ट्रायल कब शुरू होगा?
+Your 30 days start on the first device connection. Registration alone does not start the trial.|પ્રથમ ઉપકરણ જોડાય ત્યારે 30 દિવસ શરૂ થાય છે. ફક્ત નોંધણીથી નહીં.|पहला डिवाइस जुड़ने पर 30 दिन शुरू होते हैं। केवल रजिस्ट्रेशन से नहीं।
+Can I replace a printer?|પ્રિન્ટર બદલી શકાય?|क्या प्रिंटर बदल सकते हैं?
+Yes. Finish pending jobs first, then change the printer in Printers. Your plan limits simultaneous active printers.|હા. બાકી કામ પૂરું કરી પ્રિન્ટર વિભાગમાં પ્રિન્ટર બદલો. એક સાથે સક્રિય પ્રિન્ટરની મર્યાદા પ્લાન પ્રમાણે છે.|हाँ। बाकी काम पूरा करके प्रिंटर अनुभाग में प्रिंटर बदलें। एक साथ सक्रिय प्रिंटर की सीमा प्लान के अनुसार है।
+What happens if I renew early?|વહેલું રિન્યૂ કરું તો શું થાય?|पहले रिन्यू करने पर क्या होगा?
+Remaining days carry over. The demo adds 30 days to your current expiry.|બાકી દિવસો જળવાય છે. ડેમોમાં હાલની તારીખથી આગળ 30 દિવસ ઉમેરાય છે.|बाकी दिन जुड़े रहते हैं। डेमो मौजूदा समाप्ति तारीख में 30 दिन जोड़ता है।
+What if my shop is busy?|દુકાનમાં ભીડ હોય તો?|दुकान पर भीड़ हो तो?
+Pause new orders for 15, 30 or 60 minutes, or until you resume. Paid work stays in the queue.|નવા ઓર્ડર 15, 30 કે 60 મિનિટ અથવા ફરી શરૂ કરો ત્યાં સુધી રોકો. ચૂકવેલા ઓર્ડર કતારમાં રહેશે.|नए ऑर्डर 15, 30 या 60 मिनट या दोबारा शुरू करने तक रोकें। भुगतान वाले ऑर्डर कतार में रहेंगे।
+Overview|ઝાંખી|सारांश
+Orders|ઓર્ડર|ऑर्डर
+Printers|પ્રિન્ટર|प्रिंटर
+Offline analytics|ઑફલાઇન આંકડા|ऑफ़लाइन आँकड़े
+Payments|ચુકવણી|भुगतान
+Subscription|સબ્સ્ક્રિપ્શન|सब्सक्रिप्शन
+Settings|સેટિંગ્સ|सेटिंग
+Support|મદદ|सहायता
+Shop demo · Simulated devices and payments|દુકાન ડેમો · નમૂનાનાં ઉપકરણો અને ચુકવણી|दुकान डेमो · नकली डिवाइस और भुगतान
+Today|આજે|आज
+Online orders|ઑનલાઇન ઓર્ડર|ऑनलाइन ऑर्डर
+Online sales|ઑનલાઇન વેચાણ|ऑनलाइन बिक्री
+Walk-in pages|દુકાનના પાનાં|दुकान के पेज
+Estimated walk-in revenue|દુકાનની અંદાજિત આવક|दुकान की अनुमानित कमाई
+Active printers|સક્રિય પ્રિન્ટર|सक्रिय प्रिंटर
+Current orders|ચાલુ ઓર્ડર|मौजूदा ऑर्डर
+Pause online orders|ઑનલાઇન ઓર્ડર રોકો|ऑनलाइन ऑर्डर रोकें
+Resume orders|ઓર્ડર ફરી શરૂ કરો|ऑर्डर फिर शुरू करें
+No pending orders|કોઈ બાકી ઓર્ડર નથી|कोई ऑर्डर बाकी नहीं
+New online orders will appear here.|નવા ઑનલાઇન ઓર્ડર અહીં દેખાશે.|नए ऑनलाइन ऑर्डर यहाँ दिखेंगे।
+All orders|બધા ઓર્ડર|सभी ऑर्डर
+Printer settings|પ્રિન્ટર સેટિંગ્સ|प्रिंटर सेटिंग
+View plans|પ્લાન જુઓ|प्लान देखें
+Idle|ખાલી|खाली
+Walk-in|દુકાન|दुकान
+Both|બંને|दोनों
+Printer name|પ્રિન્ટરનું નામ|प्रिंटर का नाम
+Active|સક્રિય|सक्रिय
+Add printer|પ્રિન્ટર ઉમેરો|प्रिंटर जोड़ें
+Save printers|પ્રિન્ટર સાચવો|प्रिंटर सहेजें
+Walk-in prints|દુકાનની પ્રિન્ટ|दुकान के प्रिंट
+Estimated revenue|અંદાજિત આવક|अनुमानित कमाई
+Platform fees|પ્લેટફોર્મ ફી|प्लेटफ़ॉर्म शुल्क
+Simulate walk-in job|દુકાનનો ડેમો ઓર્ડર|दुकान का डेमो ऑर्डर
+day|દિવસ|दिन
+days|દિવસ|दिन
+Demo payments|ડેમો ચુકવણી|डेमो भुगतान
+Gross sales|કુલ વેચાણ|कुल बिक्री
+Refunds|રિફંડ|रिफ़ंड
+Net before charges|ચાર્જ પહેલાંની રકમ|शुल्क से पहले की राशि
+Gateway fees and payouts are not connected.|ગેટવે અને ચુકવણી જોડાયેલાં નથી.|गेटवे और भुगतान जुड़े नहीं हैं।
+Shop details|દુકાનની વિગતો|दुकान की जानकारी
+Shop name|દુકાનનું નામ|दुकान का नाम
+Address|સરનામું|पता
+PIN code|પિન કોડ|पिन कोड
+B&W per page (₹)|સાદું પાનું (₹)|सादा पेज (₹)
+Colour per page (₹)|રંગીન પાનું (₹)|रंगीन पेज (₹)
+Save changes|ફેરફાર સાચવો|बदलाव सहेजें
+Shop QR|દુકાનનો QR|दुकान का QR
+Open local storefront|સ્થાનિક દુકાન ખોલો|लोकल दुकान खोलें
+This link works on this computer only.|આ લિંક ફક્ત આ કમ્પ્યુટર પર ચાલે છે.|यह लिंक केवल इस कंप्यूटर पर चलता है।
+Open a ticket|ટિકિટ ખોલો|टिकट खोलें
+Message|સંદેશ|संदेश
+Submit|મોકલો|भेजें
+Shop owner sign in|દુકાનદાર લૉગ ઇન|दुकानदार लॉग इन
+Register your shop|દુકાન નોંધાવો|दुकान रजिस्टर करें
+Email address|ઈમેલ સરનામું|ईमेल पता
+Address with city|શહેર સાથે સરનામું|शहर सहित पता
+Connect your first printer|પહેલું પ્રિન્ટર જોડો|पहला प्रिंटर जोड़ें
+Connect demo device|ડેમો ઉપકરણ જોડો|डेमो डिवाइस जोड़ें
+Start your 30-day trial with a simulated Windows connection.|ડેમો Windows કનેક્શનથી 30 દિવસની ટ્રાયલ શરૂ કરો.|डेमो Windows कनेक्शन से 30 दिन का ट्रायल शुरू करें।
+Current plan|હાલનો પ્લાન|मौजूदा प्लान
+Trial used|ટ્રાયલ વપરાઈ|ट्रायल पूरा
+Review plan|પ્લાન તપાસો|प्लान जाँचें
+Plan|પ્લાન|प्लान
+Simulate renewal|ડેમો રિન્યૂ કરો|डेमो रिन्यू करें
+Demo renewal adds 30 days. No money will be charged.|ડેમોમાં 30 દિવસ ઉમેરાશે. પૈસા નહીં લેવાય.|डेमो में 30 दिन जुड़ेंगे। पैसे नहीं लगेंगे।
+How printing works|પ્રિન્ટ કેવી રીતે થાય છે|प्रिंट कैसे होता है
+My orders & support|મારા ઓર્ડર અને મદદ|मेरे ऑर्डर और सहायता
+Pickup, cancellation & privacy|પિકઅપ, રદ અને ગોપનીયતા|पिकअप, रद्द करना और गोपनीयता
+Close|બંધ કરો|बंद करें
+Saved|સાચવ્યું|सहेजा गया`.split('\n').map(line=>{const [k,...v]=line.split('|');return [k,v]}))
+function tr(key){
+ return lang==='en'?key:dictionary.get(key)?.[lang==='gu'?0:1]||key
+}
+function localize(node){
+ if(lang==='en'||node.nodeType!==1||node.closest('[translate=no],svg,script,style'))return
+ for(const attr of ['aria-label','placeholder'])if(node.hasAttribute(attr))node.setAttribute(attr,tr(node.getAttribute(attr)))
+ for(const child of node.childNodes){
+ if(child.nodeType===1)localize(child)
+ if(child.nodeType===3){
+ const key=child.nodeValue.trim()
+ if(key&&dictionary.has(key))child.nodeValue=child.nodeValue.replace(key,tr(key))
+ }
+ }
+}
+function languageMenu(){
+ return '<select id="language" aria-label="Language" translate="no">'+Object.entries({en:'English',gu:'ગુજરાતી',hi:'हिन्दी'}).map(([k,v])=>'<option value="'+k+'" '+(k===lang?'selected':'')+'>'+v+'</option>').join('')+'</select>'
+}
+if(typeof MutationObserver!=='undefined'){
+ document.documentElement.lang=lang
+ new MutationObserver(records=>{
+ if(lang==='en')return
+ for(const r of records)for(const n of r.addedNodes)if(n.isConnected)localize(n.nodeType===3?r.target:n)
+ }).observe(document.body,{childList:true,subtree:true})
+}
+
+
+for(const line of `Choose a shop, add your files and review your A4 print settings. Use Custom for individual colour pages. Each group can hold up to 100 MB.|દુકાન પસંદ કરો, ફાઇલો ઉમેરો અને A4 સેટિંગ્સ તપાસો. રંગીન પાનાં માટે પાનાં પ્રમાણે વિકલ્પ પસંદ કરો. એક ગ્રુપની મર્યાદા 100 MB છે.|दुकान चुनें, फ़ाइलें जोड़ें और A4 सेटिंग जाँचें। रंगीन पेज के लिए पेज के अनुसार विकल्प चुनें। एक ग्रुप की सीमा 100 MB है।
+After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.|ડેમો ચુકવણી પછી મારા ઓર્ડર જુઓ. ચાર અંકનો કોડ ફક્ત પ્રિન્ટ લેવા જનાર વ્યક્તિ સાથે શેર કરો.|डेमो भुगतान के बाद मेरे ऑर्डर देखें। चार अंकों का कोड सिर्फ़ प्रिंट लेने वाले व्यक्ति को दें।
+Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.|પ્રિન્ટ શરૂ થાય તે પહેલાં રદ કરી શકાય. 15 મિનિટમાં પ્રિન્ટ શરૂ ન થાય તો ડેમો રિફંડ મળશે. ત્રણ દિવસમાં પ્રિન્ટ લઈ જાઓ. ન લીધેલી પ્રિન્ટના પૈસા પાછા નહીં મળે. ગુણવત્તા માટે ઓર્ડરમાંથી ફરી પ્રિન્ટની વિનંતી કરો.|प्रिंट शुरू होने से पहले रद्द कर सकते हैं। 15 मिनट में प्रिंट शुरू न होने पर डेमो रिफ़ंड मिलेगा। तीन दिन में प्रिंट लें। न लेने पर रिफ़ंड नहीं मिलेगा। गुणवत्ता की समस्या हो तो ऑर्डर से दोबारा प्रिंट माँगें।
+This local demo uses test data. Draft files expire in one hour. Reserved files are deleted on cancellation, expiry or simulated completion while the server runs. Order and account records remain on this computer. No real transactions or physical printing.|ડેમોમાં ટેસ્ટ માહિતી વાપરો. ડ્રાફ્ટ ફાઇલો એક કલાકમાં દૂર થાય છે. સર્વર ચાલુ હોય ત્યારે રદ થવા, સમય પૂરો થવા અથવા ડેમો પ્રિન્ટ પછી ફાઇલો કાઢી નાખવામાં આવે છે. ખાતું અને ઓર્ડરની નોંધ આ કમ્પ્યુટર પર રહે છે. વાસ્તવિક ચુકવણી કે પ્રિન્ટ થતી નથી.|डेमो में टेस्ट जानकारी इस्तेमाल करें। ड्राफ़्ट फ़ाइलें एक घंटे में हटती हैं। सर्वर चालू होने पर रद्द होने, समय खत्म होने या डेमो प्रिंट पूरा होने पर फ़ाइलें हटती हैं। खाते और ऑर्डर का रिकॉर्ड इस कंप्यूटर पर रहता है। असली भुगतान या प्रिंट नहीं होता।
+Pay|ચૂકવો|भुगतान करें
+Group|ગ્રુપ|ग्रुप
+Pages|પાનાં|पेज
+pages|પાનાં|पेज
+Order|ઓર્ડર|ऑर्डर
+Reserved until|આ સમય સુધી અનામત|आरक्षण का समय
+Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.|પ્રિન્ટ થયાના 3 દિવસમાં લઈ જાઓ. પ્રિન્ટ શરૂ થાય તે પહેલાં રદ કરો. ડેમો રિફંડ પર કોઈ ચાર્જ નથી.|प्रिंट होने के 3 दिन के अंदर लें। प्रिंट शुरू होने से पहले रद्द करें। डेमो रिफ़ंड पर कोई शुल्क नहीं है।
+Collect by|આ સમય સુધી લઈ જાઓ|इस समय तक लें
+Demo queue updates automatically. No physical prints will be made.|ડેમો કતાર આપમેળે અપડેટ થાય છે. વાસ્તવિક પ્રિન્ટ નહીં થાય.|डेमो कतार अपने आप अपडेट होती है। असली प्रिंट नहीं होगा।
+Verify pickup|પિકઅપ ચકાસો|पिकअप जाँचें
+Print next|હવે પ્રિન્ટ કરો|अगला प्रिंट
+Refund|રિફંડ|रिफ़ंड
+Confirm action|પુષ્ટિ કરો|पुष्टि करें
+Confirm cancellation|રદ કરવાની પુષ્ટિ કરો|रद्द करने की पुष्टि करें
+Until I resume|હું ફરી શરૂ કરું ત્યાં સુધી|फिर शुरू करने तक
+minutes|મિનિટ|मिनट
+Start demo job|ડેમો કામ શરૂ કરો|डेमो काम शुरू करें
+Simulate a walk-in|ડેમો દુકાન ઓર્ડર|डेमो दुकान ऑर्डर
+Collect order|ઓર્ડર મેળવો|ऑर्डर लें
+Respond|જવાબ આપો|जवाब दें
+Open|ખુલ્લી|खुला
+Answered|જવાબ મળ્યો|जवाब मिला
+Resolved|ઉકેલાયું|हल हुआ
+Latitude|અક્ષાંશ|अक्षांश
+Longitude|રેખાંશ|देशांतर
+Not activated|સક્રિય નથી|सक्रिय नहीं
+Connect device|ઉપકરણ જોડો|डिवाइस जोड़ें
+Trial|ટ્રાયલ|ट्रायल
+Valid until|માન્યતા|वैधता
+Renewal reminder|રિન્યૂ કરવાની યાદ|रिन्यू करने की याद
+My shop|મારી દુકાન|मेरी दुकान
+Order status|ઓર્ડર સ્થિતિ|ऑर्डर की स्थिति
+Payment|ચુકવણી|भुगतान
+Pickup|પિકઅપ|पिकअप
+File added|ફાઇલ ઉમેરાઈ|फ़ाइल जुड़ गई
+Checking|ચકાસણી|जाँच जारी
+Group exceeds 100 MB. Add another group.|ગ્રુપ 100 MB કરતાં મોટું છે. બીજું ગ્રુપ ઉમેરો.|ग्रुप 100 MB से बड़ा है। दूसरा ग्रुप जोड़ें।
+Incorrect or expired demo code.|ડેમો કોડ ખોટો છે અથવા સમય પૂરો થયો છે.|डेमो कोड ग़लत है या समय खत्म हुआ।
+Incorrect pickup code.|ખોટો પિકઅપ કોડ.|ग़लत पिकअप कोड।
+Location unavailable. Enter your area or PIN code.|સ્થાન મળ્યું નથી. વિસ્તાર અથવા પિન કોડ લખો.|लोकेशन नहीं मिली। इलाका या पिन कोड लिखें।
+Use an unlocked, readable PDF, JPG or PNG. Try exporting the file again.|પાસવર્ડ વિનાની વાંચી શકાય તેવી PDF, JPG અથવા PNG ફરી બનાવો.|बिना पासवर्ड की सही PDF, JPG या PNG फिर से बनाएँ।
+Check your page range (for example 1,3-5).|પાનાંના નંબર તપાસો (જેમ કે 1,3-5).|पेज नंबर जाँचें (जैसे 1,3-5)।
+Show on map|નકશા પર જુઓ|नक्शे पर देखें
+Zoom in|મોટું કરો|बड़ा करें
+Zoom out|નાનું કરો|छोटा करें
+Fit shops|બધી દુકાનો જુઓ|सभी दुकानें देखें
+Move up|ઉપર ખસેડો|ऊपर करें
+Move down|નીચે ખસેડો|नीचे करें
+Remove file|ફાઇલ કાઢો|फ़ाइल हटाएँ
+Remove group|ગ્રુપ કાઢો|ग्रुप हटाएँ
+Check pages|પાનાં તપાસો|पेज जाँचें
+Shop locations|દુકાનનાં સ્થાન|दुकानों की जगह
+Each group stays on one printer.|દરેક ગ્રુપ એક જ પ્રિન્ટર પર રહે છે.|हर ग्रुप एक ही प्रिंटर पर रहता है।
+Cancelled before printing|પ્રિન્ટ પહેલાં રદ થયું|प्रिंट से पहले रद्द हुआ
+Start deadline missed|પ્રિન્ટ સમયસર શરૂ ન થઈ|प्रिंट समय पर शुरू नहीं हुआ
+Payment pending|ચુકવણી બાકી|भुगतान बाकी
+Checking payment|ચુકવણીની ચકાસણી|भुगतान की जाँच
+Refresh status|સ્થિતિ તપાસો|स्थिति जाँचें`.split('\n')){
+ const [k,...v]=line.split('|')
+ dictionary.set(k,v)
+}
+function timeline(o){
+ const phases=['Payment','Queued','Printing','Ready','Collected']
+ const step=o.status==='Reserved'?0:phases.indexOf(o.status)
+ if(step<0)return ''
+ return '<ol class="timeline" aria-label="'+tr('Order status')+'">'+phases.map((label,i)=>'<li class="'+(i<step?'passed':i===step?'current':'')+'" '+(i===step?'aria-current="step"':'')+'><b>'+(i<step?icon('Check',14):i+1)+'</b>'+tr(label)+'</li>').join('')+'</ol>'
+}
+function safeCheckout(url){
+ const target=new URL(url)
+ if(target.protocol!=='https:'||!['rzp.io','razorpay.com','pages.razorpay.com','checkout.razorpay.com'].includes(target.hostname)||target.username||target.password||target.port)throw Error('Invalid checkout destination.')
+ return target.href
+}
+async function startCheckout(body){
+ // An integrated API creates a provider-hosted checkout on the server.
+ // Redirects never mark an order paid. The verified server state is authoritative.
+ const response=await api('pay',body)
+ if(response.checkoutUrl){location.assign(safeCheckout(response.checkoutUrl));return true}
+ return false
+}
+
+
+let mapView=false,focusShop='',viewport,resizeMap
+const hasPoint=s=>Number.isFinite(s?.lat)&&Number.isFinite(s?.lon)
+const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&amp;mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">'+icon('Navigation',15)+' OpenStreetMap</a>':''
+function home(){
+ main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> InkOra · <span>Local print network</span></div><h1><em>${tr('Print nearby.')}</em><br>${tr('Skip the')} <span>${tr('queue.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
+ <p>Upload your files, pay online and collect your prints at a nearby shop.</p>
+ <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">Find shops ${icon('ArrowRight')}</button></form>
+ <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
+ ${ribbon()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
+ <div id="results"></div></section>
+ ${inkSentence()}${journey()}${stepsPath()}${community()}${homeBottom()}`
+ cards()
+ setupJourney()
+
+ $('#search input').oninput=e=>{query=e.target.value;cards()}
+}
+function distance(s){
+ if(!geo)return s.km
+ if(!hasPoint(s))return null
+ const rad=Math.PI/180
+ return 12742*Math.asin(Math.min(1,Math.sqrt(Math.sin((geo.latitude-s.lat)*rad/2)**2+Math.cos(geo.latitude*rad)*Math.cos(s.lat*rad)*Math.sin((geo.longitude-s.lon)*rad/2)**2)))
+}
+function shopCard(s){
+ const d=distance(s)
+ return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
+ <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${d!=null?' · '+Number(d.toFixed(1))+' km':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
+ <div class="row">${status(s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
+ <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
+ <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${mapView?externalMap(s):''}</div></article>`
+}
+function cards(){
+ resizeMap?.disconnect()
+ const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
+ const points=list.filter(hasPoint)
+ if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id
+ const map=mapView&&points.length
+ $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>Demo</small>${query||geo?btn('clear','Clear','plain'):''}</div>
+ ${mapView&&!map&&list.length?'<p>Map coordinates unavailable for these shops.</p>':''}
+ <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden>Map tiles unavailable. Open a shop in OpenStreetMap.</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>':''}
+ <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops','<p>Try a different area or PIN code.</p>'+btn('clear','Show all shops'))}`
+ if(map)mountMap(points)
+}
+function projected(s,z){
+ const scale=256*2**z,lat=Math.max(-85,Math.min(85,s.lat))*Math.PI/180
+ return [(s.lon+180)/360*scale,(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale]
+}
+function mountMap(points){
+ const el=$('#atlas')
+ let drag
+ function fit(){
+ let z=16,x,y
+ do{
+ const coords=points.map(p=>projected(p,z))
+ x=coords.map(c=>c[0]);y=coords.map(c=>c[1])
+ if(Math.max(...x)-Math.min(...x)<el.clientWidth-130&&Math.max(...y)-Math.min(...y)<el.clientHeight-210)break
+ }while(--z>1)
+ viewport={points,z,x:(Math.max(...x)+Math.min(...x))/2,y:(Math.max(...y)+Math.min(...y))/2+25,fit}
+ paintMap()
+ }
+ el.onpointerdown=e=>{
+ if(e.target.closest('button,a,#mapinfo'))return
+ drag=[e.clientX,e.clientY,viewport.x,viewport.y]
+ el.setPointerCapture(e.pointerId)
+ }
+ el.onpointermove=e=>{
+ if(!drag)return
+ const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+ $('#tiles').style.transform=$('#pins').style.transform='translate('+dx+'px,'+dy+'px)'
+ }
+ el.onpointercancel=el.onpointerup=e=>{
+ if(!drag)return
+ viewport.x=drag[2]-e.clientX+drag[0];viewport.y=drag[3]-e.clientY+drag[1];drag=null
+ $('#tiles').style.transform=$('#pins').style.transform=''
+ paintMap()
+ }
+ fit()
+ resizeMap=new ResizeObserver(()=>{if(el.isConnected)paintMap()})
+ resizeMap.observe(el)
+}
+function paintMap(){
+ const {x,y,z,points}=viewport,el=$('#atlas'),tiles=$('#tiles')
+ if(!el)return
+ const l=x-el.clientWidth/2,t=y-el.clientHeight/2
+ const keep=new Set()
+ for(let i=Math.floor(l/256);i<(l+el.clientWidth)/256;i++)for(let j=Math.floor(t/256);j<(t+el.clientHeight)/256;j++){
+ if(i<0||j<0||Math.max(i,j)>=2**z)continue
+ const key='tile-'+z+'-'+i+'-'+j
+ let img=document.getElementById(key)
+ if(!img){
+ img=new Image(256,256);img.alt='';img.id=key;img.draggable=false
+ img.onerror=()=>{img.hidden=true;if(img.isConnected)$('#mapnotice').hidden=false}
+ img.onload=()=>{if(img.isConnected)$('#mapnotice').hidden=true}
+ img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
+ tiles.append(img)
+ }
+ img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
+ }
+ for(const img of [...tiles.children])if(!keep.has(img))img.remove()
+ $('#pins').innerHTML=points.map(s=>{
+ const [px,py]=projected(s,z)
+ const compact=points.some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
+ return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
+ }).join('')
+ const s=shop(focusShop)
+ $('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
+}
+function positionMap(key,i){
+ if(key==='fit')return viewport.fit()
+ if(key==='zoom'){
+ const z=Math.min(18,Math.max(2,viewport.z+Number(i)))
+ viewport.x*=2**(z-viewport.z);viewport.y*=2**(z-viewport.z);viewport.z=z
+ }else{
+ focusShop=i
+ const s=shop(i)
+ ;[viewport.x,viewport.y]=projected(s,viewport.z)
+ $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn').getAttribute('href')==='/shop/'+i))
+ if(key==='pin')$('.chosen')?.scrollIntoView({block:'nearest'})
+ else $('#atlas').scrollIntoView({block:'nearest'})
+ }
+ paintMap()
+}
+
+
+let choice='Trial',extras=0,period=7
+function plans(dashboard=false){
+ const current=data.shop
+ return `<section class="plans">
+ <div class="row"><h2>Choose your plan</h2><span class="muted">Per shop · Monthly</span></div>
+ <div class="grid">${[
+ ['Trial',0,'30-day trial','Test the full workflow before paying.','2 active printers','Starts when your first device connects.','Start free trial'],
+ ['Basic',99,'Basic','Run a single-printer shop at a fixed monthly price.','1 active printer','One printer handles both types of orders in turn. Choose Plus to run two at once.','Choose Basic'],
+ ['Plus',399,'Plus','Handle multiple jobs in parallel.','2 active printers','Keep one printer for colour and another for B&W. Three active printers cost ₹548 per month.','Choose Plus']
+ ].map(([id,price,title,desc,slots,note,cta],i)=>`<article class="tier ${i===2?'plus':''}"><div class="row"><h3>${title}</h3>${current?.until>Date.now()&&id===current.plan?status('Current plan'):icon('Printer',22)}</div><p>${desc}</p>
+ <div class="price">₹${price}<small>${i?'/ month':'/ 30 days'}</small></div>
+ <strong>${icon('Check',17)} ${slots}</strong><small class="planNote">${note}</small>${inclusions(i)}
+ ${btn('plan:'+id,current&&i===0?(current.until?'Trial used':'Connect device'):cta,i===2?'dark':'outline',current?.until&&i===0?'disabled':'')}</article>`).join('')}</div>
+ <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many printers run at the same time?</p></div>
+ <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras+2}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>
+ <div id="cost" aria-live="polite">${cost()}</div></section>
+ <h2>Included in every plan</h2>
+ <div class="features">${[
+ ['QrCode','Your own shop link and QR','Let customers open your shop directly and see your prices.'],
+ ['Printer','A shared print queue','Keep walk-ins and online jobs organised without interrupting a running print.'],
+ ['ChartColumn','Walk-in analytics','See page counts and estimated revenue. Walk-ins carry zero platform commission.'],
+ ['Wallet','Payment records','Review online sales and refunds separately from your subscription.'],
+ ['Lock','Private files','Files are deleted after successful printing. Only order records remain.'],
+ ['Ticket','Pickup and support','Check pickup codes and answer order issues from your dashboard.']
+ ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
+ <p class="note">Online orders during trial incur only actual gateway charges. Paid transaction fees are pending confirmation. This demo does not collect money.</p>
+ ${dashboard?'':`<h2>Frequently asked questions</h2>${[
+ ['When does my trial begin?','Your 30 days start on the first device connection. Registration alone does not start the trial.'],
+ ['Can I replace a printer?','Yes. Finish pending jobs first, then change the printer in Printers. Your plan limits simultaneous active printers.'],
+ ['What happens if I renew early?','Remaining days carry over. The demo adds 30 days to your current expiry.'],
+ ['What if my shop is busy?','Pause new orders for 15, 30 or 60 minutes, or until you resume. Paid work stays in the queue.']
+ ].map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}`}</section>`
+}
+function cost(){
+ const n=extras+2
+ return '<strong>'+(n===1?'Basic · ₹99':'Plus · ₹'+(399+149*extras))+'</strong><small>'+tr('/ month')+'</small>'
+}
+function pitch(){
+ main.innerHTML=`<section class="intro row"><div><h1>Bring your print shop online.</h1><p>Accept files, manage your queue and track walk-ins in one place.</p><div class="actions">${btn('register','Register shop '+icon('ArrowRight'),'dark')}${btn('owner','Owner sign in')}${btn('demo','Explore demo shop','plain')}</div></div>
+ <div class="sample"><strong>Order workflow</strong>${['Files uploaded','Payment confirmed','Printing','Ready for pickup'].map((x,i)=>'<div><b>0'+(i+1)+'</b>'+x+'</div>').join('')}</div></section>`+plans()
+}
+function choosePlan(id){
+ choice=id
+ if(!data.shop)return login(true,()=>choosePlan(id),true)
+ if(!data.shop.until){
+ tab='Overview';go('/merchant')
+ return modal('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
+ }
+ if(id==='Trial')return
+ const count=id==='Plus'?Math.max(0,extras):0
+ modal('Review plan',form('renew','<input type="hidden" name="plan" value="'+id+'"><input type="hidden" name="extra" value="'+count+'">'+row('Plan',id)+row('Active printers',id==='Basic'?1:count+2)+row('Total',money(id==='Basic'?9900:39900+14900*count))+'<small>Demo renewal adds 30 days. No money will be charged.</small>','Simulate renewal'))
+}
+function dashboardOverview(s,live,sales,list,today,sum){
+ const walk=s.offline.filter(today)
+ return `<div class="row dashhead"><h2>Today</h2>${btn('pause',s.paused>Date.now()?'Resume orders':'Pause online orders')}</div>
+ <div class="metrics">${[['ShoppingBag','Online orders',list.filter(today).length],['Wallet','Online sales',money(sum(sales.filter(today)))],['FileText','Walk-in pages',walk.reduce((n,w)=>n+w.pages,0)],['ChartColumn','Estimated walk-in revenue',money(sum(walk))]].map(([i,l,v])=>'<section>'+icon(i,22)+'<span>'+l+'</span><strong>'+v+'</strong></section>').join('')}</div>
+ <div class="dashgrid">${box('Current orders',live.length?orderList(live,true):'<div class="empty">'+icon('Package',36)+'<h3>No pending orders</h3><p>New online orders will appear here.</p>'+btn('tab:1','All orders')+'</div>')}
+ <div class="stack">${box('Active printers',s.printers.filter(p=>p.active).map(p=>row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':'Idle'))).join('')+btn('tab:2','Printer settings'))}
+ ${box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+btn('tab:5','View plans'))}</div></div>`
+}
+function analytics(s,sum){
+ const walk=s.offline.filter(w=>w.time>Date.now()-period*86400000)
+ const pages=walk.reduce((n,w)=>n+w.pages,0),colour=walk.filter(w=>w.color).reduce((n,w)=>n+w.pages,0)
+ return box('Walk-in prints','<div class="actions">'+[1,7,30].map(n=>btn('period:'+n,n+' '+tr(n===1?'day':'days'),period===n?'dark':'outline')).join('')+'</div>'+row('Estimated revenue',money(sum(walk)))+row('Platform fees','₹0')+row('B&W',pages-colour)+row('Colour',colour)+'<progress max="'+(pages||1)+'" value="'+colour+'"></progress>'+btn('walk','Simulate walk-in job','dark')+walk.map(w=>row(date(w.time)+' · '+w.pages+' '+tr(w.color?'Colour':'B&W'),money(w.amount))).join(''))
+}
+
+
+const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
+const amountField=(label,key,value=0,min=0)=>field(label,key,value/100,'type="number" required min="'+min+'" step=".01" max="1000"')
+const checkBox=(name,label,on)=>'<label class="check"><input type="checkbox" name="'+name+'" '+(on?'checked':'')+'>'+label+'</label>'
+function schedule(s){
+ return box('Business hours',form('hours','<p>India time · Orders already paid stay in the queue.</p>'+days.map((d,i)=>{
+ const h=s.hours?.[i]||{from:'00:00',to:'23:59'}
+ return '<div class="hours"><strong>'+tr(d)+'</strong>'+field('Opens','from'+i,h.from,'type="time" required')+field('Closes','to'+i,h.to,'type="time" required')+checkBox('off'+i,'Closed',h.closed)+'</div>'
+ }).join('')+field('Customer notice','notice',s.notice,'maxlength="150" placeholder="Pickup instructions or holiday dates"'),'Save hours'))
+}
+function tier(t={}){
+ return '<div class="priceRow">'+field('From pages','start',t.from||'','type="number" min="2" required')+amountField('B&W ₹','mono',t.bw,0.01)+amountField('Colour ₹','col',t.color,0.01)+btn('removeTier',icon('Trash2'),'plain','aria-label="Remove tier"')+'</div>'
+}
+function rates(s){
+ return box('Printers & pricing',form('rates','<h3>A4 · Price per printed side</h3><div class="two">'+amountField('B&W ₹','bw',s.bw,.01)+amountField('Colour ₹','color',s.color,.01)+'</div>'+checkBox('duplex','Offer double-sided printing',s.duplex)+
+ '<div class="two">'+amountField('Double-sided B&W ₹','db',s.duplex?.bw||s.bw,.01)+amountField('Double-sided colour ₹','dc',s.duplex?.color||s.color,.01)+'</div><hr><h3>Volume pricing</h3><p>Single-sided rates follow the highest matching threshold. Page counts include all groups before copies.</p><div class="stack" id="tiers">'+(s.tiers||[]).map(tier).join('')+'</div>'+btn('addTier',icon('Plus')+' Add rate')+amountField('Service fee per order ₹','fee',s.fee)+'<hr><h3>Estimated cost per side</h3><p>Private to your shop. Used for future profit estimates.</p><div class="two">'+amountField('B&W cost ₹','bwCost',s.bwCost)+amountField('Colour cost ₹','colorCost',s.colorCost)+'</div>','Save prices'))
+}
+function coupons(s,list){
+ return box('Coupons',form('coupon','<div class="two">'+field('Coupon code','code','','required pattern="[a-zA-Z0-9_\\-]{3,24}" placeholder="CAMPUS10"')+'<label>Discount type'+select('type',['Percent','Fixed'],'Percent')+'</label>'+field('Discount (% or ₹)','value',10,'type="number" min=".01" step=".01" required')+amountField('Minimum order ₹','min')+amountField('Discount cap ₹','max')+field('Expiry date','expires','','type="date"')+field('Total uses','limit',0,'type="number" min="0" required')+field('Uses per customer','per',1,'type="number" min="0" required')+'</div><small>Zero means no cap or usage limit. Expiry is end of day in India. Service fees are excluded.</small>','Create coupon'))+box('Your codes',(s.coupons||[]).map(c=>row('<b>'+esc(c.code)+'</b> · '+(c.type==='Percent'?c.value+'%':money(c.value))+' · '+list.filter(o=>o.coupon===c.code&&o.status!=='Refunded').length+' '+tr('uses'),btn('toggleCoupon:'+c.code,c.enabled?'Disable':'Enable'))).join('')||'<p>No coupons yet.</p>')
+}
+function ownerFields(key,b,f){
+ const paise=k=>Math.round(Number(b[k])*100)
+ if(key==='rates'){
+ b.duplex=b.duplex?{bw:paise('db'),color:paise('dc')}:null
+ for(const k of ['bw','color','fee','bwCost','colorCost'])b[k]=paise(k)
+ b.tiers=$$('#tiers .priceRow').map(el=>({from:+el.querySelector('[name=start]').value,bw:Math.round(el.querySelector('[name=mono]').value*100),color:Math.round(el.querySelector('[name=col]').value*100)}))
+ }
+ if(key==='hours')b.hours=days.map((_,i)=>({from:b['from'+i],to:b['to'+i],closed:!!b['off'+i]}))
+ if(key==='coupon'){
+ b.value=b.type==='Fixed'?paise('value'):+b.value
+ b.limit=+b.limit;b.per=+b.per;b.min=paise('min');b.max=paise('max')
+ b.expires=b.expires?Date.parse(b.expires+'T23:59:59+05:30'):0
+ }
+}
+let orderSearch='',orderStatus='All',reportDays=30
+function orderExplorer(list){
+ return box('All orders','<div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+filtered(list)+'</div>')
+}
+function filtered(list){
+ return orderList(list.filter(o=>o.id.includes(orderSearch.trim().toUpperCase())&&(orderStatus==='All'||o.status===orderStatus)),true)
+}
+function queuePanel(s,list){
+ const active=list.filter(o=>['Printing','Queued'].includes(o.status)).sort((a,b)=>a.paid-b.paid)
+ return box('Print queue','<div class="two">'+s.printers.map(p=>'<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+'</small></div>').join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+orderList(active,true))
+}
+function reportRows(s,list){
+ const start=Date.now()-reportDays*86400000
+ return [...list.filter(o=>o.paid>=start).map(o=>[new Date(o.paid).toISOString(),o.id,o.status,o.groups.reduce((a,g)=>a+g.pages,0),o.status==='Refunded'?0:o.amount,o.status==='Refunded'?0:o.groups.reduce((a,g)=>a+(g.cost||0),0)]),...s.offline.filter(w=>w.time>=start).map(w=>[new Date(w.time).toISOString(),'Walk-in','Estimated',w.pages,w.amount,w.cost||0])].sort((a,b)=>b[0].localeCompare(a[0]))
+}
+function report(s,list){
+ const all=reportRows(s,list)
+ const sum=(a,i)=>a.reduce((n,w)=>n+w[i],0),online=sum(all.filter(a=>a[1]!=='Walk-in'),4),offline=sum(all,4)-online,cost=sum(all,5)
+ return box('Profit report','<div class="actions">'+[1,7,30,90].map(n=>btn('report:'+n,n+' '+tr(n===1?'day':'days'),reportDays===n?'dark':'outline')).join('')+'</div>'+row('Online sales',money(online))+row('Estimated walk-in revenue',money(offline))+row('Estimated print costs',money(cost))+row('Estimated gross profit',money(online+offline-cost))+'<small>Uses the page costs saved at order time. Excludes rent, fees, payroll and subscription. Walk-in amounts are estimates.</small>'+btn('export',icon('Download')+' Download CSV','dark'))+box('Recent activity',all.slice(0,30).map(w=>row(esc(w[1])+' · '+date(Date.parse(w[0])),money(w[4]))).join('')||'<p>No orders yet.</p>')
+}
+function download(blob,name){
+ const url=URL.createObjectURL(blob),a=document.createElement('a')
+ a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+function shopQr(s){
+ return box('Shop QR code','<div class="qrLayout"><div class="poster"><img src="/logo.svg" width="48" alt=""><h2 translate="no">'+esc(s.name)+'</h2><img alt="Shop QR" class="qr" src="/qr?shop='+s.id+'"><strong>Scan to print</strong><p>Upload · Pay · Collect</p></div><div class="stack"><h3>Share your storefront</h3><input readonly aria-label="Shop link" value="'+esc((globalThis.location?.origin||'')+'/shop/'+s.id)+'"><p>This link works on this computer only.</p>'+btn('copyShop',icon('ClipboardList')+' Copy link')+btn('poster:qr',icon('Download')+' Download QR PNG')+btn('poster:portrait','A4 portrait poster','dark')+btn('poster:landscape','A4 landscape poster')+link('/shop/'+s.id,'Open local storefront','outline')+'</div></div>')
+}
+async function poster(type){
+ const shop=data.shop,canvas=document.createElement('canvas'),wide=type==='landscape',qrOnly=type==='qr'
+ const W=canvas.width=qrOnly?1200:wide?3508:2480,H=canvas.height=qrOnly?1200:wide?2480:3508
+ const ctx=canvas.getContext('2d'),img=new Image()
+ const svg=await (await fetch('/qr?shop='+shop.id)).text()
+ const url=URL.createObjectURL(new Blob([svg.replace(/<svg\b[^>]*>/,tag=>tag.replace(/\s(?:width|height)="[^"]*"/g,'').replace('<svg ','<svg width="1800" height="1800" '))],{type:'image/svg+xml'}))
+ try{
+ img.src=url;await img.decode();ctx.fillStyle='white';ctx.fillRect(0,0,W,H)
+ if(qrOnly)ctx.drawImage(img,0,0,W,H)
+ else{
+ const text=(v,y,size)=>{ctx.fillStyle='#12151b';ctx.textAlign='center';ctx.font='bold '+size+'px Segoe UI, sans-serif';ctx.fillText(v,W/2,y,W*.9)}
+ ;['#00bee8','#ff4297','#ffda19','#12151b'].forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect(i*W/4,0,W/4,80)})
+ text(shop.name,H*.148,155);text(tr('Scan to print'),H*.24,150)
+ const n=Math.round(H*.53)
+ ctx.drawImage(img,(W-n)/2,H*.265,n,n)
+ text(tr('Upload · Pay · Collect'),H*.86,92);text('InkOra  ·  '+location.host+'/shop/'+shop.id,H*.94,56)
+ }
+ canvas.toBlob(blob=>download(blob,'InkOra-'+shop.id+'-'+type+'.png'))
+ }finally{URL.revokeObjectURL(url)}
+}
+function setupPanel(s){
+ return box('Device setup',row('Shop details',status('Ready'))+row('Subscription',status(s.until>Date.now()?'Active':'Not activated',s.until>Date.now()))+row('Active printers',s.printers.filter(p=>p.active).length)+'<p>Simulation only. Connect the demo device to try the queue. A Windows agent is needed for physical printing.</p>'+(!s.until?btn('connect','Connect demo device','dark'):'')+btn('tab:2','Printer settings')+btn('tab:9','Printers & pricing')+btn('tab:11','Shop QR code'))
+}
+
+
+let couponText='',deal=null,tool='',shopPreference=''
+const toolsList=[['files','FileText','Documents','PDF, JPG, PNG'],['camera','ScanLine','Scan a document','Camera or image'],['id','CreditCard','ID card','Front and back on A4'],['photos','LayoutDashboard','Photo sheet','2–12 photos on A4']]
+function services(s){
+ return '<div class="serviceRow">'+toolsList.map(([id,ic,label,note])=>btn('studio:'+id,'<b>'+icon(ic,24)+'</b><span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>',tool===id?'service selected':'service')).join('')+'</div>'
+}
+function welcome(){
+ return '<div class="homeActions">'+btn('scan',icon('QrCode')+' Scan shop QR','plain')+link('/orders',icon('Package')+' Track order','plain')+'</div>'
+}
+function homeBottom(){
+ return `<section class="ownerBanner"><div><strong>INKORA FOR SHOPS</strong><h2>Give your counter an online queue.</h2><p>Set rates, share a shop QR and manage pickup from one dashboard.</p><div class="actions">${link('/merchant','Register shop '+icon('ArrowRight'),'dark')}${link('/plans','Compare plans','outline')}</div></div>
+ <div class="miniPlans">${[['30-day trial',0,'2 active printers'],['Basic',99,'1 active printer'],['Plus',399,'2 active printers']].map(([p,n,d])=>link('/plans','<strong>'+tr(p)+'</strong><b>₹'+n+'</b><small>'+tr(d)+'</small>')).join('')}</div></section>
+ <section class="faqs"><h2>Frequently asked questions</h2>${[
+ ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
+ ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
+ ['How do I collect my prints?','Track your order and share the pickup code at the counter.'],
+ ['What if the shop is closed?','Choose an online shop or check its opening hours. Your files never move between shops automatically.'],
+ ['How long are files kept?','Files are deleted after successful printing. Only order records remain.']
+ ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</section>`
+}
+function locationDetails(s){
+ if(!s.hours&&!s.notice)return ''
+ return '<div class="shopNotes">'+(s.notice?'<p translate="no">'+esc(s.notice)+'</p>':'')+(s.hours?'<details><summary>'+tr('Business hours')+' · IST</summary>'+s.hours.map((h,i)=>row(tr(days[i]),h.closed?tr('Closed'):esc(h.from)+' – '+esc(h.to))).join('')+'</details>':'')+'</div>'
+}
+function closed(s){
+ return box('This shop is offline','<p>Choose an online shop or check its opening hours. Your files never move between shops automatically.</p><div class="grid">'+shops.filter(x=>x.online&&x.id!==s.id).sort((x,y)=>(distance(x)??Infinity)-(distance(y)??Infinity)).slice(0,3).map(shopCard).join('')+'</div>'+link('/','Find another shop','dark'))
+}
+function requestBody(){
+ return {shop:selected.id,coupon:couponText,pickupMinutes,instructions,groups:groups.map(g=>({...g,files:g.files.map(({id,range,colors})=>({id,range,colors}))}))}
+}
+function quote(){
+ const countAll=groups.flatMap(g=>g.files).reduce((n,f)=>n+count(f.range,f.pages),0)
+ const tier=selected.tiers?.find(t=>t.from<=countAll)
+ let total=0,ok=true,bulk=false
+ const rows=groups.map(g=>{
+ const r=g.duplex?selected.duplex:tier||selected
+ if(!g.duplex&&tier)bulk=true
+ const sum=g.files.reduce((a,f)=>{
+ const p=count(f.range,f.pages),c=g.mode==='Colour'?p:g.mode==='Custom'&&f.colors?count(f.colors,f.pages):0
+ return a+((p-c)*r.bw+c*r.color)*g.copies
+ },0)
+ total+=sum;ok&&=!!g.files.length&&sum>0
+ return row(esc(g.name)+(g.duplex?' · '+tr('Double-sided'):''),Number.isFinite(sum)&&sum>=0?money(sum):tr('Check pages'))
+ }).join('')
+ const fee=selected.fee||0
+ const discount=deal?.subtotal===total?deal.discount:0
+ const review=step==='summary'
+ $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')}</p>
+ ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
+ ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
+ ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Demo checkout only. No money will be charged.</small>`:''}
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 1 hour. Files are deleted after simulated printing.</small>`
+}
+async function applyPromo(){
+ if(deal){deal=null;couponText='';quote();return}
+ if(!couponText.trim())throw Error('Enter a coupon code.')
+ if(!data.phone)return login(false,applyPromo)
+ deal=await api('estimate',requestBody());quote()
+}
+function studio(id){
+ if(!path.startsWith('/shop/')){
+ shopPreference=id
+ modal('Choose a shop','<div class="stack">'+shops.filter(x=>x.online).map(s=>btn('pick:'+s.id,esc(s.name)+' · '+money(s.bw)+tr('/page'))).join('')+btn('browse','All shops','dark')+'</div>')
+ return
+ }
+ tool=id
+ if(id==='files'){document.querySelector('[data-upload="0"]').click();return}
+ const img=(label,k,attrs='')=>'<label>'+tr(label)+'<input type="file" accept="image/png,image/jpeg" data-local="1" name="'+k+'" required '+attrs+'></label>'
+ const body=id==='id'?img('Front','front')+img('Back','back'):id==='camera'?img('Camera or image','front','capture="environment"'):img('Choose photos','front','multiple')+'<label>'+tr('Photos per sheet')+select('slots',['2','4','6','8','10','12'],'4')+'</label>'
+ modal(tr(toolsList.find(t=>t[0]===id)[2]),form('compose',body+'<small>Use sample images only. Review the sheet before uploading.</small><div id="sheetPreview"></div>','Preview A4'))
+}
+let composed
+async function compose(f){
+ const files=Array.from(f.elements.front.files)
+ if(tool==='id')files.push(f.elements.back.files[0])
+ const n=tool==='photos'?Number(f.elements.slots.value):files.length
+ if(!files.length||files.length>n||files.reduce((v,x)=>v+x.size,0)>1e8)throw Error('Select fewer photos or increase the layout size.')
+ const canvas=document.createElement('canvas')
+ canvas.width=2480;canvas.height=3508
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,2480,3508)
+ const cols=n<=2?1:n>=9?3:2,rows=Math.ceil(n/cols),cw=2280/cols,ch=3308/rows
+ for(let i=0;i<n;i++){
+ const file=files[i%files.length]
+ if(!/^image\/(jpeg|png)$/.test(file.type))throw Error('Use JPG or PNG.')
+ const bmp=await createImageBitmap(file)
+ const scale=Math.min((tool==='id'?1011:cw-36)/bmp.width,(tool==='id'?638:ch-36)/bmp.height)
+ const w=bmp.width*scale,h=bmp.height*scale
+ const x=100+(i%cols+.5)*cw-w/2,y=tool==='id'?500+850*i:100+(Math.floor(i/cols)+.5)*ch-h/2
+ ctx.drawImage(bmp,x,y,w,h);bmp.close()
+ }
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95))
+ composed=new File([blob],tool+'-A4.jpg',{type:'image/jpeg'})
+ const el=$('#sheetPreview');el.replaceChildren(canvas);el.insertAdjacentHTML('beforeend',btn('useSheet','Add to order','dark'))
+}
+async function scanQR(file){
+ if(!('BarcodeDetector' in window))throw Error('Use your phone camera to open the shop QR or paste the link.')
+ const bmp=await createImageBitmap(file)
+ try{const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bmp);openShopUrl(codes[0]?.rawValue)}finally{bmp.close()}
+}
+function openShopUrl(value){
+ let url
+ try{url=new URL(value)}catch{}
+ const id=url?.pathname.split('/')[2]
+ if(url?.origin!==location.origin||!shop(id)||url.pathname!=='/shop/'+id)throw Error('Enter an InkOra shop link from this site.')
+ dialog.close();go(url.pathname)
+}
+function receipt(o){
+ modal('Order receipt','<div class="stack receipt"><h3>InkOra · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'</div>')
+}
+function adjustments(o){return (o.fee?row('Service fee',money(o.fee)):'')+(o.discount?row('Discount · '+esc(o.coupon),'−'+money(o.discount)):'')}
+
+
+for(const line of `Local print network|સ્થાનિક પ્રિન્ટ નેટવર્ક|स्थानीय प्रिंट नेटवर्क
+Scan shop QR|દુકાનનો QR સ્કૅન કરો|दुकान का QR स्कैन करें
+Track order|ઓર્ડર જુઓ|ऑर्डर ट्रैक करें
+Documents|દસ્તાવેજો|दस्तावेज़
+Scan a document|દસ્તાવેજ સ્કૅન કરો|दस्तावेज़ स्कैन करें
+Camera or image|કૅમેરા અથવા ફોટો|कैमरा या फ़ोटो
+ID card|ઓળખપત્ર|पहचान पत्र
+Front and back on A4|બંને બાજુ એક A4 પર|दोनों तरफ़ एक A4 पर
+Photo sheet|ફોટો શીટ|फ़ोटो शीट
+2–12 photos on A4|A4 પર 2–12 ફોટા|A4 पर 2–12 फ़ोटो
+Give your counter an online queue.|તમારી દુકાન માટે ઑનલાઇન કતાર.|दुकान की कतार ऑनलाइन सँभालें।
+Set rates, share a shop QR and manage pickup from one dashboard.|દર નક્કી કરો, QR શેર કરો અને પિકઅપ સંભાળો.|भाव तय करें, QR साझा करें और पिकअप सँभालें।
+Which files can I print?|કઈ ફાઇલો પ્રિન્ટ કરી શકું?|कौन सी फ़ाइलें प्रिंट कर सकता हूँ?
+Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.|PDF, JPG કે PNG અપલોડ કરો. ગ્રુપ દીઠ 100 MB.|PDF, JPG या PNG अपलोड करें। हर ग्रुप में 100 MB तक।
+Can I print selected pages?|પસંદ કરેલાં પાનાં પ્રિન્ટ કરી શકું?|क्या चुनिंदा पेज प्रिंट कर सकता हूँ?
+Enter a range like 1,3-5. Use Custom to print only selected pages in colour.|1,3-5 જેવા પાનાં લખો. અમુક પાનાં રંગીન કરવા પાનાં પ્રમાણે પસંદ કરો.|1,3-5 जैसे पेज लिखें। कुछ पेज रंगीन करने के लिए पेज के अनुसार चुनें।
+How do I collect my prints?|પ્રિન્ટ કેવી રીતે મેળવું?|प्रिंट कैसे लूँ?
+What if the shop is closed?|દુકાન બંધ હોય તો?|दुकान बंद हो तो क्या करें?
+Choose an online shop or check its opening hours. Your files never move between shops automatically.|ખુલ્લી દુકાન પસંદ કરો અથવા સમય જુઓ. ફાઇલો આપમેળે બીજી દુકાને જતી નથી.|खुली दुकान चुनें या समय देखें। फ़ाइलें अपने आप दूसरी दुकान में नहीं जातीं।
+How long are files kept?|ફાઇલો કેટલો સમય રહે છે?|फ़ाइलें कितनी देर रखी जाती हैं?
+Business hours|દુકાનનો સમય|दुकान का समय
+Sunday|રવિવાર|रविवार
+Monday|સોમવાર|सोमवार
+Tuesday|મંગળવાર|मंगलवार
+Wednesday|બુધવાર|बुधवार
+Thursday|ગુરુવાર|गुरुवार
+Friday|શુક્રવાર|शुक्रवार
+Saturday|શનિવાર|शनिवार
+Opens|ખૂલે|खुलेगी
+Closes|બંધ થાય|बंद होगी
+Closed|બંધ|बंद
+Save hours|સમય સાચવો|समय सहेजें
+Customer notice|ગ્રાહક માટે સૂચના|ग्राहक के लिए सूचना
+Print queue|પ્રિન્ટ કતાર|प्रिंट कतार
+Printers & pricing|પ્રિન્ટર અને ભાવ|प्रिंटर और भाव
+Volume pricing|જથ્થા પ્રમાણે ભાવ|मात्रा के अनुसार भाव
+Bulk rate applied|જથ્થાનો ભાવ લાગુ|थोक भाव लागू
+Service fee|સર્વિસ ચાર્જ|सेवा शुल्क
+Discount|છૂટ|छूट
+Coupon code|કૂપન કોડ|कूपन कोड
+Coupons|કૂપન|कूपन
+Apply|લાગુ કરો|लागू करें
+Remove|દૂર કરો|हटाएँ
+Sides|બાજુઓ|तरफ़
+Single-sided|એક બાજુ|एक तरफ़
+Double-sided|બંને બાજુ|दोनों तरफ़
+Shop QR code|દુકાનનો QR કોડ|दुकान का QR कोड
+Profit report|નફાનો અહેવાલ|लाभ रिपोर्ट
+Device setup|ઉપકરણ સેટઅપ|डिवाइस सेटअप
+Order receipt|ઓર્ડરની રસીદ|ऑर्डर की रसीद
+Print / Save PDF|પ્રિન્ટ / PDF સાચવો|प्रिंट / PDF सहेजें
+Copy link|લિંક કૉપિ કરો|लिंक कॉपी करें
+Download QR PNG|QR PNG ડાઉનલોડ કરો|QR PNG डाउनलोड करें
+Scan to print|પ્રિન્ટ માટે સ્કૅન કરો|प्रिंट के लिए स्कैन करें
+Upload · Pay · Collect|અપલોડ · ચુકવણી · પિકઅપ|अपलोड · भुगतान · पिकअप
+A4 portrait poster|A4 ઊભું પોસ્ટર|A4 खड़ा पोस्टर
+A4 landscape poster|A4 આડું પોસ્ટર|A4 आड़ा पोस्टर
+Link copied|લિંક કૉપિ થઈ|लिंक कॉपी हुआ
+Open shop|દુકાન ખોલો|दुकान खोलें
+Shop link|દુકાનની લિંક|दुकान का लिंक
+Front|આગળ|आगे
+Back|પાછળ|पीछे
+Choose photos|ફોટા પસંદ કરો|फ़ोटो चुनें
+Photos per sheet|શીટ દીઠ ફોટા|प्रति शीट फ़ोटो
+Preview A4|A4 પૂર્વદર્શન|A4 पूर्वावलोकन
+Add to order|ઓર્ડરમાં ઉમેરો|ऑर्डर में जोड़ें
+Use sample images only. Review the sheet before uploading.|ફક્ત નમૂનાના ફોટા વાપરો. અપલોડ પહેલાં તપાસો.|सिर्फ़ नमूना फ़ोटो डालें। अपलोड से पहले शीट जाँचें।
+Save prices|ભાવ સાચવો|भाव सहेजें
+Add rate|દર ઉમેરો|दर जोड़ें
+Offer double-sided printing|બંને બાજુ પ્રિન્ટની સુવિધા|दोनों तरफ़ प्रिंट की सुविधा
+Discount type|છૂટનો પ્રકાર|छूट का प्रकार
+Create coupon|કૂપન બનાવો|कूपन बनाएँ
+Your codes|તમારા કોડ|आपके कोड
+No coupons yet.|હજી કૂપન નથી.|अभी कोई कूपन नहीं है।
+Enable|ચાલુ કરો|चालू करें
+Disable|બંધ કરો|बंद करें
+Download CSV|CSV ડાઉનલોડ કરો|CSV डाउनलोड करें
+Estimated print costs|અંદાજિત પ્રિન્ટ ખર્ચ|अनुमानित प्रिंट खर्च
+Estimated gross profit|અંદાજિત કુલ નફો|अनुमानित सकल लाभ
+Recent activity|તાજેતરની પ્રવૃત્તિ|हाल की गतिविधि
+Search order ID|ઓર્ડર નંબર શોધો|ऑर्डर नंबर खोजें
+All|બધા|सभी
+Share your storefront|દુકાનની લિંક શેર કરો|दुकान का लिंक शेयर करें
+Coupon is invalid or expired.|કૂપન ખોટું છે કે સમય પૂરો થયો.|कूपन ग़लत है या समय खत्म हो गया।
+Order below coupon minimum.|ઓર્ડરની રકમ ઓછી છે.|ऑर्डर की राशि कम है।
+Coupon usage limit reached.|કૂપન મર્યાદા પૂરી થઈ.|कूपन की सीमा पूरी हुई।`.split('\n')){
+ const [key,...translations]=line.split('|')
+ dictionary.set(key,translations)
+}
+
+function printStory(){
+ const scenes=[
+ ['Upload','Upload files','Notes.pdf','4 × A4','FileText','Order preview'],
+ ['Payment','Payment received','₹6.00','B&W · A4','Check','Paid'],
+ ['Printing','Printing','4 '+tr('pages'),'A4 · B&W','Printer','Printing'],
+ ['Pickup','Ready for pickup','6 8 2 4','Pickup code','Package','Ready']
+ ]
+ return `<section class="story" aria-label="InkOra demo">
+ <div class="stage">
+ <div class="jobBoard"><div class="storyBar"><img src="/logo.svg" alt=""> InkOra <small>● ${tr('Demo')}</small></div>
+ <strong>${tr('Print queue')}</strong>
+ <div class="miniJob">${icon('FileText',18)}<div>Notes.pdf<br><small>A4 · 4 ${tr('pages')}</small></div><b>${scenes.map((x,i)=>'<span style="--n:'+i+'">'+tr(x[5])+'</span>').join('')}</b></div>
+ <div class="toy"><div class="sheet"><i></i><i></i><i></i></div><div class="machine"><i></i><b></b></div><div class="output"></div></div></div>
+ <div class="phoneDemo"><div class="notch"></div><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div>
+ ${scenes.map(([step,title,value,note,ic],i)=>`<div class="scene" style="--n:${i}"><b>${icon(ic,26)}</b><strong>${tr(title)}</strong><div>${value}</div><small>${tr(note)}</small></div>`).join('')}
+ <div class="lineDemo"></div></div>
+ <div class="popDemo">${scenes.map((x,i)=>`<span style="--n:${i}">${icon(x[4],18)}${tr(x[1])}</span>`).join('')}</div>
+ </div><div class="storySteps">${scenes.map((x,i)=>'<span style="--n:'+i+'">'+tr(x[0])+'</span>').join('')}${btn('motion',icon('Pause',15),'plain','aria-label="Pause demo"')}</div></section>`
+}
+for(const [k,...v] of [['Upload','અપલોડ','अपलोड'],['Upload files','ફાઇલ અપલોડ કરો','फ़ाइल अपलोड करें'],['Payment received','ચુકવણી મળી','भुगतान मिला'],['Order preview','પૂર્વદર્શન','पूर्वावलोकन'],['Paid','ચૂકવ્યું','भुगतान हुआ']])dictionary.set(k,v)
+
+
+for(const line of `Test the full workflow before paying.|ચૂકવણી પહેલાં આખી પ્રક્રિયા અજમાવો.|भुगतान से पहले पूरी प्रक्रिया आज़माएँ।
+Run a single-printer shop at a fixed monthly price.|એક પ્રિન્ટર માટે નક્કી માસિક ભાવ.|एक प्रिंटर वाली दुकान के लिए तय मासिक खर्च।
+Handle multiple jobs in parallel.|એક સાથે અનેક કામ સંભાળો.|एक साथ कई काम सँभालें।
+No platform commission during trial|ટ્રાયલમાં પ્લેટફોર્મ કમિશન નહીં|ट्रायल में प्लेटफ़ॉर्म कमीशन नहीं
+One queue for online and walk-in jobs|ઑનલાઇન અને દુકાન માટે એક કતાર|ऑनलाइन और दुकान की एक कतार
+Add extra printers for ₹149 each per month|વધારાના પ્રિન્ટર દીઠ ₹149 માસિક|हर अतिरिक्त प्रिंटर ₹149 प्रति माह
+No extra printer slots|વધારાના પ્રિન્ટર સ્લોટ નથી|अतिरिक्त प्रिंटर स्लॉट नहीं
+Unlimited printer replacements|અમર્યાદિત પ્રિન્ટર બદલી|प्रिंटर बदलने पर कोई सीमा नहीं
+Shop link, QR code and A4 posters|દુકાનની લિંક, QR અને A4 પોસ્ટર|दुकान का लिंक, QR और A4 पोस्टर
+Online orders and pickup codes|ઑનલાઇન ઓર્ડર અને પિકઅપ કોડ|ऑनलाइन ऑर्डर और पिकअप कोड
+Bulk rates, duplex pricing and coupons|જથ્થાના ભાવ, બંને બાજુના દર અને કૂપન|थोक भाव, दोनों तरफ़ की दरें और कूपन
+Walk-in tracking with zero commission|દુકાનના ઓર્ડર પર શૂન્ય કમિશન|दुकान के ऑर्डर पर शून्य कमीशन
+Profit estimates and CSV exports|નફાનો અંદાજ અને CSV નિકાસ|लाभ का अनुमान और CSV रिपोर्ट
+Refund records and order support|રિફંડ નોંધ અને ઓર્ડર માટે મદદ|रिफ़ंड रिकॉर्ड और ऑर्डर सहायता
+Included features|મળતી સુવિધાઓ|शामिल सुविधाएँ
+Only gateway charges apply to online orders.|ઑનલાઇન ઓર્ડર પર ફક્ત ગેટવે ચાર્જ.|ऑनलाइन ऑर्डर पर सिर्फ़ गेटवे शुल्क।
+Online transaction charges are separate. Final rate pending.|ઑનલાઇન ચાર્જ અલગ છે. દર નક્કી થવાનો બાકી છે.|ऑनलाइन शुल्क अलग है। दर तय होनी बाकी है।
+Keep one printer for colour and another for B&W. Three active printers cost ₹548 per month.|કલર અને સાદી પ્રિન્ટ માટે અલગ પ્રિન્ટર રાખો. ત્રણનો માસિક ખર્ચ ₹548.|रंगीन और सादे प्रिंट के लिए अलग प्रिंटर रखें। तीन का मासिक खर्च ₹548।
+One printer handles both types of orders in turn. Choose Plus to run two at once.|એક પ્રિન્ટર બંને પ્રકારના ઓર્ડર વારાફરતી કરે છે. બે માટે Plus પસંદ કરો.|एक प्रिंटर बारी-बारी से दोनों तरह के ऑर्डर करता है। दो के लिए Plus चुनें।
+Your prints, in one place.|તમારી પ્રિન્ટ એક જગ્યાએ.|आपके प्रिंट एक जगह।
+Your shop, at a glance.|તમારી દુકાન એક નજરે.|आपकी दुकान एक नज़र में।
+Manage orders, prices and pickup from one dashboard.|ઓર્ડર, ભાવ અને પિકઅપ એક જગ્યાએ સંભાળો.|ऑर्डर, भाव और पिकअप एक जगह सँभालें।
+Track orders, check pickup codes and view receipts.|ઓર્ડર, પિકઅપ કોડ અને રસીદ જુઓ.|ऑर्डर, पिकअप कोड और रसीद देखें।
+Customer|ગ્રાહક|ग्राहक
+Switch account type|ખાતાનો પ્રકાર બદલો|खाते का प्रकार बदलें`.split('\n')){const [k,...v]=line.split('|');dictionary.set(k,v)}
+function inclusions(i){
+ const items=['Shop link, QR code and A4 posters','Online orders and pickup codes','Bulk rates, duplex pricing and coupons','Walk-in tracking with zero commission','Profit estimates and CSV exports','Refund records and order support','Unlimited printer replacements']
+ items.unshift(['No platform commission during trial','One queue for online and walk-in jobs','Add extra printers for ₹149 each per month'][i])
+ return '<div class="included"><b>'+tr('Included features')+'</b>'+items.map(t=>'<div>'+icon('Check',16)+'<span>'+tr(t)+'</span></div>').join('')+(i<2?'<div class="excluded">'+icon('Minus',16)+tr('No extra printer slots')+'</div>':'')+'</div><small class="charge">'+tr(i?'Online transaction charges are separate. Final rate pending.':'Only gateway charges apply to online orders.')+'</small>'
+}
+function access(merchant,reg,allowSwitch){
+ const title=merchant?(reg?'Register your shop':'Shop owner sign in'):'Sign in to InkOra'
+ const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode','','maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"'):''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
+ return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
+ ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant?'':'activeView')+btn('access:owner','Shop owner',merchant?'activeView':'')+'</div>':''}
+ <h2>${tr(title)}</h2>${form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
+ ${merchant?btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain'):''}</div></div>`
+}
+function login(merchant=false,next,reg=false){
+ afterLogin=next
+ modal('',access(merchant,reg,!next))
+}
+
+
+let slideStop=false
+function community(){
+ const real=data.reviews||[]
+ const cards=real.length?real:[
+ {message:'I chose colour for the cover and kept the rest in black and white.',stars:5},
+ {message:'I could compare the prices for my notes before choosing a shop.',stars:4},
+ {message:'My friend picked up the printout using the four-digit code.',stars:5},
+ {message:'The photo sheet preview helped me check the layout before ordering.',stars:4}]
+ return `<section class="voices"><div class="row"><div><div class="eyebrow"><i></i> InkOra</div><h2>Customer reviews</h2></div><div class="actions">${btn('slide:-1',icon('ChevronLeft'),'outline','aria-label="Previous review"')}${btn('auto',icon(slideStop?'Play':'Pause'),'outline','id="autoplay" aria-label="Toggle autoplay"')}${btn('slide:1',icon('ChevronRight'),'outline','aria-label="Next review"')}</div></div>
+ <p>${real.length?'Local demo orders · One review per pickup':'Sample reviews · Illustrations only, no customer ratings yet.'}</p>
+ <div id="reviews">${cards.map(r=>`<article><small>${r.shop?esc(shop(r.shop)?.name):tr('Sample review')}</small><strong aria-label="${r.stars} out of 5">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</strong><p translate="no">“${esc(r.message)}”</p></article>`).join('')}</div>${link('/orders','Review a collected order '+icon('ArrowRight'),'outline')}</section>
+ <section class="joinInk"><div><h2>Bring InkOra to your neighbourhood.</h2><p>Help local shops set their prices, display a QR code and handle their first order.</p>${link('/partners','Become a partner '+icon('ArrowRight'),'dark')}</div><img src="/press.svg" alt=""></section>`
+}
+function shiftReview(dir){
+ const el=$('#reviews')
+ if(!el||el.scrollWidth<=el.clientWidth)return
+ const max=el.scrollWidth-el.clientWidth
+ el.scrollTo({left:dir>0&&el.scrollLeft>=max-2?0:dir<0&&el.scrollLeft<2?max:el.scrollLeft+dir*(el.firstElementChild.offsetWidth+16),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+setInterval(()=>{
+ const el=$('#reviews')
+ if(el&&!slideStop&&!document.hidden&&!dialog.open&&!el.matches(':hover')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&el.getBoundingClientRect().top<innerHeight&&el.getBoundingClientRect().bottom>0)shiftReview(1)
+},5200)
+function revealInk(){
+ if(typeof IntersectionObserver==='undefined'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const observer=new IntersectionObserver(items=>items.forEach(e=>{
+ if(!e.isIntersecting)return
+ observer.unobserve(e.target)
+ e.target.animate([{opacity:0,transform:'translateY(24px)'},{opacity:1,transform:'translateY(0)'}],{duration:590,easing:'ease-out'})
+ }))
+ $$('.steps,.voices,.joinInk,.ownerBanner,.faqs').forEach(el=>observer.observe(el))
+}
+function partnerPage(){
+ return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · Partner pilot</div><h1>Help local print shops go online.</h1><p>Your role is setup only. Help each new shop configure its rates, printer and QR code.</p></div><img src="/press.svg" alt=""></section>
+ ${benefits()}${journey(true)}<div id="partnerApply" class="partnerApply">${box('Partner application',form('partner','<p>Local pilot only. Use test details. Rewards are simulated. No cash is paid in this demo.</p>'+field('Your name','name','','required minlength="2" maxlength="65"')+field('City','city','','required minlength="2" maxlength="70"')+field('Email address','email','','required type="email" maxlength="120"'),'Submit application'))}</div>`
+}
+function partnerInbox(){
+ return box('Partner applications',(data.partners||[]).map(p=>'<div class="stack">'+row(esc(p.name)+' · '+esc(p.city),esc(p.status))+esc(p.email)+(p.code?row("Partner code",esc(p.code))+row("Demo rewards",money((p.ledger||[]).reduce((n,e)=>n+e.amount,0))):"")+(p.status==='Pending'?'<div class="actions">'+btn('decision:'+p.id+':Approved','Approve')+btn('decision:'+p.id+':Declined','Decline')+'</div>':'')+'</div>').join('')||'No applications yet.')
+}
+for(const row of ['Partners|ભાગીદાર|पार्टनर','Customer reviews|ગ્રાહકોના અભિપ્રાય|ग्राहकों की राय','Sample review|નમૂનો|उदाहरण','Become a partner|ભાગીદાર બનો|पार्टनर बनें','Partner application|ભાગીદારી અરજી|पार्टनर आवेदन','Write a review|અભિપ્રાય લખો|समीक्षा लिखें','Your name|તમારું નામ|आपका नाम','City|શહેર|शहर','Submit application|અરજી મોકલો|आवेदन भेजें','Bring InkOra to your neighbourhood.|તમારા વિસ્તારમાં InkOra લાવો.|अपने इलाके में InkOra लाएँ।','Review a collected order|મળેલા ઓર્ડરનો અભિપ્રાય આપો|मिले हुए ऑर्डर पर राय दें','Help local print shops go online.|સ્થાનિક દુકાનોને ઑનલાઇન લાવો.|स्थानीय प्रिंट दुकानों को ऑनलाइन लाएँ।']){
+ const [k,...v]=row.split('|');dictionary.set(k,v)
+}
+
+let spanDays=7,queueFilter='All',motionWatch
+function workbench(s,live,sales,list,today,sum){
+ const now=new Date(),key=t=>new Date(t).toDateString()
+ const series=Array.from({length:spanDays},(_,i)=>{
+ const d=new Date(now);d.setDate(now.getDate()-spanDays+1+i)
+ const match=t=>key(t)===key(d)
+ return {label:d.toLocaleDateString(lang+'-IN',{day:'numeric',month:'short'}),a:sum(sales.filter(o=>match(o.paid))),b:sum(s.offline.filter(w=>match(w.time)))}
+ })
+ const peak=Math.max(1,...series.map(d=>d.a+d.b)),walk=s.offline.filter(today),ready=live.filter(o=>o.status==='Ready')
+ const chart=series.map(d=>'<button type="button" aria-label="'+d.label+' '+money(d.a+d.b)+'" class="column"><span>'+d.label+' · '+money(d.a+d.b)+'</span><i style="height:'+d.b*100/peak+'%"></i><b style="height:'+d.a*100/peak+'%"></b></button>').join('')
+ const selectedJobs=queueFilter==='All'?live:live.filter(o=>o.status===queueFilter)
+ return `<div class="row workHead"><h2>Today</h2><div class="actions">${btn('walk',icon('Plus')+' Walk-in','dark')}${btn('pause',s.paused>Date.now()?'Resume orders':'Pause online orders')}</div></div>
+ <section class="kpis">${[['ShoppingBag','Online orders',list.filter(today).length,1],['Wallet','Online sales',money(sum(sales.filter(today))),4],['FileText','Walk-in pages',walk.reduce((n,w)=>n+w.pages,0),3],['Package','Ready for pickup',ready.length,8]].map(([ic,label,n,t])=>btn('tab:'+t,'<b>'+icon(ic,20)+'</b><span>'+tr(label)+'</span><strong>'+n+'</strong>'+icon('ChevronRight',16),'kpi')).join('')}</section>
+ <div class="analyticsGrid"><section class="panel stack"><div class="row"><h3>Sales activity</h3><div class="toggle">${[7,30].map(n=>btn('span:'+n,n+' '+tr('days'),spanDays===n?'activeView':'')).join('')}</div></div>
+ <div class="legend"><span>Online sales</span><span>Estimated walk-in revenue</span></div>
+ <div class="bars">${chart}${peak===1&&!series.some(x=>x.a+x.b)?'<small>No sales for this period</small>':''}</div><div class="row"><small>${series[0].label}</small><small>${series.at(-1).label}</small></div>
+ ${row('Estimated total',money(series.reduce((n,d)=>n+d.a+d.b,0)))}</section>
+ <section class="panel stack devices"><div class="row"><h3>Printers</h3>${btn('tab:2',icon('Settings'),'plain','aria-label="Printer settings"')}</div>
+ ${s.printers.map(p=>'<div class="deviceRow">'+icon('Printer',23)+'<div><strong>'+esc(p.name)+'</strong><small>'+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+' · '+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+'</small></div>'+status(!p.active?'Offline':p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':'Idle',p.active)+'</div>').join('')}
+ ${btn('tab:11',icon('QrCode')+' Shop QR code','outline')}</section></div>
+ <section class="panel stack"><div class="row workHead"><h3>Print queue</h3><div class="toggle">${['All','Queued','Printing','Ready'].map(t=>btn('queueView:'+t,tr(t),queueFilter===t?'activeView':'')).join('')}</div></div>
+ ${selectedJobs.length?orderList(selectedJobs,true):'<div class="quiet">'+icon('Package',28)+'<strong>'+tr('No pending orders')+'</strong><p>'+tr('New online orders will appear here.')+'</p></div>'}</section>
+ <div class="row">${btn('tab:5',tr(s.plan)+' · '+tr('Subscription'))}${btn('tab:13','Profit report')}</div>`
+}
+function motionLayout(){
+ if(typeof IntersectionObserver==='undefined')return
+ motionWatch?.disconnect()
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ motionWatch=new IntersectionObserver(entries=>entries.forEach(({target:e,isIntersecting})=>{
+ if(!isIntersecting)return
+ motionWatch.unobserve(e)
+ if(e.matches('h1,h2')&&e.children.length===0){
+ const words=e.textContent.trim().split(/\s+/)
+ e.setAttribute('aria-label',e.textContent)
+ e.replaceChildren()
+ words.forEach((w,i)=>{
+ const part=document.createElement('span');part.textContent=w;part.className='inkWord'
+ e.append(part,' ')
+ part.animate([{transform:'translateY(75%) rotate(3deg)',opacity:0,filter:'blur(7px)'},{transform:'none',opacity:1,filter:'blur(0)'}],{duration:620,delay:i*64,fill:'backwards',easing:'cubic-bezier(.16,1,.3,1)'})
+ })
+ }else{
+ const n=[...e.parentElement.children].indexOf(e)%3
+ e.animate([{opacity:0,transform:'translateY(42px) scale(.965)'},{opacity:1,transform:'none'}],{duration:650,delay:n*75,fill:'backwards',easing:'cubic-bezier(.16,1,.3,1)'})
+ }
+ }),{threshold:.08})
+ $$('main h2,.steps article,.features>div,.tier,.joinInk,.miniPlans,.service,.kpi,.analyticsGrid>section,.faqs details,.voices,.ownerBanner').forEach(el=>{if(!el.closest('.dashboard'))motionWatch.observe(el)})
+}
+if(typeof window.addEventListener==='function'){
+ let frame=0
+ window.addEventListener('scroll',()=>{
+ if(frame)return
+ frame=requestAnimationFrame(()=>{
+ frame=0
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ for(const el of $$('.hero,.joinInk,.ownerBanner')){
+ const r=el.getBoundingClientRect()
+ if(r.bottom<0||r.top>innerHeight)continue
+ const y=el.matches('.hero')?Math.min(60,scrollY*.14):Math.max(-48,Math.min(48,(innerHeight/2-r.top-r.height/2)*.15))
+ el.style.setProperty('--drift',y+'px')
+ }
+ })
+ },{passive:true})
+ document.addEventListener('pointermove',e=>{
+ if(e.pointerType!=='mouse'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const el=e.target.closest('.hero,.service,.kpi')
+ if(!el)return
+ const r=el.getBoundingClientRect()
+ el.style.setProperty('--mx',(e.clientX-r.left)/r.width-.5)
+ el.style.setProperty('--my',(e.clientY-r.top)/r.height-.5)
+ })
+}
+for(const [k,...v] of [['Sales activity','વેચાણનો ગ્રાફ','बिक्री का ग्राफ'],['No sales for this period','આ સમયગાળામાં વેચાણ નથી','इस अवधि में बिक्री नहीं हुई']])dictionary.set(k,v)
+
+const clamp01=x=>Math.max(0,Math.min(1,x))
+function ribbon(){
+ const messages=['No WhatsApp','No email','No hassle','No USB drive','No app download','Print nearby.']
+ const group='<div>'+messages.map((x,i)=>'<span>'+tr(x)+'</span><i></i>').join('')+'</div>'
+ return '<section class="ribbon"><div class="feather"><div class="ticker">'+group+group+'</div></div>'+btn('ticker',icon('Pause',16),'plain','aria-label="Pause scrolling text"')+'</section>'
+}
+function inkSentence(){
+ const sentence=tr('From your phone to the print counter, InkOra keeps your files, payment and pickup code in one place.')
+ const words=sentence.split(' ')
+ return '<section class="inkCopy" translate="no"><p>'+words.map((w,i)=>'<span>'+esc(w)+'</span>'+([Math.floor(words.length/3),Math.floor(words.length*.72)].includes(i)?' <b aria-hidden="true">'+icon(i<words.length/2?'FileText':'Check',32)+'</b>':'')).join(' ')+'</p></section>'
+}
+function journey(isPartner=false){
+ const steps=isPartner?[
+ ['Store','Meet a shop owner','Show how customers can upload files directly instead of sending documents in a chat.'],
+ ['Settings','Set up the counter','Help the owner enter working hours, choose print rates and create a shop QR poster.'],
+ ['Printer','Walk through a pickup','Run a sample order together. Check the quote, queue, pickup code and sales report.']
+ ]:[
+ ['Store','Create your shop','Add your address, opening hours and rates. Customers can now compare your prices.'],
+ ['Printer','Connect a printer','Choose which printer takes online orders. Set colour options and check the queue.'],
+ ['QrCode','Share your shop QR','Put the poster at your counter. Run a test order and confirm the four-digit pickup code.']
+ ]
+ const demos=[
+ '<div class="mockShop">'+storefront(0)+'<div><strong>Campus Prints</strong><small>Gota · Ahmedabad</small></div></div>'+row('B&W','₹1.50')+row('Colour','₹8'),
+ '<div class="mockShop">'+icon('Printer',38)+'<div><strong>Ink tank 01</strong><small>A4 · '+tr('Colour')+'</small></div></div>'+row('Print queue','01')+'<div class="feed"><div></div></div>',
+ '<div class="mockShop">'+icon('QrCode',44)+'<div><strong>'+tr('Scan to print')+'</strong><small>Campus Prints</small></div></div>'+row('Pickup code','6 8 2 4')+status('Ready for pickup')]
+ return `<section class="stackTrack"><div class="storyPin">
+ <div class="flowTop"><div><div class="eyebrow"><i></i>${tr(isPartner?'Partners':'Shop owner')}</div><h2>${tr(isPartner?'Help a shop get started':'Open your online counter')}</h2></div>${isPartner?btn('applyNow','Partner application '+icon('ArrowRight'),'dark'):link('/merchant','Register shop '+icon('ArrowRight'),'dark')}</div>
+ <div class="scrub">${steps.map((s,i)=>btn('stage:'+i,'<i></i>','','aria-label="'+tr(s[1])+'"')).join('')}</div>
+ <div class="flowWindow">${steps.map(([ic,h,d],i)=>`<article class="flowSlide${i===0?' showing':''}"><div class="flowArt">${i===1&&data.layoutVersion?'<img class="machine" src="/printer.webp" alt="">':''}<div><small>INKORA &nbsp; / &nbsp; ${tr('Demo')}</small>${demos[i]}</div></div><div class="flowText"><small>0${i+1} &nbsp; / &nbsp; 03</small><h3>${tr(h)}</h3><p>${tr(d)}</p></div></article>`).join('')}</div></div></section>`
+}
+function stepsPath(){
+ const steps=[
+ ['MapPin','Choose a shop','Compare prices, distance and estimated wait.'],
+ ['Upload','Upload your files','Choose a PDF, JPG or PNG. Group files that need the same settings.'],
+ ['Wallet','Check the total','Choose your pages, colour and copies. Review the total before paying.'],
+ ['Package','Pick up your prints','Track your order and share the pickup code at the counter.']]
+ const d='M 8 12.5 C 8 32 92 18 92 37.5 S 8 43 8 62.5 S 92 68 92 87.5'
+ return `<section class="guide"><div class="eyebrow"><i></i>${tr('How it works')}</div><h2>${tr('From upload to pickup')}</h2><div class="inkPath">
+ <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="inkStroke" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#00bde9"/><stop offset=".5" stop-color="#f72b88"/><stop offset="1" stop-color="#f2bd03"/></linearGradient><clipPath id="inkReveal"><rect width="100" height="100"/></clipPath></defs>
+ <path d="${d}" vector-effect="non-scaling-stroke" fill="none" stroke="#e1e7ed" stroke-width="2"/><g clip-path="url(#inkReveal)" fill="none" stroke="url(#inkStroke)"><path d="${d}" transform="translate(0 .33)" vector-effect="non-scaling-stroke" stroke-width="10" opacity=".08"/><path d="${d}" vector-effect="non-scaling-stroke" stroke-width="3"/></g></svg>
+ ${steps.map(([ic,title,desc],i)=>`<article><b>${icon(ic,23)}</b><div><small>0${i+1}</small><h3>${tr(title)}</h3><p>${tr(desc)}</p></div></article>`).join('')}</div></section>`
+}
+function setupJourney(){
+ if(typeof requestAnimationFrame!=='function')return
+ const pin=$('.stackTrack'),sentence=$('.inkCopy p'),rail=$('.inkPath')
+ const words=$$('.inkCopy p span'),slides=$$('.flowSlide'),bars=$$('.scrub i'),items=$$('.inkPath article')
+ const cut=$('#inkReveal rect')
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+ let frame=0
+ const paint=()=>{
+ frame=0
+ const h=innerHeight
+ const isStatic=reduce.matches||h<=580
+ if(isStatic)slides.forEach(s=>s.removeAttribute('aria-hidden'))
+ if(reduce.matches){cut?.setAttribute('height','100');return}
+ if(sentence){
+ const r=sentence.getBoundingClientRect(),progress=clamp01((h*.82-r.top)/(h*.61+r.height))
+ words.forEach((w,i)=>{w.style.setProperty('--read',clamp01(progress*words.length-i))})
+ }
+ if(pin&&!isStatic){
+ const r=pin.getBoundingClientRect(),progress=clamp01(-r.top/Math.max(1,r.height-h))*3
+ slides.forEach((slide,i)=>{
+ const current=Math.min(2,Math.floor(progress))
+ if(slide.classList.contains('showing')!==(i===current)){
+ slide.classList.toggle('showing',i===current)
+ }
+ if(slide.getAttribute('aria-hidden')!==String(i!==current))slide.setAttribute('aria-hidden',String(i!==current))
+ bars[i].style.transform='scaleX('+clamp01(progress-i)+')'
+ })
+ }
+ if(rail){
+ const r=rail.getBoundingClientRect(),progress=clamp01(((h*.71-r.top)/r.height-.125)/.75)
+ cut.setAttribute('height',12.5+progress*75)
+ items.forEach((item,i)=>{
+ const p=clamp01((h*.91-item.getBoundingClientRect().top)/(h*.29))
+ item.style.setProperty('--arrive',p)
+ item.classList.toggle('reached',progress>=i/3-.02)
+ })
+ }
+ }
+ const schedule=()=>{if(!frame)frame=requestAnimationFrame(paint)}
+ journeyCleanup?.()
+ window.addEventListener('scroll',schedule,{passive:true})
+ window.addEventListener('resize',schedule)
+ reduce.addEventListener('change',schedule)
+ journeyCleanup=()=>{window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);reduce.removeEventListener('change',schedule);cancelAnimationFrame(frame)}
+ schedule()
+}
+let journeyCleanup
+function seekStage(i){
+ const pin=$('.stackTrack')
+ const top=scrollY+pin.getBoundingClientRect().top+(pin.offsetHeight-innerHeight)*(Number(i)+.36)/3
+ window.scrollTo({top,behavior:'smooth'})
+}
+function benefits(){
+ return `<div class="rewards">${[
+ ['₹200','New shop activation','Earn once for each new shop you help activate.'],
+ ['10%','Lifetime renewal commission','Receive 10% of each subscription renewal from your referred shops.'],
+ ['+','Extra incentives','Additional campaigns may offer bonuses. Amounts and eligibility will be announced separately.']
+ ].map(([n,t,d])=>'<article><strong>'+n+'</strong><h3>'+tr(t)+'</h3><p>'+tr(d)+'</p></article>').join('')}</div>
+ <section class="earnCalc"><div><h3>Estimate your rewards</h3><p>Example only · No real payouts in the demo.</p></div>${field('New activations','activations',1,'id="activations" type="number" min="0" max="100000" step="1"')}${field('Renewal value (₹)','renewals',399,'id="renewals" type="number" min="0" max="100000000" step=".01"')}<output id="rewardTotal" aria-live="polite">₹239.90</output></section>`
+}
+function rewardTotal(){
+ const a=$('#activations'),r=$('#renewals')
+ $('#rewardTotal').textContent=a.checkValidity()&&r.checkValidity()?money(Number(a.value)*20000+Math.round(Number(r.value)*10)):'—'
+}
+
+
+let pickupMinutes=0,instructions='',orderBucket='All',step='options'
+function mobileDock(){
+ return '<div class="dock">'+link('/',icon('Store',21)+tr('Shops'))+link('/orders',icon('ShoppingBag',21)+tr('My orders'))+btn('scan',icon('QrCode',24),'','aria-label="Scan shop QR"')+link('/plans',icon('CreditCard',21)+tr('Plans'))+link('/help',icon('CircleHelp',21)+tr('Help'))+'</div>'
+}
+function storeHeader(s){
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div>${status(s.online?'Online':'Offline',s.online)}${externalMap(s)}</div></div>${locationDetails(s)}`
+}
+function customerHome(){
+ return `<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
+ ${toolsList.slice(1).map(([id,ic,label,note])=>btn('studio:'+id,icon(ic,27)+'<span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>','toolTile')).join('')}</section>
+ <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
+ ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
+ <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 1 hour. Files are deleted after simulated printing.</small>`
+}
+function pressOption(key,label,active,sub='',img=''){
+ return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'"')
+}
+function printOptions(g,i){
+ const rate=g.duplex&&selected.duplex||selected
+ return `<div class="printChoices">
+ <div class="pickRow"><div><h3>Paper</h3><div class="paperA4">A4 <small>210 × 297 mm</small></div></div>
+ <div><h3>Copies</h3><div class="qty">${btn('amount:'+i+':-1',icon('Minus'),'','aria-label="Fewer copies"')}<input aria-label="Copies" type="number" value="${g.copies}" min="1" max="999" data-prop="copies">${btn('amount:'+i+':1',icon('Plus'),'','aria-label="More copies"')}</div></div></div>
+ <h3>Print mode</h3><div class="choices">${(selected.colour?['B&W','Colour','Custom']:['B&W']).map((m,k)=>pressOption('modeChoice:'+i+':'+k,m,m===g.mode,k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>')).join('')}</div>
+ <div class="pickRow"><div><h3>Sides</h3><div class="choices">${pressOption('sideChoice:'+i+':0','Single-sided',!g.duplex,'',icon('FileText'))}${selected.duplex?pressOption('sideChoice:'+i+':1','Double-sided',g.duplex,'',icon('ClipboardList')):''}</div></div>
+ <div><h3>Orientation</h3><div class="choices">${['Portrait','Landscape'].map((v,k)=>pressOption('rotatePage:'+i+':'+k,v,(g.orientation||'Portrait')===v,'','<i class="pageSymbol p'+k+'"></i>')).join('')}</div></div></div>
+ </div>`
+}
+function pageControls(f,g,i,j){
+ const choice=f.selection||'All'
+ return '<div class="rangePick">'+['All','One page','Range'].map((v,k)=>btn('pages:'+i+':'+j+':'+k,tr(v),choice===v?'chosenRange':'')).join('')+'</div>'+
+ (choice!=='All'?field('Print pages','range',f.range,choice==='One page'?'type="number" min="1" max="'+f.pages+'" data-prop="range"':'data-prop="range" placeholder="1,3-5"'):'')+
+ (g.mode==='Custom'?field('Colour pages','colors',f.colors,'data-prop="colors" placeholder="None or 2,4"'):'')
+}
+function updateGroup(key,i,j,k){
+ const g=groups[i]
+ deal=null
+ if(key==='amount')g.copies=Math.max(1,Math.min(999,(Number(g.copies)||1)+Number(j)))
+ if(key==='modeChoice')g.mode=['B&W','Colour','Custom'][j]
+ if(key==='sideChoice')g.duplex=j==='1'
+ if(key==='rotatePage')g.orientation=['Portrait','Landscape'][j]
+ if(key==='pages'){
+ const f=g.files[j]
+ f.selection=['All','One page','Range'][k]
+ f.range=k==='1'?'1':'';f.colors=''
+ }
+ drawGroups()
+}
+function orderPreferences(){
+ return `<div class="preference"><h3>Pickup time</h3><div class="choices">${[0,30,60,120].map(n=>pressOption('pickupTime:'+n,n?'+'+n+' min':'ASAP',pickupMinutes===n)).join('')}</div>
+ <label>Instructions for the shop<textarea id="orderNote" maxlength="200" rows="2" placeholder="Optional">${esc(instructions)}</textarea></label><small>Pickup time is a preference, not a guaranteed completion time.</small></div>`
+}
+function orderNote(o){
+ return (o.pickupMinutes?row('Pickup time',date((o.paid||o.created)+o.pickupMinutes*60000)):'')+(o.instructions?'<p translate="no">'+esc(o.instructions)+'</p>':'')
+}
+function summaryCards(o){
+ return o.groups.map(g=>{
+ const mode=g.mode||(g.colour===g.pages?'Colour':g.colour?'Custom':'B&W')
+ const pg=g.pages||g.files.reduce((s,f)=>s+count(f.range,f.pages)*g.copies,0)
+ const fileInfo=g.files?.filter(f=>f.name).map(f=>'<small>'+esc(f.name)+' · '+esc(f.range||tr('All'))+(g.mode==='Custom'&&f.colors?' · '+tr('Colour')+' '+esc(f.colors):'')+'</small>').join('')||''
+ return '<div class="printReview"><strong>'+esc(g.name)+' · A4</strong><span>'+tr(mode)+' · '+pg+' '+tr('pages')+'</span><span>'+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+'</span><span>'+tr('Copies')+' × '+g.copies+'</span>'+fileInfo+'</div>'
+ }).join('')+orderNote(o)
+}
+function myOrders(){
+ const orders=data.orders||[],pending=orders.filter(o=>['Reserved','Queued','Printing','Ready'].includes(o.status))
+ const ready=orders.filter(o=>o.status==='Ready'),list=orderBucket==='Ready'?ready:orderBucket==='Active'?pending:orders
+ const lead=ready[0]||pending[0]||orders[0]
+ return `<div class="orderHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>My orders</h1><p>Track orders, check pickup codes and view receipts.</p></div>
+ <div class="orderBento"><div class="leadOrder"><div>${lead?status(lead.status):icon('Package',32)}
+ <h2>${lead?esc(shop(lead.shop).name):tr(data.phone?'No orders yet.':'Sign in to InkOra')}</h2>
+ ${lead?'<p>#'+lead.id+' · '+money(lead.amount)+'</p>'+link('/orders/'+lead.id,tr('View order')+' →','dark'):data.phone?link('/',tr('Find shops'),'dark'):btn('customer','Sign in','dark')}</div><img src="/press.svg" alt=""></div>
+ ${data.phone?[['Active',pending.length],['Ready',ready.length]].map(([label,n])=>btn('bucket:'+label,icon(label==='Ready'?'Package':'Clock',26)+'<strong>'+n+'</strong>'+tr(label),'orderStat')).join(''):link('/',icon('MapPin',26)+tr('Find shops'),'orderStat')+link('/help',icon('CircleHelp',26)+tr('Help'),'orderStat')}</div>
+ ${data.phone?'<div class="row orderTop"><h2>Order history</h2><div class="toggle">'+['All','Active','Ready'].map(t=>btn('bucket:'+t,tr(t),orderBucket===t?'activeView':'')).join('')+'</div></div><div class="orderHistory">'+orderList(list)+'</div>':''}</div>`
+}
+function helpPage(){
+ const faq=[
+ ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
+ ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
+ ['How do I collect my prints?','After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.'],
+ ['What if the shop is closed?','Choose an online shop or check its opening hours. Your files never move between shops automatically.'],
+ ['Pickup, cancellation & privacy','Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.'],
+ ['How long are files kept?','Files are deleted after successful printing. Only order records remain.'],
+ ['When does my trial begin?','Your 30 days start on the first device connection. Registration alone does not start the trial.']]
+ return `<section class="supportHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>How can we help?</h1><input type="search" id="helpSearch" aria-label="Search help" placeholder="Search help"></div>
+ <div class="supportLinks">${[['ShoppingBag','My orders & support','/orders'],['Store','Shop owner','/merchant'],['CreditCard','Plans','/plans']].map(([ic,t,url])=>link(url,icon(ic,26)+'<strong>'+tr(t)+'</strong>'+icon('ChevronRight'),'supportTile')).join('')}</div>
+ <div class="helpTopics"><h2>Frequently asked questions</h2><div>${faq.map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}<p id="noMatch" hidden>No matching questions</p></div></div></section>`
+}
+function printerCard(p){
+ return `<article class="device stack"><div class="row"><div class="deviceIcon">${icon('Printer',25)}${status(!p.active?'Offline':p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':'Idle',p.active)}</div><label class="switchDevice"><input type="checkbox" ${p.active?'checked':''}><span></span>${tr('Active')}</label></div>
+ ${field('Printer name','deviceName',p.name,'required maxlength="50"')}
+ <div class="two"><label>Print mode${select('mode',['Both','B&W'],p.mode).replace('>Both<','>'+tr('Colour and B&W')+'<')}</label><label>Order source${select('role',['Both','Walk-in','Online'],p.role).replace('>Both<','>'+tr('Online and walk-in')+'<')}</label></div>
+ <div class="row"><small>${tr('Each group stays on one printer.')}</small>${!p.name?btn('removePrinter',icon('Trash2',17)+' '+tr('Remove'),'plain'):''}</div></article>`
+}
+function printerLimit(){
+ const count=$$('#devices input[type=checkbox]:checked').length,max=data.shop.slots||2
+ $('#slotCount').textContent=count+' / '+max
+ $('#printers button:not([type])').disabled=count>max
+ $('#slotWarning').hidden=count<=max
+}
+function updateShopTab(next){
+ if(next===tab)return
+ tab=next
+ merchant()
+}
+
+
+for(const line of `No WhatsApp|WhatsApp વિના|WhatsApp के बिना
+No email|ઈમેઇલ વિના|ईमेल के बिना
+No hassle|ઝંઝટ વિના|बिना झंझट
+No USB drive|પેન ડ્રાઇવ વિના|बिना पेन ड्राइव
+No app download|એપની જરૂર નથી|ऐप की ज़रूरत नहीं
+From your phone to the print counter, InkOra keeps your files, payment and pickup code in one place.|ફોનથી પ્રિન્ટ કાઉન્ટર સુધી, InkOra તમારી ફાઇલો, ચુકવણી અને પિકઅપ કોડ એક જ જગ્યાએ રાખે છે.|फ़ोन से प्रिंट काउंटर तक, InkOra आपकी फ़ाइलें, भुगतान और पिकअप कोड एक ही जगह रखता है।
+Open your online counter|તમારું ઑનલાઇન કાઉન્ટર શરૂ કરો|अपना ऑनलाइन काउंटर शुरू करें
+Create your shop|દુકાનની નોંધણી કરો|अपनी दुकान रजिस्टर करें
+Add your address, opening hours and rates. Customers can now compare your prices.|સરનામું, સમય અને દર ઉમેરો. ગ્રાહકો તમારા દર સરખાવી શકશે.|पता, समय और दरें डालें। ग्राहक आपकी कीमतें देख सकेंगे।
+Connect a printer|પ્રિન્ટર જોડો|प्रिंटर जोड़ें
+Choose which printer takes online orders. Set colour options and check the queue.|ઑનલાઇન ઓર્ડર માટે પ્રિન્ટર પસંદ કરો. કલરના વિકલ્પો અને કતાર તપાસો.|ऑनलाइन ऑर्डर के लिए प्रिंटर चुनें। रंग के विकल्प और कतार देखें।
+Share your shop QR|દુકાનનો QR શેર કરો|दुकान का QR साझा करें
+Put the poster at your counter. Run a test order and confirm the four-digit pickup code.|કાઉન્ટર પર પોસ્ટર મૂકો. ટેસ્ટ ઓર્ડર કરીને ચાર અંકનો કોડ ચકાસો.|काउंटर पर पोस्टर लगाएँ। टेस्ट ऑर्डर देकर चार अंकों का कोड जाँचें।
+From upload to pickup|અપલોડથી પિકઅપ સુધી|अपलोड से पिकअप तक
+Upload your files|ફાઇલો અપલોડ કરો|फ़ाइलें अपलोड करें
+Choose a PDF, JPG or PNG. Group files that need the same settings.|PDF, JPG અથવા PNG પસંદ કરો. સમાન સેટિંગવાળી ફાઇલોને સાથે રાખો.|PDF, JPG या PNG चुनें। एक जैसी सेटिंग वाली फ़ाइलों को साथ रखें।
+Check the total|કુલ રકમ તપાસો|कुल राशि जाँचें
+Upload & print|અપલોડ અને પ્રિન્ટ|अपलोड और प्रिंट
+Choose files|ફાઇલો પસંદ કરો|फ़ाइलें चुनें
+Shops|દુકાનો|दुकानें
+Recent orders|તાજેતરના ઓર્ડર|हाल के ऑर्डर
+Order history|ઓર્ડર ઇતિહાસ|पुराने ऑर्डर
+Print options|પ્રિન્ટ વિકલ્પો|प्रिंट विकल्प
+Continue|આગળ વધો|आगे बढ़ें
+Orientation|પાનાની દિશા|पेज की दिशा
+Portrait|ઊભું|पोर्ट्रेट
+Landscape|આડું|लैंडस्केप
+One page|એક પાનું|एक पेज
+Range|પાનાંની શ્રેણી|पेज रेंज
+Pickup time|પિકઅપનો સમય|पिकअप का समय
+ASAP|જલદી|जल्द
+Instructions for the shop|દુકાન માટે સૂચના|दुकान के लिए निर्देश
+Optional|વૈકલ્પિક|वैकल्पिक
+Pickup time is a preference, not a guaranteed completion time.|પિકઅપ સમય તમારી પસંદગી છે. પ્રિન્ટ પૂરી થવાનો સમય બદલાઈ શકે છે.|पिकअप समय आपकी पसंद है। प्रिंट पूरा होने का समय बदल सकता है।
+How can we help?|અમે કેવી રીતે મદદ કરી શકીએ?|हम कैसे मदद कर सकते हैं?
+Search help|મદદ શોધો|मदद खोजें
+No matching questions|કોઈ પ્રશ્ન મળ્યો નથી|कोई सवाल नहीं मिला
+Order source|ઓર્ડરનો સ્ત્રોત|ऑर्डर का स्रोत
+Colour and B&W|કલર અને બ્લેક એન્ડ વ્હાઇટ|रंगीन और ब्लैक एंड व्हाइट
+Online and walk-in|ઑનલાઇન અને દુકાન પર|ऑनलाइन और दुकान पर
+Deactivate another printer or change your plan.|બીજું પ્રિન્ટર બંધ કરો અથવા પ્લાન બદલો.|दूसरा प्रिंटर बंद करें या प्लान बदलें।
+Your role is setup only. Help each new shop configure its rates, printer and QR code.|તમારું કામ ફક્ત સેટઅપ કરાવવાનું છે. દુકાનને દર, પ્રિન્ટર અને QR કોડ સેટ કરવામાં મદદ કરો.|आपका काम सिर्फ़ सेटअप में मदद करना है। दुकान के रेट, प्रिंटर और QR कोड सेट करवाएँ।
+New shop activation|નવી દુકાનનું એક્ટિવેશન|नई दुकान का एक्टिवेशन
+Earn once for each new shop you help activate.|દરેક નવી દુકાન સક્રિય કરવા બદલ એકવાર કમાઓ.|हर नई दुकान चालू करवाने पर एक बार कमाएँ।
+Lifetime renewal commission|દરેક રિન્યુઅલ પર આજીવન કમિશન|हर रिन्यूअल पर आजीवन कमीशन
+Receive 10% of each subscription renewal from your referred shops.|તમારા રેફરલથી જોડાયેલી દુકાનના દરેક રિન્યુઅલ પર 10% મેળવો.|आपके रेफ़रल से जुड़ी दुकानों के हर रिन्यूअल पर 10% पाएँ।
+Extra incentives|વધારાના લાભ|अतिरिक्त प्रोत्साहन
+Additional campaigns may offer bonuses. Amounts and eligibility will be announced separately.|ખાસ અભિયાનમાં બોનસ મળી શકે છે. રકમ અને પાત્રતા અલગથી જાહેર થશે.|खास अभियान में बोनस मिल सकता है। राशि और पात्रता अलग से बताई जाएगी।
+Estimate your rewards|કમાણીનો અંદાજ|कमाई का अनुमान
+New activations|નવી સક્રિય દુકાનો|नई सक्रिय दुकानें
+Renewal value (₹)|રિન્યુઅલ રકમ (₹)|रिन्यूअल राशि (₹)
+Example only · No real payouts in the demo.|માત્ર ઉદાહરણ · ડેમોમાં વાસ્તવિક ચુકવણી નથી.|सिर्फ़ उदाहरण · डेमो में असली भुगतान नहीं होता।
+Help a shop get started|દુકાન શરૂ કરવામાં મદદ કરો|दुकान शुरू करने में मदद करें
+Partner code (optional)|પાર્ટનર કોડ (વૈકલ્પિક)|पार्टनर कोड (वैकल्पिक)
+Meet a shop owner|દુકાનના માલિકને મળો|दुकान के मालिक से मिलें
+Set up the counter|કાઉન્ટર સેટ કરો|काउंटर सेट करें
+Walk through a pickup|પિકઅપ કરીને બતાવો|पिकअप करके दिखाएँ
+Show how customers can upload files directly instead of sending documents in a chat.|ગ્રાહકો ચેટ વિના ફાઇલો સીધી કેવી રીતે અપલોડ કરે છે તે બતાવો.|दिखाएँ कि ग्राहक चैट के बिना सीधे फ़ाइल कैसे अपलोड कर सकते हैं।
+Help the owner enter working hours, choose print rates and create a shop QR poster.|માલિકને દુકાનના સમય, દર અને QR પોસ્ટર બનાવવામાં મદદ કરો.|मालिक को दुकान का समय, दरें और QR पोस्टर सेट करने में मदद करें।
+Run a sample order together. Check the quote, queue, pickup code and sales report.|ટેસ્ટ ઓર્ડર કરો. ભાવ, કતાર, પિકઅપ કોડ અને વેચાણ રિપોર્ટ તપાસો.|टेस्ट ऑर्डर दें। कीमत, कतार, पिकअप कोड और बिक्री रिपोर्ट देखें।`.split('\n')){
+ const [key,...values]=line.split('|')
+ dictionary.set(key,values)
+}
+
+let orderChannel='Online',proofUrl
+function agentPanel(compact){
+ const a=data.agent
+ if(!a)return ''
+ const label=a.online?'Connected':a.paused?'Paused':'Offline'
+ const jobs=a.jobs.map(j=>'<div class="order stack">'+row('#'+esc(j.id)+' · '+esc(data.shop.printers[j.printer]?.name),status(j.stage,j.stage!=='Review'))+(j.stage==='Review'?'<p>'+esc(j.reason)+'</p>'+btn('resolvePrint:'+j.id+':'+j.index,'Check output'):'')+'</div>').join('')
+ return box('InkOra Agent',row(icon('Monitor',21)+' Windows',status(a.paired?label:'Not paired',a.online))+
+ (a.paired?row(a.physical?'Windows print queue':'Demo · No paper used',a.count+' groups processed'):'<p>Open InkOraAgent.exe on your shop PC, then pair it using the tray menu.</p>')+jobs+
+ (compact?btn('tab:14','Device setup'):'<div class="actions">'+btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':'')+(a.paired?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+'</div>')+
+ (a.paired?'<small>Only this agent can process the shop queue. New orders pause if the agent stops responding.</small>':''))
+}
+function layoutChoices(g,i){
+ if(!data.layoutVersion)return ''
+ const v=g.layout||{}
+ const slider=(k,title,min,max,def,unit)=>'<label><span>'+tr(title)+'<output>'+esc(v[k]??def)+unit+'</output></span><input type="range" min="'+min+'" max="'+max+'" value="'+esc(v[k]??def)+'" data-layout="'+k+'" data-unit="'+unit+'"></label>'
+ return `<details class="layoutEdit" ${g.layout?'open':''}><summary>${icon('SlidersHorizontal')} Fit, resize & crop</summary>
+ <div class="two"><label>Page fit${select('Fit',['Fit','Fill','Actual size'],v.fit||'Fit','data-layout="fit"')}</label>
+ <label>Clockwise rotation${select('Degrees',['0','90','180','270'],String(v.rotation||0),'data-layout="rotation"')}</label>
+ ${slider('scale','Scale',25,200,100,'%')}${slider('margin','Margin',0,35,5,' mm')}
+ ${['left','right','top','bottom'].map(k=>slider(k,'Crop '+k,0,45,0,'%')).join('')}</div>
+ <small>Applies to this group. Fill and larger scales can trim content. Actual size uses one point per image pixel. Cropping hides content and does not redact it.</small>
+ <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview first page','dark'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
+}
+function layoutText(g){
+ const l=g.layout
+ if(!l)return ''
+ const crop=['left','right','top','bottom'].filter(k=>Number(l[k])).map(k=>k+' '+l[k]+'%').join(', ')
+ return ' · '+esc(l.fit||'Fit')+' '+esc(l.scale??100)+'% · '+esc(l.margin??5)+' mm'+(+l.rotation?' · '+esc(l.rotation)+'°':'')+(crop?' · '+esc(crop):'')
+}
+async function openProof(g,f){
+ const r=await fetch('/api/proof',{method:'POST',headers:{'X-InkOra':'1'},body:JSON.stringify({id:f.id,range:f.range,orientation:g.orientation,layout:g.layout})})
+ if(!r.ok)throw Error((await r.json()).error)
+ if(proofUrl)URL.revokeObjectURL(proofUrl)
+ proofUrl=URL.createObjectURL(await r.blob())
+ modal('A4 layout preview','<p>First selected page · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="InkOra-proof.pdf" href="'+proofUrl+'">Download proof</a>')
+ dialog.addEventListener('close',()=>{URL.revokeObjectURL(proofUrl);proofUrl=null},{once:true})
+}
+function reviewDetails(){
+ return box('Print options','<div class="row">'+status('A4')+btn('checkoutStep:options',icon('ChevronLeft')+' Edit settings','outline')+'</div>'+summaryCards({groups}))+box('Collection',orderPreferences())
+}
+function channelOrders(s,list){
+ const offline=s.offline||[]
+ const nav='<div class="toggle sources">'+['Online','Walk-in'].map((c,i)=>btn('channel:'+c,tr(c)+' · '+(i?offline:list).length,c===orderChannel?'activeView':'')).join('')+'</div>'
+ return nav+(orderChannel==='Online'?orderExplorer(list):box('Walk-in orders',btn('walk',icon('Plus')+' Simulate walk-in','dark')+(offline.length?[...offline].sort((a,b)=>b.time-a.time).map(w=>'<div class="order stack">'+row(date(w.time),money(w.amount))+row(w.color?'Colour':'B&W',w.pages+' '+tr('pages'))+'</div>').join(''):'<p>No walk-in jobs recorded.</p>')))
+}
+function financeCards(s,list){
+ const sum=rows=>rows.reduce((v,o)=>v+o.amount,0)
+ return '<section class="finance">'+[['Online sales',sum(list.filter(o=>o.paid&&o.status!=='Refunded'))],['Walk-in estimate',sum(s.offline||[])],['Refunds',sum(list.filter(o=>o.status==='Refunded'))]].map(([k,n])=>'<article><small>'+tr(k)+'</small><strong>'+money(n)+'</strong></article>').join('')+'</section>'+btn('tab:15',icon('Wallet')+' KYC & payouts')
+}
+function payoutPanel(s,list){
+ const flags=s.readiness||{}
+ const items=[['business','Business details ready'],['identity','Identity proof ready'],['bank','Bank account proof ready']]
+ return box('Merchant KYC',row('Razorpay Route',status('Off',false))+'<p>Prepare these items for onboarding. Tick only what you have ready. No identity or bank information is collected here.</p>'+form('readiness',items.map(([k,t])=>'<label class="check"><input type="checkbox" name="'+k+'" '+(flags[k]?'checked':'')+'>'+t+'</label>').join('')+'<small>Local checklist only. Verification has not started.</small>','Save checklist'))+
+ box('Payouts',row('Bank transfers',status('Off',false))+row('Settled',money(0))+row('Pending payout',money(0))+'<p>No bank transfers. Walk-ins are accounted for at the counter. Demo payments never enter your payout balance.</p>'+btn('payout','Request payout','dark','disabled')+btn('tab:4','View payments'))
+}
+function deviceSetup(){
+ return box('Printer connection','<div class="deviceIntro">'+(data.layoutVersion?'<img src="/printer.webp" alt="">':'')+'<div class="stack">'+row('Windows IPP detection',status('Off',false))+row('Automatic printing',status('Off',false))+'<p>Install your IPP printer in Windows. This preview only uses simulated printers. No print jobs are sent to your device.</p>'+btn('detect','Detect installed printers','outline','disabled')+'</div></div>')
+}
+
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||[]).map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'/>').join('')+'</svg>'
+const money=n=>'₹'+(n/100).toFixed(2).replace(/\.00$/,'')
+const date=n=>new Date(n).toLocaleString(lang+'-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
+const link=(url,label,cls='')=>`<a class="${cls}" href="${url}">${label}</a>`
+const btn=(a,label,cls='outline',atts='')=>`<button type="button" data-act="${a}" class="${cls}" ${atts}>${label}</button>`
+const field=(label,name,value='',attrs='required')=>`<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`
+const select=(name,opts,val,attrs='')=>`<select name="${name}" aria-label="${name}" ${attrs}>${opts.map(x=>`<option value="${esc(x)}" ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`
+const form=(id,body,submit)=>`<form class="stack" id="${id}">${body}<button class="dark">${submit}</button></form>`
+const box=(title,body)=>`<section class="panel stack"><h2>${title}</h2>${body}</section>`
+const status=(v,good=true)=>`<span class="badge ${good?'':'grey'}">${esc(v)}</span>`
+const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
+const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">InkOra','logo')
+const dialog=$('dialog'),main=$('main')
+let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
+const shop=id=>shops.find(s=>s.id===id)
+async function api(action,body={}){
+ const r=await fetch('/api/'+action,{method:'POST',headers:{'X-InkOra':'1'},body:body instanceof File?body:JSON.stringify(body)})
+ const result=await r.json()
+ if(result.error)throw Error(result.error)
+ return result
+}
+function toast(msg){
+ clearTimeout(toastTimer);$('#toast').textContent=msg;$('#toast').classList.add('show')
+ toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200)
+}
+function modal(title,html){
+ dialog.innerHTML='<div class="row"><h2>'+title+'</h2>'+btn('close',icon('X'),'plain','aria-label="Close"')+'</div>'+html
+ if(!dialog.open)dialog.showModal()
+ dialog.querySelector('input')?.focus()
+}
+async function sync(){data=await api('state');shops=data.shops}
+function go(url){
+ if(url===location.pathname){render();return}
+ history.replaceState({y:scrollY},'',location.href)
+ history.pushState({y:0},'',url)
+ render()
+ window.scrollTo({top:0,behavior:'instant'})
+}
+if(typeof history!=='undefined')history.scrollRestoration='manual'
+window.onpopstate=e=>{render();window.scrollTo({top:e.state?.y||0,behavior:'instant'})}
+function refreshShops(){
+ const y=$('#near').getBoundingClientRect().top
+ home()
+ window.scrollBy({top:$('#near').getBoundingClientRect().top-y,behavior:'instant'})
+}
+function shell(){
+ $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}</nav><div class="actions">${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}</div></div>`
+ $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
+ main.className='wrap'
+}
+function storefront(i){
+ const [bg,c]=[['#d9f6ff','#00bfee'],['#ffe2f0','#ff529d'],['#fff3c4','#ffd224'],['#eae3ff','#ae9afd']][i%4]
+ return `<svg class="shopicon" viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" rx="15" fill="${bg}"/><g stroke="#16191d" stroke-linejoin="round" stroke-width="2" fill="white"><path d="M16 28H56V56H16Z"/><path d="M21 38H34V56H21ZM39 38H51V48H39Z" fill="${c}"/><path d="M12 28 18 16H54L60 28v2Q56 38 50 30Q45 38 41 30Q36 38 31 30Q27 38 22 30Q17 38 12 30Z" fill="${c}"/><path d="M22 30 26 16H33L31 30Q27 38 22 30ZM41 30 39 16H46L50 30Q45 38 41 30Z"/><path d="M12 56H60M30 45V49M12 28H60"/></g></svg>`
+}
+const newGroup=()=>({name:tr('Group')+' '+(groups.length+1),duplex:false,orientation:'Portrait',mode:'B&W',copies:1,files:[]})
+function builder(s){
+ if(!s)return missing()
+ selected=s
+ if(draftShop!==s.id){instructions='';pickupMinutes=0;step='options';couponText='';deal=null;tool='';groups=[];groups.push(newGroup());draftShop=s.id}
+ main.innerHTML='<div class="shopShell">'+storeHeader(s)+(s.online?'<div id="shopBody"></div>':closed(s))+mobileDock()+'</div>'
+ if(s.online)drawGroups()
+}
+function drawGroups(){
+ const body=$('#shopBody')
+ if(!groups.some(g=>g.files.length)){
+ step='options';groups=[{...newGroup(),name:tr('Group')+' 1'}]
+ body.className=''
+ body.innerHTML=customerHome()
+ return
+ }
+ if(!$('#groups'))body.innerHTML='<div class="editor"><div class="split"><div class="stack" id="groups"></div><aside class="panel stack" id="quote"></aside></div></div>'
+ body.classList.toggle('reviewing',step==='summary')
+ if(step==='summary'){
+ $('#groups').innerHTML=reviewDetails()
+ return quote()
+ }
+ $('#groups').innerHTML=groups.map((g,i)=>`<section class="panel stack" data-group="${i}"><div class="row"><input class="groupname" aria-label="Group name" data-prop="name" maxlength="80" value="${esc(g.name)}">${groups.length>1?btn('del:'+i,icon('Trash2'),'plain','aria-label="Remove group"'):''}</div>
+ <label class="drop">${icon('Upload',28)}<strong>Choose files or drop them here</strong>PDF, JPG, PNG · ${(g.files.reduce((n,f)=>n+f.size,0)/1e6).toFixed(2)} / 100 MB<input aria-label="Upload files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg" data-upload="${i}"></label>
+ ${printOptions(g,i)}${layoutChoices(g,i)}
+ ${g.files.map((f,j)=>`<div class="file stack" data-file="${j}"><div class="row"><strong>${esc(f.name)} · ${f.pages}p</strong><div class="actions">${['Eye','ArrowUp','ArrowDown','Trash2'].map((k,n)=>btn(k+':'+i+':'+j,icon(k,17),'plain','aria-label="'+['Preview','Move up','Move down','Remove file'][n]+'"')).join('')}</div></div>
+ ${pageControls(f,g,i,j)}${data.layoutVersion?btn("proof:"+i+":"+j,icon("Eye")+" A4 preview"):""}</div>`).join('')}</section>`).join('')+btn('add',icon('Plus')+' Add print group')
+ quote()
+}
+function count(spec,n){
+ if(!spec)return n
+ return spec.split(',').reduce((a,r)=>{const [l,h]=r.split('-').map(Number);return a+(h||l)-l+1},0)
+}
+async function upload(i,files){
+ const g=groups[i];deal=null
+ for(const f of files){
+ if(g.files.reduce((a,v)=>a+v.size,0)+f.size>1e8)throw Error('Group exceeds 100 MB. Add another group.')
+ toast(tr('Checking')+' '+f.name)
+ const meta=await api('upload',f)
+ g.files.push({...meta,name:f.name,url:URL.createObjectURL(f),size:f.size,range:'',colors:'',image:f.type.startsWith('image/')})
+ if($('#shopBody')&&selected?.id===draftShop)drawGroups()
+ toast('File added')
+ }
+}
+async function reserve(){
+ if(groups.some(g=>Object.keys(g.layout||{}).length)&&!data.layoutVersion)throw Error('Open the updated preview to save layout changes.')
+ if(!data.phone)return login(false,reserve)
+ if(!data.experience&&(instructions||pickupMinutes||groups.some(g=>g.orientation==='Landscape')))throw Error('Open the updated InkOra preview to send new print options to the shop.')
+ const o=await api('reserve',{...requestBody(),request:crypto.randomUUID()})
+ groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));draftShop=null
+ await sync();go('/orders/'+o.id)
+}
+function orderList(list,merchant=false){
+ return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${o.id} · ${money(o.amount)}</strong>${status(o.status)}</div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}</p>
+ ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')}</div>`).join(''):'<p>No orders yet.</p>'
+}
+const tickets=(list,manage=false)=>list.map(t=>`<div class="order stack">${row(t.order?'#'+t.order:'Support',t.status)}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${manage?btn('reply:'+t.id,'Respond'):''}</div>`).join('')
+function orders(id){
+ if(!id)return main.innerHTML=myOrders()+mobileDock()
+ main.classList.add('narrow')
+ if(!data.phone)return main.innerHTML=box('My orders','<p>Sign in with your mobile number to see your print orders.</p>'+btn('customer','Sign in','dark'))
+ const o=data.orders.find(x=>x.id===id)
+ if(!o)return main.innerHTML=box('My orders',link('/orders','My orders','dark'))
+ const s=shop(o.shop),reserved=o.status==='Reserved'
+ main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(reserved?'Review your order':tr('Order')+' #'+o.id,`
+ ${timeline(o)}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
+ ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
+ ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
+ ${adjustments(o)}<hr>${row('Total',money(o.amount))}${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}
+ ${reserved?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
+ ${reserved||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
+ ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)
+}
+const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts']
+const ownerOffsets=new Map()
+function merchant(){
+ if(typeof requestAnimationFrame==='undefined'||!data.shop)return renderMerchant()
+ const previous=$('#dash'),menu=$('.dashboard aside'),y=menu?.scrollTop||0
+ if(previous)ownerOffsets.set(previous.dataset.tab,previous.scrollTop)
+ renderMerchant()
+ const dash=$('#dash'),side=$('.dashboard aside')
+ dash.dataset.tab=tab
+ dash.scrollTop=ownerOffsets.get(tab)||0
+ side.scrollTop=y
+ if(previous?.dataset.tab===tab)return
+ const active=side.querySelector('.dark')
+ if(active&&active.offsetTop+active.offsetHeight>side.scrollTop+side.clientHeight)side.scrollTop=active.offsetTop+active.offsetHeight-side.clientHeight
+ if(active&&active.offsetTop<side.scrollTop)side.scrollTop=active.offsetTop
+}
+function renderMerchant(){
+ const s=data.shop
+ if(!s)return pitch()
+ main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div><div class="dashboard"><div class="mobileNav">${select("Navigation",tabs,tab,'id="ownerTab"')}</div><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck'][i])+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"><small>Shop demo · Simulated devices and payments</small></div></div>`
+ const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
+ const sum=a=>a.reduce((v,o)=>v+o.amount,0),sales=list.filter(o=>o.status!=='Refunded'),today=o=>new Date(o.paid||o.time).toDateString()===new Date().toDateString()
+ const dash=$('#dash')
+ if(!s.until&&tab==='Overview')dash.innerHTML+=box('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
+ else if(s.until&&s.until-Date.now()<604800000&&tab==='Overview')dash.innerHTML+=box('Renewal reminder','Valid until '+date(s.until)+btn('tab:5','View plans'))
+ if(tab==='Overview'){
+ if(data.agent){
+ const a=data.agent,review=a.jobs.filter(j=>j.stage==='Review').length
+ dash.innerHTML+=btn('tab:14',icon('Monitor',24)+'<span>InkOra Agent<small>'+tr(a.physical?'Windows print queue':'Demo · No paper used')+'</small></span>'+status(review?review+' to review':a.online?'Connected':a.paused?'Paused':a.paired?'Offline':'Pair PC',a.online&&!review)+icon('ChevronRight'),'agentStrip')
+ }
+ dash.innerHTML+=workbench(s,live,sales,list,today,sum)
+ }
+ if(tab==='Orders')dash.innerHTML+=channelOrders(s,list)
+ if(tab==='Print queue')dash.innerHTML+=agentPanel(true)+queuePanel(s,list)
+ if(tab==='Printers & pricing')dash.innerHTML+=rates(s)
+ if(tab==='Business hours')dash.innerHTML+=schedule(s)
+ if(tab==='Shop QR code')dash.innerHTML+=shopQr(s)
+ if(tab==='Coupons')dash.innerHTML+=coupons(s,list)
+ if(tab==='Profit report')dash.innerHTML+=report(s,list)
+ if(tab==='Device setup')dash.innerHTML+=agentPanel(false)+(!data.agent?deviceSetup():'')+setupPanel(s)
+ if(tab==='KYC & payouts')dash.innerHTML+=payoutPanel(s,list)
+ if(tab==='Printers')dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))
+ if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
+ if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
+ if(tab==='Subscription')dash.innerHTML+=box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+s.billing.map(x=>row(date(x.time),money(x.amount))).join(''))+plans(true)
+ if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
+ if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
+}
+function device(p){return printerCard(p)}
+function admin(){
+ main.classList.add('narrow')
+ main.innerHTML=data.admin?partnerInbox()+box('Shop administration',data.directory.map(s=>row(esc(s.name)+' · '+(s.until?s.plan:'Lead'),btn('ban:'+s.id,s.banned?'Restore':'Suspend'))).join(''))+box('Disputes',tickets(data.tickets,true)||'No tickets')+box('Audit log',data.audit.map(a=>row(esc(a.action)+' '+esc(a.id),date(a.time))).join('')):box('Admin access',form('admin',field('Local administrator key','secret','','type="password" required'),'Sign in'))
+}
+function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
+function render(){
+ journeyCleanup?.();journeyCleanup=null
+ path=location.pathname
+ shell()
+ const [_,route,id]=path.split('/')
+ if(!route||route==='shops')home()
+ else if(route==='shop')builder(shop(id))
+ else if(route==='orders')orders(id)
+ else if(route==='login'){afterLogin=null;main.innerHTML=access(id==='owner'||id==='register',id==='register',true)}
+ else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
+ else if(route==='plans')main.innerHTML=plans()
+ else if(route==='merchant')merchant()
+ else if(route==='admin')admin()
+ else if(route==='help')main.innerHTML=helpPage()+mobileDock()
+ else if(route==='legal'){
+ main.classList.add('narrow')
+ main.innerHTML=box('How printing works','<p>Choose a shop, add your files and review your A4 print settings. Use Custom for individual colour pages. Each group can hold up to 100 MB.</p><p>After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.</p>'+link('/orders','My orders & support','outline'))+box('Pickup, cancellation & privacy','<p>Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.</p><p>This local demo uses test data. Draft files expire in one hour. Reserved files are deleted on cancellation, expiry or simulated completion while the server runs. Order and account records remain on this computer. No real transactions or physical printing.</p>')
+ }else missing()
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout)
+ document.title='InkOra · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
+}
+async function action(a){
+ const [key,i,j]=a.split(':')
+ if(key==='proof')return openProof(groups[i],groups[i].files[j])
+ if(key==='channel'){orderChannel=i;return merchant()}
+ if(key==='agentCode'){
+ const {code}=await api('pairAgent')
+ return modal('Pair Windows agent','<p>Right-click the InkOra tray icon and choose Pair shop. Enter this single-use code within five minutes.</p><div class="code"><strong>'+esc(code)+'</strong></div><p>Pairing replaces this shop’s previous agent.</p>')
+ }
+ if(key==='agentOff')return modal('Disconnect agent',box('Online orders will pause',btn('disconnectAgent','Disconnect and pause orders','dark')))
+ if(key==='resolvePrint')return modal('Check the physical output','<p>Retry only if no pages printed. Confirm completion if the entire group is printed.</p><div class="actions">'+btn('resolveJob:'+i+':'+j+':retry','Retry group')+btn('resolveJob:'+i+':'+j+':done','Confirm complete','dark')+'</div>')
+ if(key==='resolveJob'){
+ await api('resolveAgent',{id:i,index:+j,choice:a.split(':')[3]});dialog.close();await sync();return merchant()
+ }
+ if(key==='resetLayout'){groups[i].layout={};return drawGroups()}
+ if(['amount','sideChoice','rotatePage','modeChoice','pages'].includes(key))return updateGroup(key,i,j,a.split(':')[3])
+ if(key==='pickupTime'){pickupMinutes=Number(i);drawGroups();return}
+ if(key==='bucket'){orderBucket=i;orders();return}
+ if(key==='checkoutStep'){
+ step=i;drawGroups()
+ $('#shopBody').scrollIntoView({block:'start',behavior:'instant'})
+ return
+ }
+ if(key==='stage')return seekStage(i)
+ if(key==='applyNow')return $('#partnerApply').scrollIntoView({block:'center'})
+ if(key==='ticker'){
+ const paused=$('.ribbon').classList.toggle('still'),control=$('[data-act=ticker]')
+ control.innerHTML=icon(paused?'Play':'Pause',16)
+ control.setAttribute('aria-label',paused?'Resume scrolling text':'Pause scrolling text')
+ return
+ }
+ if(key==='access'){if(dialog.open)return login(i!=='customer',afterLogin,i==='register');return go('/login/'+i)}
+ if(key==='slide')return shiftReview(+i)
+ if(key==='auto'){slideStop=!slideStop;$('#autoplay').innerHTML=icon(slideStop?'Play':'Pause');$('#autoplay').setAttribute('aria-label',slideStop?'Play':'Pause');return}
+ if(key==='rate')return modal('Write a review',form('review','<input type="hidden" name="id" value="'+i+'"><label>Rating<select name="stars" required><option value="">Select stars</option>'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+' / 5</option>').join('')+'</select></label><label>Comment<textarea name="message" required minlength="5" maxlength="240"></textarea></label><small>Public with the shop name. Leave out personal details.</small>','Publish review'))
+ if(key==='decision'){await api('partnerDecision',{id:i,status:j});await sync();return render()}
+ if(key==='span'||key==='queueView'){if(key==='span')spanDays=Number(i);else queueFilter=i;merchant();return}
+ if(key==='motion'){
+ const stopped=$('.story').classList.toggle('paused'),button=$('[data-act=motion]')
+ button.innerHTML=icon(stopped?'Play':'Pause',15);button.setAttribute('aria-label',stopped?'Play demo':'Pause demo');return
+ }
+ if(key==='studio')return studio(i)
+ if(key==='browse'){dialog.close();$('#near').scrollIntoView();return}
+ if(key==='pick'){dialog.close();go('/shop/'+i);if(selected.online&&shopPreference!=='files')studio(shopPreference);return}
+ if(key==='applyCoupon')return applyPromo()
+ if(key==='useSheet'){
+ if(!composed)return
+ const file=composed
+ dialog.close();composed=null
+ if(groups.at(-1).files.length)groups.push(newGroup())
+ const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
+ await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
+ }
+ if(key==='scan')return modal('Scan shop QR',form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link','url','','type="url" required placeholder="http://…/shop/…"'),'Open shop'))
+ if(key==='receipt')return receipt(data.orders.find(o=>o.id===i))
+ if(key==='printReceipt')return window.print()
+ if(key==='copyShop'){await navigator.clipboard.writeText(location.origin+'/shop/'+data.shop.id);toast('Link copied');return}
+ if(key==='poster')return poster(i)
+ if(key==='report'){reportDays=Number(i);return merchant()}
+ if(key==='export'){
+ const rows=reportRows(data.shop,data.queue.filter(o=>o.shop===data.shop.id))
+ return download(new Blob(['UTC,Order,Status,Pages,Revenue (paise),Cost (paise)\n'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}),'InkOra-report.csv')
+ }
+ if(key==='toggleCoupon'){await api('toggleCoupon',{code:i});await sync();merchant();return}
+ if(key==='addTier')return $('#tiers').insertAdjacentHTML('beforeend',tier())
+ if(key==='view'){mapView=i==='1';return refreshShops()}
+ if(['focus','zoom','fit','pin'].includes(key))return positionMap(key,i)
+ if(key==='plan')return choosePlan(i)
+ if(key==='slots'){extras=Math.max(-1,extras+Number(i));$('#slots').textContent=extras+2;$('#cost').innerHTML=cost();return}
+ if(key==='period'){period=+i;return merchant()}
+ if(key==='coords')return navigator.geolocation.getCurrentPosition(p=>{document.querySelector('[name=lat]').value=p.coords.latitude.toFixed(6);document.querySelector('[name=lon]').value=p.coords.longitude.toFixed(6)},()=>toast('Location unavailable. Enter coordinates manually.'))
+ if(key==='close')return dialog.close()
+ if(key==='login')return data.phone||data.shop?modal('Account','<div class="stack"><p>'+esc(data.phone||'')+' '+esc(data.shop?.owner||'')+'</p>'+(data.shop?btn('switch','My shop'):'')+btn('logout','Sign out','dark')+'</div>'):login()
+ if(key==='switch'){dialog.close();return go('/merchant')}
+ if(key==='customer')return login()
+ if(key==='owner'||key==='register')return login(true,null,key==='register')
+ if(key==='demo'){ownerOffsets.clear();tab='Overview';const login='campus@demo.local';const {code}=await api('otp',{login});await api('verify',{code});await sync();scrollTo(0,0);return render()}
+ if(key==='geo')return navigator.geolocation.getCurrentPosition(p=>{geo=p.coords;query='';home();$('#near').scrollIntoView()},()=>toast('Location unavailable. Enter your area or PIN code.'))
+ if(key==='clear'){query='';geo=null;filter='All shops';return refreshShops()}
+ if(key==='sort'||key==='filter')return modal(key==='sort'?'Sort by':'Show shops','<div class="stack">'+(key==='sort'?['Nearest','Shortest wait','Lowest B&W price']:['All shops','Online only','Colour']).map(x=>btn('set'+key+':'+x,x,x===(key==='sort'?sort:filter)?'dark':'outline')).join('')+'</div>')
+ if(key.startsWith('set')){if(key==='setsort')sort=i;else filter=i;dialog.close();return refreshShops()}
+ if(key==='add'){groups.push(newGroup());drawGroups();return $$('.drop').at(-1).scrollIntoView({block:'center'})}
+ if(key==='del'){deal=null;for(const f of groups[i].files){await api('remove',f);URL.revokeObjectURL(f.url)}groups.splice(i,1);return drawGroups()}
+ if(j!==undefined){
+ const files=groups[i].files,f=files[j],k=+j+(key==='ArrowUp'?-1:1)
+ if(key==='Eye')return modal('Preview',f.image?'<img class="preview" src="'+f.url+'">':'<iframe title="PDF preview" src="'+f.url+'"></iframe>')
+ if(key==='Trash2'){deal=null;await api('remove',{id:f.id});URL.revokeObjectURL(f.url);files.splice(j,1)}
+ else if(files[k])[files[j],files[k]]=[files[k],files[j]]
+ return drawGroups()
+ }
+ if(key==='reserve')return reserve()
+ if(key==='tab')return updateShopTab(tabs[i])
+ if(key==='device'){
+ $('#devices').insertAdjacentHTML('beforeend',device({name:'',mode:'Both',role:'Both'}))
+ const last=$$('#devices .device').at(-1)
+ last.querySelector('[name=deviceName]').focus({preventScroll:true})
+ last.scrollIntoView({block:'nearest'})
+ return
+ }
+
+ if(key==='pause'&&data.shop.paused<=Date.now())return modal('Pause online orders','<div class="stack">'+[15,30,60,-1].map(n=>btn('stop:'+n,n===-1?'Until I resume':n+' '+tr('minutes'))).join('')+'</div>')
+ if(key==='walk')return modal('Simulate a walk-in',form('walk',select('printer',data.shop.printers.map((p,k)=>k+1+' · '+p.name))+select('mode',['B&W','Colour'])+field('Pages','pages',1,'type="number" min="1" required'),'Start demo job'))
+ if(['pickup','ticket','reply'].includes(key))return modal(key==='pickup'?'Collect order':'Support',form(key,'<input type="hidden" name="id" value="'+(i||'')+'">'+(key==='pickup'?field('Pickup code','code','','inputmode="numeric" pattern="[0-9]{4}" required'):field('Message',key==='ticket'?'message':'reply')),'Submit'))
+ if(key==='cancel'||key==='ban')return modal('Confirm action',btn('confirm:'+i,key==='cancel'?'Confirm cancellation':'Confirm shop status change','dark','data-type="'+key+'"'))
+ if(key==='pay'){if(await startCheckout({id:i}))return}
+ else if(key==='confirm')await api($('dialog [data-type]').dataset.type,{id:i,value:!data.directory?.find(s=>s.id===i)?.banned})
+ else if(key==='pause'||key==='stop')await api('pause',{minutes:+i||0})
+ else await api(key,{id:i})
+ dialog.close();await sync()
+ if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
+ if(key==='logout'){ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=0;mapView=false;return go('/')}
+ render()
+}
+async function submit(f){
+ const b=Object.fromEntries(new FormData(f)),key=f.id
+ if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
+ if(key==='partner'){await api(key,b);main.innerHTML=box('Application saved','<p>Saved locally for admin review. No email was sent.</p>'+link('/','Find shops','dark'));scrollTo(0,0);return}
+ ownerFields(key,b,f)
+ if(key==='readiness'&&!data.layoutVersion)throw Error('Open the updated preview first.')
+ if(key==='compose')return compose(f)
+ if(key==='qrLink')return openShopUrl(b.url)
+ if(key==='search'){query=b.q;cards();return $('#near').scrollIntoView({behavior:'smooth'})}
+ if(key==='otp'){
+ otp=b;const result=await api('otp',b)
+ return modal('Verify your details',form('verify','<p>Demo code <strong>'+result.code+'</strong></p>'+field('Six-digit code','code','','inputmode="numeric" pattern="[0-9]{6}" required'),'Verify'))
+ }
+ if(key==='verify'){await api(key,{...otp,...b});dialog.close();await sync();if(afterLogin){const next=afterLogin;afterLogin=null;shell();return next()}if(path.startsWith('/login'))return go(otp.login.includes('@')?'/merchant':'/orders');return render()}
+ if(key==='settings'){b.bw=Math.round(b.bw*100);b.color=Math.round(b.color*100)}
+ if(key==='renew'){b.extra=+b.extra;tab='Subscription'}
+ if(key==='walk'){b.index=parseInt(b.printer)-1;b.pages=+b.pages;b.color=b.mode==='Colour'}
+ if(key==='printers')b.list=$$('.device').map(d=>({name:d.querySelector('[name=deviceName]').value,mode:d.querySelector('[name=mode]').value,role:d.querySelector('[name=role]').value,active:d.querySelector('[type=checkbox]').checked}))
+ const result=await api(key,b);if(key==='renew'&&result.checkoutUrl)return location.assign(safeCheckout(result.checkoutUrl));dialog.close();await sync();if(key==='renew')go('/merchant');else render();toast('Saved')
+}
+async function run(fn){
+ if(busy)return
+ busy=true
+ try{await fn()}catch(e){if(dialog.open){dialog.querySelector('.error')?.remove();dialog.insertAdjacentHTML('beforeend','<p role="alert" class="error">'+esc(e.message)+'</p>')}else toast(e.message)}
+ finally{busy=false}
+}
+document.onclick=e=>{
+ const a=e.target.closest('a,button[data-act]')
+ if(!a||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
+ e.preventDefault()
+ if(a.dataset.act==='removePrinter'){
+ a.closest('.device').remove();printerLimit();return
+ }
+ if(a.dataset.act==='removeTier'){a.closest('.priceRow').remove();return}
+ run(()=>a.tagName==='A'?go(a.getAttribute('href')):action(a.dataset.act))
+}
+document.onsubmit=e=>{e.preventDefault();run(()=>submit(e.target))}
+document.oninput=({target:t})=>{
+ if(t.dataset.layout){
+ const g=groups[t.closest('[data-group]').dataset.group]
+ g.layout??={};g.layout[t.dataset.layout]=t.value
+ if(t.type==='range')t.parentElement.querySelector('output').textContent=t.value+t.dataset.unit
+ return
+ }
+ if(t.id==='orderNote'){instructions=t.value;return}
+ if(t.id==='activations'||t.id==='renewals')return rewardTotal()
+ if(t.id==='helpSearch'){
+ const topics=$$('.helpTopics details')
+ topics.forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(t.value.trim().toLowerCase()))
+ $('#noMatch').hidden=topics.some(el=>!el.hidden)
+ return
+ }
+ if(t.id==='promo'){
+ couponText=t.value
+ if(deal){deal=null;quote();$('#promo').focus()}
+ return
+ }
+ if(t.id==='orderSearch'){orderSearch=t.value;$('#orderRows').innerHTML=filtered(data.queue.filter(o=>o.shop===data.shop.id));return}
+ if(t.closest('#compose')){composed=null;$('#sheetPreview').innerHTML='';return}
+ if(!t.dataset.prop)return
+ const g=groups[t.closest('[data-group]').dataset.group],file=t.closest('[data-file]')
+ ;(file?g.files[file.dataset.file]:g)[t.dataset.prop]=t.dataset.prop==='duplex'?t.value==='Double-sided':t.value;deal=null
+ if(t.dataset.prop==='mode')drawGroups();else quote()
+}
+document.onchange=e=>{
+ if(e.target.matches('#devices input[type=checkbox]')){
+ const parent=e.target.closest('.device')
+ parent.querySelector('.deviceIcon .badge').outerHTML=status(e.target.checked?tr('Active'):tr('Offline'),e.target.checked)
+ return printerLimit()
+ }
+ if(e.target.dataset.local){if(e.target.dataset.local==='qr'&&e.target.files[0])run(()=>scanQR(e.target.files[0]));return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
+setInterval(async()=>{
+ if(busy||dialog.open||document.hidden)return
+ if(path==='/'||path==='/shops'){try{const old=JSON.stringify(shops);await sync();if($('#results')&&!dialog.open&&old!==JSON.stringify(shops))cards()}catch{};return}
+ if(path?.startsWith('/orders')||path==='/merchant'&&['Orders','Overview','Print queue','Device setup'].includes(tab)&&!$('#orderSearch:focus')){
+ try{const prior=JSON.stringify(data);await sync();if(!busy&&!dialog.open&&prior!==JSON.stringify(data))render()}catch{}
+ }
+},3000)
+run(async()=>{await sync();render()})
+

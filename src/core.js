@@ -1,0 +1,398 @@
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||[]).map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'/>').join('')+'</svg>'
+const money=n=>'₹'+(n/100).toFixed(2).replace(/\.00$/,'')
+const date=n=>new Date(n).toLocaleString(lang+'-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
+const link=(url,label,cls='')=>`<a class="${cls}" href="${url}">${label}</a>`
+const btn=(a,label,cls='outline',atts='')=>`<button type="button" data-act="${a}" class="${cls}" ${atts}>${label}</button>`
+const field=(label,name,value='',attrs='required')=>`<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`
+const select=(name,opts,val,attrs='')=>`<select name="${name}" aria-label="${name}" ${attrs}>${opts.map(x=>`<option value="${esc(x)}" ${x===val?'selected':''}>${esc(x)}</option>`).join('')}</select>`
+const form=(id,body,submit)=>`<form class="stack" id="${id}">${body}<button class="dark">${submit}</button></form>`
+const box=(title,body)=>`<section class="panel stack"><h2>${title}</h2>${body}</section>`
+const status=(v,good=true)=>`<span class="badge ${good?'':'grey'}">${esc(v)}</span>`
+const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
+const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">InkOra','logo')
+const dialog=$('dialog'),main=$('main')
+let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
+const shop=id=>shops.find(s=>s.id===id)
+async function api(action,body={}){
+ const r=await fetch('/api/'+action,{method:'POST',headers:{'X-InkOra':'1'},body:body instanceof File?body:JSON.stringify(body)})
+ const result=await r.json()
+ if(result.error)throw Error(result.error)
+ return result
+}
+function toast(msg){
+ clearTimeout(toastTimer);$('#toast').textContent=msg;$('#toast').classList.add('show')
+ toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4200)
+}
+function modal(title,html){
+ dialog.innerHTML='<div class="row"><h2>'+title+'</h2>'+btn('close',icon('X'),'plain','aria-label="Close"')+'</div>'+html
+ if(!dialog.open)dialog.showModal()
+ dialog.querySelector('input')?.focus()
+}
+async function sync(){data=await api('state');shops=data.shops}
+function go(url){
+ if(url===location.pathname){render();return}
+ history.replaceState({y:scrollY},'',location.href)
+ history.pushState({y:0},'',url)
+ render()
+ window.scrollTo({top:0,behavior:'instant'})
+}
+if(typeof history!=='undefined')history.scrollRestoration='manual'
+window.onpopstate=e=>{render();window.scrollTo({top:e.state?.y||0,behavior:'instant'})}
+function refreshShops(){
+ const y=$('#near').getBoundingClientRect().top
+ home()
+ window.scrollBy({top:$('#near').getBoundingClientRect().top-y,behavior:'instant'})
+}
+function shell(){
+ $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}</nav><div class="actions">${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}</div></div>`
+ $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
+ main.className='wrap'
+}
+function storefront(i){
+ const [bg,c]=[['#d9f6ff','#00bfee'],['#ffe2f0','#ff529d'],['#fff3c4','#ffd224'],['#eae3ff','#ae9afd']][i%4]
+ return `<svg class="shopicon" viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" rx="15" fill="${bg}"/><g stroke="#16191d" stroke-linejoin="round" stroke-width="2" fill="white"><path d="M16 28H56V56H16Z"/><path d="M21 38H34V56H21ZM39 38H51V48H39Z" fill="${c}"/><path d="M12 28 18 16H54L60 28v2Q56 38 50 30Q45 38 41 30Q36 38 31 30Q27 38 22 30Q17 38 12 30Z" fill="${c}"/><path d="M22 30 26 16H33L31 30Q27 38 22 30ZM41 30 39 16H46L50 30Q45 38 41 30Z"/><path d="M12 56H60M30 45V49M12 28H60"/></g></svg>`
+}
+const newGroup=()=>({name:tr('Group')+' '+(groups.length+1),duplex:false,orientation:'Portrait',mode:'B&W',copies:1,files:[]})
+function builder(s){
+ if(!s)return missing()
+ selected=s
+ if(draftShop!==s.id){instructions='';pickupMinutes=0;step='options';couponText='';deal=null;tool='';groups=[];groups.push(newGroup());draftShop=s.id}
+ main.innerHTML='<div class="shopShell">'+storeHeader(s)+(s.online?'<div id="shopBody"></div>':closed(s))+mobileDock()+'</div>'
+ if(s.online)drawGroups()
+}
+function drawGroups(){
+ const body=$('#shopBody')
+ if(!groups.some(g=>g.files.length)){
+ step='options';groups=[{...newGroup(),name:tr('Group')+' 1'}]
+ body.className=''
+ body.innerHTML=customerHome()
+ return
+ }
+ if(!$('#groups'))body.innerHTML='<div class="editor"><div class="split"><div class="stack" id="groups"></div><aside class="panel stack" id="quote"></aside></div></div>'
+ body.classList.toggle('reviewing',step==='summary')
+ if(step==='summary'){
+ $('#groups').innerHTML=reviewDetails()
+ return quote()
+ }
+ $('#groups').innerHTML=groups.map((g,i)=>`<section class="panel stack" data-group="${i}"><div class="row"><input class="groupname" aria-label="Group name" data-prop="name" maxlength="80" value="${esc(g.name)}">${groups.length>1?btn('del:'+i,icon('Trash2'),'plain','aria-label="Remove group"'):''}</div>
+ <label class="drop">${icon('Upload',28)}<strong>Choose files or drop them here</strong>PDF, JPG, PNG · ${(g.files.reduce((n,f)=>n+f.size,0)/1e6).toFixed(2)} / 100 MB<input aria-label="Upload files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg" data-upload="${i}"></label>
+ ${printOptions(g,i)}${layoutChoices(g,i)}
+ ${g.files.map((f,j)=>`<div class="file stack" data-file="${j}"><div class="row"><strong>${esc(f.name)} · ${f.pages}p</strong><div class="actions">${['Eye','ArrowUp','ArrowDown','Trash2'].map((k,n)=>btn(k+':'+i+':'+j,icon(k,17),'plain','aria-label="'+['Preview','Move up','Move down','Remove file'][n]+'"')).join('')}</div></div>
+ ${pageControls(f,g,i,j)}${data.layoutVersion?btn("proof:"+i+":"+j,icon("Eye")+" A4 preview"):""}</div>`).join('')}</section>`).join('')+btn('add',icon('Plus')+' Add print group')
+ quote()
+}
+function count(spec,n){
+ if(!spec)return n
+ return spec.split(',').reduce((a,r)=>{const [l,h]=r.split('-').map(Number);return a+(h||l)-l+1},0)
+}
+async function upload(i,files){
+ const g=groups[i];deal=null
+ for(const f of files){
+ if(g.files.reduce((a,v)=>a+v.size,0)+f.size>1e8)throw Error('Group exceeds 100 MB. Add another group.')
+ toast(tr('Checking')+' '+f.name)
+ const meta=await api('upload',f)
+ g.files.push({...meta,name:f.name,url:URL.createObjectURL(f),size:f.size,range:'',colors:'',image:f.type.startsWith('image/')})
+ if($('#shopBody')&&selected?.id===draftShop)drawGroups()
+ toast('File added')
+ }
+}
+async function reserve(){
+ if(groups.some(g=>Object.keys(g.layout||{}).length)&&!data.layoutVersion)throw Error('Open the updated preview to save layout changes.')
+ if(!data.phone)return login(false,reserve)
+ if(!data.experience&&(instructions||pickupMinutes||groups.some(g=>g.orientation==='Landscape')))throw Error('Open the updated InkOra preview to send new print options to the shop.')
+ const o=await api('reserve',{...requestBody(),request:crypto.randomUUID()})
+ groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));draftShop=null
+ await sync();go('/orders/'+o.id)
+}
+function orderList(list,merchant=false){
+ return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${o.id} · ${money(o.amount)}</strong>${status(o.status)}</div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}</p>
+ ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')}</div>`).join(''):'<p>No orders yet.</p>'
+}
+const tickets=(list,manage=false)=>list.map(t=>`<div class="order stack">${row(t.order?'#'+t.order:'Support',t.status)}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${manage?btn('reply:'+t.id,'Respond'):''}</div>`).join('')
+function orders(id){
+ if(!id)return main.innerHTML=myOrders()+mobileDock()
+ main.classList.add('narrow')
+ if(!data.phone)return main.innerHTML=box('My orders','<p>Sign in with your mobile number to see your print orders.</p>'+btn('customer','Sign in','dark'))
+ const o=data.orders.find(x=>x.id===id)
+ if(!o)return main.innerHTML=box('My orders',link('/orders','My orders','dark'))
+ const s=shop(o.shop),reserved=o.status==='Reserved'
+ main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(reserved?'Review your order':tr('Order')+' #'+o.id,`
+ ${timeline(o)}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
+ ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
+ ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
+ ${adjustments(o)}<hr>${row('Total',money(o.amount))}${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}
+ ${reserved?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
+ ${reserved||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
+ ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)
+}
+const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts']
+const ownerOffsets=new Map()
+function merchant(){
+ if(typeof requestAnimationFrame==='undefined'||!data.shop)return renderMerchant()
+ const previous=$('#dash'),menu=$('.dashboard aside'),y=menu?.scrollTop||0
+ if(previous)ownerOffsets.set(previous.dataset.tab,previous.scrollTop)
+ renderMerchant()
+ const dash=$('#dash'),side=$('.dashboard aside')
+ dash.dataset.tab=tab
+ dash.scrollTop=ownerOffsets.get(tab)||0
+ side.scrollTop=y
+ if(previous?.dataset.tab===tab)return
+ const active=side.querySelector('.dark')
+ if(active&&active.offsetTop+active.offsetHeight>side.scrollTop+side.clientHeight)side.scrollTop=active.offsetTop+active.offsetHeight-side.clientHeight
+ if(active&&active.offsetTop<side.scrollTop)side.scrollTop=active.offsetTop
+}
+function renderMerchant(){
+ const s=data.shop
+ if(!s)return pitch()
+ main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div><div class="dashboard"><div class="mobileNav">${select("Navigation",tabs,tab,'id="ownerTab"')}</div><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck'][i])+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"><small>Shop demo · Simulated devices and payments</small></div></div>`
+ const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
+ const sum=a=>a.reduce((v,o)=>v+o.amount,0),sales=list.filter(o=>o.status!=='Refunded'),today=o=>new Date(o.paid||o.time).toDateString()===new Date().toDateString()
+ const dash=$('#dash')
+ if(!s.until&&tab==='Overview')dash.innerHTML+=box('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
+ else if(s.until&&s.until-Date.now()<604800000&&tab==='Overview')dash.innerHTML+=box('Renewal reminder','Valid until '+date(s.until)+btn('tab:5','View plans'))
+ if(tab==='Overview'){
+ if(data.agent){
+ const a=data.agent,review=a.jobs.filter(j=>j.stage==='Review').length
+ dash.innerHTML+=btn('tab:14',icon('Monitor',24)+'<span>InkOra Agent<small>'+tr(a.physical?'Windows print queue':'Demo · No paper used')+'</small></span>'+status(review?review+' to review':a.online?'Connected':a.paused?'Paused':a.paired?'Offline':'Pair PC',a.online&&!review)+icon('ChevronRight'),'agentStrip')
+ }
+ dash.innerHTML+=workbench(s,live,sales,list,today,sum)
+ }
+ if(tab==='Orders')dash.innerHTML+=channelOrders(s,list)
+ if(tab==='Print queue')dash.innerHTML+=agentPanel(true)+queuePanel(s,list)
+ if(tab==='Printers & pricing')dash.innerHTML+=rates(s)
+ if(tab==='Business hours')dash.innerHTML+=schedule(s)
+ if(tab==='Shop QR code')dash.innerHTML+=shopQr(s)
+ if(tab==='Coupons')dash.innerHTML+=coupons(s,list)
+ if(tab==='Profit report')dash.innerHTML+=report(s,list)
+ if(tab==='Device setup')dash.innerHTML+=agentPanel(false)+(!data.agent?deviceSetup():'')+setupPanel(s)
+ if(tab==='KYC & payouts')dash.innerHTML+=payoutPanel(s,list)
+ if(tab==='Printers')dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))
+ if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
+ if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
+ if(tab==='Subscription')dash.innerHTML+=box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+s.billing.map(x=>row(date(x.time),money(x.amount))).join(''))+plans(true)
+ if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
+ if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
+}
+function device(p){return printerCard(p)}
+function admin(){
+ main.classList.add('narrow')
+ main.innerHTML=data.admin?partnerInbox()+box('Shop administration',data.directory.map(s=>row(esc(s.name)+' · '+(s.until?s.plan:'Lead'),btn('ban:'+s.id,s.banned?'Restore':'Suspend'))).join(''))+box('Disputes',tickets(data.tickets,true)||'No tickets')+box('Audit log',data.audit.map(a=>row(esc(a.action)+' '+esc(a.id),date(a.time))).join('')):box('Admin access',form('admin',field('Local administrator key','secret','','type="password" required'),'Sign in'))
+}
+function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
+function render(){
+ journeyCleanup?.();journeyCleanup=null
+ path=location.pathname
+ shell()
+ const [_,route,id]=path.split('/')
+ if(!route||route==='shops')home()
+ else if(route==='shop')builder(shop(id))
+ else if(route==='orders')orders(id)
+ else if(route==='login'){afterLogin=null;main.innerHTML=access(id==='owner'||id==='register',id==='register',true)}
+ else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
+ else if(route==='plans')main.innerHTML=plans()
+ else if(route==='merchant')merchant()
+ else if(route==='admin')admin()
+ else if(route==='help')main.innerHTML=helpPage()+mobileDock()
+ else if(route==='legal'){
+ main.classList.add('narrow')
+ main.innerHTML=box('How printing works','<p>Choose a shop, add your files and review your A4 print settings. Use Custom for individual colour pages. Each group can hold up to 100 MB.</p><p>After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.</p>'+link('/orders','My orders & support','outline'))+box('Pickup, cancellation & privacy','<p>Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.</p><p>This local demo uses test data. Draft files expire in one hour. Reserved files are deleted on cancellation, expiry or simulated completion while the server runs. Order and account records remain on this computer. No real transactions or physical printing.</p>')
+ }else missing()
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout)
+ document.title='InkOra · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
+}
+async function action(a){
+ const [key,i,j]=a.split(':')
+ if(key==='proof')return openProof(groups[i],groups[i].files[j])
+ if(key==='channel'){orderChannel=i;return merchant()}
+ if(key==='agentCode'){
+ const {code}=await api('pairAgent')
+ return modal('Pair Windows agent','<p>Right-click the InkOra tray icon and choose Pair shop. Enter this single-use code within five minutes.</p><div class="code"><strong>'+esc(code)+'</strong></div><p>Pairing replaces this shop’s previous agent.</p>')
+ }
+ if(key==='agentOff')return modal('Disconnect agent',box('Online orders will pause',btn('disconnectAgent','Disconnect and pause orders','dark')))
+ if(key==='resolvePrint')return modal('Check the physical output','<p>Retry only if no pages printed. Confirm completion if the entire group is printed.</p><div class="actions">'+btn('resolveJob:'+i+':'+j+':retry','Retry group')+btn('resolveJob:'+i+':'+j+':done','Confirm complete','dark')+'</div>')
+ if(key==='resolveJob'){
+ await api('resolveAgent',{id:i,index:+j,choice:a.split(':')[3]});dialog.close();await sync();return merchant()
+ }
+ if(key==='resetLayout'){groups[i].layout={};return drawGroups()}
+ if(['amount','sideChoice','rotatePage','modeChoice','pages'].includes(key))return updateGroup(key,i,j,a.split(':')[3])
+ if(key==='pickupTime'){pickupMinutes=Number(i);drawGroups();return}
+ if(key==='bucket'){orderBucket=i;orders();return}
+ if(key==='checkoutStep'){
+ step=i;drawGroups()
+ $('#shopBody').scrollIntoView({block:'start',behavior:'instant'})
+ return
+ }
+ if(key==='stage')return seekStage(i)
+ if(key==='applyNow')return $('#partnerApply').scrollIntoView({block:'center'})
+ if(key==='ticker'){
+ const paused=$('.ribbon').classList.toggle('still'),control=$('[data-act=ticker]')
+ control.innerHTML=icon(paused?'Play':'Pause',16)
+ control.setAttribute('aria-label',paused?'Resume scrolling text':'Pause scrolling text')
+ return
+ }
+ if(key==='access'){if(dialog.open)return login(i!=='customer',afterLogin,i==='register');return go('/login/'+i)}
+ if(key==='slide')return shiftReview(+i)
+ if(key==='auto'){slideStop=!slideStop;$('#autoplay').innerHTML=icon(slideStop?'Play':'Pause');$('#autoplay').setAttribute('aria-label',slideStop?'Play':'Pause');return}
+ if(key==='rate')return modal('Write a review',form('review','<input type="hidden" name="id" value="'+i+'"><label>Rating<select name="stars" required><option value="">Select stars</option>'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+n+' / 5</option>').join('')+'</select></label><label>Comment<textarea name="message" required minlength="5" maxlength="240"></textarea></label><small>Public with the shop name. Leave out personal details.</small>','Publish review'))
+ if(key==='decision'){await api('partnerDecision',{id:i,status:j});await sync();return render()}
+ if(key==='span'||key==='queueView'){if(key==='span')spanDays=Number(i);else queueFilter=i;merchant();return}
+ if(key==='motion'){
+ const stopped=$('.story').classList.toggle('paused'),button=$('[data-act=motion]')
+ button.innerHTML=icon(stopped?'Play':'Pause',15);button.setAttribute('aria-label',stopped?'Play demo':'Pause demo');return
+ }
+ if(key==='studio')return studio(i)
+ if(key==='browse'){dialog.close();$('#near').scrollIntoView();return}
+ if(key==='pick'){dialog.close();go('/shop/'+i);if(selected.online&&shopPreference!=='files')studio(shopPreference);return}
+ if(key==='applyCoupon')return applyPromo()
+ if(key==='useSheet'){
+ if(!composed)return
+ const file=composed
+ dialog.close();composed=null
+ if(groups.at(-1).files.length)groups.push(newGroup())
+ const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
+ await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
+ }
+ if(key==='scan')return modal('Scan shop QR',form('qrLink','<label>'+tr('Camera or image')+'<input type="file" capture="environment" accept="image/*" data-local="qr"></label>'+field('Shop link','url','','type="url" required placeholder="http://…/shop/…"'),'Open shop'))
+ if(key==='receipt')return receipt(data.orders.find(o=>o.id===i))
+ if(key==='printReceipt')return window.print()
+ if(key==='copyShop'){await navigator.clipboard.writeText(location.origin+'/shop/'+data.shop.id);toast('Link copied');return}
+ if(key==='poster')return poster(i)
+ if(key==='report'){reportDays=Number(i);return merchant()}
+ if(key==='export'){
+ const rows=reportRows(data.shop,data.queue.filter(o=>o.shop===data.shop.id))
+ return download(new Blob(['UTC,Order,Status,Pages,Revenue (paise),Cost (paise)\n'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}),'InkOra-report.csv')
+ }
+ if(key==='toggleCoupon'){await api('toggleCoupon',{code:i});await sync();merchant();return}
+ if(key==='addTier')return $('#tiers').insertAdjacentHTML('beforeend',tier())
+ if(key==='view'){mapView=i==='1';return refreshShops()}
+ if(['focus','zoom','fit','pin'].includes(key))return positionMap(key,i)
+ if(key==='plan')return choosePlan(i)
+ if(key==='slots'){extras=Math.max(-1,extras+Number(i));$('#slots').textContent=extras+2;$('#cost').innerHTML=cost();return}
+ if(key==='period'){period=+i;return merchant()}
+ if(key==='coords')return navigator.geolocation.getCurrentPosition(p=>{document.querySelector('[name=lat]').value=p.coords.latitude.toFixed(6);document.querySelector('[name=lon]').value=p.coords.longitude.toFixed(6)},()=>toast('Location unavailable. Enter coordinates manually.'))
+ if(key==='close')return dialog.close()
+ if(key==='login')return data.phone||data.shop?modal('Account','<div class="stack"><p>'+esc(data.phone||'')+' '+esc(data.shop?.owner||'')+'</p>'+(data.shop?btn('switch','My shop'):'')+btn('logout','Sign out','dark')+'</div>'):login()
+ if(key==='switch'){dialog.close();return go('/merchant')}
+ if(key==='customer')return login()
+ if(key==='owner'||key==='register')return login(true,null,key==='register')
+ if(key==='demo'){ownerOffsets.clear();tab='Overview';const login='campus@demo.local';const {code}=await api('otp',{login});await api('verify',{code});await sync();scrollTo(0,0);return render()}
+ if(key==='geo')return navigator.geolocation.getCurrentPosition(p=>{geo=p.coords;query='';home();$('#near').scrollIntoView()},()=>toast('Location unavailable. Enter your area or PIN code.'))
+ if(key==='clear'){query='';geo=null;filter='All shops';return refreshShops()}
+ if(key==='sort'||key==='filter')return modal(key==='sort'?'Sort by':'Show shops','<div class="stack">'+(key==='sort'?['Nearest','Shortest wait','Lowest B&W price']:['All shops','Online only','Colour']).map(x=>btn('set'+key+':'+x,x,x===(key==='sort'?sort:filter)?'dark':'outline')).join('')+'</div>')
+ if(key.startsWith('set')){if(key==='setsort')sort=i;else filter=i;dialog.close();return refreshShops()}
+ if(key==='add'){groups.push(newGroup());drawGroups();return $$('.drop').at(-1).scrollIntoView({block:'center'})}
+ if(key==='del'){deal=null;for(const f of groups[i].files){await api('remove',f);URL.revokeObjectURL(f.url)}groups.splice(i,1);return drawGroups()}
+ if(j!==undefined){
+ const files=groups[i].files,f=files[j],k=+j+(key==='ArrowUp'?-1:1)
+ if(key==='Eye')return modal('Preview',f.image?'<img class="preview" src="'+f.url+'">':'<iframe title="PDF preview" src="'+f.url+'"></iframe>')
+ if(key==='Trash2'){deal=null;await api('remove',{id:f.id});URL.revokeObjectURL(f.url);files.splice(j,1)}
+ else if(files[k])[files[j],files[k]]=[files[k],files[j]]
+ return drawGroups()
+ }
+ if(key==='reserve')return reserve()
+ if(key==='tab')return updateShopTab(tabs[i])
+ if(key==='device'){
+ $('#devices').insertAdjacentHTML('beforeend',device({name:'',mode:'Both',role:'Both'}))
+ const last=$$('#devices .device').at(-1)
+ last.querySelector('[name=deviceName]').focus({preventScroll:true})
+ last.scrollIntoView({block:'nearest'})
+ return
+ }
+
+ if(key==='pause'&&data.shop.paused<=Date.now())return modal('Pause online orders','<div class="stack">'+[15,30,60,-1].map(n=>btn('stop:'+n,n===-1?'Until I resume':n+' '+tr('minutes'))).join('')+'</div>')
+ if(key==='walk')return modal('Simulate a walk-in',form('walk',select('printer',data.shop.printers.map((p,k)=>k+1+' · '+p.name))+select('mode',['B&W','Colour'])+field('Pages','pages',1,'type="number" min="1" required'),'Start demo job'))
+ if(['pickup','ticket','reply'].includes(key))return modal(key==='pickup'?'Collect order':'Support',form(key,'<input type="hidden" name="id" value="'+(i||'')+'">'+(key==='pickup'?field('Pickup code','code','','inputmode="numeric" pattern="[0-9]{4}" required'):field('Message',key==='ticket'?'message':'reply')),'Submit'))
+ if(key==='cancel'||key==='ban')return modal('Confirm action',btn('confirm:'+i,key==='cancel'?'Confirm cancellation':'Confirm shop status change','dark','data-type="'+key+'"'))
+ if(key==='pay'){if(await startCheckout({id:i}))return}
+ else if(key==='confirm')await api($('dialog [data-type]').dataset.type,{id:i,value:!data.directory?.find(s=>s.id===i)?.banned})
+ else if(key==='pause'||key==='stop')await api('pause',{minutes:+i||0})
+ else await api(key,{id:i})
+ dialog.close();await sync()
+ if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
+ if(key==='logout'){ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=0;mapView=false;return go('/')}
+ render()
+}
+async function submit(f){
+ const b=Object.fromEntries(new FormData(f)),key=f.id
+ if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
+ if(key==='partner'){await api(key,b);main.innerHTML=box('Application saved','<p>Saved locally for admin review. No email was sent.</p>'+link('/','Find shops','dark'));scrollTo(0,0);return}
+ ownerFields(key,b,f)
+ if(key==='readiness'&&!data.layoutVersion)throw Error('Open the updated preview first.')
+ if(key==='compose')return compose(f)
+ if(key==='qrLink')return openShopUrl(b.url)
+ if(key==='search'){query=b.q;cards();return $('#near').scrollIntoView({behavior:'smooth'})}
+ if(key==='otp'){
+ otp=b;const result=await api('otp',b)
+ return modal('Verify your details',form('verify','<p>Demo code <strong>'+result.code+'</strong></p>'+field('Six-digit code','code','','inputmode="numeric" pattern="[0-9]{6}" required'),'Verify'))
+ }
+ if(key==='verify'){await api(key,{...otp,...b});dialog.close();await sync();if(afterLogin){const next=afterLogin;afterLogin=null;shell();return next()}if(path.startsWith('/login'))return go(otp.login.includes('@')?'/merchant':'/orders');return render()}
+ if(key==='settings'){b.bw=Math.round(b.bw*100);b.color=Math.round(b.color*100)}
+ if(key==='renew'){b.extra=+b.extra;tab='Subscription'}
+ if(key==='walk'){b.index=parseInt(b.printer)-1;b.pages=+b.pages;b.color=b.mode==='Colour'}
+ if(key==='printers')b.list=$$('.device').map(d=>({name:d.querySelector('[name=deviceName]').value,mode:d.querySelector('[name=mode]').value,role:d.querySelector('[name=role]').value,active:d.querySelector('[type=checkbox]').checked}))
+ const result=await api(key,b);if(key==='renew'&&result.checkoutUrl)return location.assign(safeCheckout(result.checkoutUrl));dialog.close();await sync();if(key==='renew')go('/merchant');else render();toast('Saved')
+}
+async function run(fn){
+ if(busy)return
+ busy=true
+ try{await fn()}catch(e){if(dialog.open){dialog.querySelector('.error')?.remove();dialog.insertAdjacentHTML('beforeend','<p role="alert" class="error">'+esc(e.message)+'</p>')}else toast(e.message)}
+ finally{busy=false}
+}
+document.onclick=e=>{
+ const a=e.target.closest('a,button[data-act]')
+ if(!a||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
+ e.preventDefault()
+ if(a.dataset.act==='removePrinter'){
+ a.closest('.device').remove();printerLimit();return
+ }
+ if(a.dataset.act==='removeTier'){a.closest('.priceRow').remove();return}
+ run(()=>a.tagName==='A'?go(a.getAttribute('href')):action(a.dataset.act))
+}
+document.onsubmit=e=>{e.preventDefault();run(()=>submit(e.target))}
+document.oninput=({target:t})=>{
+ if(t.dataset.layout){
+ const g=groups[t.closest('[data-group]').dataset.group]
+ g.layout??={};g.layout[t.dataset.layout]=t.value
+ if(t.type==='range')t.parentElement.querySelector('output').textContent=t.value+t.dataset.unit
+ return
+ }
+ if(t.id==='orderNote'){instructions=t.value;return}
+ if(t.id==='activations'||t.id==='renewals')return rewardTotal()
+ if(t.id==='helpSearch'){
+ const topics=$$('.helpTopics details')
+ topics.forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(t.value.trim().toLowerCase()))
+ $('#noMatch').hidden=topics.some(el=>!el.hidden)
+ return
+ }
+ if(t.id==='promo'){
+ couponText=t.value
+ if(deal){deal=null;quote();$('#promo').focus()}
+ return
+ }
+ if(t.id==='orderSearch'){orderSearch=t.value;$('#orderRows').innerHTML=filtered(data.queue.filter(o=>o.shop===data.shop.id));return}
+ if(t.closest('#compose')){composed=null;$('#sheetPreview').innerHTML='';return}
+ if(!t.dataset.prop)return
+ const g=groups[t.closest('[data-group]').dataset.group],file=t.closest('[data-file]')
+ ;(file?g.files[file.dataset.file]:g)[t.dataset.prop]=t.dataset.prop==='duplex'?t.value==='Double-sided':t.value;deal=null
+ if(t.dataset.prop==='mode')drawGroups();else quote()
+}
+document.onchange=e=>{
+ if(e.target.matches('#devices input[type=checkbox]')){
+ const parent=e.target.closest('.device')
+ parent.querySelector('.deviceIcon .badge').outerHTML=status(e.target.checked?tr('Active'):tr('Offline'),e.target.checked)
+ return printerLimit()
+ }
+ if(e.target.dataset.local){if(e.target.dataset.local==='qr'&&e.target.files[0])run(()=>scanQR(e.target.files[0]));return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
+setInterval(async()=>{
+ if(busy||dialog.open||document.hidden)return
+ if(path==='/'||path==='/shops'){try{const old=JSON.stringify(shops);await sync();if($('#results')&&!dialog.open&&old!==JSON.stringify(shops))cards()}catch{};return}
+ if(path?.startsWith('/orders')||path==='/merchant'&&['Orders','Overview','Print queue','Device setup'].includes(tab)&&!$('#orderSearch:focus')){
+ try{const prior=JSON.stringify(data);await sync();if(!busy&&!dialog.open&&prior!==JSON.stringify(data))render()}catch{}
+ }
+},3000)
+run(async()=>{await sync();render()})
+

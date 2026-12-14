@@ -1,0 +1,56 @@
+html{scrollbar-gutter:stable}
+.agentStrip{display:flex;gap:14px;border:1px solid #b8e7f4;border-radius:16px;min-height:74px;padding:14px 20px;background:linear-gradient(115deg,#d9f8ff,#fff);text-align:left}
+.agentStrip span:first-of-type{margin-right:auto}.agentStrip small{display:block;font-weight:450;margin-top:4px}
+.agentStrip svg{flex:none}.agentStrip:hover{background:#d6f6ff}
+@media(max-width:520px){.agentStrip{gap:8px;padding:12px;font-size:14px}.agentStrip svg:last-child{display:none}}
+main.wrap:has(.shopShell,.orderHub,.supportHub,>.plans,.hero,.joinInk),.shopShell,.orderHub,.supportHub,main>.plans{max-width:1600px}
+main .editor .split,.reviewing .editor .split{display:grid;max-width:none;grid-template-columns:minmax(0,1.55fr) minmax(345px,1fr);align-items:start;gap:clamp(16px,2vw,32px)}
+.reviewing .editor #groups{display:flex}
+.reviewing .editor #quote,.editor #quote{position:sticky;top:16px}
+#shopBody .couponBox{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.couponBox button,.preference .optionCard{white-space:nowrap;overflow-wrap:normal}
+.offLine{display:flex;align-items:center;justify-content:space-between}
+#quote>h2,.editor .panel h2{font-size:clamp(21px,1.8vw,30px);margin:0;letter-spacing:-.04em}
+.editor #groups,.editor #quote,.editor .panel{min-width:0}
+.layoutEdit{padding:16px;border:1px solid #d8e3eb;border-radius:15px;background:#f7fafc}
+.layoutEdit summary{font-size:16px;cursor:pointer;display:flex;align-items:center;gap:10px}
+.layoutEdit summary:after{content:'+';margin-left:auto}.layoutEdit[open] summary:after{content:'−'}
+.layoutEdit .two{margin:20px 0 10px;gap:14px 22px}
+.layoutEdit label span{display:flex;justify-content:space-between;gap:6px}
+.layoutEdit output{font-variant-numeric:tabular-nums;color:#007493}
+.layoutEdit input[type=range]{min-height:26px;padding:0;accent-color:#008fae}
+.layoutEdit .actions{margin-top:16px;flex-wrap:wrap}
+dialog:has(iframe[title="A4 preview"]){width:min(880px,95vw)}
+dialog iframe[title="A4 preview"]{height:65vh;width:100%;border:0}
+#dash .sources{align-self:start}
+.finance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.finance article{display:grid;gap:12px;padding:24px;border-radius:18px;background:#cef6ff}
+.finance article:nth-child(2){background:#fff2ae}.finance article:last-child{background:#ffe0ef}
+.finance strong{font-size:clamp(24px,2.4vw,40px);letter-spacing:-.04em}
+#readiness .check{display:flex;flex-direction:row;align-items:center;padding:16px;background:#f6f8fa;border-radius:12px;gap:10px}
+#readiness input[type=checkbox]{width:20px}
+.deviceIntro{display:grid;grid-template-columns:1fr 2fr;align-items:center;gap:32px}
+.deviceIntro img{width:100%;max-height:255px;object-fit:contain}
+.flowArt .machine{width:72%;height:88%;object-fit:contain;position:absolute}
+.flowArt:has(.machine)>div{display:none}
+@media(min-height:581px) and (prefers-reduced-motion:no-preference){
+ .flowWindow .flowSlide,.flowWindow .flowSlide+.flowSlide{transform:none;visibility:hidden;will-change:auto}
+ .flowWindow .flowSlide.showing,.flowWindow .flowSlide+.flowSlide.showing{visibility:visible}
+ .showing .flowArt>div,.showing .machine{animation:artIn .55s cubic-bezier(.18,.8,.22,1) both}
+ .showing .flowText>*{animation:copyIn .5s cubic-bezier(.18,.8,.22,1) both}
+ .showing .flowText h3{animation-delay:.04s}.showing .flowText p{animation-delay:.07s}
+ .scrub i{transition:transform .15s linear}
+ @keyframes artIn{from{translate:-60px 0;opacity:.15}to{translate:0 0;opacity:1}}
+ @keyframes copyIn{from{translate:56px 0;opacity:.1}to{translate:0 0;opacity:1}}
+}
+@media(max-width:990px){
+ main .editor .split,.reviewing .editor .split{grid-template-columns:minmax(0,1fr)}
+ .reviewing .editor #quote,.editor #quote{position:relative;top:auto}
+}
+@media(max-width:640px){
+ .finance,.deviceIntro{grid-template-columns:1fr;gap:10px}.deviceIntro img{max-height:160px}
+ .finance article{display:flex;align-items:center;justify-content:space-between;padding:16px}
+ .layoutEdit{padding:12px}.layoutEdit .two{gap:12px}.layoutEdit select{font-size:14px;padding:8px}
+ .layoutEdit label span{flex-wrap:wrap}.preference .choices{display:grid;grid-template-columns:1fr 1fr}
+ .reviewing .editor #quote>.dark{position:static}
+}
