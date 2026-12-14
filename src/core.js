@@ -176,10 +176,6 @@ function renderMerchant(){
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
 }
 function device(p){return printerCard(p)}
-function admin(){
- main.classList.add('narrow')
- main.innerHTML=data.admin?partnerInbox()+box('Shop administration',data.directory.map(s=>row(esc(s.name)+' · '+(s.until?s.plan:'Lead'),btn('ban:'+s.id,s.banned?'Restore':'Suspend'))).join(''))+box('Disputes',tickets(data.tickets,true)||'No tickets')+box('Audit log',data.audit.map(a=>row(esc(a.action)+' '+esc(a.id),date(a.time))).join('')):box('Admin access',form('admin',field('Local administrator key','secret','','type="password" required'),'Sign in'))
-}
 function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
 function render(){
  journeyCleanup?.();journeyCleanup=null
@@ -193,7 +189,7 @@ function render(){
  else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
  else if(route==='plans')main.innerHTML=plans()
  else if(route==='merchant')merchant()
- else if(route==='admin')admin()
+ else if(route==='admin')admin(id)
  else if(route==='help')main.innerHTML=helpPage()+mobileDock()
  else if(route==='legal'){
  main.classList.add('narrow')
@@ -204,6 +200,8 @@ function render(){
 }
 async function action(a){
  const [key,i,j]=a.split(':')
+ if(await handleAdminAction(key,i,j))return
+ if(key==='planCycle'){planCycle=i;return render()}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
  if(key==='agentCode'){
@@ -316,6 +314,7 @@ async function action(a){
 }
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
+ if(await handleAdminSubmit(key,b,f))return
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
  if(key==='partner'){await api(key,b);main.innerHTML=box('Application saved','<p>Saved locally for admin review. No email was sent.</p>'+link('/','Find shops','dark'));scrollTo(0,0);return}
  ownerFields(key,b,f)

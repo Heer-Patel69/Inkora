@@ -1,0 +1,547 @@
+const crypto = require('node:crypto')
+
+const FEATURE_REGISTRY = [
+  ['online_queue', 'Online queue & shop QR', 'Accept online print orders with shop QR link', 'Customer'],
+  ['walkin_tracking', 'Walk-in tracking', 'Record counter jobs and offline analytics', 'Operations'],
+  ['coupons_tiers', 'Coupons & volume pricing', 'Configure bulk thresholds, duplex rates and coupons', 'Commerce'],
+  ['analytics_reports', 'Profit & revenue reports', 'Download CSV reports and track margins', 'Analytics'],
+  ['remote_management', 'Remote agent monitoring', 'Monitor agent heartbeats and allowlisted commands', 'Operations'],
+  ['multi_device', 'Multi-agent routing', 'Route jobs across multiple Windows agents', 'Operations'],
+  ['automation', 'Queue automation rules', 'Priority overrides and scheduled business hours', 'Operations'],
+  ['team_staff', 'Shop employees', 'Additional staff access within one shop location', 'Team']
+]
+
+const INITIAL_PLANS = [
+  {
+    id: 'cyan',
+    slug: 'cyan',
+    legacyKey: 'Basic',
+    displayOrder: 1,
+    badge: 'Starter',
+    name: { en: 'Cyan', hi: 'सियान', gu: 'સિયાન' },
+    description: {
+      en: 'Single-printer shop at a predictable monthly rate.',
+      hi: 'एक प्रिंटर वाली दुकान के लिए तय मासिक प्लान।',
+      gu: 'એક પ્રિન્ટરવાળી દુકાન માટે નિશ્ચિત માસિક પ્લાન.'
+    },
+    highlights: {
+      en: ['1 Windows Agent', '1 active printer', 'Unlimited pages & orders', 'Zero print commission'],
+      hi: ['1 विंडोज़ एजेंट', '1 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर', 'शून्य प्रिंट कमीशन'],
+      gu: ['1 વિન્ડોઝ એજન્ટ', '1 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર', 'શૂન્ય પ્રિન્ટ કમિશન']
+    },
+    excluded: {
+      en: ['Multi-agent routing', 'Shop employees'],
+      hi: ['मल्टी-एजेंट रूटिंग', 'दुकान कर्मचारी'],
+      gu: ['મલ્ટી-એજન્ટ રૂટિંગ', 'દુકાન કર્મચારી']
+    },
+    entitlements: {
+      maxAgents: 1,
+      maxPrinters: 1,
+      maxEmployees: 1,
+      unlimitedAgents: false,
+      unlimitedPrinters: false,
+      unlimitedEmployees: false,
+      unlimitedPages: true,
+      unlimitedOrders: true,
+      features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports']
+    },
+    prices: [
+      { cycle: 'monthly', amountPaise: 9900, visible: true },
+      { cycle: 'yearly', amountPaise: 99000, visible: true },
+      { cycle: 'lifetime', amountPaise: 198000, visible: true }
+    ]
+  },
+  {
+    id: 'magenta',
+    slug: 'magenta',
+    legacyKey: 'Plus',
+    displayOrder: 2,
+    badge: 'Popular',
+    name: { en: 'Magenta', hi: 'मैजेंटा', gu: 'મજેન્ટા' },
+    description: {
+      en: 'Run colour and B&W queues in parallel across printers.',
+      hi: 'एक साथ रंगीन और बीएंडडब्ल्यू प्रिंट कतार चलाएँ।',
+      gu: 'એક સાથે કલર અને B&W પ્રિન્ટ કતાર ચલાવો.'
+    },
+    highlights: {
+      en: ['2 Windows Agents', '4 active printers', 'Unlimited pages & orders', 'Remote monitoring & reports'],
+      hi: ['2 विंडोज़ एजेंट', '4 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर', 'रिमोट मॉनिटरिंग और रिपोर्ट'],
+      gu: ['2 વિન્ડોઝ એજન્ટ', '4 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર', 'રિમોટ મોનિટરિંગ અને રિપોર્ટ']
+    },
+    excluded: {
+      en: ['Unlimited shop devices'],
+      hi: ['असीमित दुकान उपकरण'],
+      gu: ['અમર્યાદિત દુકાન ઉપકરણો']
+    },
+    entitlements: {
+      maxAgents: 2,
+      maxPrinters: 4,
+      maxEmployees: 5,
+      unlimitedAgents: false,
+      unlimitedPrinters: false,
+      unlimitedEmployees: false,
+      unlimitedPages: true,
+      unlimitedOrders: true,
+      features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports', 'remote_management', 'multi_device', 'automation', 'team_staff']
+    },
+    prices: [
+      { cycle: 'monthly', amountPaise: 39900, visible: true },
+      { cycle: 'yearly', amountPaise: 399000, visible: true },
+      { cycle: 'lifetime', amountPaise: 798000, visible: true }
+    ]
+  },
+  {
+    id: 'yellow',
+    slug: 'yellow',
+    legacyKey: 'Yellow',
+    displayOrder: 3,
+    badge: 'Unlimited',
+    name: { en: 'Yellow', hi: 'येलो', gu: 'યેલો' },
+    description: {
+      en: 'Unlimited agents, printers, employees and orders for one shop location.',
+      hi: 'एक दुकान के लिए असीमित एजेंट, प्रिंटर, कर्मचारी और ऑर्डर।',
+      gu: 'એક દુકાન માટે અમર્યાદિત એજન્ટ, પ્રિન્ટર, કર્મચારી અને ઓર્ડર.'
+    },
+    highlights: {
+      en: ['Unlimited Agents & printers', 'Unlimited employees', 'Unlimited pages & orders', 'No extra device fees'],
+      hi: ['असीमित एजेंट और प्रिंटर', 'असीमित कर्मचारी', 'असीमित पेज और ऑर्डर', 'कोई अतिरिक्त डिवाइस शुल्क नहीं'],
+      gu: ['અમર્યાદિત એજન્ટ અને પ્રિન્ટર', 'અમર્યાદિત કર્મચારી', 'અમર્યાદિત પેજ અને ઓર્ડર', 'વધારાનો ડિવાઇસ ચાર્જ નહીં']
+    },
+    excluded: { en: [], hi: [], gu: [] },
+    entitlements: {
+      maxAgents: 0,
+      maxPrinters: 0,
+      maxEmployees: 0,
+      unlimitedAgents: true,
+      unlimitedPrinters: true,
+      unlimitedEmployees: true,
+      unlimitedPages: true,
+      unlimitedOrders: true,
+      features: FEATURE_REGISTRY.map(([k]) => k)
+    },
+    prices: [
+      { cycle: 'monthly', amountPaise: 99900, visible: true },
+      { cycle: 'yearly', amountPaise: 999000, visible: true },
+      { cycle: 'lifetime', amountPaise: 1998000, visible: true }
+    ]
+  },
+  {
+    id: 'daypass',
+    slug: 'daypass',
+    legacyKey: 'DayPass',
+    displayOrder: 4,
+    badge: '24h Pass',
+    name: { en: 'Day Pass', hi: 'डे पास', gu: 'ડે પાસ' },
+    description: {
+      en: 'One-day pass with full features (device cap pending final decision).',
+      hi: 'पूर्ण सुविधाओं वाला एक दिन का पास (डिवाइस सीमा विचाराधीन)।',
+      gu: 'સંપૂર્ણ સુવિધાઓ સાથે એક દિવસનો પાસ (ડિવાઇસ મર્યાદા બાકી).'
+    },
+    highlights: {
+      en: ['Full feature access', '24-hour validity', 'Zero partner commission', 'Device cap TBD'],
+      hi: ['सभी सुविधाएँ', '24 घंटे वैधता', 'शून्य पार्टनर कमीशन', 'डिवाइस सीमा तय होनी है'],
+      gu: ['તમામ સુવિધાઓ', '24 કલાક માન્યતા', 'શૂન્ય પાર્ટનર કમિશન', 'ડિવાઇસ મર્યાદા નક્કી થવાની છે']
+    },
+    excluded: { en: [], hi: [], gu: [] },
+    entitlements: {
+      maxAgents: 1,
+      maxPrinters: 2,
+      maxEmployees: 2,
+      unlimitedAgents: false,
+      unlimitedPrinters: false,
+      unlimitedEmployees: false,
+      unlimitedPages: true,
+      unlimitedOrders: true,
+      deviceCapPending: true,
+      features: FEATURE_REGISTRY.map(([k]) => k)
+    },
+    prices: [
+      { cycle: 'day_pass', amountPaise: 2900, visible: true }
+    ]
+  }
+]
+
+const MIGRATIONS = [
+  {
+    version: 1,
+    name: '001_sa_plan_catalog',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS plans (
+          id TEXT PRIMARY KEY,
+          slug TEXT UNIQUE NOT NULL,
+          legacy_key TEXT,
+          display_order INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS plan_versions (
+          id TEXT PRIMARY KEY,
+          plan_id TEXT NOT NULL,
+          version_number INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          badge TEXT NOT NULL DEFAULT '',
+          name_json TEXT NOT NULL,
+          description_json TEXT NOT NULL,
+          highlights_json TEXT NOT NULL,
+          excluded_json TEXT NOT NULL,
+          trial_days INTEGER NOT NULL DEFAULT 30,
+          grace_days INTEGER NOT NULL DEFAULT 3,
+          effective_at INTEGER NOT NULL,
+          published_at INTEGER,
+          published_by TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          UNIQUE(plan_id, version_number)
+        );
+        CREATE TABLE IF NOT EXISTS plan_prices (
+          id TEXT PRIMARY KEY,
+          plan_version_id TEXT NOT NULL,
+          cycle TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          visible INTEGER NOT NULL DEFAULT 1,
+          effective_at INTEGER NOT NULL,
+          UNIQUE(plan_version_id, cycle)
+        );
+        CREATE TABLE IF NOT EXISTS feature_registry (
+          key TEXT PRIMARY KEY,
+          label TEXT NOT NULL,
+          description TEXT NOT NULL,
+          category TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS plan_entitlements (
+          plan_version_id TEXT PRIMARY KEY,
+          max_agents INTEGER NOT NULL DEFAULT 1,
+          max_printers INTEGER NOT NULL DEFAULT 1,
+          max_employees INTEGER NOT NULL DEFAULT 1,
+          unlimited_agents INTEGER NOT NULL DEFAULT 0,
+          unlimited_printers INTEGER NOT NULL DEFAULT 0,
+          unlimited_employees INTEGER NOT NULL DEFAULT 0,
+          unlimited_pages INTEGER NOT NULL DEFAULT 1,
+          unlimited_orders INTEGER NOT NULL DEFAULT 1,
+          device_cap_pending INTEGER NOT NULL DEFAULT 0,
+          features_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS addon_versions (
+          id TEXT PRIMARY KEY,
+          code TEXT NOT NULL,
+          name TEXT NOT NULL,
+          cycle TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          exempt_plans_json TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'published',
+          effective_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS subscription_entitlement_snapshots (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          plan_id TEXT NOT NULL,
+          plan_version_id TEXT NOT NULL,
+          cycle TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          extra_printers INTEGER NOT NULL DEFAULT 0,
+          extra_agents INTEGER NOT NULL DEFAULT 0,
+          entitlements_json TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active',
+          starts_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL,
+          provider_ref TEXT,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS subscription_change_requests (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          target_plan_id TEXT,
+          target_version_id TEXT,
+          cycle TEXT,
+          extra_printers INTEGER NOT NULL DEFAULT 0,
+          extra_agents INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          impact_json TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          applied_at INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS billing_quotes (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          plan_id TEXT NOT NULL,
+          plan_version_id TEXT NOT NULL,
+          cycle TEXT NOT NULL,
+          extra_printers INTEGER NOT NULL DEFAULT 0,
+          extra_agents INTEGER NOT NULL DEFAULT 0,
+          amount_paise INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'INR',
+          status TEXT NOT NULL DEFAULT 'open',
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS audit_events (
+          id TEXT PRIMARY KEY,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          action TEXT NOT NULL,
+          target_type TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          request_id TEXT NOT NULL,
+          before_json TEXT,
+          after_json TEXT,
+          created_at INTEGER NOT NULL
+        );
+      `)
+    }
+  },
+  {
+    version: 2,
+    name: '002_sa_ops_and_rbac',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS staff_members (
+          id TEXT PRIMARY KEY,
+          email TEXT UNIQUE NOT NULL,
+          name TEXT NOT NULL,
+          role TEXT NOT NULL,
+          permissions_json TEXT NOT NULL,
+          access_hash TEXT NOT NULL,
+          mfa_enabled INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at INTEGER NOT NULL,
+          revoked_at INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS staff_sessions (
+          id TEXT PRIMARY KEY,
+          staff_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          reauth_at INTEGER NOT NULL DEFAULT 0,
+          revoked_at INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS ledger_entries (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          direction TEXT NOT NULL,
+          shop_id TEXT,
+          order_id TEXT,
+          partner_id TEXT,
+          amount_paise INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'INR',
+          source TEXT NOT NULL,
+          external_ref TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          UNIQUE(source, external_ref)
+        );
+        CREATE TABLE IF NOT EXISTS settlements (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT,
+          partner_id TEXT,
+          amount_paise INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          mode TEXT NOT NULL DEFAULT 'manual',
+          hold_until INTEGER NOT NULL,
+          approved_by TEXT,
+          reason TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS refunds (
+          id TEXT PRIMARY KEY,
+          order_id TEXT UNIQUE NOT NULL,
+          shop_id TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          status TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS commissions (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          rate_bps INTEGER NOT NULL DEFAULT 0,
+          amount_paise INTEGER NOT NULL,
+          hold_until INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS support_tickets (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          order_id TEXT,
+          category TEXT NOT NULL DEFAULT 'General',
+          priority TEXT NOT NULL DEFAULT 'Normal',
+          owner_staff TEXT,
+          sla_at INTEGER,
+          escalated INTEGER NOT NULL DEFAULT 0,
+          notes_json TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL DEFAULT 'Open',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS device_commands (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          command TEXT NOT NULL,
+          payload_json TEXT NOT NULL DEFAULT '{}',
+          status TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          ack_at INTEGER,
+          result_text TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS webhook_events (
+          event_id TEXT PRIMARY KEY,
+          provider TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          payload_hash TEXT NOT NULL,
+          status TEXT NOT NULL,
+          processed_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS metrics_rollups (
+          day_ist TEXT PRIMARY KEY,
+          payload_json TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS platform_settings (
+          id TEXT PRIMARY KEY,
+          version_number INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          data_json TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          published_by TEXT,
+          published_at INTEGER,
+          created_at INTEGER NOT NULL
+        );
+      `)
+    }
+  }
+]
+
+function seedCatalog(db, nowFn = Date.now) {
+  const t = nowFn()
+  const insertFeature = db.prepare('INSERT OR IGNORE INTO feature_registry(key,label,description,category) VALUES(?,?,?,?)')
+  for (const row of FEATURE_REGISTRY) insertFeature.run(...row)
+
+  const count = db.prepare('SELECT COUNT(*) AS n FROM plans').get().n
+  if (!count) {
+    const insPlan = db.prepare('INSERT INTO plans(id,slug,legacy_key,display_order,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    const insVer = db.prepare('INSERT INTO plan_versions(id,plan_id,version_number,status,badge,name_json,description_json,highlights_json,excluded_json,trial_days,grace_days,effective_at,published_at,published_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    const insPrice = db.prepare('INSERT INTO plan_prices(id,plan_version_id,cycle,amount_paise,visible,effective_at) VALUES(?,?,?,?,?,?)')
+    const insEnt = db.prepare('INSERT INTO plan_entitlements(plan_version_id,max_agents,max_printers,max_employees,unlimited_agents,unlimited_printers,unlimited_employees,unlimited_pages,unlimited_orders,device_cap_pending,features_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+
+    for (const p of INITIAL_PLANS) {
+      insPlan.run(p.id, p.slug, p.legacyKey, p.displayOrder, 'active', t, t)
+      const vid = p.id + '_v1'
+      insVer.run(
+        vid, p.id, 1, 'published', p.badge,
+        JSON.stringify(p.name), JSON.stringify(p.description),
+        JSON.stringify(p.highlights), JSON.stringify(p.excluded),
+        30, 3, t, t, 'system_seed', t, t
+      )
+      for (const pr of p.prices) {
+        insPrice.run(vid + '_' + pr.cycle, vid, pr.cycle, pr.amountPaise, pr.visible ? 1 : 0, t)
+      }
+      const e = p.entitlements
+      insEnt.run(
+        vid, e.maxAgents, e.maxPrinters, e.maxEmployees,
+        e.unlimitedAgents ? 1 : 0, e.unlimitedPrinters ? 1 : 0, e.unlimitedEmployees ? 1 : 0,
+        e.unlimitedPages ? 1 : 0, e.unlimitedOrders ? 1 : 0, e.deviceCapPending ? 1 : 0,
+        JSON.stringify(e.features)
+      )
+    }
+  }
+
+  const addonCount = db.prepare('SELECT COUNT(*) AS n FROM addon_versions').get().n
+  if (!addonCount) {
+    const insAddon = db.prepare('INSERT INTO addon_versions(id,code,name,cycle,amount_paise,exempt_plans_json,status,effective_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    insAddon.run('addon_extra_printer_v1', 'extra_printer', 'Extra active printer', 'monthly', 14900, JSON.stringify(['yellow']), 'published', t, t)
+    insAddon.run('addon_extra_agent_v1', 'extra_agent', 'Extra Windows Agent', 'monthly', 9900, JSON.stringify(['yellow']), 'published', t, t)
+  }
+
+  const settingCount = db.prepare('SELECT COUNT(*) AS n FROM platform_settings').get().n
+  if (!settingCount) {
+    db.prepare('INSERT INTO platform_settings(id,version_number,status,data_json,reason,published_by,published_at,created_at) VALUES(?,?,?,?,?,?,?,?)').run(
+      'settings_v1', 1, 'published',
+      JSON.stringify({
+        trialDays: 30,
+        graceDays: 3,
+        partnerHoldDays: 7,
+        partnerMinWithdrawalPaise: 50000,
+        partnerTier1RateBps: 1000,
+        partnerTier2RateBps: 1500,
+        partnerTier2Threshold: 11,
+        gatewayBaselineNote: '2% + applicable GST (unverified estimate)',
+        unpaidUploadExpiryMinutes: 30,
+        noStartRefundMinutes: 15,
+        supportContact: 'TBD (pending release gate)',
+        legalEntity: 'TBD (pending release gate)'
+      }),
+      'Initial build handoff v0.1 baseline',
+      'system_seed', t, t
+    )
+  }
+}
+
+function runMigrations(db, nowFn = Date.now) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)')
+  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(r => r.version))
+  for (const m of MIGRATIONS) {
+    if (applied.has(m.version)) continue
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      m.up(db)
+      db.prepare('INSERT INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)').run(m.version, m.name, nowFn())
+      db.exec('COMMIT')
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
+  }
+  seedCatalog(db, nowFn)
+}
+
+function recordAudit(db, entry) {
+  const id = crypto.randomBytes(12).toString('hex')
+  db.prepare(`
+    INSERT INTO audit_events(id,actor,actor_role,action,target_type,target_id,reason,request_id,before_json,after_json,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)
+  `).run(
+    id,
+    String(entry.actor || 'system'),
+    String(entry.actorRole || 'system'),
+    String(entry.action),
+    String(entry.targetType || 'system'),
+    String(entry.targetId || ''),
+    String(entry.reason || '').slice(0, 500),
+    String(entry.requestId || crypto.randomBytes(8).toString('hex')),
+    entry.before !== undefined ? JSON.stringify(entry.before) : null,
+    entry.after !== undefined ? JSON.stringify(entry.after) : null,
+    entry.createdAt || Date.now()
+  )
+  return id
+}
+
+function withTx(db, fn) {
+  if (db.isTransaction) return fn()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const out = fn()
+    db.exec('COMMIT')
+    return out
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
+}
+
+module.exports = { runMigrations, recordAudit, withTx, FEATURE_REGISTRY, INITIAL_PLANS }

@@ -462,18 +462,38 @@ function positionMap(key,i){
 }
 
 
-let choice='Trial',extras=0,period=7
+let choice='Trial',extras=0,period=7,planCycle='monthly'
+function catalogCards(){
+ const current=data.shop
+ const dbPlans=data.catalog?.plans
+ if(!dbPlans||!dbPlans.length){
+  return [
+   ['Trial',0,'30-day trial','Test the full workflow before paying.','2 active printers','Starts when your first device connects.','Start free trial',null],
+   ['Basic',99,'Basic','Run a single-printer shop at a fixed monthly price.','1 active printer','One printer handles both types of orders in turn. Choose Plus to run two at once.','Choose Basic',null],
+   ['Plus',399,'Plus','Handle multiple jobs in parallel.','2 active printers','Keep one printer for colour and another for B&W. Three active printers cost ₹548 per month.','Choose Plus',null]
+  ]
+ }
+ const trial=['Trial',0,tr('30-day trial'),tr('Test the full workflow before paying.'),'2 '+tr('active printers'),tr('Starts when your first device connects.'),'Start free trial',null]
+ const mapped=dbPlans.map(p=>{
+  const lName=p.name?.[lang]||p.name?.en||p.id
+  const lDesc=p.description?.[lang]||p.description?.en||''
+  const lNotes=(p.highlights?.[lang]?.length?p.highlights[lang]:p.highlights?.en)||[]
+  const pr=p.prices.find(x=>x.cycle===planCycle)||p.prices[0]
+  const priceRupees=pr?Math.round(pr.amountPaise/100):0
+  const slotsText=p.entitlements?.unlimitedPrinters?'Unlimited printers & agents':`${p.entitlements?.maxPrinters||1} active printer${(p.entitlements?.maxPrinters||1)>1?'s':''} · ${p.entitlements?.maxAgents||1} agent${(p.entitlements?.maxAgents||1)>1?'s':''}`
+  return [p.id,priceRupees,lName,lDesc,slotsText,lNotes.join(' · '),'Choose '+lName,pr]
+ })
+ return [trial,...mapped]
+}
 function plans(dashboard=false){
  const current=data.shop
+ const cards=catalogCards()
+ const cycleBar=data.catalog?.plans?.length?`<div class="saCycles">${[['monthly','Monthly'],['yearly','Annual'],['lifetime','Lifetime']].map(([c,lbl])=>btn('planCycle:'+c,lbl,planCycle===c?'dark':'outline')).join('')}</div>`:''
  return `<section class="plans">
- <div class="row"><h2>Choose your plan</h2><span class="muted">Per shop · Monthly</span></div>
- <div class="grid">${[
- ['Trial',0,'30-day trial','Test the full workflow before paying.','2 active printers','Starts when your first device connects.','Start free trial'],
- ['Basic',99,'Basic','Run a single-printer shop at a fixed monthly price.','1 active printer','One printer handles both types of orders in turn. Choose Plus to run two at once.','Choose Basic'],
- ['Plus',399,'Plus','Handle multiple jobs in parallel.','2 active printers','Keep one printer for colour and another for B&W. Three active printers cost ₹548 per month.','Choose Plus']
- ].map(([id,price,title,desc,slots,note,cta],i)=>`<article class="tier ${i===2?'plus':''}"><div class="row"><h3>${title}</h3>${current?.until>Date.now()&&id===current.plan?status('Current plan'):icon('Printer',22)}</div><p>${desc}</p>
- <div class="price">₹${price}<small>${i?'/ month':'/ 30 days'}</small></div>
- <strong>${icon('Check',17)} ${slots}</strong><small class="planNote">${note}</small>${inclusions(i)}
+ <div class="row"><h2>Choose your plan</h2><span class="muted">Per shop · ${esc(planCycle)}</span></div>${cycleBar}
+ <div class="grid">${cards.map(([id,price,title,desc,slots,note,cta,pr],i)=>`<article class="tier ${i===2?'plus':''}"><div class="row"><h3>${esc(title)}</h3>${current?.until>Date.now()&&(id===current.plan||id.toLowerCase()===String(current.plan||'').toLowerCase())?status('Current plan'):icon('Printer',22)}</div><p>${esc(desc)}</p>
+ <div class="price">₹${price}<small>${id==='Trial'?'/ 30 days':pr?.cycle==='day_pass'?'/ 24 hours':pr?.cycle==='yearly'?'/ year':pr?.cycle==='lifetime'?' lifetime':'/ month'}</small></div>
+ <strong>${icon('Check',17)} ${esc(slots)}</strong><small class="planNote">${esc(note)}</small>${inclusions(Math.min(i,2))}
  ${btn('plan:'+id,current&&i===0?(current.until?'Trial used':'Connect device'):cta,i===2?'dark':'outline',current?.until&&i===0?'disabled':'')}</article>`).join('')}</div>
  <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many printers run at the same time?</p></div>
  <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras+2}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>
@@ -503,7 +523,7 @@ function pitch(){
  main.innerHTML=`<section class="intro row"><div><h1>Bring your print shop online.</h1><p>Accept files, manage your queue and track walk-ins in one place.</p><div class="actions">${btn('register','Register shop '+icon('ArrowRight'),'dark')}${btn('owner','Owner sign in')}${btn('demo','Explore demo shop','plain')}</div></div>
  <div class="sample"><strong>Order workflow</strong>${['Files uploaded','Payment confirmed','Printing','Ready for pickup'].map((x,i)=>'<div><b>0'+(i+1)+'</b>'+x+'</div>').join('')}</div></section>`+plans()
 }
-function choosePlan(id){
+async function choosePlan(id){
  choice=id
  if(!data.shop)return login(true,()=>choosePlan(id),true)
  if(!data.shop.until){
@@ -511,6 +531,14 @@ function choosePlan(id){
  return modal('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
  }
  if(id==='Trial')return
+ const dbPlan=data.catalog?.plans?.find(p=>p.id===id||p.legacyKey===id)
+ if(dbPlan){
+  const cyc=dbPlan.prices.find(x=>x.cycle===planCycle)?.cycle||dbPlan.prices[0].cycle
+  const count=dbPlan.id==='magenta'?Math.max(0,extras):0
+  const q=await v1Send('/v1/billing/quotes','POST',{shopId:data.shop.id,planId:dbPlan.id,cycle:cyc,extraPrinters:count})
+  const slots=dbPlan.entitlements.unlimitedPrinters?'Unlimited':(dbPlan.entitlements.maxPrinters+count)
+  return modal('Review plan',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="plan" value="'+esc(dbPlan.id)+'"><input type="hidden" name="extra" value="'+count+'">'+row('Plan',esc(dbPlan.name.en)+' ('+esc(cyc)+')')+row('Active printers',slots)+row('Total',money(q.amountPaise))+'<small>Server quote '+esc(q.id)+' · Demo renewal only. No money will be charged.</small>','Simulate renewal'))
+ }
  const count=id==='Plus'?Math.max(0,extras):0
  modal('Review plan',form('renew','<input type="hidden" name="plan" value="'+id+'"><input type="hidden" name="extra" value="'+count+'">'+row('Plan',id)+row('Active printers',id==='Basic'?1:count+2)+row('Total',money(id==='Basic'?9900:39900+14900*count))+'<small>Demo renewal adds 30 days. No money will be charged.</small>','Simulate renewal'))
 }
@@ -1334,6 +1362,384 @@ function deviceSetup(){
  return box('Printer connection','<div class="deviceIntro">'+(data.layoutVersion?'<img src="/printer.webp" alt="">':'')+'<div class="stack">'+row('Windows IPP detection',status('Off',false))+row('Automatic printing',status('Off',false))+'<p>Install your IPP printer in Windows. This preview only uses simulated printers. No print jobs are sent to your device.</p>'+btn('detect','Detect installed printers','outline','disabled')+'</div></div>')
 }
 
+let saSection='overview',saCache=null,saKey='',saSelectedShop='',saSelectedPlan='cyan'
+let saFilters={q:'',status:'',plan:'',days:30,from:'',to:'',simErr:false}
+
+const SA_NAV=[
+ ['overview','Overview','LayoutDashboard','overview:read'],
+ ['shops','Shops','Store','shops:read'],
+ ['plans','Plan Builder','CreditCard','plans:read'],
+ ['orders','Orders','ShoppingBag','orders:read'],
+ ['devices','Devices','Monitor','devices:read'],
+ ['printers','Printers','Printer','printers:read'],
+ ['finance','Finance','Wallet','finance:read'],
+ ['partners','Partners','User','partners:read'],
+ ['support','Support','Ticket','support:read'],
+ ['infra','Infra health','ChartColumn','infra:read'],
+ ['team','Team & RBAC','ShieldCheck','team:read'],
+ ['settings','Settings','Settings','settings:read'],
+ ['audit','Audit log','ClipboardList','audit:read']
+]
+
+function saHasPerm(perm){
+ const perms=data?.adminProfile?.permissions
+ if(!perms)return !!data?.admin
+ return !perm||perms.includes(perm)
+}
+
+async function v1Get(url){
+ const r=await fetch(url,{headers:{'X-InkOra':'1'}})
+ const res=await r.json()
+ if(!r.ok||res.error)throw Error(res.error||'Request failed ('+r.status+')')
+ return res
+}
+
+async function v1Send(url,method,body){
+ const r=await fetch(url,{method,headers:{'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
+ const res=await r.json()
+ if(!r.ok||res.error)throw Error(res.error||'Request failed ('+r.status+')')
+ return res
+}
+
+function saLoadKey(sec){
+ const f=saFilters
+ return sec+'|'+f.q+'|'+f.status+'|'+f.plan+'|'+f.days+'|'+f.from+'|'+f.to+'|'+f.simErr+'|'+saSelectedShop+'|'+saSelectedPlan
+}
+
+function saEndpoint(sec){
+ const f=saFilters
+ if(sec==='overview'){
+  const to=f.to?Date.parse(f.to):Date.now()+60000
+  const from=f.from?Date.parse(f.from):(Date.now()-f.days*86400000)
+  return '/v1/admin/overview?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+(f.simErr?'&simulateProviderError=1':'')
+ }
+ if(sec==='shops')return '/v1/admin/shops?q='+encodeURIComponent(f.q)+'&status='+encodeURIComponent(f.status)+'&plan='+encodeURIComponent(f.plan)
+ if(sec==='orders')return '/v1/admin/orders?q='+encodeURIComponent(f.q)+'&status='+encodeURIComponent(f.status)
+ if(sec==='plans')return '/v1/admin/plans'
+ if(sec==='devices')return '/v1/admin/devices'
+ if(sec==='printers')return '/v1/admin/printers'
+ if(sec==='finance')return '/v1/admin/finance'
+ if(sec==='partners')return '/v1/admin/partners'
+ if(sec==='support')return '/v1/admin/support'
+ if(sec==='infra')return '/v1/admin/infra'
+ if(sec==='team')return '/v1/admin/team'
+ if(sec==='settings')return '/v1/admin/settings'
+ if(sec==='audit')return '/v1/admin/audit?q='+encodeURIComponent(f.q)
+ return '/v1/admin/overview'
+}
+
+async function saRefresh(force=false){
+ const k=saLoadKey(saSection)
+ if(!force&&saKey===k&&saCache)return
+ saKey=k
+ try{
+  const payload=await v1Get(saEndpoint(saSection))
+  let detail=null
+  if(saSection==='shops'&&saSelectedShop)detail=await v1Get('/v1/admin/shops/'+encodeURIComponent(saSelectedShop)).catch(()=>null)
+  saCache={ok:true,payload,detail}
+ }catch(e){
+  saCache={ok:false,error:e.message}
+ }
+ if(location.pathname.startsWith('/admin'))adminRender()
+}
+
+function admin(section){
+ saSection=SA_NAV.some(x=>x[0]===section)?section:'overview'
+ if(!data.admin){
+  main.classList.add('narrow')
+  main.innerHTML=box('Admin access',
+   form('admin',field('Local administrator key','secret','','type="password" required'),'Sign in')+
+   '<details><summary>'+tr('Staff team sign in')+'</summary>'+
+   form('staffLogin',field('Staff email','email','','type="email" required')+field('Passcode','passcode','','type="password" required'),'Staff sign in')+
+   '</details>'
+  )
+  return
+ }
+ adminRender()
+ saRefresh()
+}
+
+function adminRender(){
+ main.classList.remove('narrow')
+ const role=data.adminProfile?.role||'Super Admin'
+ const navHtml=SA_NAV.filter(([,,,perm])=>saHasPerm(perm)).map(([id,label,ic])=>
+  `<a href="/admin/${id==='overview'?'':id}" class="${saSection===id?'on':''}">${icon(ic,17)} ${tr(label)}</a>`
+ ).join('')
+ let body='<section class="panel"><p>Loading '+esc(saSection)+'…</p></section>'
+ if(saCache&&saKey===saLoadKey(saSection)){
+  if(!saCache.ok){
+   body=`<div class="saBanner"><strong>Degraded / Access Notice:</strong> <span>${esc(saCache.error)}</span>${btn('saReload','Retry')}</div>`
+  }else{
+   body=renderSaSection(saSection,saCache.payload,saCache.detail)
+  }
+ }
+ main.innerHTML=`<div class="row title"><div><h1>InkOra Super Admin</h1><small>Role: ${esc(role)} · No ordinary document content access</small></div><div class="actions">${btn('saReload',icon('RefreshCw',16)+' Refresh')}${btn('logout','Sign out','outline')}</div></div>
+ <div class="saShell"><aside class="saNav">${navHtml}</aside><div class="saMain">${body}</div></div>`
+}
+
+function renderSaSection(sec,p,detail){
+ if(sec==='overview')return saOverviewHtml(p)
+ if(sec==='shops')return saShopsHtml(p,detail)
+ if(sec==='plans')return saPlansHtml(p)
+ if(sec==='orders')return saOrdersHtml(p)
+ if(sec==='devices')return saDevicesHtml(p)
+ if(sec==='printers')return saPrintersHtml(p)
+ if(sec==='finance')return saFinanceHtml(p)
+ if(sec==='partners')return saPartnersHtml(p)
+ if(sec==='support')return saSupportHtml(p)
+ if(sec==='infra')return saInfraHtml(p)
+ if(sec==='team')return saTeamHtml(p)
+ if(sec==='settings')return saSettingsHtml(p)
+ if(sec==='audit')return saAuditHtml(p)
+ return ''
+}
+
+function saOverviewHtml(p){
+ const deg=p.degradedReasons||[]
+ return `<div class="saBanner ${deg.length?'':'good'}"><div><strong>${esc(p.confidence)}</strong> · Updated ${esc(p.lastUpdatedIst)} (${esc(p.window.timezone)})${deg.length?'<br><small>'+deg.map(esc).join(' · ')+'</small>':''}</div>
+ <div class="actions">${[1,7,30].map(d=>btn('saDays:'+d,d+'d',saFilters.days===d?'dark':'outline')).join('')}${btn('saSimErr',saFilters.simErr?'Clear simulated error':'Simulate provider error')}</div></div>
+ <div class="saKpis">
+  <div class="saKpi"><small>Shops (Total ${p.shops.total})</small><strong>${p.shops.activePaid} paid · ${p.shops.trial} trial</strong><span>${p.shops.unactivated} unactivated · ${p.shops.expired} expired · ${p.shops.suspended} suspended</span></div>
+  <div class="saKpi"><small>Guest customer identifiers</small><strong>${p.customers.unverifiedIdentifiers}</strong><span>Unverified phone IDs (not unique people)</span></div>
+  <div class="saKpi"><small>Online orders & pages</small><strong>${p.pagesAndOrders.onlineOrders} orders · ${p.pagesAndOrders.onlinePages}p</strong><span>Colour ${p.pagesAndOrders.onlineColor}p · B&amp;W ${p.pagesAndOrders.onlineBw}p</span></div>
+  <div class="saKpi"><small>Walk-in pages (estimate)</small><strong>${p.pagesAndOrders.offlinePages}p</strong><span>Colour ${p.pagesAndOrders.offlineColor}p · B&amp;W ${p.pagesAndOrders.offlineBw}p · Unknown ${p.pagesAndOrders.offlineUnknown}p</span></div>
+  <div class="saKpi"><small>Shop GMV (belongs to shops)</small><strong>${money(p.finance.shopGmvPaise)}</strong><span>Est. gateway baseline ${money(p.finance.estimatedGatewayFeePaise)} · Refunds ${money(p.finance.refundsPaise)}</span></div>
+  <div class="saKpi"><small>Inkora subscription income</small><strong>${money(p.finance.inkoraSubscriptionPaise)}</strong><span>Zero print commission · Walk-in est. ${money(p.finance.offlineEstimatePaise)}</span></div>
+  <div class="saKpi"><small>Agents & printers</small><strong>${p.operations.agents.online}/${p.operations.agents.paired} agents online</strong><span>Stale ${p.operations.agents.staleOffline} · Review jobs ${p.operations.failedOrReviewJobs} · Printers ${p.operations.printers.active}/${p.operations.printers.total}</span></div>
+  <div class="saKpi"><small>Storage & support</small><strong>${p.operations.openTickets} open tickets</strong><span>${p.operations.storageFiles} encrypted blobs (${(p.operations.storageBytes/1024).toFixed(1)} KB)</span></div>
+ </div>`
+}
+
+function saShopsHtml(p,detail){
+ const filters=`<div class="saFilters"><label>Search<input id="saQ" value="${esc(saFilters.q)}" placeholder="Shop ID, name, area"></label>
+ <label>Status<select id="saStatus"><option value="">All</option>${['Active','Trial','Unactivated','Expired','Suspended'].map(x=>`<option ${saFilters.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
+ ${btn('saApplyFilter','Filter','dark')}</div>`
+ const table=`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Status</th><th>Plan</th><th>Devices</th><th>GMV</th><th>Contact</th><th></th></tr></thead><tbody>
+ ${p.items.map(s=>`<tr><td><strong>${esc(s.name)}</strong><br><small>${esc(s.id)} · ${esc(s.pin)}</small></td>
+ <td><span class="saTag ${s.status==='Suspended'?'bad':s.status==='Active'?'ok':'warn'}">${esc(s.status)}</span></td>
+ <td>${esc(s.plan)}<br><small>${esc(s.untilIst||'Not activated')}</small></td>
+ <td>${s.activePrinters}/${s.printerLimit??'∞'} printers<br><small>${s.agentOnline?'Agent online':s.agentPaired?'Agent stale/paused':'No agent'}</small></td>
+ <td>${money(s.gmvPaise)}<br><small>${s.orderCount} orders</small></td>
+ <td><small>${esc(s.maskedContact)}</small></td>
+ <td>${btn('saPickShop:'+s.id,'Manage')}</td></tr>`).join('')||'<tr><td colspan="7">No shops found.</td></tr>'}</tbody></table></div>`
+ let detailHtml=''
+ if(detail){
+  const s=detail.shop,e=detail.entitlements
+  detailHtml=box('Shop control: '+esc(s.name),`
+  <div class="saSplit">
+   <div class="stack">${row('Shop ID',esc(s.id))}${row('Plan / Source',esc(s.plan)+' ('+esc(e.source)+')')}${row('Printer limit',e.entitlements.unlimitedPrinters?'Unlimited':e.entitlements.effectiveMaxPrinters)}${row('Active/queued orders',detail.impactPreview.activeOrQueuedOrders)}${row('Data retention','Preserved on suspend/expiry')}
+   ${saHasPerm('shops:write')?form('saShopBan','<input type="hidden" name="id" value="'+esc(s.id)+'"><input type="hidden" name="op" value="'+(s.banned?'reinstate':'suspend')+'">'+field('Audit reason','reason','','required minlength="3" placeholder="Policy or billing reason"'),s.banned?'Reinstate shop':'Suspend shop'):''}
+   </div>
+   ${saHasPerm('plans:write')?`<div class="stack"><h3>Subscription adjustment</h3>
+   ${form('saShopSub','<input type="hidden" name="id" value="'+esc(s.id)+'">'+select('action',['extend_trial','grant_complimentary','schedule_change'], 'extend_trial')+field('Plan ID (for complimentary/schedule)','planId','cyan','')+field('Days (trial / complimentary)','days','7','type="number" min="1" max="365"')+field('Audit reason','reason','','required minlength="3"'),'Apply subscription change')}</div>`:''}
+  </div>`)
+ }
+ return box('Shops ('+p.total+')',filters+table)+detailHtml
+}
+
+function saPlansHtml(p){
+ const selected=p.plans.find(x=>x.id===saSelectedPlan)||p.plans[0]
+ const list=p.plans.map(pl=>{
+  const pub=pl.versions.find(v=>v.status==='published')
+  const draft=pl.versions.find(v=>v.status==='draft')
+  const v=pub||draft||pl.versions[0]
+  return `<div class="order stack"><div class="row"><strong>${esc(v?.name?.en||pl.id)} (${esc(pl.id)})</strong><span class="saTag ${pl.status==='archived'?'bad':'ok'}">${esc(pl.status)} · ${pl.activeSubscribers} shops</span></div>
+  <small>Live v${pub?.versionNumber||'-'} ${draft?'· Draft v'+draft.versionNumber:''}</small>
+  <div class="actions">${btn('saPickPlan:'+pl.id,'Edit / Inspect',pl.id===selected?.id?'dark':'outline')}${saHasPerm('plans:write')?btn('saDupPlan:'+pl.id,'Duplicate'):''}${saHasPerm('plans:write')?btn('saArchPlan:'+pl.id+':'+(pl.status==='archived'?'restore':'archive'),pl.status==='archived'?'Restore':'Archive'):''}</div></div>`
+ }).join('')
+
+ const latestPub=selected?.versions.find(v=>v.status==='published')
+ const draftVer=selected?.versions.find(v=>v.status==='draft')||latestPub||selected?.versions[0]
+ const priceMap=Object.fromEntries((draftVer?.prices||[]).map(pr=>[pr.cycle,pr.amountPaise]))
+ const ent=draftVer?.entitlements||{}
+ const featSet=new Set(ent.features||[])
+
+ const editor=selected&&draftVer?`<div class="stack">
+  <h3>Editing ${esc(selected.id)} (${draftVer.status==='draft'?'Draft v'+draftVer.versionNumber:'From Live v'+draftVer.versionNumber})</h3>
+  ${form('saSaveDraft','<input type="hidden" name="planId" value="'+esc(selected.id)+'">'+
+  '<div class="saSplit">'+field('Name (EN)','nameEn',draftVer.name?.en||'')+field('Name (HI)','nameHi',draftVer.name?.hi||'','')+field('Name (GU)','nameGu',draftVer.name?.gu||'','')+field('Badge','badge',draftVer.badge||'','')+'</div>'+
+  field('Description (EN)','descEn',draftVer.description?.en||'')+
+  '<div class="saSplit">'+field('Monthly (paise)','pMonthly',priceMap.monthly??'','')+field('Yearly (paise)','pYearly',priceMap.yearly??'','')+field('Lifetime (paise)','pLifetime',priceMap.lifetime??'','')+field('Day Pass (paise)','pDay',priceMap.day_pass??'','')+'</div>'+
+  '<div class="saSplit">'+field('Max agents','maxAgents',ent.maxAgents??1,'type="number" min="0"')+field('Max printers','maxPrinters',ent.maxPrinters??1,'type="number" min="0"')+field('Max employees','maxEmployees',ent.maxEmployees??1,'type="number" min="0"')+'</div>'+
+  '<div class="saChecks"><label><input type="checkbox" name="unlimitedAgents" '+(ent.unlimitedAgents?'checked':'')+'>Unlimited agents</label><label><input type="checkbox" name="unlimitedPrinters" '+(ent.unlimitedPrinters?'checked':'')+'>Unlimited printers</label><label><input type="checkbox" name="unlimitedEmployees" '+(ent.unlimitedEmployees?'checked':'')+'>Unlimited employees</label></div>'+
+  '<strong>Implemented feature registry</strong><div class="saChecks">'+p.features.map(f=>`<label><input type="checkbox" name="feat_${esc(f.key)}" ${featSet.has(f.key)?'checked':''}>${esc(f.label)}</label>`).join('')+'</div>'+
+  field('Draft change reason','reason','Admin catalog update','required'),
+  'Save draft')}
+  <div class="actions">${btn('saPreviewPlan:'+selected.id,'Preview impact','outline')}${saHasPerm('plans:write')&&selected.versions.some(v=>v.status==='draft')?btn('saPublishPlan:'+selected.id,'Publish draft live','dark'):''}</div>
+  <div id="saPlanPreview"></div>
+  <h4>Version history</h4>
+  ${selected.versions.map(v=>row('v'+v.versionNumber+' · '+v.status+' ('+v.prices.map(x=>x.cycle+':'+money(x.amountPaise)).join(', ')+')',v.status!=='published'&&saHasPerm('plans:write')?btn('saRollback:'+selected.id+':'+v.id,'Publish as rollback'):status('Current',v.status==='published'))).join('')}
+ </div>`:''
+
+ const addonsHtml=p.addons.map(a=>row(esc(a.name)+' ('+esc(a.code)+')',money(a.amountPaise)+'/'+a.cycle+' · exempt: '+esc(a.exemptPlans.join(',')))).join('')
+ return box('Plan Builder (database-driven)',`<div class="actions">${saHasPerm('plans:write')?btn('saNewPlan','Create new plan','dark'):''}</div><div class="saSplit"><div class="stack">${list}<h4>Add-on pricing</h4>${addonsHtml}</div><div>${editor}</div></div>`)
+}
+
+function saOrdersHtml(p){
+ return box('Orders & job timelines ('+p.total+')',`<p>Customer file bytes are never accessible in Super Admin.</p><div class="saTableWrap"><table class="saTable"><thead><tr><th>Order</th><th>Shop</th><th>Customer</th><th>Status</th><th>Amount</th><th>Groups & attempts</th><th>Actions</th></tr></thead><tbody>
+ ${p.items.map(o=>`<tr><td><strong>#${esc(o.id)}</strong><br><small>${esc(o.createdIst)}</small></td><td>${esc(o.shopId)}</td><td>${esc(o.maskedCustomer)}</td>
+ <td><span class="saTag ${o.status==='Refunded'?'bad':o.status==='Ready'||o.status==='Collected'?'ok':'warn'}">${esc(o.status)}</span></td>
+ <td>${money(o.amountPaise)}</td>
+ <td>${o.groups.map(g=>esc(g.name)+' ('+g.pages+'p)').join(', ')}${o.attempts.length?'<br><small>'+o.attempts.map(a=>esc(a.stage)+': '+esc(a.reason)).join('; ')+'</small>':''}</td>
+ <td class="actions">${saHasPerm('orders:write')&&o.groups.some(g=>!g.done)?btn('saRetryOrder:'+o.id,'Retry'):''}${saHasPerm('finance:write')&&o.paid&&o.status!=='Refunded'?btn('saRefundOrder:'+o.id,'Refund'):''}</td></tr>`).join('')||'<tr><td colspan="7">No orders yet.</td></tr>'}</tbody></table></div>`)
+}
+
+function saDevicesHtml(p){
+ return box('Windows Agents & remote commands',`<p>Offline/unpaired devices are shown stale. Commands remain <strong>PendingAck</strong> until device acknowledges; remote execution is disabled in local preview.</p>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Health</th><th>Heartbeat (IST)</th><th>Mode</th><th>Queue</th><th>Commands</th></tr></thead><tbody>
+ ${p.devices.map(d=>`<tr><td><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)}</small></td>
+ <td><span class="saTag ${d.stale?'bad':d.health==='Healthy'?'ok':'warn'}">${esc(d.health)}</span></td>
+ <td>${esc(d.lastHeartbeatIst||'Never')}</td>
+ <td>${d.capabilities.physical?'Physical':'Demo'}</td>
+ <td>${d.queuedJobs} queued · ${d.reviewClaims} review</td>
+ <td>${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody></table></div>`)
+}
+
+function saPrintersHtml(p){
+ return box('Printers (queue vs physical identity)',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Queue identity</th><th>Physical device</th><th>Mode</th><th>Role</th><th>Status</th></tr></thead><tbody>
+ ${p.printers.map(pr=>`<tr><td>${esc(pr.shopName)}</td><td>${esc(pr.queueIdentity)}</td><td>${esc(pr.physicalDevice)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.role)}</td><td><span class="saTag">${esc(pr.status)}</span></td></tr>`).join('')}</tbody></table></div>`)
+}
+
+function saFinanceHtml(p){
+ return box('Finance & immutable ledger',`
+ <div class="saKpis">
+  <div class="saKpi"><small>Shop GMV (belongs to shops)</small><strong>${money(p.totals.shopGmvPaise)}</strong></div>
+  <div class="saKpi"><small>Inkora subscription income</small><strong>${money(p.totals.inkoraSubscriptionPaise)}</strong></div>
+  <div class="saKpi"><small>Refunds</small><strong>${money(p.totals.refundsPaise)}</strong></div>
+  <div class="saKpi"><small>Provider switches</small><strong>${p.providerSwitches.razorpay?'Live/Test':'Off'} / ${p.providerSwitches.payouts?'Payouts On':'Payouts Off'}</strong></div>
+ </div>
+ <h3>Immutable ledger (latest ${p.ledger.length})</h3>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>Kind</th><th>Direction</th><th>Shop</th><th>Order</th><th>Amount</th><th>Source</th><th>Note</th></tr></thead><tbody>
+ ${p.ledger.slice(0,30).map(l=>`<tr><td>${esc(l.kind)}</td><td>${esc(l.direction)}</td><td>${esc(l.shop_id||'-')}</td><td>${esc(l.order_id||'-')}</td><td>${money(l.amount_paise)}</td><td>${esc(l.source)}</td><td>${esc(l.note)}</td></tr>`).join('')||'<tr><td colspan="7">No ledger entries yet.</td></tr>'}</tbody></table></div>`)
+}
+
+function saPartnersHtml(p){
+ return box('Partners & referral attribution',`<div class="saTableWrap"><table class="saTable"><thead><tr><th>Partner</th><th>Contact</th><th>Status & Code</th><th>Tier & Shops</th><th>Rewards</th><th>Actions</th></tr></thead><tbody>
+ ${p.partners.map(pt=>`<tr><td><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)}</small></td>
+ <td><small>${esc(pt.maskedEmail)}</small><br><small>${esc(pt.kycStatus)}</small></td>
+ <td>${esc(pt.status)} ${pt.code?'· <b>'+esc(pt.code)+'</b>':''}</td>
+ <td>${pt.tierRatePct}% · ${pt.activePayingShops} active / ${pt.referredShops.length} total</td>
+ <td>${money(pt.ledgerTotalPaise)}</td>
+ <td class="actions">${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saPartner:'+pt.id+':Approved','Approve')+btn('saPartner:'+pt.id+':Declined','Decline'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner applications yet.</td></tr>'}</tbody></table>`+
+ (saHasPerm('partners:write')?`<h3>Audited referral override</h3>${form('saRefFix',field('Shop ID','shopId','','required')+field('Approved Partner ID (blank to clear)','partnerId','','')+field('Dispute / audit reason','reason','','required minlength="3"'),'Update attribution')}`:''))
+}
+
+function saSupportHtml(p){
+ return box('Support tickets',p.tickets.map(t=>`<div class="order stack">${row('#'+esc(t.orderId||t.id)+' · '+esc(t.shopId)+' · '+esc(t.category)+' ('+esc(t.priority)+')',esc(t.status))}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${saHasPerm('support:write')?btn('saTicketEdit:'+t.id,'Update / Escalate'):''}</div>`).join('')||'No tickets.')
+}
+
+function saInfraHtml(p){
+ return box('Infrastructure health',`<p>Checked ${esc(p.checkedAtIst)} · Source: ${esc(p.source)}</p>
+ <div class="saSplit">
+  <div class="stack">${row('API',esc(p.api.status)+' · Node '+esc(p.api.nodeVersion))}${row('Database',esc(p.database.driver)+' · '+p.database.tables+' tables')}${row('Storage mode',esc(p.storage.mode))}${row('Encrypted blobs',p.storage.filesStored+' ('+p.storage.totalBytes+' bytes)')}</div>
+  <div class="stack">${row('R2 queue backlog',p.storage.r2QueueBacklog)}${row('Webhooks processed',p.webhooks.processedCount)}${row('Agents healthy / stale',p.agents.healthy+' / '+p.agents.stale)}${row('External switches',Object.entries(p.integrations).map(([k,v])=>k+':'+(v?'on':'off')).join(', '))}</div>
+ </div>`)
+}
+
+function saTeamHtml(p){
+ return box('Admin team & RBAC',`<h3>Staff members</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
+ ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${esc(m.status)}</td><td>${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="5">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
+ (saHasPerm('team:write')?`<h3>Invite staff member</h3>${form('saInviteStaff',field('Name','name','','required')+field('Email','email','','type="email" required')+select('role',p.availableRoles,'Support')+field('Initial passcode','passcode','','type="password" required minlength="6"')+field('Audit reason','reason','Team onboarding','required'),'Invite member')}`:''))
+}
+
+function saSettingsHtml(p){
+ const cur=p.current
+ return box('Versioned platform settings',`<div class="saCode">${esc(JSON.stringify(cur.data,null,2))}</div>
+ ${saHasPerm('settings:write')?form('saSaveSettings',field('Trial days','trialDays',cur.data.trialDays,'type="number" min="1" max="365"')+field('Grace days','graceDays',cur.data.graceDays,'type="number" min="0" max="60"')+field('Partner hold days','partnerHoldDays',cur.data.partnerHoldDays,'type="number" min="0" max="90"')+field('Support contact','supportContact',cur.data.supportContact,'required')+field('Audit reason','reason','','required minlength="3"'),'Publish settings version'):''}
+ <h4>History</h4>${p.versions.map(v=>row('v'+v.version_number+' · '+v.status,esc(v.reason))).join('')}`)
+}
+
+function saAuditHtml(p){
+ return box('Redacted audit log ('+p.total+')',`<div class="actions">${saHasPerm('export:read')?'<a class="outline" href="/v1/admin/audit.csv" download="inkora-audit-redacted.csv">Export redacted CSV</a>':''}</div>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>IST</th><th>Actor (Role)</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
+ ${p.items.map(a=>`<tr><td><small>${esc(a.createdIst)}</small></td><td>${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td>${esc(a.action)}</td><td>${esc(a.targetType)}:${esc(a.targetId)}</td><td>${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
+}
+
+async function handleAdminAction(key,i,j){
+ if(key==='saReload'){await saRefresh(true);return true}
+ if(key==='saDays'){saFilters.days=Number(i);await saRefresh(true);return true}
+ if(key==='saSimErr'){saFilters.simErr=!saFilters.simErr;await saRefresh(true);return true}
+ if(key==='saApplyFilter'){saFilters.q=$('#saQ')?.value||'';saFilters.status=$('#saStatus')?.value||'';await saRefresh(true);return true}
+ if(key==='saPickShop'){saSelectedShop=i;await saRefresh(true);return true}
+ if(key==='saPickPlan'){saSelectedPlan=i;adminRender();return true}
+ if(key==='saNewPlan'){
+  modal('Create plan draft',form('saCreatePlan',field('Slug','slug','','required pattern="[a-z0-9-]{2,32}"')+field('English name','nameEn','','required')+field('Monthly (paise)','pMonthly','19900','type="number" min="0"')+field('Max printers','maxPrinters','2','type="number" min="0"')+field('Max agents','maxAgents','1','type="number" min="0"')+field('Reason','reason','New catalog tier','required'),'Create draft'))
+  return true
+ }
+ if(key==='saPreviewPlan'){
+  const prev=await v1Send('/v1/admin/plans/'+encodeURIComponent(i)+'/preview','POST',{})
+  $('#saPlanPreview').innerHTML='<div class="saCode">'+esc(JSON.stringify(prev,null,2))+'</div>'
+  return true
+ }
+ if(key==='saPublishPlan'){
+  modal('Publish plan version',form('saPubPlan','<input type="hidden" name="id" value="'+esc(i)+'">'+field('Publish reason','reason','','required minlength="3"'),'Publish live'))
+  return true
+ }
+ if(key==='saRollback'){
+  modal('Publish rollback version',form('saPubPlan','<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="fromVersionId" value="'+esc(j)+'">'+field('Rollback reason','reason','','required minlength="3"'),'Publish rollback'))
+  return true
+ }
+ if(key==='saDupPlan'){await v1Send('/v1/admin/plans/'+encodeURIComponent(i)+'/duplicate','POST',{reason:'Admin duplicate'});toast('Plan duplicated');await saRefresh(true);return true}
+ if(key==='saArchPlan'){await v1Send('/v1/admin/plans/'+encodeURIComponent(i)+'/'+j,'POST',{reason:'Admin status change'});toast('Updated');await saRefresh(true);return true}
+ if(key==='saRetryOrder'){
+  modal('Retry print group',form('saRetryForm','<input type="hidden" name="id" value="'+esc(i)+'">'+field('Group index','groupIndex','0','type="number" min="0" required')+'<label class="check"><input type="checkbox" name="ownerConfirmed">Owner confirmed physical output is unprinted</label>'+field('Audit reason','reason','','required minlength="3"'),'Retry group'))
+  return true
+ }
+ if(key==='saRefundOrder'){
+  modal('Record order refund',form('saRefundForm','<input type="hidden" name="id" value="'+esc(i)+'">'+select('kind',['fault_full','eligible_auto','owner_discretionary'],'fault_full')+field('Refund reason','reason','','required minlength="3"'),'Record refund'))
+  return true
+ }
+ if(key==='saCmd'){
+  modal('Queue allowlisted device command',form('saCmdForm','<input type="hidden" name="id" value="'+esc(i)+'">'+select('command',['restart_agent','check_update','refresh_printers'],'check_update')+field('Audit reason','reason','','required minlength="3"'),'Queue command'))
+  return true
+ }
+ if(key==='saPartner'){
+  modal('Partner decision',form('saPartnerForm','<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="status" value="'+esc(j)+'">'+field('Audit reason','reason','','required minlength="3"'),'Confirm '+esc(j)))
+  return true
+ }
+ if(key==='saTicketEdit'){
+  modal('Update support ticket',form('saTicketForm','<input type="hidden" name="id" value="'+esc(i)+'">'+select('status',['Open','Answered','Resolved','Escalated'],'Answered')+select('priority',['Low','Normal','High','Urgent'],'Normal')+field('Category','category','General')+field('Reply to shop/customer','reply','','')+field('Internal note','note','',''),'Save ticket'))
+  return true
+ }
+ if(key==='saRevokeStaff'){
+  modal('Revoke staff access',form('saRevokeForm','<input type="hidden" name="id" value="'+esc(i)+'">'+field('Audit reason','reason','','required minlength="3"'),'Revoke access'))
+  return true
+ }
+ return false
+}
+
+async function handleAdminSubmit(key,b,f){
+ if(key==='staffLogin'){await api('staffLogin',b);dialog.close();await sync();render();toast('Signed in');return true}
+ if(key==='saShopBan'){await v1Send('/v1/admin/shops/'+encodeURIComponent(b.id)+'/'+b.op,'POST',{reason:b.reason});await sync();await saRefresh(true);toast('Shop updated');return true}
+ if(key==='saShopSub'){await v1Send('/v1/admin/shops/'+encodeURIComponent(b.id)+'/subscription-changes','POST',{action:b.action,planId:b.planId,days:+b.days,reason:b.reason,requiresProviderPayment:b.action==='schedule_change'});await sync();await saRefresh(true);toast('Subscription updated');return true}
+ if(key==='saCreatePlan'){await v1Send('/v1/admin/plans','POST',{slug:b.slug,name:{en:b.nameEn},prices:[{cycle:'monthly',amountPaise:+b.pMonthly,visible:true}],entitlements:{maxPrinters:+b.maxPrinters,maxAgents:+b.maxAgents,maxEmployees:1,unlimitedPages:true,unlimitedOrders:true,features:['online_queue','walkin_tracking']},reason:b.reason});dialog.close();saSelectedPlan=b.slug;await saRefresh(true);toast('Draft created');return true}
+ if(key==='saSaveDraft'){
+  const prices=[]
+  if(b.pMonthly!=='')prices.push({cycle:'monthly',amountPaise:+b.pMonthly,visible:true})
+  if(b.pYearly!=='')prices.push({cycle:'yearly',amountPaise:+b.pYearly,visible:true})
+  if(b.pLifetime!=='')prices.push({cycle:'lifetime',amountPaise:+b.pLifetime,visible:true})
+  if(b.pDay!=='')prices.push({cycle:'day_pass',amountPaise:+b.pDay,visible:true})
+  const features=[...f.querySelectorAll('input[type=checkbox][name^="feat_"]:checked')].map(el=>el.name.slice(5))
+  await v1Send('/v1/admin/plans/'+encodeURIComponent(b.planId)+'/draft','PATCH',{
+   badge:b.badge,name:{en:b.nameEn,hi:b.nameHi,gu:b.nameGu},description:{en:b.descEn},prices,
+   entitlements:{maxAgents:+b.maxAgents,maxPrinters:+b.maxPrinters,maxEmployees:+b.maxEmployees,unlimitedAgents:!!b.unlimitedAgents,unlimitedPrinters:!!b.unlimitedPrinters,unlimitedEmployees:!!b.unlimitedEmployees,unlimitedPages:true,unlimitedOrders:true,features},
+   reason:b.reason
+  })
+  await saRefresh(true);toast('Draft saved');return true
+ }
+ if(key==='saPubPlan'){await v1Send('/v1/admin/plans/'+encodeURIComponent(b.id)+'/publish','POST',{reason:b.reason,fromVersionId:b.fromVersionId||undefined});dialog.close();await sync();await saRefresh(true);toast('Published');return true}
+ if(key==='saRetryForm'){await v1Send('/v1/admin/orders/'+encodeURIComponent(b.id)+'/retry','POST',{groupIndex:+b.groupIndex,ownerConfirmed:!!b.ownerConfirmed,reason:b.reason});dialog.close();await saRefresh(true);toast('Retry queued');return true}
+ if(key==='saRefundForm'){await v1Send('/v1/admin/orders/'+encodeURIComponent(b.id)+'/refund','POST',{kind:b.kind,reason:b.reason});dialog.close();await saRefresh(true);toast('Refund recorded');return true}
+ if(key==='saCmdForm'){await v1Send('/v1/admin/devices/'+encodeURIComponent(b.id)+'/commands','POST',{command:b.command,reason:b.reason});dialog.close();await saRefresh(true);toast('Command queued');return true}
+ if(key==='saPartnerForm'){await v1Send('/v1/admin/partners/'+encodeURIComponent(b.id)+'/approve','POST',{status:b.status,reason:b.reason});dialog.close();await sync();await saRefresh(true);toast('Updated');return true}
+ if(key==='saRefFix'){await v1Send('/v1/admin/partners/'+encodeURIComponent(b.shopId)+'/referral','POST',{partnerId:b.partnerId||null,reason:b.reason});await sync();await saRefresh(true);toast('Referral updated');return true}
+ if(key==='saTicketForm'){await v1Send('/v1/admin/support/'+encodeURIComponent(b.id),'PATCH',{status:b.status,priority:b.priority,category:b.category,reply:b.reply,note:b.note,reason:'Support update'});dialog.close();await saRefresh(true);toast('Ticket saved');return true}
+ if(key==='saInviteStaff'){await v1Send('/v1/admin/team','POST',{name:b.name,email:b.email,role:b.role,passcode:b.passcode,reason:b.reason});await saRefresh(true);toast('Staff invited');return true}
+ if(key==='saRevokeForm'){await v1Send('/v1/admin/team/'+encodeURIComponent(b.id)+'/revoke','POST',{reason:b.reason});dialog.close();await saRefresh(true);toast('Revoked');return true}
+ if(key==='saSaveSettings'){await v1Send('/v1/admin/settings','POST',{data:{trialDays:+b.trialDays,graceDays:+b.graceDays,partnerHoldDays:+b.partnerHoldDays,supportContact:b.supportContact},reason:b.reason});await saRefresh(true);toast('Settings published');return true}
+ return false
+}
+
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||[]).map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'/>').join('')+'</svg>'
@@ -1512,10 +1918,6 @@ function renderMerchant(){
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
 }
 function device(p){return printerCard(p)}
-function admin(){
- main.classList.add('narrow')
- main.innerHTML=data.admin?partnerInbox()+box('Shop administration',data.directory.map(s=>row(esc(s.name)+' · '+(s.until?s.plan:'Lead'),btn('ban:'+s.id,s.banned?'Restore':'Suspend'))).join(''))+box('Disputes',tickets(data.tickets,true)||'No tickets')+box('Audit log',data.audit.map(a=>row(esc(a.action)+' '+esc(a.id),date(a.time))).join('')):box('Admin access',form('admin',field('Local administrator key','secret','','type="password" required'),'Sign in'))
-}
 function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
 function render(){
  journeyCleanup?.();journeyCleanup=null
@@ -1529,7 +1931,7 @@ function render(){
  else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
  else if(route==='plans')main.innerHTML=plans()
  else if(route==='merchant')merchant()
- else if(route==='admin')admin()
+ else if(route==='admin')admin(id)
  else if(route==='help')main.innerHTML=helpPage()+mobileDock()
  else if(route==='legal'){
  main.classList.add('narrow')
@@ -1540,6 +1942,8 @@ function render(){
 }
 async function action(a){
  const [key,i,j]=a.split(':')
+ if(await handleAdminAction(key,i,j))return
+ if(key==='planCycle'){planCycle=i;return render()}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
  if(key==='agentCode'){
@@ -1652,6 +2056,7 @@ async function action(a){
 }
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
+ if(await handleAdminSubmit(key,b,f))return
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
  if(key==='partner'){await api(key,b);main.innerHTML=box('Application saved','<p>Saved locally for admin review. No email was sent.</p>'+link('/','Find shops','dark'));scrollTo(0,0);return}
  ownerFields(key,b,f)

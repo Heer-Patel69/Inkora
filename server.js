@@ -2,6 +2,9 @@ const {layout,composeA4}=require('./print-layout')
 const integrations=require('./integrations')
 const agent=require('./agent-server')
 const commerce=require('./commerce')
+const {runMigrations,recordAudit}=require('./migrations')
+const planService=require('./plan-service')
+const adminService=require('./admin-service')
 const http=require('node:http'), fs=require('node:fs'), crypto=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
@@ -13,6 +16,7 @@ const port=Number(process.env.PORT||4175), dir=process.env.INKORA_DATA||'./local
 fs.mkdirSync(dir,{recursive:true})
 const db=new DatabaseSync(dir+'/inkora.db')
 db.exec('PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, body TEXT); CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data BLOB)')
+runMigrations(db,()=>Date.now())
 const keyFile=dir+'/local.key'
 if(!fs.existsSync(keyFile)&&db.prepare('SELECT 1 FROM state').get())throw Error('Restore the matching local.key before starting InkOra.')
 const objects=storage(db,driver==='r2'?r2(process.env):null)
@@ -160,19 +164,29 @@ function creditPartner(s,kind,amount){
  p.ledger.push({shop:s.id,kind,amount,time:now()})
 }
 function handle(path,b,user,sid,buf,pages){
- const s=getShop(user.shop),admin=user.admin
+ const s=getShop(user.shop),adminCtx=adminService.resolveAdminContext(db,user),admin=!!adminCtx
  const o=state.orders.find(x=>x.id===b.id)
  const own=o&&user.phone&&o.phone===user.phone
  const owner=o&&s&&o.shop===s.id
- const audit=action=>state.audit.unshift({action,time:now(),id:b.id||s?.id||'',by:admin?'admin':s?.id||'customer'})
+ const audit=action=>state.audit.unshift({action,time:now(),id:b.id||s?.id||'',by:admin?adminCtx.actor:s?.id||'customer'})
  const clean=({code,phone,sid,attempts,locked,...item})=>item
- if(['pairAgent','disconnectAgent','resolveAgent'].includes(path))return agent.extend(state,s,b,path,finishClaim)
+ if(['pairAgent','disconnectAgent','resolveAgent'].includes(path)){
+  if(path==='pairAgent'&&s){
+   planService.enforceFeature(db,state,s,'online_queue',now)
+   const ent=planService.getShopEntitlements(db,state,s.id,now)
+   if(ent.entitlements.effectiveMaxAgents===0)check(false,'Your plan does not allow pairing Windows agents.',403)
+  }
+  return agent.extend(state,s,b,path,finishClaim)
+ }
  if(path==='state'){
- return {agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:admin?state.partners||[]:undefined,shops:state.shops.map(publicShop),phone:user.phone,shop:s,admin,
+  const canPartners=adminCtx&&adminCtx.permissions.includes('partners:read')
+  const canShops=adminCtx&&adminCtx.permissions.includes('shops:read')
+  const canAudit=adminCtx&&adminCtx.permissions.includes('audit:read')
+  return {agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],catalog:planService.getPublishedCatalog(db),entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,partners:canPartners?state.partners||[]:undefined,shops:state.shops.map(publicShop),phone:user.phone,shop:s,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
  orders:state.orders.filter(o=>user.phone&&o.phone===user.phone&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
- queue:state.orders.filter(o=>(admin||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
- tickets:state.tickets.filter(x=>admin||s&&x.shop===s.id||user.phone&&x.phone===user.phone).map(({phone,...t})=>t),
- directory:admin?state.shops:undefined,audit:admin?state.audit.slice(0,100):undefined}
+ queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
+ tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.phone===user.phone).map(({phone,...t})=>t),
+ directory:canShops?state.shops:undefined,audit:canAudit?state.audit.slice(0,100):undefined}
  }
  if(path==='partner'){
  const name=String(b.name||'').trim(),city=String(b.city||'').trim(),email=String(b.email||'').trim().toLowerCase()
@@ -182,11 +196,14 @@ function handle(path,b,user,sid,buf,pages){
  return {}
  }
  if(path==='partnerDecision'){
- check(admin,'Admin only',403)
+ adminService.requireAdmin(adminCtx,'partners:write')
  const p=state.partners?.find(p=>p.id===b.id)
  check(p&&['Approved','Declined'].includes(b.status))
+ const before={status:p.status,code:p.code||null}
  if(b.status==='Approved'&&!p.code)p.code=uid().slice(0,10).toUpperCase()
- p.status=b.status;audit('Partner '+b.status);return {}
+ p.status=b.status;audit('Partner '+b.status)
+ recordAudit(db,{actor:adminCtx.actor,actorRole:adminCtx.role,action:'partner.'+b.status.toLowerCase(),targetType:'partner',targetId:p.id,reason:b.reason||'Partner decision',before,after:{status:p.status,code:p.code||null},createdAt:now()})
+ return {}
  }
  if(path==='review'){
  check(own&&o.status==='Collected','Collect your order first.',403)
@@ -228,8 +245,14 @@ function handle(path,b,user,sid,buf,pages){
  if(path==='admin'){
  check(process.env.INKORA_ADMIN&&b.secret===process.env.INKORA_ADMIN,'Invalid admin key.',403);user.admin=true;return {}
  }
+ if(path==='staffLogin')return adminService.staffLogin(db,user,b)
  if(path==='ban'){
- check(admin&&getShop(b.id),'Admin only',403);getShop(b.id).banned=!!b.value;audit(b.value?'Suspend':'Restore');return {}
+ adminService.requireAdmin(adminCtx,'shops:write')
+ const target=getShop(b.id);check(target,'Shop not found.',404)
+ const before={banned:!!target.banned}
+ target.banned=!!b.value;audit(b.value?'Suspend':'Restore')
+ recordAudit(db,{actor:adminCtx.actor,actorRole:adminCtx.role,action:b.value?'shop.suspend':'shop.reinstate',targetType:'shop',targetId:target.id,reason:b.reason||(b.value?'Suspended by admin':'Reinstated by admin'),before,after:{banned:target.banned},createdAt:now()})
+ return {}
  }
  if(path==='upload'){
  const id=uid(),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv)
@@ -319,7 +342,9 @@ function handle(path,b,user,sid,buf,pages){
  }else if(path==='printers'){
  check(!state.orders.some(o=>o.shop===s.id&&active(o))&&!s.printers.some(p=>p.walkEnd>now()),'Finish pending jobs before changing printers.')
  check(Array.isArray(b.list)&&b.list.every(p=>p.name&&['Both','B&W'].includes(p.mode)&&['Online','Walk-in','Both'].includes(p.role)))
- check(b.list.filter(p=>p.active).length<=(s.slots||2),'Your plan has fewer active slots.')
+ const nextActive=b.list.filter(p=>p.active).length
+ check(nextActive<=(s.slots||2),'Your plan has fewer active slots.')
+ planService.enforcePrinterLimit(db,state,s,nextActive,now)
  s.printers=b.list.map(p=>({name:String(p.name).slice(0,50),role:p.role,mode:p.mode,active:!!p.active}))
  }else if(path==='walk'){
  const p=s.printers[b.index]
@@ -331,12 +356,32 @@ function handle(path,b,user,sid,buf,pages){
  }else if(path==='next'){
  check(owner&&o.status==='Queued');o.next=true
  }else if(path==='renew'){
- check(s.until&&['Basic','Plus'].includes(b.plan)&&Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra<100000)
- const slots=b.plan==='Basic'?1:2+b.extra
- check(s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
- s.slots=slots;s.plan=b.plan;s.until=Math.max(now(),s.until)+30*day
- s.billing.push({time:now(),amount:b.plan==='Basic'?9900:39900+14900*b.extra})
- creditPartner(s,'Renewal',Math.round(s.billing.at(-1).amount/10))
+ check(s.until,'Connect your first device before renewing.')
+ if(b.quoteId){
+  const q=planService.validateQuoteForCheckout(db,b.quoteId,s.id,now)
+  const ver=planService.getLatestPublishedVersion(db,q.plan_id)
+  const slots=ver.entitlements.unlimitedPrinters?999:ver.entitlements.maxPrinters+q.extra_printers
+  check(s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
+  const duration=q.cycle==='day_pass'?day:q.cycle==='yearly'?365*day:q.cycle==='lifetime'?36500*day:30*day
+  s.slots=slots;s.plan=ver.name.en;s.until=q.cycle==='lifetime'?now()+duration:Math.max(now(),s.until)+duration
+  s.billing.push({time:now(),amount:q.amount_paise})
+  db.prepare("UPDATE billing_quotes SET status='used' WHERE id=?").run(q.id)
+  planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:q.plan_id,planVersionId:q.plan_version_id,cycle:q.cycle,amountPaise:q.amount_paise,extraPrinters:q.extra_printers,extraAgents:q.extra_agents,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_quote:'+q.id})
+  if(q.cycle!=='day_pass')creditPartner(s,'Renewal',Math.round(q.amount_paise/10))
+ }else{
+  check(['Basic','Plus','Cyan','Magenta','Yellow','cyan','magenta','yellow'].includes(b.plan)&&Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra<100000)
+  const pid=planService.resolveShopPlanId(db,b.plan)||'cyan'
+  const ver=planService.getLatestPublishedVersion(db,pid)
+  const baseSlots=pid==='cyan'?1:pid==='magenta'?2:ver.entitlements.unlimitedPrinters?999:ver.entitlements.maxPrinters
+  const slots=ver.entitlements.unlimitedPrinters?999:pid==='cyan'?1:baseSlots+b.extra
+  check(s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
+  const basePrice=ver.prices.find(p=>p.cycle==='monthly')?.amountPaise||9900
+  const totalPaise=pid==='cyan'?basePrice:ver.entitlements.unlimitedPrinters?basePrice:basePrice+14900*b.extra
+  s.slots=slots;s.plan=['Basic','Plus'].includes(b.plan)?b.plan:ver.name.en;s.until=Math.max(now(),s.until)+30*day
+  s.billing.push({time:now(),amount:totalPaise})
+  planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:pid,planVersionId:ver.id,cycle:'monthly',amountPaise:totalPaise,extraPrinters:pid==='cyan'?0:b.extra,extraAgents:0,entitlements:{...ver.entitlements,maxPrinters:ver.entitlements.unlimitedPrinters?0:baseSlots},startsAt:now(),expiresAt:s.until,providerRef:'demo_renew'})
+  creditPartner(s,'Renewal',Math.round(totalPaise/10))
+ }
  }else check(false,'Unknown action',404)
  audit(path);return {}
 }
@@ -399,7 +444,7 @@ const server=http.createServer(async(req,res)=>{
  for await(const c of req){n+=c.length;check(n<=(upload?1e8:5e6),'File or request too large.',413);chunks.push(c)}
  const buf=Buffer.concat(chunks),b=upload?{}:JSON.parse(buf.toString()||'{}')
  const pages=upload?await parseFile(buf):null
- if(['otp','verify','admin'].includes(action)){
+ if(['otp','verify','admin','staffLogin'].includes(action)){
  const tries=(attempts.get(sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set(sid,tries)
  }
  transact(tick)
@@ -418,6 +463,178 @@ const server=http.createServer(async(req,res)=>{
  return send(proof,'application/pdf')
  }
  return send(transact(()=>handle(action,b,state.sessions[sid],sid,buf,pages)))
+ }
+ if(path.startsWith('/v1/')||(req.method==='POST'&&path.startsWith('/admin/'))){
+  const cookie=name=>req.headers.cookie?.match(new RegExp('(?:^|; *)'+name+'_'+port+'=([a-f0-9]{32})(?:;|$)'))?.[1]
+  let sid=cookie('inkora')
+  if(!Object.hasOwn(state.sessions,sid)){
+   sid=uid();const device=cookie('device')||uid()
+   state.sessions[sid]={device}
+   res.setHeader('Set-Cookie',['inkora_'+port+'='+sid+'; Path=/; HttpOnly; SameSite=Strict','device_'+port+'='+device+'; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict'])
+  }
+  const user=state.sessions[sid]
+  const isMut=['POST','PATCH','PUT','DELETE'].includes(req.method)
+  if(path==='/v1/webhooks/razorpay'&&req.method==='POST'){
+   const chunks=[];let n=0
+   for await(const c of req){n+=c.length;check(n<=1e6,'Too large',413);chunks.push(c)}
+   const raw=Buffer.concat(chunks)
+   return send(transact(()=>adminService.processWebhook(db,state,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
+  }
+  if(isMut)check(req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
+  let b={}
+  if(isMut){
+   const chunks=[];let n=0
+   for await(const c of req){n+=c.length;check(n<=1e6,'Request too large.',413);chunks.push(c)}
+   b=JSON.parse(Buffer.concat(chunks).toString()||'{}')
+  }
+  if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db))
+  let m
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/entitlements$/))&&req.method==='GET'){
+   const ctx=adminService.resolveAdminContext(db,user,req)
+   check(user.shop===m[1]||ctx?.permissions.includes('shops:read'),'Access denied',403)
+   return send(planService.getShopEntitlements(db,state,m[1],now))
+  }
+  if(path==='/v1/billing/quotes'&&req.method==='POST'){
+   const ctx=adminService.resolveAdminContext(db,user,req)
+   const targetShop=b.shopId||user.shop
+   check(targetShop&&(user.shop===targetShop||ctx?.permissions.includes('plans:write')),'Shop owner or Super Admin required',403)
+   return send(planService.createBillingQuote(db,state,targetShop,b,now))
+  }
+  const ctx=adminService.resolveAdminContext(db,user,req)
+  if(path.startsWith('/v1/admin/')||path.startsWith('/admin/'))transact(tick)
+  if(path==='/v1/admin/overview'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'overview:read')
+   return send(adminService.getOverview(db,state,url.searchParams,integrations,now))
+  }
+  if(path==='/v1/admin/shops'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'shops:read')
+   return send(adminService.listShops(db,state,url.searchParams,now))
+  }
+  if((m=path.match(/^\/v1\/admin\/shops\/([^/]+)$/))&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'shops:read')
+   return send(adminService.getShopDetail(db,state,m[1],now))
+  }
+  if((m=path.match(/^\/(?:v1\/)?admin\/shops\/([^/]+)\/(suspend|reinstate)$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'shops:write')
+   return send(transact(()=>adminService.setShopSuspension(db,state,m[1],m[2]==='suspend',b,ctx,now)))
+  }
+  if((m=path.match(/^\/v1\/admin\/shops\/([^/]+)\/subscription-changes$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'plans:write')
+   return send(transact(()=>planService.applyShopSubscriptionChange(db,state,m[1],b,ctx,now)))
+  }
+  if(path==='/v1/admin/orders'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'orders:read')
+   return send(adminService.listOrders(db,state,url.searchParams))
+  }
+  if((m=path.match(/^\/v1\/admin\/orders\/([^/]+)\/retry$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'orders:write')
+   return send(transact(()=>adminService.retryOrderGroup(db,state,m[1],b,ctx,now)))
+  }
+  if((m=path.match(/^\/v1\/admin\/orders\/([^/]+)\/refund$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'finance:write')
+   return send(transact(()=>adminService.refundOrder(db,state,m[1],b,ctx,now)))
+  }
+  if(path==='/v1/admin/devices'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'devices:read')
+   return send(adminService.listDevices(db,state,now))
+  }
+  if((m=path.match(/^\/(?:v1\/)?admin\/devices\/([^/]+)\/commands$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'devices:write')
+   return send(transact(()=>adminService.sendDeviceCommand(db,state,m[1],b,ctx,now)))
+  }
+  if(path==='/v1/admin/printers'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'printers:read')
+   return send(adminService.listPrinters(state))
+  }
+  if(path==='/v1/admin/finance'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'finance:read')
+   return send(adminService.listFinance(db,state,url.searchParams,integrations))
+  }
+  if((m=path.match(/^\/(?:v1\/)?admin\/payouts\/([^/]+)\/approve$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'finance:write')
+   return send(transact(()=>adminService.approvePayout(db,m[1],b,ctx,integrations,now)))
+  }
+  if(path==='/v1/admin/partners'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'partners:read')
+   return send(adminService.listPartners(db,state))
+  }
+  if((m=path.match(/^\/(?:v1\/)?admin\/partners\/([^/]+)\/approve$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'partners:write')
+   return send(transact(()=>adminService.decidePartner(db,state,m[1],{...b,status:b.status||'Approved'},ctx,now)))
+  }
+  if((m=path.match(/^\/v1\/admin\/partners\/([^/]+)\/referral$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'partners:write')
+   return send(transact(()=>adminService.changePartnerReferral(db,state,m[1],b,ctx,now)))
+  }
+  if(path==='/v1/admin/support'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'support:read')
+   return send(adminService.listSupport(db,state))
+  }
+  if((m=path.match(/^\/v1\/admin\/support\/([^/]+)$/))&&req.method==='PATCH'){
+   adminService.requireAdmin(ctx,'support:write')
+   return send(transact(()=>adminService.updateSupportTicket(db,state,m[1],b,ctx,now)))
+  }
+  if(path==='/v1/admin/infra'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'infra:read')
+   return send(adminService.getInfraHealth(db,state,objects,integrations,now))
+  }
+  if(path==='/v1/admin/team'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'team:read')
+   return send(adminService.listTeam(db))
+  }
+  if(path==='/v1/admin/team'&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'team:write')
+   return send(adminService.inviteStaff(db,b,ctx,now))
+  }
+  if((m=path.match(/^\/v1\/admin\/team\/([^/]+)\/revoke$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'team:write')
+   return send(adminService.revokeStaff(db,m[1],b,ctx,now))
+  }
+  if(path==='/v1/admin/settings'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'settings:read')
+   return send(adminService.getSettings(db))
+  }
+  if(path==='/v1/admin/settings'&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'settings:write')
+   return send(adminService.publishSettings(db,b,ctx,now))
+  }
+  if(path==='/v1/admin/audit'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'audit:read')
+   return send(adminService.listAudit(db,url.searchParams))
+  }
+  if(path==='/v1/admin/audit.csv'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'export:read')
+   return send(adminService.exportAuditCsv(db,url.searchParams),'text/csv')
+  }
+  if(path==='/v1/admin/plans'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'plans:read')
+   return send(planService.getAdminPlans(db,state))
+  }
+  if(path==='/v1/admin/plans'&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'plans:write')
+   return send(planService.createPlan(db,b,ctx))
+  }
+  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/draft$/))&&req.method==='PATCH'){
+   adminService.requireAdmin(ctx,'plans:write')
+   return send(planService.saveDraft(db,m[1],b,ctx))
+  }
+  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/preview$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'plans:read')
+   return send(planService.previewPlan(db,state,m[1],b))
+  }
+  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/publish$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'plans:write')
+   return send(planService.publishPlan(db,state,m[1],b,ctx))
+  }
+  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/duplicate$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'plans:write')
+   return send(planService.duplicatePlan(db,m[1],b,ctx))
+  }
+  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/(archive|restore)$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'plans:write')
+   return send(planService.setPlanArchiveState(db,m[1],m[2]==='archive',b,ctx))
+  }
+  check(false,'Unknown v1 endpoint',404)
  }
  const types={'/printer.webp':'image/webp','/app.js':'text/javascript','/style.css':'text/css','/logo.svg':'image/svg+xml','/press.svg':'image/svg+xml'}
  const file=Object.hasOwn(types,path)?path:'/index.html'
