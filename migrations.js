@@ -787,6 +787,45 @@ const MIGRATIONS = [
         );
       `)
     }
+  },
+  {
+    version: 7,
+    name: '007_trd_jobs_agents_observability',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS print_attempts (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          group_index INTEGER NOT NULL DEFAULT 0,
+          agent_device TEXT NOT NULL,
+          fencing_token TEXT UNIQUE NOT NULL,
+          stage TEXT NOT NULL,
+          physical INTEGER NOT NULL DEFAULT 0,
+          printer_index INTEGER NOT NULL DEFAULT 0,
+          reason TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS heartbeats_latest (
+          agent_id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          version TEXT NOT NULL DEFAULT '0.4.0',
+          kind TEXT NOT NULL DEFAULT 'Tray',
+          paused INTEGER NOT NULL DEFAULT 0,
+          physical INTEGER NOT NULL DEFAULT 0,
+          last_seen INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_print_attempts_order ON print_attempts(order_id, group_index, created_at);
+        CREATE INDEX IF NOT EXISTS idx_offline_events_shop_time ON offline_events(shop_id, observed_at);
+        CREATE INDEX IF NOT EXISTS idx_device_commands_shop_status ON device_commands(shop_id, status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_payments_shop_status ON payments(shop_id, status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_invoices_shop ON invoices(shop_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at);
+        CREATE INDEX IF NOT EXISTS idx_commission_events_partner ON commission_events(partner_id, status, release_at);
+      `)
+    }
   }
 ]
 

@@ -775,6 +775,13 @@ function getInfraHealth(db, state, objects, integrations, nowFn = Date.now) {
   const fileCount = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)),0) AS bytes FROM files').get()
   const webhooks = db.prepare('SELECT COUNT(*) AS n, MAX(processed_at) AS last FROM webhook_events').get()
   const workers = Object.values(state.workers || {})
+  const orders = state.orders || []
+  const attempts = db.prepare('SELECT stage, COUNT(*) AS n FROM print_attempts GROUP BY stage').all()
+  const attemptCounts = Object.fromEntries(attempts.map(a => [a.stage, a.n]))
+  const payDiscrepancies = db.prepare("SELECT COUNT(*) AS n FROM payments WHERE status='NeedsReconciliation'").get().n
+  const payoutFailures = db.prepare("SELECT COUNT(*) AS n FROM payout_requests WHERE status='Failed'").get().n +
+    db.prepare("SELECT COUNT(*) AS n FROM withdrawal_requests WHERE status='Failed'").get().n
+  const maxAgeMs = workers.length ? Math.max(...workers.map(w => Math.max(0, t - (w.seen || t)))) : 0
   return {
     checkedAtUtc: t,
     checkedAtIst: formatIST(t),
@@ -783,7 +790,27 @@ function getInfraHealth(db, state, objects, integrations, nowFn = Date.now) {
     database: { driver: 'node:sqlite', tables: db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'").get().n },
     storage: { mode: objects.mode, filesStored: fileCount.n, totalBytes: fileCount.bytes, r2QueueBacklog: queueBacklog },
     webhooks: { processedCount: webhooks.n, lastProcessedAt: webhooks.last || null },
-    agents: { totalPaired: workers.length, healthy: workers.filter(w => t - w.seen < 30000 && !w.paused).length, stale: workers.filter(w => t - w.seen >= 30000).length },
+    agents: {
+      totalPaired: workers.length,
+      healthy: workers.filter(w => t - w.seen < 30000 && !w.paused).length,
+      stale: workers.filter(w => t - w.seen >= 30000).length,
+      heartbeatExpectedSeconds: 60,
+      staleThresholdSeconds: 90,
+      heartbeatMaxAgeMs: maxAgeMs
+    },
+    observability: {
+      queueDepth: orders.filter(o => ['Queued', 'Printing'].includes(o.status)).length,
+      unknownCount: Object.values(state.claims || {}).filter(c => c.stage === 'Review').length,
+      printingOutcomes: {
+        completed: orders.filter(o => ['Ready', 'Collected'].includes(o.status)).length,
+        reviewUnknown: attemptCounts.needs_confirmation || 0,
+        claimed: attemptCounts.claimed || 0,
+        printing: attemptCounts.printing || 0
+      },
+      paymentReconciliationDiscrepancies: payDiscrepancies,
+      payoutFailures,
+      documentContentAccessibleToAdmin: false
+    },
     integrations: integrations.switches
   }
 }

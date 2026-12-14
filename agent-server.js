@@ -118,4 +118,4 @@ async function documentFor(state,key,ticket,read){
  }
  return Buffer.from(await out.save())
 }
-module.exports={devices,pair,online,worker,extend,dispatch,expire,status,access,documentFor}
+module.exports={devices,pair,online,worker,extend,dispatch,expire,status,access,auth,documentFor}

@@ -65,12 +65,12 @@ function forgetGuestSession(db, user, sid, nowFn = Date.now) {
 
 function initiateUpload(db, state, sid, payload, openFn, nowFn = Date.now) {
   const t = nowFn()
-  const shopId = String(payload?.shopId || payload?.shop || '')
+  const shopId = String(payload?.shopId || payload?.shop_id || payload?.shop || '')
   const s = (state.shops || []).find(x => x.id === shopId)
   check(s && openFn(s), 'Shop is currently offline or unavailable for uploads.', 400)
-  const filename = String(payload?.filename || 'document.pdf').slice(0, 120)
+  const filename = String(payload?.filename || payload?.group_id || 'document.pdf').slice(0, 120)
   const mime = String(payload?.mime || 'application/pdf').toLowerCase()
-  const sizeBytes = Number(payload?.sizeBytes ?? 0)
+  const sizeBytes = Number(payload?.sizeBytes ?? payload?.size ?? 0)
   check(['application/pdf', 'image/jpeg', 'image/png'].includes(mime), 'Unsupported format. Use PDF, JPG or PNG.')
   check(Number.isSafeInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= 100000000, 'File must be between 1 byte and 100 MB.')
 
@@ -113,7 +113,7 @@ async function completeUpload(db, state, sid, uploadId, buf, parseFileFn, storeF
 
 function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn = Date.now) {
   const t = nowFn()
-  const shopId = String(payload?.shopId || payload?.shop || '')
+  const shopId = String(payload?.shopId || payload?.shop_id || payload?.shop || '')
   const m = (state.shops || []).find(x => x.id === shopId)
   check(m && openFn(m), 'Shop unavailable. Choose another shop.')
   check(payload?.policyAccepted !== false, 'Confirm pickup and temporary file policies before continuing.')

@@ -273,10 +273,11 @@ function saSupportHtml(p){
 }
 
 function saInfraHtml(p){
- return box('Infrastructure health',`<p>Checked ${esc(p.checkedAtIst)} · Source: ${esc(p.source)}</p>
+ const ob=p.observability||{}
+ return box('Infrastructure health & TRD observability',`<p>Checked ${esc(p.checkedAtIst)} · Source: ${esc(p.source)}</p>
  <div class="saSplit">
-  <div class="stack">${row('API',esc(p.api.status)+' · Node '+esc(p.api.nodeVersion))}${row('Database',esc(p.database.driver)+' · '+p.database.tables+' tables')}${row('Storage mode',esc(p.storage.mode))}${row('Encrypted blobs',p.storage.filesStored+' ('+p.storage.totalBytes+' bytes)')}</div>
-  <div class="stack">${row('R2 queue backlog',p.storage.r2QueueBacklog)}${row('Webhooks processed',p.webhooks.processedCount)}${row('Agents healthy / stale',p.agents.healthy+' / '+p.agents.stale)}${row('External switches',Object.entries(p.integrations).map(([k,v])=>k+':'+(v?'on':'off')).join(', '))}</div>
+  <div class="stack">${row('API',esc(p.api.status)+' · Node '+esc(p.api.nodeVersion))}${row('Database',esc(p.database.driver)+' · '+p.database.tables+' tables')}${row('Storage mode',esc(p.storage.mode))}${row('Encrypted blobs',p.storage.filesStored+' ('+p.storage.totalBytes+' bytes)')}${row('Queue depth / Unknown review',(ob.queueDepth??0)+' queued · '+(ob.unknownCount??0)+' unknown')}</div>
+  <div class="stack">${row('R2 queue backlog',p.storage.r2QueueBacklog)}${row('Webhooks processed',p.webhooks.processedCount)}${row('Agents healthy / stale',p.agents.healthy+' / '+p.agents.stale)}${row('Payment discrepancies / Payout fails',(ob.paymentReconciliationDiscrepancies??0)+' / '+(ob.payoutFailures??0))}${row('External switches',Object.entries(p.integrations).map(([k,v])=>k+':'+(v?'on':'off')).join(', '))}</div>
  </div>`)
 }
 

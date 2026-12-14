@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js",
+    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js",
     "agent": "node agent-launch.js",
     "build": "node build.js"
   },

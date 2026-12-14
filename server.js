@@ -463,9 +463,32 @@ print('</svg>')`,url])
  }
 }
 const server=http.createServer(async(req,res)=>{
+ const correlationId=String(req.headers['x-correlation-id']||req.headers['x-request-id']||('cor_'+crypto.randomBytes(6).toString('hex')))
+ res.setHeader('X-Correlation-Id',correlationId)
  const send=(data,type='application/json')=>{res.setHeader('Content-Type',type);res.end(type==='application/json'?JSON.stringify(data):data)}
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://rsms.me; img-src 'self' blob: https://tile.openstreetmap.org; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ const syncAgentTelemetry=(op,reqBody,out,shopSecret)=>{
+  if(!shopSecret)return
+  const entry=Object.entries(state.workers||{}).find(([,w])=>w.key===crypto.createHash('sha256').update(String(shopSecret)).digest('hex'))
+  if(!entry)return
+  const [wKey,w]=entry, shopId=wKey.split('|')[0], t=now()
+  db.prepare(`
+   INSERT INTO heartbeats_latest(agent_id,shop_id,version,kind,paused,physical,last_seen,updated_at)
+   VALUES(?,?,?,?,?,?,?,?)
+   ON CONFLICT(agent_id) DO UPDATE SET version=excluded.version, kind=excluded.kind, paused=excluded.paused, physical=excluded.physical, last_seen=excluded.last_seen, updated_at=excluded.updated_at
+  `).run(w.device,shopId,w.version||'0.4.0',w.kind||'Tray',w.paused?1:0,w.physical?1:0,w.seen||t,t)
+  if(out?.ticket){
+   db.prepare(`
+    INSERT OR IGNORE INTO print_attempts(id,order_id,shop_id,group_index,agent_device,fencing_token,stage,physical,printer_index,reason,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+   `).run('att_'+crypto.randomBytes(8).toString('hex'),out.id,shopId,state.claims[out.ticket]?.index??0,w.device,out.ticket,'claimed',out.physical?1:0,out.printer??0,'',t,t)
+  }else if(reqBody?.ticket&&['start','done','fail','heartbeat'].includes(op)){
+   const claim=state.claims?.[reqBody.ticket]
+   const stage=op==='start'?'printing':op==='fail'?'needs_confirmation':op==='done'?(claim?'needs_confirmation':'completed'):null
+   if(stage)db.prepare('UPDATE print_attempts SET stage=?, reason=?, updated_at=? WHERE fencing_token=?').run(stage,String(reqBody.reason||claim?.reason||''),t,reqBody.ticket)
+  }
+ }
  try{
  const host=req.headers.host
  check(['127.0.0.1:'+port,'localhost:'+port].includes(host),'Local preview only',403)
@@ -484,6 +507,76 @@ const server=http.createServer(async(req,res)=>{
  }
  if(path==='/agent-version')return send('InkOra Agent 1','text/plain')
  if(path==='/icons.js')return send('window.icons='+JSON.stringify(icons),'text/javascript')
+ if(path==='/v1/agents/update-manifest'&&req.method==='GET'){
+  const sha=p=>fs.existsSync(p)?crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'):''
+  const payload={
+   version:'0.4.0',
+   channel:'pilot',
+   heartbeatIntervalSeconds:60,
+   staleThresholdSeconds:90,
+   minPollIntervalMs:5000,
+   idleRestartRequired:true,
+   rollbackSupported:true,
+   setup:{url:'/download/InkOraSetup.exe',sha256:sha('agent/InkOraSetup.exe')},
+   tray:{url:'/download/InkOraAgent.exe',sha256:sha('agent/InkOraAgent.exe')},
+   generatedAt:now()
+  }
+  const secret=process.env.INKORA_ADMIN||'inkora-manifest-dev'
+  const signature=crypto.createHmac('sha256',secret).update(JSON.stringify(payload)).digest('hex')
+  return send({...payload,signature})
+ }
+ if(path.startsWith('/v1/agents/')){
+  check(req.method==='POST'&&!req.headers.origin&&req.headers['x-inkora']==='agent','Agent only',403)
+  const chunks=[];let size=0
+  for await(const chunk of req){size+=chunk.length;check(size<=65536,'Too large',413);chunks.push(chunk)}
+  const b=JSON.parse(Buffer.concat(chunks).toString()||'{}'),secret=req.headers.authorization?.replace(/^Bearer /,''),sub=path.slice(11)
+  transact(tick)
+  if(sub==='pair'){
+   const tries=(attempts.get('pair-local')||[]).filter(t=>t>now()-minute)
+   check(tries.length<12,'Wait one minute before retrying.',429);attempts.set('pair-local',[...tries,now()])
+   const out=transact(()=>agent.dispatch(state,secret,b,'pair',finishClaim,compatible))
+   return send({...out,heartbeatIntervalSeconds:60,pollIntervalMs:5000,correlationId})
+  }
+  if(sub==='heartbeat'){
+   const [s,w]=agent.auth?agent.auth(state,secret):(() => {throw Object.assign(Error('Agent auth unavailable'),{status:500})})()
+   w.seen=now()
+   if(b.version)w.version=String(b.version).slice(0,24)
+   if(b.kind)w.kind=b.kind==='Service'?'Service':'Tray'
+   if(b.paused!==undefined)w.paused=!!b.paused
+   let out={}
+   if(b.ticket)out=transact(()=>agent.dispatch(state,secret,b,'heartbeat',finishClaim,compatible))
+   else save()
+   syncAgentTelemetry('heartbeat',b,out,secret)
+   const pendingCmds=db.prepare("SELECT id,command,payload_json,created_at FROM device_commands WHERE shop_id=? AND status='PendingAck' ORDER BY created_at ASC LIMIT 5").all(s.id)
+   return send({ok:true,shop:s.id,device:w.device,serverTimeUtc:now(),heartbeatIntervalSeconds:60,commands:pendingCmds,correlationId})
+  }
+  if(sub==='jobs/claim'){
+   const out=transact(()=>agent.dispatch(state,secret,b,'poll',finishClaim,compatible))
+   syncAgentTelemetry('poll',b,out,secret)
+   return send({...out,fencingToken:out.ticket||null,correlationId})
+  }
+  let mJob
+  if((mJob=sub.match(/^jobs\/([^/]+)\/events$/))){
+   const stageMap={spooling:'start',printing:'start',completed:'done',needs_confirmation:'fail',failed:'fail'}
+   const op=stageMap[b.stage]||b.stage
+   check(['start','done','fail','heartbeat'].includes(op),'Invalid job event stage.')
+   if(op==='start'&&state.claims?.[b.ticket]?.stage==='Processing'){
+    syncAgentTelemetry('start',b,{},secret)
+    return send({ok:true,stage:'Processing',correlationId})
+   }
+   const out=transact(()=>agent.dispatch(state,secret,b,op,finishClaim,compatible))
+   syncAgentTelemetry(op,b,out,secret)
+   return send({ok:true,jobId:mJob[1],stage:b.stage,correlationId})
+  }
+  if(sub==='offline-events/batch'){
+   const [s,w]=agent.auth(state,secret)
+   const events=Array.isArray(b.events)?b.events:[]
+   check(events.length<=100,'Maximum 100 events per batch.')
+   const results=transact(()=>events.map(ev=>ownerService.ingestOfflineEvent(db,s,{...ev,deviceId:w.device},now)))
+   return send({ok:true,shopId:s.id,processed:results.length,results,correlationId})
+  }
+  check(false,'Unknown agent endpoint',404)
+ }
  if(path.startsWith('/agent/')){
  check(req.method==='POST'&&!req.headers.origin&&req.headers['x-inkora']==='agent','Agent only',403)
  const chunks=[];let size=0
@@ -500,7 +593,9 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-InkOra-SHA256',crypto.createHash('sha256').update(pdf).digest('hex'))
  return send(pdf,'application/pdf')
  }
- return send(transact(()=>agent.dispatch(state,secret,b,op,finishClaim,compatible)))
+ const out=transact(()=>agent.dispatch(state,secret,b,op,finishClaim,compatible))
+ if(op!=='pair')syncAgentTelemetry(op,b,out,secret)
+ return send(out)
  }
  if(path==='/qr'){
  const id=url.searchParams.get('shop');check(getShop(id));return send(await qr('http://'+host+'/s/'+id),'image/svg+xml')
@@ -606,19 +701,48 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/guest-sessions'&&req.method==='DELETE'){
    return send(transact(()=>customerService.forgetGuestSession(db,user,sid,now)))
   }
-  if(path==='/v1/uploads/initiate'&&req.method==='POST'){
+  if((path==='/v1/uploads/initiate'||path==='/v1/uploads/init')&&req.method==='POST'){
    transact(tick)
    return send(customerService.initiateUpload(db,state,sid,b,open,now))
   }
-  if(path==='/v1/quotes'&&req.method==='POST'){
+  if(path==='/v1/uploads/complete'&&req.method==='POST'){
+   check(b.uploadId&&b.contentBase64,'uploadId and contentBase64 required.')
+   const buf=Buffer.from(String(b.contentBase64),'base64')
+   transact(tick)
+   const storeAsset=(bytes,shopId,sessId,pgCount)=>{
+    const aid=uid(),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv)
+    const enc=Buffer.concat([iv,cipher.update(bytes),cipher.final(),cipher.getAuthTag()])
+    objects.put(aid,enc)
+    state.assets[aid]={sid:sessId,shop:shopId,size:bytes.length,pages:pgCount,expires:now()+30*minute}
+    return aid
+   }
+   return send(await customerService.completeUpload(db,state,sid,b.uploadId,buf,parseFile,storeAsset,open,now).then(r=>transact(()=>r)))
+  }
+  if((path==='/v1/quotes'||path==='/v1/orders/quote')&&req.method==='POST'){
    transact(tick)
    return send(customerService.createOrderQuote(db,state,user,sid,b,quote,open,now))
   }
   if(path==='/v1/orders'&&req.method==='POST'){
    return send(transact(()=>{tick();return customerService.createOrderFromQuote(db,state,user,sid,b,quote,open,compatible,load,now)}))
   }
+  if(path==='/v1/orders/checkout'&&req.method==='POST'){
+   return send(transact(()=>{
+    tick()
+    const ord=customerService.createOrderFromQuote(db,state,user,sid,b,quote,open,compatible,load,now)
+    const pay=customerService.recordOrderPayment(db,state,user,sid,ord.id,b,open,compatible,now)
+    return {...ord,...pay,correlationId}
+   }))
+  }
   if((m=path.match(/^\/v1\/orders\/([^/]+)\/payment$/))&&req.method==='POST'){
    return send(transact(()=>{tick();return customerService.recordOrderPayment(db,state,user,sid,m[1],b,open,compatible,now)}))
+  }
+  if((m=path.match(/^\/v1\/orders\/([^/]+)\/status$/))&&req.method==='GET'){
+   transact(tick)
+   const tokenParam=req.headers['x-track-token']||url.searchParams.get('token')
+   if(tokenParam)return send(customerService.getOrderByTrackToken(db,state,String(tokenParam)))
+   const ord=state.orders.find(x=>x.id===m[1])
+   check(ord&&user.phone&&ord.sid===sid,'Scoped token or matching guest session required.',403)
+   return send(customerService.getOrderByTrackToken(db,state,ord.trackToken))
   }
   if((m=path.match(/^\/(?:v1\/)?track\/([^/]+)$/))&&req.method==='GET'){
    const tries=(attempts.get('trk:'+sid)||[]).filter(t=>t>now()-minute);check(tries.length<40,'Please wait a minute.',429);tries.push(now());attempts.set('trk:'+sid,tries)
@@ -839,7 +963,7 @@ const server=http.createServer(async(req,res)=>{
    adminService.requireAdmin(ctx,'devices:read')
    return send(adminService.listDevices(db,state,now))
   }
-  if((m=path.match(/^\/(?:v1\/)?admin\/devices\/([^/]+)\/commands$/))&&req.method==='POST'){
+  if((m=path.match(/^\/(?:v1\/)?admin\/(?:devices|agents)\/([^/]+)\/commands$/))&&req.method==='POST'){
    adminService.requireAdmin(ctx,'devices:write')
    return send(transact(()=>adminService.sendDeviceCommand(db,state,m[1],b,ctx,now)))
   }
@@ -885,7 +1009,7 @@ const server=http.createServer(async(req,res)=>{
    adminService.requireAdmin(ctx,'support:write')
    return send(transact(()=>adminService.updateSupportTicket(db,state,m[1],b,ctx,now)))
   }
-  if(path==='/v1/admin/infra'&&req.method==='GET'){
+  if((path==='/v1/admin/infra'||path==='/v1/admin/metrics')&&req.method==='GET'){
    adminService.requireAdmin(ctx,'infra:read')
    return send(adminService.getInfraHealth(db,state,objects,integrations,now))
   }
@@ -954,7 +1078,18 @@ const server=http.createServer(async(req,res)=>{
  const types={'/printer.webp':'image/webp','/app.js':'text/javascript','/style.css':'text/css','/logo.svg':'image/svg+xml','/press.svg':'image/svg+xml'}
  const file=Object.hasOwn(types,path)?path:'/index.html'
  send(fs.readFileSync('public'+file),types[file]||'text/html; charset=utf-8')
- }catch(e){res.statusCode=e.status||500;if(!e.status)console.error(e.message);send({error:e.status?e.message:'Unable to process request.'})}
+ }catch(e){
+  const codeMap={400:'VALIDATION_ERROR',401:'UNAUTHORIZED',402:'PAYMENT_REQUIRED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT',413:'PAYLOAD_TOO_LARGE',429:'RATE_LIMITED'}
+  res.statusCode=e.status||500
+  if(res.statusCode===429)res.setHeader('Retry-After','60')
+  if(!e.status)console.error(e.message)
+  send({
+   error:e.status?e.message:'Unable to process request.',
+   code:e.code||codeMap[res.statusCode]||'INTERNAL_ERROR',
+   correlationId,
+   ...(res.statusCode===429?{retryAfterSeconds:60}:{})
+  })
+ }
 })
 server.on('close',()=>{clearInterval(syncTimer);clearInterval(tickTimer)})
 server.listen(port,'127.0.0.1',()=>{
