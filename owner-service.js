@@ -457,23 +457,69 @@ function requestDiscretionaryRefund(db, state, shop, payload, actorCtx, nowFn = 
   const t = nowFn()
   const o = (state.orders || []).find(x => x.id === payload?.orderId && x.shop === shop.id)
   check(o && o.paid, 'Paid order not found.', 404)
-  check(o.status !== 'Refunded', 'Order already refunded.', 409)
   const reason = String(payload?.reason || '').trim()
   check(reason.length >= 3, 'Discretionary refund requires a reason.')
+
+  if (payload?.idempotencyKey) {
+    const dup = db.prepare('SELECT * FROM order_refunds WHERE idempotency_key=?').get(String(payload.idempotencyKey))
+    if (dup) {
+      return { deduplicated: true, refundId: dup.id, orderId: o.id, amountPaise: dup.amount_paise, feeDeductionPaise: 0, providerStatus: dup.provider_status, status: o.status }
+    }
+  }
+
+  const byId = new Map()
+  for (const r of db.prepare('SELECT id, amount_paise FROM order_refunds WHERE order_id=?').all(o.id)) byId.set(r.id, r.amount_paise)
+  for (const r of db.prepare('SELECT id, amount_paise FROM refunds WHERE order_id=?').all(o.id)) if (!byId.has(r.id)) byId.set(r.id, r.amount_paise)
+  const refundedSoFar = [...byId.values()].reduce((a, b) => a + b, 0)
+  const remaining = Math.max(0, o.amount - refundedSoFar)
+  check(o.status !== 'Refunded' && remaining > 0, 'Order already refunded.', 409)
+
+  const amountPaise = payload?.amountPaise !== undefined ? Number(payload.amountPaise) : remaining
+  check(Number.isSafeInteger(amountPaise) && amountPaise >= 100 && amountPaise <= remaining, 'Refund amount cannot exceed captured amount less previous refunds.')
+  const kind = ['eligible_auto', 'owner_discretionary', 'partial_quality'].includes(payload?.kind) ? payload.kind : 'owner_discretionary'
   const refId = 'ref_' + crypto.randomBytes(8).toString('hex')
+  const idemKey = String(payload?.idempotencyKey || refId)
+  const nextTotal = refundedSoFar + amountPaise
+  const nextOrderStatus = nextTotal >= o.amount ? 'Refunded' : 'PartiallyRefunded'
 
   return withTx(db, () => {
-    db.prepare('INSERT INTO refunds(id,order_id,shop_id,amount_paise,kind,reason,status,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(refId, o.id, shop.id, o.amount, 'owner_discretionary', reason, 'Recorded', actorCtx.actor, t)
-    o.status = 'Refunded'
+    db.prepare(`
+      INSERT INTO order_refunds(id,order_id,shop_id,amount_paise,fee_deduction_paise,kind,provider_status,idempotency_key,reason,actor,actor_role,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run(refId, o.id, shop.id, amountPaise, 0, kind, 'ProcessingLocal', idemKey, reason, actorCtx.actor, actorCtx.role, t, t)
+    db.prepare('INSERT OR IGNORE INTO refunds(id,order_id,shop_id,amount_paise,kind,reason,status,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(refId, o.id, shop.id, amountPaise, kind, reason, 'Recorded', actorCtx.actor, t)
+    db.prepare(`
+      INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run('ldg_' + refId, 'refund', 'debit', shop.id, o.id, null, amountPaise, 'INR', 'owner_refund', `order_refund:${o.id}:${refId}`, reason, t)
+    o.refundedPaise = nextTotal
+    o.status = nextOrderStatus
     o.reason = reason
-    delete o.code
+    if (nextOrderStatus === 'Refunded') delete o.code
     recordAudit(db, {
-      actor: actorCtx.actor, actorRole: actorCtx.role, action: 'shop.discretionary_refund',
-      targetType: 'order', targetId: o.id, reason, before: null, after: { refundId: refId, amountPaise: o.amount }, createdAt: t
+      actor: actorCtx.actor, actorRole: actorCtx.role, action: 'shop.' + kind,
+      targetType: 'order', targetId: o.id, reason, before: { refundedSoFar }, after: { refundId: refId, amountPaise, status: nextOrderStatus, feeDeductionPaise: 0 }, createdAt: t
     })
-    return { refundId: refId, orderId: o.id, status: 'Refunded' }
+    return {
+      deduplicated: false,
+      refundId: refId,
+      orderId: o.id,
+      amountPaise,
+      remainingRefundablePaise: Math.max(0, o.amount - nextTotal),
+      feeDeductionPaise: 0,
+      providerStatus: 'ProcessingLocal',
+      status: nextOrderStatus
+    }
   })
+}
+
+function listShopRefunds(db, state, shop) {
+  const rows = db.prepare('SELECT id,order_id,shop_id,amount_paise,fee_deduction_paise,kind,provider_status,reason,created_at FROM order_refunds WHERE shop_id=? ORDER BY created_at DESC LIMIT 100').all(shop.id)
+  const legacy = db.prepare('SELECT id,order_id,shop_id,amount_paise,kind,status,reason,created_at FROM refunds WHERE shop_id=? ORDER BY created_at DESC LIMIT 100').all(shop.id)
+  const seen = new Set(rows.map(r => r.id))
+  const combined = [...rows, ...legacy.filter(r => !seen.has(r.id)).map(r => ({ ...r, fee_deduction_paise: 0, provider_status: r.status }))]
+  return { shopId: shop.id, refunds: combined, readOnly: true }
 }
 
 function requestWithdrawal(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
@@ -532,6 +578,7 @@ module.exports = {
   setEmployeePermissions,
   revokeEmployee,
   requestDiscretionaryRefund,
+  listShopRefunds,
   requestWithdrawal,
   listWithdrawals
 }

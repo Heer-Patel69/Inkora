@@ -63,8 +63,19 @@ function erase(o){
  for(const g of o.groups)for(const f of g.files){
  objects.erase(f.id);delete state.assets[f.id]}
 }
-function cancel(o,reason){
+function cancel(o,reason,kind='eligible_auto'){
+ const wasPaid=!!o.paid&&o.status!=='Refunded'
  o.status=o.status==='Reserved'?'Released':'Refunded';o.reason=reason;delete o.code;erase(o)
+ if(wasPaid&&db.isOpen){
+  const t=now(),refId='ref_'+crypto.randomBytes(8).toString('hex')
+  db.prepare('INSERT OR IGNORE INTO order_refunds(id,order_id,shop_id,amount_paise,fee_deduction_paise,kind,provider_status,idempotency_key,reason,actor,actor_role,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+   .run(refId,o.id,o.shop,o.amount,0,kind,'ProcessingLocal','auto_cancel:'+o.id,reason,'system','system',t,t)
+  db.prepare('INSERT OR IGNORE INTO refunds(id,order_id,shop_id,amount_paise,kind,reason,status,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+   .run(refId,o.id,o.shop,o.amount,kind,reason,'Recorded','system',t)
+  db.prepare('INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+   .run('ldg_'+refId,'refund','debit',o.shop,o.id,null,o.amount,'INR','auto_refund','auto_cancel:'+o.id,reason,t)
+  o.refundedPaise=o.amount
+ }
 }
 function finishClaim(c){
  const o=state.orders.find(o=>o.id===c.id),g=o.groups[c.index],p=getShop(c.shop).printers[c.printer]
@@ -656,6 +667,10 @@ const server=http.createServer(async(req,res)=>{
      if(ev.sourcePaymentId&&['subscription.refunded','refund.processed','chargeback.created'].includes(ev.event)){
       partnerService.reverseCommissionForPayment(db,state,ev.sourcePaymentId,ev.reason||ev.event,now)
      }
+     if(ev.refundId&&['refund.processed','refund.failed'].includes(ev.event)){
+      const nextSt=ev.event==='refund.processed'?'Completed':'Failed'
+      db.prepare('UPDATE order_refunds SET provider_status=?, updated_at=? WHERE id=?').run(nextSt,now(),ev.refundId)
+     }
      const subRes=planService.reconcileWebhookPayment(db,state,ev,partnerService,agent,now)
      if(subRes)return {...out,...subRes}
     }
@@ -757,6 +772,32 @@ const server=http.createServer(async(req,res)=>{
   }
   if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db))
   if(path==='/v1/plans'&&req.method==='GET')return send(planService.getPublishedPlans(db))
+  if(path==='/v1/legal'||(m=path.match(/^\/v1\/legal\/([^/]+)$/))&&req.method==='GET'){
+   const settings=adminService.getSettings(db).current?.data||{}
+   const legalDocs=['terms','privacy','refunds','fulfilment','shop-agreement','subscription','partner-agreement','commission-payout','data-retention','shop-guide','faqs','grievance']
+   const meta={
+    version:'v1-2026-12-14',
+    effectiveDate:'2026-12-14',
+    languages:['en','hi','gu'],
+    draftNotice:'Draft policy pending legal counsel and translation review; no compliance claim is made as-is.',
+    disclosures:{
+     legalEntity:settings.legalEntity||'TBD (pending release gate)',
+     supportContact:settings.supportContact||'TBD (pending release gate)',
+     registeredAddress:'TBD (pending legal entity registration — not fabricated)',
+     grievanceOfficer:'TBD (pending release gate)',
+     gatewayBaseline:settings.gatewayBaselineNote||'2% + applicable GST (unverified estimate)',
+     platformPrintCommission:'₹0 (printing fees belong 100% to shop)',
+     voluntaryRefundFeeDeductionEnabled:false,
+     sixPercentPenaltyApproved:false
+    },
+    pages:legalDocs
+   }
+   if(m){
+    check(legalDocs.includes(m[1]),'Legal document page not found.',404)
+    return send({...meta,slug:m[1]})
+   }
+   return send(meta)
+  }
   if(path==='/v1/auth/me'&&req.method==='GET'){
    const ctx=adminService.resolveAdminContext(db,user,req)
    const sActor=ownerService.resolveShopActor(db,state,user)
@@ -916,6 +957,11 @@ const server=http.createServer(async(req,res)=>{
    const sActor=ownerService.requireShopActor(db,state,user,m[1])
    return send(transact(()=>ownerService.revokeEmployee(db,sActor.shop,m[2],b,sActor,now)))
   }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/refunds$/))&&req.method==='GET'){
+   transact(tick)
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.listShopRefunds(db,state,sActor.shop))
+  }
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/refunds\/request$/))&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,m[1])
    return send(transact(()=>ownerService.requestDiscretionaryRefund(db,state,sActor.shop,b,sActor,now)))
@@ -974,6 +1020,10 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/admin/finance'&&req.method==='GET'){
    adminService.requireAdmin(ctx,'finance:read')
    return send(adminService.listFinance(db,state,url.searchParams,integrations))
+  }
+  if(path==='/v1/admin/finance/reconcile'&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'finance:write')
+   return send(transact(()=>adminService.runDailyReconciliation(db,state,b,ctx,now)))
   }
   if((m=path.match(/^\/(?:v1\/)?admin\/payouts\/([^/]+)\/approve$/))&&req.method==='POST'){
    adminService.requireAdmin(ctx,'finance:write')

@@ -449,6 +449,13 @@ function retryOrderGroup(db, state, orderId, payload, ctx, nowFn = Date.now) {
   return { orderId: o.id, groupIndex: index, status: o.status }
 }
 
+function sumUniqueRefunds(db, orderId) {
+  const byId = new Map()
+  for (const r of db.prepare('SELECT id, amount_paise FROM order_refunds WHERE order_id=?').all(orderId)) byId.set(r.id, r.amount_paise)
+  for (const r of db.prepare('SELECT id, amount_paise FROM refunds WHERE order_id=?').all(orderId)) if (!byId.has(r.id)) byId.set(r.id, r.amount_paise)
+  return [...byId.values()].reduce((a, b) => a + b, 0)
+}
+
 function refundOrder(db, state, orderId, payload, ctx, nowFn = Date.now) {
   const t = nowFn()
   const o = (state.orders || []).find(x => x.id === orderId)
@@ -456,30 +463,67 @@ function refundOrder(db, state, orderId, payload, ctx, nowFn = Date.now) {
   const reason = String(payload?.reason || '').trim()
   check(reason.length >= 3, 'Refund requires an explicit reason.')
   check(o.paid, 'Unpaid orders cannot be refunded.')
-  check(o.status !== 'Refunded', 'Order is already refunded.', 409)
-  const existing = db.prepare('SELECT 1 FROM refunds WHERE order_id=?').get(o.id)
-  check(!existing, 'Duplicate refund blocked.', 409)
 
-  const kind = ['eligible_auto', 'owner_discretionary', 'fault_full'].includes(payload?.kind) ? payload.kind : 'fault_full'
+  if (payload?.idempotencyKey) {
+    const dup = db.prepare('SELECT * FROM order_refunds WHERE idempotency_key=?').get(String(payload.idempotencyKey))
+    if (dup) {
+      return {
+        deduplicated: true,
+        refundId: dup.id,
+        orderId: o.id,
+        amountPaise: dup.amount_paise,
+        feeDeductionPaise: dup.fee_deduction_paise,
+        providerStatus: dup.provider_status,
+        status: o.status
+      }
+    }
+  }
+
+  const refundedSoFar = sumUniqueRefunds(db, o.id)
+  const remaining = Math.max(0, o.amount - refundedSoFar)
+  check(o.status !== 'Refunded' && remaining > 0, 'Order is already refunded.', 409)
+
+  const amountPaise = payload?.amountPaise !== undefined ? Number(payload.amountPaise) : remaining
+  check(Number.isSafeInteger(amountPaise) && amountPaise >= 100 && amountPaise <= remaining, 'Refund amount cannot exceed captured amount less previous refunds.')
+
+  const kind = ['eligible_auto', 'owner_discretionary', 'partial_quality', 'fault_full'].includes(payload?.kind) ? payload.kind : 'fault_full'
   const refId = 'ref_' + crypto.randomBytes(8).toString('hex')
-  const before = { status: o.status, amount: o.amount }
+  const idemKey = String(payload?.idempotencyKey || refId)
+  const providerStatus = payload?.providerStatus || 'ProcessingLocal'
+  const newTotalRefunded = refundedSoFar + amountPaise
+  const nextOrderStatus = newTotalRefunded >= o.amount ? 'Refunded' : 'PartiallyRefunded'
+  const before = { status: o.status, amount: o.amount, refundedSoFar }
 
   return withTx(db, () => {
-    db.prepare('INSERT INTO refunds(id,order_id,shop_id,amount_paise,kind,reason,status,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(refId, o.id, o.shop, o.amount, kind, reason, 'Recorded', ctx.actor, t)
+    db.prepare(`
+      INSERT INTO order_refunds(id,order_id,shop_id,amount_paise,fee_deduction_paise,kind,provider_status,idempotency_key,reason,actor,actor_role,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run(refId, o.id, o.shop, amountPaise, 0, kind, providerStatus, idemKey, reason, ctx.actor, ctx.role || 'admin', t, t)
+    db.prepare('INSERT OR IGNORE INTO refunds(id,order_id,shop_id,amount_paise,kind,reason,status,actor,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(refId, o.id, o.shop, amountPaise, kind, reason, 'Recorded', ctx.actor, t)
     db.prepare(`
       INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-    `).run('ldg_' + refId, 'refund', 'debit', o.shop, o.id, null, o.amount, 'INR', 'admin_refund', `order_refund:${o.id}`, reason, t)
-    o.status = 'Refunded'
+    `).run('ldg_' + refId, 'refund', 'debit', o.shop, o.id, null, amountPaise, 'INR', 'admin_refund', `order_refund:${o.id}:${refId}`, reason, t)
+    o.refundedPaise = newTotalRefunded
+    o.status = nextOrderStatus
     o.reason = reason
-    delete o.code
+    if (nextOrderStatus === 'Refunded') delete o.code
     recordAudit(db, {
       actor: ctx.actor, actorRole: ctx.role, action: 'order.refund',
       targetType: 'order', targetId: o.id, reason, requestId: ctx.requestId,
-      before, after: { status: 'Refunded', refundId: refId, kind }, createdAt: t
+      before, after: { status: nextOrderStatus, refundId: refId, kind, amountPaise, feeDeductionPaise: 0 }, createdAt: t
     })
-    return { refundId: refId, orderId: o.id, amountPaise: o.amount, status: 'Refunded' }
+    return {
+      deduplicated: false,
+      refundId: refId,
+      orderId: o.id,
+      amountPaise,
+      remainingRefundablePaise: Math.max(0, o.amount - newTotalRefunded),
+      feeDeductionPaise: 0,
+      providerStatus,
+      status: nextOrderStatus
+    }
   })
 }
 
@@ -564,6 +608,8 @@ function listFinance(db, state, query, integrations) {
   const settlements = db.prepare('SELECT * FROM settlements ORDER BY created_at DESC LIMIT 100').all()
   const payoutRequests = db.prepare('SELECT pr.*, p.name AS partner_name, p.email AS partner_email FROM payout_requests pr LEFT JOIN partners p ON p.id=pr.partner_id ORDER BY pr.created_at DESC LIMIT 100').all()
   const refunds = db.prepare('SELECT * FROM refunds ORDER BY created_at DESC LIMIT 100').all()
+  const orderRefunds = db.prepare('SELECT * FROM order_refunds ORDER BY created_at DESC LIMIT 100').all()
+  const reconciliations = db.prepare('SELECT * FROM provider_reconciliations ORDER BY created_at DESC LIMIT 20').all()
   const totals = { shopGmvPaise: 0, inkoraSubscriptionPaise: 0, refundsPaise: 0, payoutApprovedPaise: 0 }
   for (const e of ledger) {
     if (e.kind === 'shop_gmv') totals.shopGmvPaise += e.amount_paise
@@ -574,12 +620,57 @@ function listFinance(db, state, query, integrations) {
   return {
     window: { from, to, fromIST: formatIST(from), toIST: formatIST(to) },
     totals,
+    separation: {
+      shopPrintCollectionsNote: 'Printing fees belong to shop; Inkora transaction commission is ₹0.',
+      gatewayBaselineNote: '2% + applicable GST baseline only; Route & payout fees pending verified agreement.',
+      voluntaryFeeDeductionEnabled: false,
+      sixPercentPenaltyApproved: false
+    },
     providerSwitches: { razorpay: integrations.switches.razorpay, payouts: integrations.switches.payouts },
     ledger,
     settlements,
     payoutRequests,
-    refunds
+    refunds,
+    orderRefunds,
+    reconciliations
   }
+}
+
+function runDailyReconciliation(db, state, payload, ctx, nowFn = Date.now) {
+  syncShopBillingToLedger(db, state)
+  const t = nowFn()
+  const runDateUtc = new Date(t).toISOString().slice(0, 10)
+  const ledgerCap = db.prepare("SELECT COALESCE(SUM(amount_paise),0) AS s FROM ledger_entries WHERE direction='credit'").get().s
+  const ledgerRef = db.prepare("SELECT COALESCE(SUM(amount_paise),0) AS s FROM ledger_entries WHERE kind='refund'").get().s
+  const paidPayouts = db.prepare("SELECT COALESCE(SUM(amount_paise),0) AS s FROM payout_requests WHERE status='Paid'").get().s
+  const pendingPayReconcile = db.prepare("SELECT id, shop_id, amount_paise, reason FROM payments WHERE status='NeedsReconciliation'").all()
+  const unknownPayouts = db.prepare("SELECT id, partner_id, amount_paise FROM payout_requests WHERE status='UnknownPendingReconcile'").all()
+
+  const reportedCap = payload?.providerCapturedPaise !== undefined ? Number(payload.providerCapturedPaise) : ledgerCap
+  const reportedRef = payload?.providerRefundedPaise !== undefined ? Number(payload.providerRefundedPaise) : ledgerRef
+  check(Number.isFinite(reportedCap) && Number.isFinite(reportedRef), 'Invalid provider totals.')
+
+  const diffCap = reportedCap - ledgerCap
+  const diffRef = reportedRef - ledgerRef
+  const discrepancyPaise = Math.abs(diffCap) + Math.abs(diffRef)
+  const items = [
+    ...(diffCap !== 0 ? [{ type: 'capture_mismatch', deltaPaise: diffCap }] : []),
+    ...(diffRef !== 0 ? [{ type: 'refund_mismatch', deltaPaise: diffRef }] : []),
+    ...pendingPayReconcile.map(p => ({ type: 'late_quote_capture', id: p.id, shopId: p.shop_id, amountPaise: p.amount_paise })),
+    ...unknownPayouts.map(p => ({ type: 'unknown_payout_reconcile', id: p.id, partnerId: p.partner_id, amountPaise: p.amount_paise }))
+  ]
+  const status = items.length ? 'AlertDiscrepancy' : 'Balanced'
+  const recId = 'rec_' + crypto.randomBytes(8).toString('hex')
+  db.prepare(`
+    INSERT INTO provider_reconciliations(id,run_date_utc,source,captured_paise,refunded_paise,payout_paise,discrepancy_paise,discrepancies_json,status,actor,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)
+  `).run(recId, runDateUtc, String(payload?.source || 'daily_batch'), ledgerCap, ledgerRef, paidPayouts, discrepancyPaise, JSON.stringify(items), status, ctx.actor, t)
+  recordAudit(db, {
+    actor: ctx.actor, actorRole: ctx.role, action: 'finance.daily_reconciliation',
+    targetType: 'reconciliation', targetId: recId, reason: String(payload?.reason || 'Daily settlement check'),
+    requestId: ctx.requestId, after: { status, discrepancyPaise, alertCount: items.length }, createdAt: t
+  })
+  return { id: recId, runDateUtc, status, capturedPaise: ledgerCap, refundedPaise: ledgerRef, payoutPaise: paidPayouts, discrepancyPaise, alerts: items }
 }
 
 function approvePayout(db, payoutId, payload, ctx, integrations, nowFn = Date.now) {
@@ -952,6 +1043,7 @@ module.exports = {
   sendDeviceCommand,
   listPrinters,
   listFinance,
+  runDailyReconciliation,
   approvePayout,
   processWebhook,
   listPartners,

@@ -212,10 +212,8 @@ function render(){
  else if(route==='merchant')merchant()
  else if(route==='admin')admin(id)
  else if(route==='help')main.innerHTML=helpPage()+mobileDock()
- else if(route==='legal'){
- main.classList.add('narrow')
- main.innerHTML=box('How printing works','<p>Choose a shop, add your files and review your A4 print settings. Use Custom for individual colour pages. Each group can hold up to 100 MB.</p><p>After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.</p>'+link('/orders','My orders & support','outline'))+box('Pickup, cancellation & privacy','<p>Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.</p><p>This local demo uses test data. Draft files expire in 30 minutes. Reserved files are deleted on cancellation, expiry or simulated completion while the server runs. Order and account records remain on this computer. No real transactions or physical printing.</p>')
- }else missing()
+ else if(route==='legal')main.innerHTML=legalPage(id)
+ else missing()
  if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout)
  document.title='InkOra · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
 }
@@ -223,6 +221,7 @@ async function action(a){
  const [key,i,j]=a.split(':')
  if(await handleAdminAction(key,i,j))return
  if(await handlePartnerAction(key,i,j))return
+ if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:'v1-2026-12-14',accepted:true});return toast('Policy acceptance recorded')}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
  if(key==='agentCode'){

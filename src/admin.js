@@ -239,13 +239,22 @@ function saPrintersHtml(p){
 }
 
 function saFinanceHtml(p){
- return box('Finance & immutable ledger',`
+ const sep=p.separation||{}
+ return box('Finance, reconciliation & immutable ledger',`
+ <p><small>${esc(sep.shopPrintCollectionsNote||'Printing fees belong 100% to shop.')} · ${esc(sep.gatewayBaselineNote||'')} · Voluntary fee deduction: ${sep.voluntaryFeeDeductionEnabled?'On':'Off'} · 6% penalty: ${sep.sixPercentPenaltyApproved?'On':'Not approved'}</small></p>
  <div class="saKpis">
   <div class="saKpi"><small>Shop GMV (belongs to shops)</small><strong>${money(p.totals.shopGmvPaise)}</strong></div>
   <div class="saKpi"><small>Inkora subscription income</small><strong>${money(p.totals.inkoraSubscriptionPaise)}</strong></div>
-  <div class="saKpi"><small>Refunds</small><strong>${money(p.totals.refundsPaise)}</strong></div>
+  <div class="saKpi"><small>Refunds (orders/partial)</small><strong>${money(p.totals.refundsPaise)}</strong></div>
   <div class="saKpi"><small>Provider switches</small><strong>${p.providerSwitches.razorpay?'Live/Test':'Off'} / ${p.providerSwitches.payouts?'Payouts On':'Payouts Off'}</strong></div>
  </div>
+ ${saHasPerm('finance:write')?`<h3>Run daily settlement reconciliation</h3>${form('saReconcileForm',field('Audit note','reason','Daily provider check','required minlength="3"'),'Run reconciliation')}`:''}
+ <h3>Recent reconciliations (${(p.reconciliations||[]).length})</h3>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>Date (UTC)</th><th>Captured</th><th>Refunded</th><th>Payouts</th><th>Discrepancy</th><th>Status</th></tr></thead><tbody>
+ ${(p.reconciliations||[]).slice(0,10).map(r=>`<tr><td>${esc(r.run_date_utc)}</td><td>${money(r.captured_paise)}</td><td>${money(r.refunded_paise)}</td><td>${money(r.payout_paise)}</td><td>${money(r.discrepancy_paise)}</td><td>${esc(r.status)}</td></tr>`).join('')||'<tr><td colspan="6">No reconciliations run yet.</td></tr>'}</tbody></table></div>
+ <h3>Order refunds &amp; partial adjustments (${(p.orderRefunds||[]).length})</h3>
+ <div class="saTableWrap"><table class="saTable"><thead><tr><th>Refund ID</th><th>Order</th><th>Kind</th><th>Amount</th><th>Fee Deduct</th><th>Provider Status</th></tr></thead><tbody>
+ ${(p.orderRefunds||[]).slice(0,20).map(r=>`<tr><td><small>${esc(r.id)}</small></td><td>${esc(r.order_id)}</td><td>${esc(r.kind)}</td><td>${money(r.amount_paise)}</td><td>${money(r.fee_deduction_paise)}</td><td>${esc(r.provider_status)}</td></tr>`).join('')||'<tr><td colspan="6">No order refunds yet.</td></tr>'}</tbody></table></div>
  <h3>Partner payout requests (${(p.payoutRequests||[]).length})</h3>
  <div class="saTableWrap"><table class="saTable"><thead><tr><th>ID</th><th>Partner</th><th>Amount</th><th>Mode</th><th>Status</th><th>Action</th></tr></thead><tbody>
  ${(p.payoutRequests||[]).slice(0,25).map(pr=>`<tr><td><small>${esc(pr.id)}</small></td><td>${esc(pr.partner_name||pr.partner_id)}</td><td>${money(pr.amount_paise)}</td><td>${esc(pr.mode)}</td><td>${esc(pr.status)}</td><td class="actions">${saHasPerm('finance:write')&&['PendingApproval','PendingProvider','UnknownPendingReconcile'].includes(pr.status)?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner payout requests yet.</td></tr>'}</tbody></table></div>
@@ -475,6 +484,7 @@ async function handleAdminSubmit(key,b,f){
  if(key==='saInviteStaff'){await v1Send('/v1/admin/team','POST',{name:b.name,email:b.email,role:b.role,passcode:b.passcode,reason:b.reason});await saRefresh(true);toast('Staff invited');return true}
  if(key==='saRevokeForm'){await v1Send('/v1/admin/team/'+encodeURIComponent(b.id)+'/revoke','POST',{reason:b.reason});dialog.close();await saRefresh(true);toast('Revoked');return true}
  if(key==='saSaveSettings'){await v1Send('/v1/admin/settings','POST',{data:{trialDays:+b.trialDays,graceDays:+b.graceDays,partnerHoldDays:+b.partnerHoldDays,supportContact:b.supportContact},reason:b.reason});await saRefresh(true);toast('Settings published');return true}
+ if(key==='saReconcileForm'){const res=await v1Send('/v1/admin/finance/reconcile','POST',{reason:b.reason});await saRefresh(true);toast('Reconciliation: '+res.status);return true}
  return false
 }
 for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કરો|एजेंट डाउनलोड करें','Team|ટીમ|टीम','Staff team sign in|સ્ટાફ સાઇન ઇન|स्टाफ साइन इन','Forget saved details|સાચવેલી વિગતો ભૂંસો|सहेजे गए विवरण हटाएँ','Copy tracking link|ટ્રેકિંગ લિંક કૉપિ કરો|ट्रैकिंग लिंक कॉपी करें']){

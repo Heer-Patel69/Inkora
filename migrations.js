@@ -826,6 +826,44 @@ const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_commission_events_partner ON commission_events(partner_id, status, release_at);
       `)
     }
+  },
+  {
+    version: 8,
+    name: '008_payment_settlement_reconciliation',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS order_refunds (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          fee_deduction_paise INTEGER NOT NULL DEFAULT 0,
+          kind TEXT NOT NULL,
+          provider_status TEXT NOT NULL,
+          idempotency_key TEXT UNIQUE NOT NULL,
+          reason TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS provider_reconciliations (
+          id TEXT PRIMARY KEY,
+          run_date_utc TEXT NOT NULL,
+          source TEXT NOT NULL,
+          captured_paise INTEGER NOT NULL DEFAULT 0,
+          refunded_paise INTEGER NOT NULL DEFAULT 0,
+          payout_paise INTEGER NOT NULL DEFAULT 0,
+          discrepancy_paise INTEGER NOT NULL DEFAULT 0,
+          discrepancies_json TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_order_refunds_order ON order_refunds(order_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_order_refunds_shop ON order_refunds(shop_id, created_at);
+      `)
+    }
   }
 ]
 
