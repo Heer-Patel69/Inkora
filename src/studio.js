@@ -47,8 +47,8 @@ function quote(){
  $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')}</p>
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
  ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
- ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Demo checkout only. No money will be charged.</small>`:''}
- ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
+ ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Demo checkout only. No money will be charged. By continuing you agree to ${link('/legal','pickup, 15-min timeout & temporary file rules')}.</small>`:''}
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
  if(deal){deal=null;couponText='';quote();return}
@@ -57,7 +57,7 @@ async function applyPromo(){
  deal=await api('estimate',requestBody());quote()
 }
 function studio(id){
- if(!path.startsWith('/shop/')){
+ if(!path.startsWith('/shop/')&&!path.startsWith('/s/')){
  shopPreference=id
  modal('Choose a shop','<div class="stack">'+shops.filter(x=>x.online).map(s=>btn('pick:'+s.id,esc(s.name)+' · '+money(s.bw)+tr('/page'))).join('')+btn('browse','All shops','dark')+'</div>')
  return

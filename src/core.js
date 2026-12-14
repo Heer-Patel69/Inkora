@@ -122,7 +122,7 @@ function orders(id){
  ${timeline(o)}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
  ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
  ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
- ${adjustments(o)}<hr>${row('Total',money(o.amount))}${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}
+ ${adjustments(o)}<hr>${row('Total',money(o.amount))}<div class="actions">${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}${o.trackToken?btn('copyTrack:'+o.trackToken,'Copy tracking link','outline'):''}</div>
  ${reserved?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
  ${reserved||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
  ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)
@@ -189,6 +189,7 @@ function render(){
  if(!route||route==='shops')home()
  else if(route==='shop'||route==='s')builder(shop(id))
  else if(route==='orders')orders(id)
+ else if(route==='track')trackView(id)
  else if(route==='login'){afterLogin=null;main.innerHTML=access(id==='owner'||id==='register',id==='register',true,id==='employee')}
  else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
  else if(route==='plans')main.innerHTML=plans()

@@ -507,6 +507,80 @@ const MIGRATIONS = [
         );
       `)
     }
+  },
+  {
+    version: 4,
+    name: '004_cw_guest_ordering',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS guest_sessions (
+          id TEXT PRIMARY KEY,
+          sid TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          mobile_unverified TEXT NOT NULL,
+          consent_at INTEGER NOT NULL,
+          forgotten_at INTEGER,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS upload_sessions (
+          id TEXT PRIMARY KEY,
+          sid TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          asset_id TEXT,
+          filename TEXT,
+          mime TEXT,
+          size_bytes INTEGER,
+          sha256 TEXT,
+          pages INTEGER,
+          status TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS order_quotes (
+          id TEXT PRIMARY KEY,
+          sid TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          rate_version INTEGER NOT NULL,
+          payload_json TEXT NOT NULL,
+          subtotal_paise INTEGER NOT NULL,
+          fee_paise INTEGER NOT NULL,
+          discount_paise INTEGER NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          policy_version TEXT NOT NULL,
+          status TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS payment_attempts (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          idempotency_key TEXT UNIQUE NOT NULL,
+          provider TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          error_reason TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS order_issues (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          description TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS policy_acceptances (
+          id TEXT PRIMARY KEY,
+          sid TEXT NOT NULL,
+          order_id TEXT,
+          policy_version TEXT NOT NULL,
+          accepted_at INTEGER NOT NULL
+        );
+      `)
+    }
   }
 ]
 

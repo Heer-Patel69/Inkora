@@ -671,8 +671,8 @@ function quote(){
  $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')}</p>
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
  ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
- ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Demo checkout only. No money will be charged.</small>`:''}
- ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
+ ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Demo checkout only. No money will be charged. By continuing you agree to ${link('/legal','pickup, 15-min timeout & temporary file rules')}.</small>`:''}
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
  if(deal){deal=null;couponText='';quote();return}
@@ -681,7 +681,7 @@ async function applyPromo(){
  deal=await api('estimate',requestBody());quote()
 }
 function studio(id){
- if(!path.startsWith('/shop/')){
+ if(!path.startsWith('/shop/')&&!path.startsWith('/s/')){
  shopPreference=id
  modal('Choose a shop','<div class="stack">'+shops.filter(x=>x.online).map(s=>btn('pick:'+s.id,esc(s.name)+' · '+money(s.bw)+tr('/page'))).join('')+btn('browse','All shops','dark')+'</div>')
  return
@@ -882,7 +882,7 @@ function access(merchant,reg,allowSwitch,emp=false){
  const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode','','maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"'):''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
  return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant||emp?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant||emp?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
  ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
- <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Orders are private to this browser session. No OTP required.</small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue'):form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
+ <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Orders are private to this browser session. No OTP required.</small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
  ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain')+btn('access:employee','Employee login','plain')+'</div>':''}</div></div>`
 }
 function login(merchant=false,next,reg=false,emp=false){
@@ -1694,6 +1694,25 @@ function downloadAgentPage(){
  </section>`
 }
 
+function trackView(token){
+ main.classList.add('narrow')
+ if(!token){main.innerHTML=box('Track order','<p>Open the signed tracking link from your order confirmation.</p>'+link('/orders','My orders','dark'));return}
+ main.innerHTML=box('Track order','<p>Loading live status…</p>')
+ v1Get('/v1/track/'+encodeURIComponent(token)).then(o=>{
+  if(!location.pathname.startsWith('/track/'))return
+  main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(tr('Order')+' #'+esc(o.id),`
+   ${timeline(o)}${row(esc(o.shopName),status(o.status))}<p>${esc(o.shopAddress)} · ${esc(o.shopPin)}</p>
+   ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.copies+'×',money(g.amount))).join('')}
+   <hr>${row('Total',money(o.amount))}
+   ${o.code?`<div class="code">Pickup code <strong>${esc(o.code)}</strong></div>`:''}
+   ${['Reserved','Queued'].includes(o.status)?btn('trackCancel:'+token,'Cancel before printing'):''}
+   <h3>Report print or quality issue</h3>
+   ${form('trackIssue','<input type="hidden" name="token" value="'+esc(token)+'">'+select('kind',['quality_reprint','partial_failure','pickup_help','refund_inquiry'],'quality_reprint')+field('Details','description','','required minlength="4" maxlength="1000"'),'Submit issue')}
+   ${o.issues?.length?'<h4>Reported issues</h4>'+o.issues.map(x=>row(esc(x.kind)+' · '+esc(x.status),esc(x.description))).join(''):''}
+  `)
+ }).catch(e=>{if(location.pathname.startsWith('/track/'))main.innerHTML=box('Track order','<p>'+esc(e.message)+'</p>'+link('/','Find shops','dark'))})
+}
+
 function teamPanel(s){
  const t=data.team||{members:[],invites:[]}
  if(data.shopRole==='employee')return box('Team','<p>Only the shop owner can manage team invitations and permissions.</p>')
@@ -1711,6 +1730,9 @@ function teamPanel(s){
 
 async function handleAdminAction(key,i,j){
  if(key==='copyPairCode'&&lastPairCode){await navigator.clipboard?.writeText(lastPairCode.code);toast('Pairing code copied');return true}
+ if(key==='copyTrack'){await navigator.clipboard?.writeText(location.origin+'/track/'+i);toast('Tracking link copied');return true}
+ if(key==='forgetGuest'){if(typeof localStorage!=='undefined')localStorage.removeItem('inkGuest');await fetch('/v1/guest-sessions',{method:'DELETE',headers:{'X-InkOra':'1'}});await sync();if(dialog.open)dialog.close();render();toast('Saved guest details cleared');return true}
+ if(key==='trackCancel'){await v1Send('/v1/track/'+encodeURIComponent(i)+'/cancel','POST',{});trackView(i);toast('Cancelled');return true}
  if(key==='empReport'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/permissions','POST',{reportsView:j==='1'});await sync();merchant();toast('Updated');return true}
  if(key==='empRevoke'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/revoke','POST',{reason:'Revoked in dashboard'});await sync();merchant();toast('Employee revoked');return true}
  if(key==='markOffCash'||key==='markOffUpi'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/offline-sales/'+encodeURIComponent(i)+'/mark-paid','POST',{paymentMethod:key==='markOffCash'?'Cash':'UPI'});await sync();merchant();toast('Marked paid');return true}
@@ -1771,6 +1793,7 @@ async function handleAdminAction(key,i,j){
 }
 
 async function handleAdminSubmit(key,b,f){
+ if(key==='trackIssue'){await v1Send('/v1/track/'+encodeURIComponent(b.token)+'/issue','POST',{kind:b.kind,description:b.description});trackView(b.token);toast('Issue submitted');return true}
  if(key==='staffLogin'){await api('staffLogin',b);dialog.close();await sync();render();toast('Signed in');return true}
  if(key==='acceptInvite'){await api('acceptInvite',b);dialog.close();await sync();go('/merchant');toast('Joined shop team');return true}
  if(key==='inviteEmp'){const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/invite','POST',{name:b.name,email:b.email,reportsView:!!b.reportsView});await sync();merchant();modal('Employee invite token','<p>Share this single-use invite token with <b>'+esc(res.email)+'</b> to sign in under Owner → Employee login:</p><div class="code"><strong>'+esc(res.inviteToken)+'</strong></div>');return true}
@@ -1806,7 +1829,7 @@ async function handleAdminSubmit(key,b,f){
  if(key==='saSaveSettings'){await v1Send('/v1/admin/settings','POST',{data:{trialDays:+b.trialDays,graceDays:+b.graceDays,partnerHoldDays:+b.partnerHoldDays,supportContact:b.supportContact},reason:b.reason});await saRefresh(true);toast('Settings published');return true}
  return false
 }
-for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કરો|एजेंट डाउनलोड करें','Team|ટીમ|टीम','Staff team sign in|સ્ટાફ સાઇન ઇન|स्टाफ साइन इन']){
+for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કરો|एजेंट डाउनलोड करें','Team|ટીમ|टीम','Staff team sign in|સ્ટાફ સાઇન ઇન|स्टाफ साइन इन','Forget saved details|સાચવેલી વિગતો ભૂંસો|सहेजे गए विवरण हटाएँ','Copy tracking link|ટ્રેકિંગ લિંક કૉપિ કરો|ट्रैकिंग लिंक कॉपी करें']){
  const [k,...v]=row.split('|');dictionary.set(k,v)
 }
 
@@ -1934,7 +1957,7 @@ function orders(id){
  ${timeline(o)}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
  ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
  ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
- ${adjustments(o)}<hr>${row('Total',money(o.amount))}${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}
+ ${adjustments(o)}<hr>${row('Total',money(o.amount))}<div class="actions">${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}${o.trackToken?btn('copyTrack:'+o.trackToken,'Copy tracking link','outline'):''}</div>
  ${reserved?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
  ${reserved||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
  ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)
@@ -2001,6 +2024,7 @@ function render(){
  if(!route||route==='shops')home()
  else if(route==='shop'||route==='s')builder(shop(id))
  else if(route==='orders')orders(id)
+ else if(route==='track')trackView(id)
  else if(route==='login'){afterLogin=null;main.innerHTML=access(id==='owner'||id==='register',id==='register',true,id==='employee')}
  else if(route==='partners'){main.innerHTML=partnerPage();setupJourney()}
  else if(route==='plans')main.innerHTML=plans()

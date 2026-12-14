@@ -326,6 +326,25 @@ function downloadAgentPage(){
  </section>`
 }
 
+function trackView(token){
+ main.classList.add('narrow')
+ if(!token){main.innerHTML=box('Track order','<p>Open the signed tracking link from your order confirmation.</p>'+link('/orders','My orders','dark'));return}
+ main.innerHTML=box('Track order','<p>Loading live status…</p>')
+ v1Get('/v1/track/'+encodeURIComponent(token)).then(o=>{
+  if(!location.pathname.startsWith('/track/'))return
+  main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(tr('Order')+' #'+esc(o.id),`
+   ${timeline(o)}${row(esc(o.shopName),status(o.status))}<p>${esc(o.shopAddress)} · ${esc(o.shopPin)}</p>
+   ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.copies+'×',money(g.amount))).join('')}
+   <hr>${row('Total',money(o.amount))}
+   ${o.code?`<div class="code">Pickup code <strong>${esc(o.code)}</strong></div>`:''}
+   ${['Reserved','Queued'].includes(o.status)?btn('trackCancel:'+token,'Cancel before printing'):''}
+   <h3>Report print or quality issue</h3>
+   ${form('trackIssue','<input type="hidden" name="token" value="'+esc(token)+'">'+select('kind',['quality_reprint','partial_failure','pickup_help','refund_inquiry'],'quality_reprint')+field('Details','description','','required minlength="4" maxlength="1000"'),'Submit issue')}
+   ${o.issues?.length?'<h4>Reported issues</h4>'+o.issues.map(x=>row(esc(x.kind)+' · '+esc(x.status),esc(x.description))).join(''):''}
+  `)
+ }).catch(e=>{if(location.pathname.startsWith('/track/'))main.innerHTML=box('Track order','<p>'+esc(e.message)+'</p>'+link('/','Find shops','dark'))})
+}
+
 function teamPanel(s){
  const t=data.team||{members:[],invites:[]}
  if(data.shopRole==='employee')return box('Team','<p>Only the shop owner can manage team invitations and permissions.</p>')
@@ -343,6 +362,9 @@ function teamPanel(s){
 
 async function handleAdminAction(key,i,j){
  if(key==='copyPairCode'&&lastPairCode){await navigator.clipboard?.writeText(lastPairCode.code);toast('Pairing code copied');return true}
+ if(key==='copyTrack'){await navigator.clipboard?.writeText(location.origin+'/track/'+i);toast('Tracking link copied');return true}
+ if(key==='forgetGuest'){if(typeof localStorage!=='undefined')localStorage.removeItem('inkGuest');await fetch('/v1/guest-sessions',{method:'DELETE',headers:{'X-InkOra':'1'}});await sync();if(dialog.open)dialog.close();render();toast('Saved guest details cleared');return true}
+ if(key==='trackCancel'){await v1Send('/v1/track/'+encodeURIComponent(i)+'/cancel','POST',{});trackView(i);toast('Cancelled');return true}
  if(key==='empReport'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/permissions','POST',{reportsView:j==='1'});await sync();merchant();toast('Updated');return true}
  if(key==='empRevoke'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/revoke','POST',{reason:'Revoked in dashboard'});await sync();merchant();toast('Employee revoked');return true}
  if(key==='markOffCash'||key==='markOffUpi'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/offline-sales/'+encodeURIComponent(i)+'/mark-paid','POST',{paymentMethod:key==='markOffCash'?'Cash':'UPI'});await sync();merchant();toast('Marked paid');return true}
@@ -403,6 +425,7 @@ async function handleAdminAction(key,i,j){
 }
 
 async function handleAdminSubmit(key,b,f){
+ if(key==='trackIssue'){await v1Send('/v1/track/'+encodeURIComponent(b.token)+'/issue','POST',{kind:b.kind,description:b.description});trackView(b.token);toast('Issue submitted');return true}
  if(key==='staffLogin'){await api('staffLogin',b);dialog.close();await sync();render();toast('Signed in');return true}
  if(key==='acceptInvite'){await api('acceptInvite',b);dialog.close();await sync();go('/merchant');toast('Joined shop team');return true}
  if(key==='inviteEmp'){const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/invite','POST',{name:b.name,email:b.email,reportsView:!!b.reportsView});await sync();merchant();modal('Employee invite token','<p>Share this single-use invite token with <b>'+esc(res.email)+'</b> to sign in under Owner → Employee login:</p><div class="code"><strong>'+esc(res.inviteToken)+'</strong></div>');return true}
@@ -438,6 +461,6 @@ async function handleAdminSubmit(key,b,f){
  if(key==='saSaveSettings'){await v1Send('/v1/admin/settings','POST',{data:{trialDays:+b.trialDays,graceDays:+b.graceDays,partnerHoldDays:+b.partnerHoldDays,supportContact:b.supportContact},reason:b.reason});await saRefresh(true);toast('Settings published');return true}
  return false
 }
-for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કરો|एजेंट डाउनलोड करें','Team|ટીમ|टीम','Staff team sign in|સ્ટાફ સાઇન ઇન|स्टाफ साइन इन']){
+for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કરો|एजेंट डाउनलोड करें','Team|ટીમ|टीम','Staff team sign in|સ્ટાફ સાઇન ઇન|स्टाफ साइन इन','Forget saved details|સાચવેલી વિગતો ભૂંસો|सहेजे गए विवरण हटाएँ','Copy tracking link|ટ્રેકિંગ લિંક કૉપિ કરો|ट्रैकिंग लिंक कॉपी करें']){
  const [k,...v]=row.split('|');dictionary.set(k,v)
 }

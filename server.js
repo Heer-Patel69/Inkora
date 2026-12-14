@@ -6,6 +6,7 @@ const {runMigrations,recordAudit}=require('./migrations')
 const planService=require('./plan-service')
 const adminService=require('./admin-service')
 const ownerService=require('./owner-service')
+const customerService=require('./customer-service')
 const http=require('node:http'), fs=require('node:fs'), crypto=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
@@ -316,8 +317,8 @@ function handle(path,b,user,sid,buf,pages){
  for(const g of groups)for(const f of g.files)state.assets[f.id].order=id
  const pickupMinutes=b.pickupMinutes??0,instructions=String(b.instructions??'').trim()
  check([0,30,60,120].includes(pickupMinutes)&&instructions.length<=200,'Check the pickup time and instructions.')
- const order={id,sid,phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
- state.orders.push(order);return {...clean(order),groups:groups.map(({cost,...g})=>g)}
+ const order={id,sid,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
+ state.orders.push(order);return {...clean(order),trackToken:order.trackToken,groups:groups.map(({cost,...g})=>g)}
  }
  if(path==='pay'){
  check(own,'Customer only',403)
@@ -492,7 +493,7 @@ const server=http.createServer(async(req,res)=>{
  return send(transact(()=>agent.dispatch(state,secret,b,op,finishClaim,compatible)))
  }
  if(path==='/qr'){
- const id=url.searchParams.get('shop');check(getShop(id));return send(await qr('http://'+host+'/shop/'+id),'image/svg+xml')
+ const id=url.searchParams.get('shop');check(getShop(id));return send(await qr('http://'+host+'/s/'+id),'image/svg+xml')
  }
  if(path.startsWith('/api/')){
  check(req.method==='POST'&&req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
@@ -529,7 +530,7 @@ const server=http.createServer(async(req,res)=>{
  }
  return send(transact(()=>handle(action,b,state.sessions[sid],sid,buf,pages)))
  }
- if(path.startsWith('/v1/')||(req.method==='POST'&&path.startsWith('/admin/'))){
+ if(path.startsWith('/v1/')||(req.method==='POST'&&(path.startsWith('/admin/')||path.startsWith('/track/')))||(req.method==='GET'&&path.startsWith('/track/')&&(req.headers['x-inkora']==='1'||!req.headers.accept?.includes('text/html')))){
   const cookie=name=>req.headers.cookie?.match(new RegExp('(?:^|; *)'+name+'_'+port+'=([a-f0-9]{32})(?:;|$)'))?.[1]
   let sid=cookie('inkora')
   if(!Object.hasOwn(state.sessions,sid)){
@@ -546,14 +547,64 @@ const server=http.createServer(async(req,res)=>{
    return send(transact(()=>adminService.processWebhook(db,state,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
   }
   if(isMut)check(req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
+  let m
+  if((m=path.match(/^\/v1\/uploads\/([^/]+)\/complete$/))&&req.method==='POST'){
+   const chunks=[];let n=0
+   for await(const c of req){n+=c.length;check(n<=1e8,'File too large.',413);chunks.push(c)}
+   const buf=Buffer.concat(chunks)
+   transact(tick)
+   const storeAsset=(bytes,shopId,sessId,pgCount)=>{
+    const aid=uid(),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv)
+    const enc=Buffer.concat([iv,cipher.update(bytes),cipher.final(),cipher.getAuthTag()])
+    objects.put(aid,enc)
+    state.assets[aid]={sid:sessId,shop:shopId,size:bytes.length,pages:pgCount,expires:now()+30*minute}
+    return aid
+   }
+   return send(await customerService.completeUpload(db,state,sid,m[1],buf,parseFile,storeAsset,open,now).then(r=>transact(()=>r)))
+  }
   let b={}
   if(isMut){
    const chunks=[];let n=0
    for await(const c of req){n+=c.length;check(n<=1e6,'Request too large.',413);chunks.push(c)}
    b=JSON.parse(Buffer.concat(chunks).toString()||'{}')
   }
+  // CW-01 Customer Website & QR Ordering routes
+  if((m=path.match(/^\/v1\/public\/shops\/([^/]+)$/))&&req.method==='GET'){
+   transact(tick)
+   return send(customerService.getPublicShop(state,m[1],publicShop,open))
+  }
+  if(path==='/v1/guest-sessions'&&req.method==='POST'){
+   return send(transact(()=>customerService.createOrUpdateGuestSession(db,user,sid,b,now)))
+  }
+  if(path==='/v1/guest-sessions'&&req.method==='DELETE'){
+   return send(transact(()=>customerService.forgetGuestSession(db,user,sid,now)))
+  }
+  if(path==='/v1/uploads/initiate'&&req.method==='POST'){
+   transact(tick)
+   return send(customerService.initiateUpload(db,state,sid,b,open,now))
+  }
+  if(path==='/v1/quotes'&&req.method==='POST'){
+   transact(tick)
+   return send(customerService.createOrderQuote(db,state,user,sid,b,quote,open,now))
+  }
+  if(path==='/v1/orders'&&req.method==='POST'){
+   return send(transact(()=>{tick();return customerService.createOrderFromQuote(db,state,user,sid,b,quote,open,compatible,load,now)}))
+  }
+  if((m=path.match(/^\/v1\/orders\/([^/]+)\/payment$/))&&req.method==='POST'){
+   return send(transact(()=>{tick();return customerService.recordOrderPayment(db,state,user,sid,m[1],b,open,compatible,now)}))
+  }
+  if((m=path.match(/^\/(?:v1\/)?track\/([^/]+)$/))&&req.method==='GET'){
+   const tries=(attempts.get('trk:'+sid)||[]).filter(t=>t>now()-minute);check(tries.length<40,'Please wait a minute.',429);tries.push(now());attempts.set('trk:'+sid,tries)
+   transact(tick)
+   return send(customerService.getOrderByTrackToken(db,state,m[1]))
+  }
+  if((m=path.match(/^\/(?:v1\/)?track\/([^/]+)\/cancel$/))&&req.method==='POST'){
+   return send(transact(()=>{tick();return customerService.cancelByTrackToken(state,m[1],cancel)}))
+  }
+  if((m=path.match(/^\/(?:v1\/)?track\/([^/]+)\/issue$/))&&req.method==='POST'){
+   return send(transact(()=>{tick();return customerService.reportIssueByTrackToken(db,state,m[1],b,now)}))
+  }
   if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db))
-  let m
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/entitlements$/))&&req.method==='GET'){
    const ctx=adminService.resolveAdminContext(db,user,req)
    const sActor=ownerService.resolveShopActor(db,state,user)
