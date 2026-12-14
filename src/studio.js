@@ -43,11 +43,16 @@ function quote(){
  }).join('')
  const fee=selected.fee||0
  const discount=deal?.subtotal===total?deal.discount:0
+ const logicalPages=groups.reduce((n,g)=>n+g.files.reduce((a,f)=>a+count(f.range,f.pages)*g.copies,0),0)
+ const physicalSheets=groups.reduce((n,g)=>{
+  const nup=Number(g.layout?.nup||1),sides=Math.ceil(g.files.reduce((a,f)=>a+count(f.range,f.pages),0)/nup)
+  return n+(g.duplex?Math.ceil(sides/2):sides)*(g.copies||1)
+ },0)
  const review=step==='summary'
- $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')}</p>
+ $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')} · ${logicalPages} ${tr('pages')} → <b>${physicalSheets}</b> sheet${physicalSheets===1?'':'s'}</p>
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
  ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
- ${review?`<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="${esc(couponText)}">${btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')}</div><div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/legal/terms','Terms')}, ${link('/legal/refunds','Refunds')}, &amp; ${link('/legal/privacy','Privacy')} (v1-2026-12-14).</small>`:''}
+ ${review?`${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/legal/terms','Terms')}, ${link('/legal/refunds','Refunds')}, &amp; ${link('/legal/privacy','Privacy')} (v1-2026-12-14).</small>`:''}
  ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Review order':'Continue')+(!review&&ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){

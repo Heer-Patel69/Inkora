@@ -682,7 +682,14 @@ main:has(.shopShell,.orderHub,.supportHub,>.plans){max-width:1440px}
 .recent{margin:36px 0 16px}.recent a{font-weight:600;font-size:14px}
 .trackLink{padding:20px}.trackLink svg:first-child{background:#ffe4f0}.trackLink svg:last-child,.supportTile svg:last-child{margin-left:auto;flex:none}
 .disclaimer{margin-top:22px;color:#5c6978}
-.dock{display:none}
+.dock,.mobMenuBtn,.mobDrawer,.mobShopLink,.mobileNav{display:none}
+.waBadge{background:#e7faf0!important;color:#075e54!important;border:1px solid #9be0be}
+.sheetPreviewBox{display:flex;align-items:center;gap:14px;padding:12px;background:#fff;border:1px solid #d8e3eb;border-radius:12px;margin:12px 0;flex-wrap:wrap}
+.tileGroup{margin:10px 0}
+.tileGroup .actions{flex-wrap:wrap;gap:6px;margin-top:6px}
+.mobDrawer{flex-direction:column;gap:6px;padding:12px 16px 16px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 24px #0f1f3312}
+.mobDrawer a{display:block;padding:10px 12px;border-radius:10px;font-weight:580}
+.mobDrawer a.on{background:#eafaff;color:#007493}
 .editor .split{grid-template-columns:minmax(0,1.65fr) minmax(308px,1fr);align-items:start}
 .editor .panel,.dashboard .panel,.orderHistory .order{padding:clamp(18px,2.2vw,32px);border:1px solid #e0e6ec;box-shadow:0 4px 12px #20354d04;background:white;border-radius:22px}
 .editor .drop{min-height:100px;padding:15px;font-size:13px;gap:4px;border-width:1px}
@@ -792,8 +799,13 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 #printers>button.outline{border-style:dashed;min-height:50px}
 #settings>button,#settings>label:nth-child(2){grid-column:1/-1}
 #dash #settings button,#printers>.dark{justify-self:start;align-self:start;min-width:200px}
-@media(max-width:990px){
- main .dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
+ @media(max-width:990px){
+  .mobileNav{display:grid;gap:10px;margin-bottom:8px}
+  #ownerTab{display:none}
+  .ownerMenuBtn{justify-content:space-between;width:100%}
+  .ownerDrawer{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:14px}
+  .ownerDrawer button{white-space:normal;word-break:break-word;text-align:center;min-height:40px;font-size:13px;padding:7px 11px;flex:1 1 auto}
+  main .dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
  main .dashboard aside{display:none}
  #dash{padding-right:0}
  main.wrap:has(.dashboard) .title{margin:10px 0}
@@ -829,18 +841,24 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .dashboard form>.dark,#printers>.dark{width:100%}#dash .panel>form{gap:14px}
  #devices .two{grid-template-columns:1fr}#devices .device{gap:14px;padding:14px}
  .dashboard .actions{flex-wrap:wrap}.dashboard .panel{padding:16px}
+ .bar{flex-wrap:wrap;gap:8px}
+ .bar .actions{gap:6px;flex-wrap:nowrap}
+ .bar .actions a[href="/merchant"]{display:none}
+ .mobMenuBtn,.mobDrawer,.mobShopLink{display:inline-flex}
+ .mobDrawer{display:flex}
+ .mobShopLink{padding:6px 10px;font-size:12px;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  body:has(.dock) nav{display:none}
  body:has(.dock) .bar{padding:10px 0}
  body:has(.dock) footer{padding-bottom:calc(95px + env(safe-area-inset-bottom))}
- .dock{position:fixed;bottom:0;left:0;right:0;z-index:12;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center;padding:10px 3px calc(10px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -3px 25px #0f1f3314}
- .dock a{display:flex;align-items:center;flex-direction:column;font-size:12px;font-weight:550;gap:5px;min-height:44px;justify-content:center}
- .dock button{min-height:54px;width:54px;background:var(--ink);color:white;border-radius:50%;padding:0;box-shadow:0 0 0 4px #c5f6ff}
- body:has(.editor) .dock{display:none}
+ .dock{position:fixed;bottom:0;left:0;right:0;z-index:12;display:flex;justify-content:center;align-items:center;pointer-events:none;padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:transparent;box-shadow:none}
+ .dock .scanFab{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;width:auto;padding:12px 22px;background:var(--ink);color:white;border-radius:999px;box-shadow:0 8px 26px #0f1f3338;border:2px solid #9ef0ff;font-weight:650;font-size:14px}
+ body:has(.editor) .dock,body:has(dialog[open]) .dock{display:none}
  .plans .features>div{padding:18px}
 }
 @media(max-width:400px){
  .leadingUpload strong{font-size:23px}.leadingUpload b{padding:12px;font-size:13px}
- .bar .actions{gap:4px}.dock a{font-size:11px}
+ .bar .logo{font-size:16px}.bar .logo img{width:30px;height:30px}
+ .bar .actions{gap:4px}.bar .actions button,.bar .actions select{padding:6px 9px;font-size:12px}
 }
 @media print{.dock{display:none!important}}
 
@@ -930,4 +948,19 @@ dialog iframe[title="A4 preview"]{height:65vh;width:100%;border:0}
 .saFilters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--sub)}
 .saFilters input,.saFilters select{min-height:40px;border:1px solid #d5dbe2;border-radius:10px;padding:0 11px;background:#fff}
 .dlCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:16px 0}
-@media(max-width:860px){.saShell{grid-template-columns:1fr}.saNav{position:static;flex-direction:row;overflow-x:auto}}
+.saDrawerToggle,.saMobPrio{display:none}
+@media(max-width:860px){
+ .saShell{grid-template-columns:1fr}
+ .saDrawerToggle,.saMobPrio{display:flex;flex-wrap:wrap;gap:6px}
+ .saMobPrio a{padding:7px 12px;border-radius:999px;font-size:13px}
+ .saNav{display:none;position:static;flex-direction:column}
+ .saNav.open{display:flex}
+}
+@media(max-width:720px){
+ .saMobCards thead{display:none}
+ .saMobCards,.saMobCards tbody,.saMobCards tr,.saMobCards td{display:block;width:100%}
+ .saMobCards tr{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:#fff}
+ .saMobCards td{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid #f0f3f6;padding:6px 0;text-align:right}
+ .saMobCards td:last-child{border-bottom:0;justify-content:flex-start;flex-wrap:wrap}
+ .saMobCards td::before{content:attr(data-label);font-weight:700;font-size:12px;color:var(--sub);text-align:left;flex:none}
+}

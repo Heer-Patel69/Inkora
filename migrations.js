@@ -864,6 +864,68 @@ const MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_order_refunds_shop ON order_refunds(shop_id, created_at);
       `)
     }
+  },
+  {
+    version: 9,
+    name: '009_qr_designer_and_whatsapp',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS shop_qr_designs (
+          shop_id TEXT PRIMARY KEY,
+          template_key TEXT NOT NULL DEFAULT 'cmyk',
+          custom_heading TEXT NOT NULL DEFAULT '',
+          custom_subtitle TEXT NOT NULL DEFAULT 'Scan to print · Upload · Pay · Collect',
+          cta_text TEXT NOT NULL DEFAULT 'Scan to Print',
+          palette_json TEXT NOT NULL DEFAULT '{"bg":"#ffffff","accent":"#00bee8","accent2":"#ff4297","ink":"#12151b"}',
+          layout_json TEXT NOT NULL DEFAULT '{"photoCropX":50,"photoCropY":50}',
+          photo_data_url TEXT NOT NULL DEFAULT '',
+          include_whatsapp INTEGER NOT NULL DEFAULT 0,
+          version INTEGER NOT NULL DEFAULT 1,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS whatsapp_connections (
+          shop_id TEXT PRIMARY KEY,
+          waba_id TEXT NOT NULL DEFAULT '',
+          phone_number_id TEXT UNIQUE,
+          business_number TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'Disconnected',
+          credential_ref TEXT NOT NULL DEFAULT '',
+          last_verified_at INTEGER,
+          error_reason TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS whatsapp_inbound_events (
+          id TEXT PRIMARY KEY,
+          provider_message_id TEXT UNIQUE NOT NULL,
+          shop_id TEXT,
+          upload_group_id TEXT,
+          msg_type TEXT NOT NULL DEFAULT 'text',
+          status TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS whatsapp_checkout_tokens (
+          token_hash TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          upload_id TEXT,
+          asset_ids_json TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          used_at INTEGER,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS whatsapp_outbound_audit (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          recipient_masked TEXT NOT NULL DEFAULT '',
+          msg_type TEXT NOT NULL,
+          status TEXT NOT NULL,
+          error_reason TEXT NOT NULL DEFAULT '',
+          cost_note TEXT NOT NULL DEFAULT 'Provider conversation fees per Meta tariff (not guaranteed free)',
+          created_at INTEGER NOT NULL
+        );
+      `)
+      try { db.exec('ALTER TABLE partners ADD COLUMN approved_at INTEGER') } catch {}
+      try { db.exec('ALTER TABLE partners ADD COLUMN approved_by TEXT') } catch {}
+    }
   }
 ]
 

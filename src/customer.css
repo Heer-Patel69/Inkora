@@ -31,7 +31,14 @@ main:has(.shopShell,.orderHub,.supportHub,>.plans){max-width:1440px}
 .recent{margin:36px 0 16px}.recent a{font-weight:600;font-size:14px}
 .trackLink{padding:20px}.trackLink svg:first-child{background:#ffe4f0}.trackLink svg:last-child,.supportTile svg:last-child{margin-left:auto;flex:none}
 .disclaimer{margin-top:22px;color:#5c6978}
-.dock{display:none}
+.dock,.mobMenuBtn,.mobDrawer,.mobShopLink,.mobileNav{display:none}
+.waBadge{background:#e7faf0!important;color:#075e54!important;border:1px solid #9be0be}
+.sheetPreviewBox{display:flex;align-items:center;gap:14px;padding:12px;background:#fff;border:1px solid #d8e3eb;border-radius:12px;margin:12px 0;flex-wrap:wrap}
+.tileGroup{margin:10px 0}
+.tileGroup .actions{flex-wrap:wrap;gap:6px;margin-top:6px}
+.mobDrawer{flex-direction:column;gap:6px;padding:12px 16px 16px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 24px #0f1f3312}
+.mobDrawer a{display:block;padding:10px 12px;border-radius:10px;font-weight:580}
+.mobDrawer a.on{background:#eafaff;color:#007493}
 .editor .split{grid-template-columns:minmax(0,1.65fr) minmax(308px,1fr);align-items:start}
 .editor .panel,.dashboard .panel,.orderHistory .order{padding:clamp(18px,2.2vw,32px);border:1px solid #e0e6ec;box-shadow:0 4px 12px #20354d04;background:white;border-radius:22px}
 .editor .drop{min-height:100px;padding:15px;font-size:13px;gap:4px;border-width:1px}

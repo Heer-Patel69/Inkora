@@ -53,8 +53,13 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 #printers>button.outline{border-style:dashed;min-height:50px}
 #settings>button,#settings>label:nth-child(2){grid-column:1/-1}
 #dash #settings button,#printers>.dark{justify-self:start;align-self:start;min-width:200px}
-@media(max-width:990px){
- main .dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
+ @media(max-width:990px){
+  .mobileNav{display:grid;gap:10px;margin-bottom:8px}
+  #ownerTab{display:none}
+  .ownerMenuBtn{justify-content:space-between;width:100%}
+  .ownerDrawer{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:14px}
+  .ownerDrawer button{white-space:normal;word-break:break-word;text-align:center;min-height:40px;font-size:13px;padding:7px 11px;flex:1 1 auto}
+  main .dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
  main .dashboard aside{display:none}
  #dash{padding-right:0}
  main.wrap:has(.dashboard) .title{margin:10px 0}
@@ -90,17 +95,23 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .dashboard form>.dark,#printers>.dark{width:100%}#dash .panel>form{gap:14px}
  #devices .two{grid-template-columns:1fr}#devices .device{gap:14px;padding:14px}
  .dashboard .actions{flex-wrap:wrap}.dashboard .panel{padding:16px}
+ .bar{flex-wrap:wrap;gap:8px}
+ .bar .actions{gap:6px;flex-wrap:nowrap}
+ .bar .actions a[href="/merchant"]{display:none}
+ .mobMenuBtn,.mobDrawer,.mobShopLink{display:inline-flex}
+ .mobDrawer{display:flex}
+ .mobShopLink{padding:6px 10px;font-size:12px;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  body:has(.dock) nav{display:none}
  body:has(.dock) .bar{padding:10px 0}
  body:has(.dock) footer{padding-bottom:calc(95px + env(safe-area-inset-bottom))}
- .dock{position:fixed;bottom:0;left:0;right:0;z-index:12;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;justify-items:center;padding:10px 3px calc(10px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0;background:#fff;box-shadow:0 -3px 25px #0f1f3314}
- .dock a{display:flex;align-items:center;flex-direction:column;font-size:12px;font-weight:550;gap:5px;min-height:44px;justify-content:center}
- .dock button{min-height:54px;width:54px;background:var(--ink);color:white;border-radius:50%;padding:0;box-shadow:0 0 0 4px #c5f6ff}
- body:has(.editor) .dock{display:none}
+ .dock{position:fixed;bottom:0;left:0;right:0;z-index:12;display:flex;justify-content:center;align-items:center;pointer-events:none;padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:transparent;box-shadow:none}
+ .dock .scanFab{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;width:auto;padding:12px 22px;background:var(--ink);color:white;border-radius:999px;box-shadow:0 8px 26px #0f1f3338;border:2px solid #9ef0ff;font-weight:650;font-size:14px}
+ body:has(.editor) .dock,body:has(dialog[open]) .dock{display:none}
  .plans .features>div{padding:18px}
 }
 @media(max-width:400px){
  .leadingUpload strong{font-size:23px}.leadingUpload b{padding:12px;font-size:13px}
- .bar .actions{gap:4px}.dock a{font-size:11px}
+ .bar .logo{font-size:16px}.bar .logo img{width:30px;height:30px}
+ .bar .actions{gap:4px}.bar .actions button,.bar .actions select{padding:6px 9px;font-size:12px}
 }
 @media print{.dock{display:none!important}}

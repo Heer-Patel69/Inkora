@@ -1,4 +1,4 @@
-const {layout,composeA4}=require('./print-layout')
+const {layout,layoutHash,composeA4}=require('./print-layout')
 const integrations=require('./integrations')
 const agent=require('./agent-server')
 const commerce=require('./commerce')
@@ -8,6 +8,7 @@ const adminService=require('./admin-service')
 const ownerService=require('./owner-service')
 const customerService=require('./customer-service')
 const partnerService=require('./partner-service')
+const qrWaService=require('./qr-wa-service')
 const http=require('node:http'), fs=require('node:fs'), crypto=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
@@ -55,7 +56,7 @@ const compatible=(p,c)=>p.active&&p.role!=='Walk-in'&&(!c||p.mode==='Both')
 const open=s=>(!s.needsDevice||!!agent.worker(state,s.id))&&(!agent.worker(state,s.id)||agent.online(agent.worker(state,s.id)))&&commerce.isOpen(s,now())&&!s.banned&&s.until>now()&&s.paused<=now()&&s.printers.some(p=>compatible(p,false))
 const publicShop=({id,name,address,pin,km,bw,color,wait,lat,lon,...rest})=>{
  const s=getShop(id)
- return {...commerce.shopOptions(s),id,name,address,pin,km,bw,color,lat,lon,wait:Math.max(1,wait||1)+Math.ceil(load(id)/minute),online:open(s),colour:s.printers.some(p=>compatible(p,true))}
+ return {...commerce.shopOptions(s),id,name,address,pin,km,bw,color,lat,lon,wait:Math.max(1,wait||1)+Math.ceil(load(id)/minute),online:open(s),colour:s.printers.some(p=>compatible(p,true)),whatsapp:qrWaService.getPublicShopWhatsapp(db,s)}
 }
 const active=o=>['Reserved','Queued','Printing','Review'].includes(o.status)
 const load=id=>state.orders.filter(o=>o.shop===id&&active(o)).reduce((n,o)=>n+o.groups.filter(g=>!g.done).reduce((m,g)=>m+g.pages*4000,0),0)
@@ -344,8 +345,10 @@ function handle(path,b,user,sid,buf,pages){
  for(const g of groups)for(const f of g.files)state.assets[f.id].order=id
  const pickupMinutes=b.pickupMinutes??0,instructions=String(b.instructions??'').trim()
  check([0,30,60,120].includes(pickupMinutes)&&instructions.length<=200,'Check the pickup time and instructions.')
- const order={id,sid,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
- state.orders.push(order);return {...clean(order),trackToken:order.trackToken,groups:groups.map(({cost,...g})=>g)}
+ const src=b.waToken?'WhatsApp':b.source==='QR'?'QR':'Web',lHash=layoutHash(groups)
+ check(!(src==='WhatsApp'&&String(b.paymentMethod||'').toLowerCase()==='cash'),'WhatsApp print orders require online payment only (Cash is disabled).')
+ const order={id,sid,source:src,layoutHash:lHash,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
+ state.orders.push(order);return {...clean(order),source:src,layoutHash:lHash,trackToken:order.trackToken,groups:groups.map(({cost,...g})=>g)}
  }
  if(path==='pay'){
  check(own,'Customer only',403)
@@ -638,9 +641,9 @@ const server=http.createServer(async(req,res)=>{
  if(action==='proof'){
  const a=state.assets[b.id]
  check(a&&a.sid===sid&&!a.order&&a.expires>now(),'Draft expired or unavailable.',403)
- const page=range(b.range,a.pages)[0],spec=layout(b.layout)
+ const sel=range(b.range,a.pages),spec=layout(b.layout)
  const source=await readPrint(b.id)
- const proof=await composeA4(source,[page],spec,b.orientation==='Landscape')
+ const proof=await composeA4(source,sel.slice(0,spec.nup||1),spec,b.orientation==='Landscape')
  check(state.assets[b.id]===a&&!a.order,'File unavailable.',403)
  return send(proof,'application/pdf')
  }
@@ -682,6 +685,21 @@ const server=http.createServer(async(req,res)=>{
    for await(const c of req){n+=c.length;check(n<=1e6,'Too large',413);chunks.push(c)}
    const raw=Buffer.concat(chunks)
    return send(transact(()=>partnerService.processPayoutWebhook(db,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
+  }
+  if(path==='/v1/webhooks/whatsapp'&&req.method==='POST'){
+   const chunks=[];let n=0
+   for await(const c of req){n+=c.length;check(n<=1e8,'Too large',413);chunks.push(c)}
+   const raw=Buffer.concat(chunks)
+   const storeAsset=(bytes,shopId,sessId,pgCount)=>{
+    const aid=uid(),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv)
+    const enc=Buffer.concat([iv,cipher.update(bytes),cipher.final(),cipher.getAuthTag()])
+    objects.put(aid,enc)
+    state.assets[aid]={sid:sessId,shop:shopId,size:bytes.length,pages:pgCount,expires:now()+30*minute}
+    return aid
+   }
+   const out=await qrWaService.processWhatsappWebhook(db,state,raw,req.headers['x-hub-signature-256']||req.headers['x-razorpay-signature'],process.env.WHATSAPP_APP_SECRET||process.env.RAZORPAY_WEBHOOK_SECRET,parseFile,storeAsset,open,'http://'+host,now)
+   save()
+   return send(out)
   }
   if(isMut)check(req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
   let m
@@ -969,6 +987,38 @@ const server=http.createServer(async(req,res)=>{
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/withdrawals\/request$/))&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,m[1])
    return send(transact(()=>ownerService.requestWithdrawal(db,state,sActor.shop,b,sActor,integrations,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/qr-design$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(qrWaService.getShopQrDesign(db,state,sActor.shop))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/qr-design$/))&&['PUT','POST'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(await qrWaService.saveShopQrDesign(db,state,sActor.shop,b,sActor,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/qr-design\/export$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(await qrWaService.exportShopQrPoster(db,state,sActor.shop,'http://'+host,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/whatsapp$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(qrWaService.getShopWhatsappStatus(db,state,sActor.shop))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/whatsapp\/connect$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(qrWaService.connectShopWhatsapp(db,state,sActor.shop,b,sActor,integrations,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/whatsapp\/disconnect$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(qrWaService.disconnectShopWhatsapp(db,state,sActor.shop,sActor,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/whatsapp-checkout$/))&&req.method==='GET'){
+   transact(tick)
+   return send(transact(()=>qrWaService.resolveWhatsappCheckoutToken(db,state,m[1],url.searchParams.get('token'),sid,now)))
   }
   // SA-01 Super Admin v1 routes
   const ctx=adminService.resolveAdminContext(db,user,req)

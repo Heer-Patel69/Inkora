@@ -228,6 +228,8 @@ function getShopOrders(db, state, shop) {
   const claims = Object.values(state.claims || {}).filter(c => c.shop === shop.id)
   const orders = (state.orders || []).filter(o => o.shop === shop.id && !['Released', 'Reserved'].includes(o.status)).slice().reverse().map(o => ({
     id: o.id,
+    source: o.source || 'Web',
+    layoutHash: o.layoutHash || null,
     status: o.status,
     customerName: o.guestName || 'Guest customer',
     maskedContact: o.contact || maskPhone(o.phone),

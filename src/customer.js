@@ -1,9 +1,10 @@
 let pickupMinutes=0,instructions='',orderBucket='All',step='options'
 function mobileDock(){
- return '<div class="dock">'+link('/',icon('Store',21)+tr('Shops'))+link('/orders',icon('ShoppingBag',21)+tr('My orders'))+btn('scan',icon('QrCode',24),'','aria-label="Scan shop QR"')+link('/plans',icon('CreditCard',21)+tr('Plans'))+link('/help',icon('CircleHelp',21)+tr('Help'))+'</div>'
+ return '<div class="dock">'+btn('scan',icon('QrCode',20)+' <span>'+tr('Scan QR')+'</span>','dark scanFab','aria-label="'+tr('Scan shop QR')+'"')+'</div>'
 }
 function storeHeader(s){
- return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div>${status(s.online?'Online':'Offline',s.online)}${externalMap(s)}</div></div>${locationDetails(s)}`
+ const waBadge=s.whatsapp?.connected&&s.whatsapp?.waUrl?`<a class="badge waBadge" target="_blank" rel="noopener" href="${esc(s.whatsapp.waUrl)}">WhatsApp</a>`:''
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${externalMap(s)}</div></div>${locationDetails(s)}`
 }
 function customerHome(){
  return `<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>

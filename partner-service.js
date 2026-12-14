@@ -92,10 +92,23 @@ function partnerDecision(db, state, partnerId, payload, ctx, nowFn = Date.now) {
   syncLegacyPartners(db, state)
   const p = (state.partners || []).find(x => x.id === partnerId)
   check(p, 'Partner not found.', 404)
-  const status = payload?.status
+  const status = payload?.status || 'Approved'
   check(['Approved', 'Declined', 'Suspended'].includes(status), 'Invalid partner decision.')
-  const reason = String(payload?.reason || 'Admin review').trim()
-  check(reason.length >= 3, 'Decision requires an audit reason.')
+
+  if (status === 'Approved') {
+    check(String(p.name || '').trim().length >= 2, 'Incomplete application: missing partner name.')
+    check(String(p.email || '').trim().includes('@'), 'Incomplete application: missing partner email.')
+    check(String(p.city || '').trim().length >= 2, 'Incomplete application: missing partner city.')
+    if (p.status === 'Approved' && p.code) {
+      return { id: p.id, status: 'Approved', code: p.code, deduplicated: true, approvedAt: p.approvedAt || t, approvedBy: p.approvedBy || ctx.actor }
+    }
+  } else {
+    check(String(payload?.reason || '').trim().length >= 3, `${status} requires an explicit audit reason.`)
+  }
+
+  const reason = status === 'Approved'
+    ? (String(payload?.reason || '').trim() || 'partner_application_approved')
+    : String(payload?.reason || '').trim()
   const before = { status: p.status, code: p.code || null }
 
   return withTx(db, () => {
@@ -104,8 +117,12 @@ function partnerDecision(db, state, partnerId, payload, ctx, nowFn = Date.now) {
     }
     p.status = status
     p.rejectionReason = status === 'Declined' ? reason : ''
-    db.prepare('UPDATE partners SET status=?, code=?, rejection_reason=?, updated_at=? WHERE id=?')
-      .run(status, p.code || null, p.rejectionReason, t, p.id)
+    if (status === 'Approved') {
+      p.approvedAt = t
+      p.approvedBy = ctx.actor
+    }
+    db.prepare('UPDATE partners SET status=?, code=?, rejection_reason=?, approved_at=COALESCE(?,approved_at), approved_by=COALESCE(?,approved_by), updated_at=? WHERE id=?')
+      .run(status, p.code || null, p.rejectionReason, status === 'Approved' ? t : null, status === 'Approved' ? ctx.actor : null, t, p.id)
     if (p.code) {
       db.prepare('INSERT OR REPLACE INTO referral_codes(code,partner_id,active,created_at) VALUES(?,?,?,?)')
         .run(p.code, p.id, status === 'Approved' ? 1 : 0, t)
@@ -113,9 +130,9 @@ function partnerDecision(db, state, partnerId, payload, ctx, nowFn = Date.now) {
     recordAudit(db, {
       actor: ctx.actor, actorRole: ctx.role, action: 'partner.' + status.toLowerCase(),
       targetType: 'partner', targetId: p.id, reason, requestId: ctx.requestId,
-      before, after: { status, code: p.code || null }, createdAt: t
+      before, after: { status, code: p.code || null, approvedBy: status === 'Approved' ? ctx.actor : undefined }, createdAt: t
     })
-    return { id: p.id, status, code: p.code || null }
+    return { id: p.id, status, code: p.code || null, deduplicated: false, approvedAt: p.approvedAt || null, approvedBy: p.approvedBy || null }
   })
 }
 

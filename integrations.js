@@ -1,6 +1,6 @@
 // Kept separate from demo credentials and the simulated job scheduler.
 const crypto=require('node:crypto')
-const switches=Object.freeze({razorpay:false,kyc:false,payouts:false,ipp:false,autoPrint:false})
+const switches=Object.freeze({razorpay:false,kyc:false,payouts:false,whatsapp:false,ipp:false,autoPrint:false})
 const disabled=()=>{throw Object.assign(Error('Disabled in the local preview'),{status:403})}
 function signed(bytes,signature,secret){
  if(!secret||!signature||!/^[a-f0-9]{64}$/i.test(signature))return false

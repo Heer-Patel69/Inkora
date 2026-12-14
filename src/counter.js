@@ -31,9 +31,10 @@ function ownerFields(key,b,f){
  b.expires=b.expires?Date.parse(b.expires+'T23:59:59+05:30'):0
  }
 }
-let orderSearch='',orderStatus='All',reportDays=30
+let orderSearch='',orderStatus='All',orderSource='All',reportDays=30
 function orderExplorer(list){
- return box('All orders','<div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+filtered(list)+'</div>')
+ const bySrc=orderSource==='All'?list:list.filter(o=>(o.source||'Web')===orderSource)
+ return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp'].map(sc=>btn('queueSrc:'+sc,sc,orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+filtered(bySrc)+'</div>')
 }
 function filtered(list){
  return orderList(list.filter(o=>o.id.includes(orderSearch.trim().toUpperCase())&&(orderStatus==='All'||o.status===orderStatus)),true)
@@ -56,7 +57,33 @@ function download(blob,name){
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
 function shopQr(s){
- return box('Shop QR code','<div class="qrLayout"><div class="poster"><img src="/logo.svg" width="48" alt=""><h2 translate="no">'+esc(s.name)+'</h2><img alt="Shop QR" class="qr" src="/qr?shop='+s.id+'"><strong>Scan to print</strong><p>Upload · Pay · Collect</p></div><div class="stack"><h3>Share your storefront</h3><input readonly aria-label="Shop link" value="'+esc((globalThis.location?.origin||'')+'/shop/'+s.id)+'"><p>This link works on this computer only.</p>'+btn('copyShop',icon('ClipboardList')+' Copy link')+btn('poster:qr',icon('Download')+' Download QR PNG')+btn('poster:portrait','A4 portrait poster','dark')+btn('poster:landscape','A4 landscape poster')+link('/shop/'+s.id,'Open local storefront','outline')+'</div></div>')
+ const d=qrDesignCache?.shopId===s.id?qrDesignCache:{templateKey:'cmyk',customHeading:s.name,customSubtitle:'Upload · Pay · Collect',ctaText:'Scan to Print',photoDataUrl:'',includeWhatsapp:false,whatsappConnected:!!s.whatsapp?.connected,version:1}
+ const isOwner=data.shopRole!=='employee'
+ return box('QR Studio · Branded poster & stable QR',`<div class="qrLayout">
+  <div class="poster posterFrame" style="border-top-color:${esc(d.palette?.accent||'#00bee8')}">
+   ${d.photoDataUrl?`<img src="${esc(d.photoDataUrl)}" alt="Shop photo" style="width:76px;height:76px;object-fit:cover;border-radius:16px;margin:0 auto 10px;display:block">`:'<img src="/logo.svg" width="44" alt="">'}
+   <h2 translate="no">${esc(d.customHeading||s.name)}</h2>
+   <div style="background:#fff;padding:12px;border-radius:12px;display:inline-block"><img alt="Shop QR" class="qr" src="/qr?shop=${s.id}"></div>
+   <strong>${esc(d.ctaText||'Scan to Print')}</strong>
+   <p>${esc(d.customSubtitle||'Upload · Pay · Collect')}</p>
+   ${d.includeWhatsapp&&d.whatsappUrl?`<small>WhatsApp QR included separately on PDF export (${esc(d.whatsappUrl)})</small>`:''}
+   <small>Route locked: /s/${esc(s.id)} (v${d.version||1})</small>
+  </div>
+  <div class="stack">
+   <h3>Customize &amp; publish poster</h3>
+   <input readonly aria-label="Shop link" value="${esc((globalThis.location?.origin||'')+'/s/'+s.id)}">
+   ${isOwner?form('qrDesignForm',
+    select('templateKey',['cmyk','minimal','bold'],d.templateKey||'cmyk')+
+    field('Poster heading','customHeading',d.customHeading||s.name,'maxlength="60" required')+
+    field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required')+
+    field('Subtitle / hours note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90"')+
+    '<label>Shop photo / logo (PNG or JPG)<input type="file" accept=".png,.jpg,.jpeg" data-local="qrPhoto"></label>'+
+    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'}><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
+    'Save & publish QR design'
+   ):'<p>Only the shop owner can edit the QR poster design.</p>'}
+   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${btn('poster:landscape','Landscape PNG')}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
+  </div>
+ </div>`)
 }
 async function poster(type){
  const shop=data.shop,canvas=document.createElement('canvas'),wide=type==='landscape',qrOnly=type==='qr'

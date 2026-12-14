@@ -1,6 +1,7 @@
 const crypto = require('node:crypto')
 const commerce = require('./commerce')
 const { withTx, recordAudit } = require('./migrations')
+const { layoutHash } = require('./print-layout')
 
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
@@ -132,6 +133,16 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
   }
   check([0, 30, 60, 120].includes(snapshot.pickupMinutes), 'Invalid pickup preference.')
 
+  const lHash = layoutHash(groups)
+  const logicalPages = groups.reduce((n, g) => n + g.pages, 0)
+  const physicalSheets = groups.reduce((n, g) => {
+    const nup = Number(g.layout?.nup || 1)
+    const perCopyPages = Math.round(g.pages / (g.copies || 1))
+    const sides = Math.ceil(perCopyPages / nup)
+    const sheetsPerCopy = g.duplex ? Math.ceil(sides / 2) : sides
+    return n + sheetsPerCopy * (g.copies || 1)
+  }, 0)
+
   db.prepare(`
     INSERT INTO order_quotes(id,sid,shop_id,rate_version,payload_json,subtotal_paise,fee_paise,discount_paise,amount_paise,policy_version,status,expires_at,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -142,6 +153,9 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
     shopId: m.id,
     rateVersion,
     ...breakdown,
+    logicalPages,
+    physicalSheets,
+    layoutHash: lHash,
     currency: 'INR',
     policyVersion: '2026-12-14',
     expiresAt
@@ -175,11 +189,16 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
 
   const orderId = crypto.randomBytes(5).toString('hex').toUpperCase()
   const trackToken = 'trk_' + crypto.randomBytes(24).toString('hex')
+  const source = payload?.source === 'WhatsApp' || payload?.waToken ? 'WhatsApp' : payload?.source === 'QR' ? 'QR' : 'Web'
+  check(!(source === 'WhatsApp' && String(payload?.paymentMethod || '').toLowerCase() === 'cash'), 'WhatsApp print orders require online payment only (Cash is disabled).')
+  const lHash = layoutHash(groups)
   for (const g of groups) for (const f of g.files) state.assets[f.id].order = orderId
 
   const order = {
     id: orderId,
     sid,
+    source,
+    layoutHash: lHash,
     trackToken,
     phone: user.phone,
     guestName: user.guestName,
@@ -197,11 +216,17 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   }
   state.orders.push(order)
   db.prepare("UPDATE order_quotes SET status='Used' WHERE id=?").run(q.id)
+  if (payload?.waToken) {
+    db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=?')
+      .run(t, hash(payload.waToken), m.id)
+  }
   db.prepare('INSERT INTO policy_acceptances(id,sid,order_id,policy_version,accepted_at) VALUES(?,?,?,?,?)')
     .run('pol_' + crypto.randomBytes(8).toString('hex'), sid, orderId, q.policy_version, t)
 
   return {
     id: order.id,
+    source: order.source,
+    layoutHash: order.layoutHash,
     trackToken,
     status: order.status,
     amount: order.amount,
@@ -232,6 +257,7 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
   }
 
   check(o.status === 'Reserved' && o.expires > t, 'Reservation expired. Upload again.')
+  if (o.source === 'WhatsApp') check(payload?.paymentMethod !== 'Cash', 'WhatsApp orders require online payment only; cash payment is not allowed.')
   const m = (state.shops || []).find(x => x.id === o.shop)
   check(m && openFn(m) && o.groups.every(g => m.printers.some(p => compatibleFn(p, g.colour) && !(p.walkEnd > t + 13 * 60000))), 'Shop unavailable. No payment taken.')
 
