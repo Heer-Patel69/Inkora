@@ -725,6 +725,68 @@ const MIGRATIONS = [
         ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
       `).run('rule_v1', 1, 5000, 20000, 40000, 1000, 1500, 11, 7, 50000, 20000, t)
     }
+  },
+  {
+    version: 6,
+    name: '006_auth_and_subscriptions',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS consent_records (
+          id TEXT PRIMARY KEY,
+          role TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          shop_id TEXT,
+          policy_version TEXT NOT NULL DEFAULT 'v1-2026-12-14',
+          accepted INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS subscription_addons (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          code TEXT NOT NULL,
+          quantity INTEGER NOT NULL DEFAULT 1,
+          apply_mode TEXT NOT NULL,
+          status TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL DEFAULT 0,
+          starts_at INTEGER NOT NULL,
+          effective_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS invoices (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          quote_id TEXT,
+          plan_id TEXT NOT NULL,
+          plan_version_id TEXT,
+          cycle TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          tax_note TEXT NOT NULL DEFAULT 'GST & gateway terms pending confirmation',
+          status TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS payments (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          quote_id TEXT,
+          provider TEXT NOT NULL,
+          provider_payment_id TEXT UNIQUE,
+          amount_paise INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'INR',
+          status TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS subscription_events (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          idempotency_key TEXT UNIQUE NOT NULL,
+          payload_json TEXT NOT NULL DEFAULT '{}',
+          created_at INTEGER NOT NULL
+        );
+      `)
+    }
   }
 ]
 
@@ -845,4 +907,21 @@ function recordAudit(db, entry) {
   return id
 }
 
-module.exports = { runMigrations, recordAudit, withTx, FEATURE_REGISTRY, INITIAL_PLANS }
+function recordConsent(db, entry) {
+  const id = 'cns_' + crypto.randomBytes(10).toString('hex')
+  db.prepare(`
+    INSERT INTO consent_records(id,role,actor,shop_id,policy_version,accepted,created_at)
+    VALUES(?,?,?,?,?,?,?)
+  `).run(
+    id,
+    String(entry.role || 'guest'),
+    String(entry.actor || 'anonymous'),
+    entry.shopId || null,
+    String(entry.policyVersion || 'v1-2026-12-14'),
+    entry.accepted === false ? 0 : 1,
+    entry.createdAt || Date.now()
+  )
+  return id
+}
+
+module.exports = { runMigrations, recordAudit, recordConsent, withTx, FEATURE_REGISTRY, INITIAL_PLANS }

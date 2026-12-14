@@ -2,7 +2,7 @@ const {layout,composeA4}=require('./print-layout')
 const integrations=require('./integrations')
 const agent=require('./agent-server')
 const commerce=require('./commerce')
-const {runMigrations,recordAudit}=require('./migrations')
+const {runMigrations,recordAudit,recordConsent}=require('./migrations')
 const planService=require('./plan-service')
 const adminService=require('./admin-service')
 const ownerService=require('./owner-service')
@@ -116,7 +116,8 @@ function transact(fn){
  catch(e){db.exec('ROLLBACK');saved=null;state=JSON.parse(db.prepare('SELECT body FROM state').get().body);throw e}
 }
 save()
-setInterval(()=>transact(tick),2000).unref()
+const tickTimer=setInterval(()=>transact(tick),2000)
+tickTimer.unref()
 function range(spec,n){
  if(!spec)return Array.from({length:n},(_,i)=>i+1)
  const pages=new Set()
@@ -241,6 +242,7 @@ function handle(path,b,user,sid,buf,pages){
  let m=state.shops.find(x=>x.owner===c.login)
  if(!m){
  check(b.name&&b.address&&/^\d{6}$/.test(b.pin),'Enter your shop name, address and PIN.')
+ check(b.termsAccepted!==false,'Accept Terms & Privacy to register.')
  const slug=String(b.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,32)+'-'+uid().slice(0,4)
  m=shop(slug,String(b.name).slice(0,60),String(b.address).slice(0,100),b.pin,null,200,1000,null,null,null,c.login)
  const ref=String(b.partnerCode||'').trim().toUpperCase()
@@ -252,13 +254,25 @@ function handle(path,b,user,sid,buf,pages){
  db.prepare('INSERT OR IGNORE INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at) VALUES(?,?,0,NULL,?,?)').run(m.id,partner.id,'registration',now())
  }
  m.until=now()+30*day;m.needsDevice=true;state.shops.push(m)
+ recordConsent(db,{role:'owner',actor:c.login,shopId:m.id,policyVersion:b.policyVersion||'v1-2026-12-14',createdAt:now()})
  }
  user.shop=m.id;delete user.employeeId
- }else user.phone=c.login
+ }else{
+ user.phone=c.login
+ if(b.termsAccepted)recordConsent(db,{role:'customer',actor:'guest:'+sid,policyVersion:'v1-2026-12-14',createdAt:now()})
+ }
  challenges.delete(sid);return {}
  }
- if(path==='acceptInvite')return ownerService.acceptEmployeeInvite(db,state,user,b,now)
- if(path==='logout'){delete state.sessions[sid];return {}}
+ if(path==='acceptInvite'){
+ const empRes=ownerService.acceptEmployeeInvite(db,state,user,b,now)
+ recordConsent(db,{role:'employee',actor:empRes.memberId,shopId:empRes.shopId,policyVersion:'v1-2026-12-14',createdAt:now()})
+ return empRes
+ }
+ if(path==='logout'){
+  if(user.staffSessionId)db.prepare('UPDATE staff_sessions SET revoked_at=? WHERE id=?').run(now(),user.staffSessionId)
+  if(user.partnerSessionId)db.prepare('UPDATE partner_sessions SET revoked_at=? WHERE id=?').run(now(),user.partnerSessionId)
+  delete state.sessions[sid];return {}
+ }
  if(path==='admin'){
  check(process.env.INKORA_ADMIN&&b.secret===process.env.INKORA_ADMIN,'Invalid admin key.',403);user.admin=true;return {}
  }
@@ -401,23 +415,9 @@ function handle(path,b,user,sid,buf,pages){
  ownerService.requireOwner(shopActor)
  check(s.until,'Trial not initialized.')
  if(b.quoteId){
-  const q=planService.validateQuoteForCheckout(db,b.quoteId,s.id,now)
-  const ver=planService.getLatestPublishedVersion(db,q.plan_id)
-  const slots=ver.entitlements.unlimitedPrinters?null:ver.entitlements.maxPrinters+q.extra_printers
-  const agentCap=ver.entitlements.unlimitedAgents?null:ver.entitlements.maxAgents+q.extra_agents
-  check(slots===null||s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
-  check(agentCap===null||agent.devices(state,s.id).length<=agentCap,'Disconnect extra PCs before switching.')
   if(b.event&&s.billing.some(x=>x.event===b.event))return {}
-  const isFirstPaid=!s.billing.length
-  const prevCycle=String(s.billing.at(-1)?.cycle||'').toLowerCase()
-  const isUpgradeFromMonthly=!isFirstPaid&&prevCycle==='monthly'&&['yearly','lifetime'].includes(q.cycle)
-  const dur=q.cycle==='day_pass'?day:q.cycle==='yearly'?365*day:q.cycle==='lifetime'?36500*day:30*day
-  s.slots=slots;s.agentCap=agentCap;s.plan=ver.name.en;s.until=q.cycle==='lifetime'?now()+dur:Math.max(now(),s.until)+dur
-  const payEvent=b.event||('quote:'+q.id)
-  s.billing.push({time:now(),amount:q.amount_paise,cycle:q.cycle,event:payEvent,snapshot:{id:q.plan_id,version:ver.versionNumber,extra:q.extra_printers}})
-  db.prepare("UPDATE billing_quotes SET status='used' WHERE id=?").run(q.id)
-  planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:q.plan_id,planVersionId:q.plan_version_id,cycle:q.cycle,amountPaise:q.amount_paise,extraPrinters:q.extra_printers,extraAgents:q.extra_agents,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_quote:'+q.id})
-  partnerService.recordSubscriptionCommission(db,state,s,{sourcePaymentId:payEvent,planId:q.plan_id,cycle:q.cycle,amountPaise:q.amount_paise,isFirstPaid,isUpgradeFromMonthly,nowFn:now})
+  const chk=planService.checkoutSubscriptionQuote(db,state,s,b,shopActor,integrations,partnerService,agent,now)
+  if(chk.status==='Failed'||chk.status==='PendingProvider')check(false,chk.reason||'Payment not confirmed.',402)
  }else{
   const name=({Basic:'Cyan',Plus:'Magenta'})[b.plan]||b.plan,p=state.catalog.plans.find(x=>x.name===name)
   const cycle=b.cycle||'Monthly'
@@ -561,6 +561,8 @@ const server=http.createServer(async(req,res)=>{
      if(ev.sourcePaymentId&&['subscription.refunded','refund.processed','chargeback.created'].includes(ev.event)){
       partnerService.reverseCommissionForPayment(db,state,ev.sourcePaymentId,ev.reason||ev.event,now)
      }
+     const subRes=planService.reconcileWebhookPayment(db,state,ev,partnerService,agent,now)
+     if(subRes)return {...out,...subRes}
     }
     return out
    }))
@@ -630,11 +632,48 @@ const server=http.createServer(async(req,res)=>{
    return send(transact(()=>{tick();return customerService.reportIssueByTrackToken(db,state,m[1],b,now)}))
   }
   if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db))
+  if(path==='/v1/plans'&&req.method==='GET')return send(planService.getPublishedPlans(db))
+  if(path==='/v1/auth/me'&&req.method==='GET'){
+   const ctx=adminService.resolveAdminContext(db,user,req)
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   const pCtx=partnerService.resolvePartnerContext(db,state,user)
+   const actorKeys=[user.phone?'guest:'+sid:null,sActor?.actor,pCtx?.email,ctx?.actor].filter(Boolean)
+   const consents=actorKeys.length?db.prepare('SELECT id,role,shop_id,policy_version,accepted,created_at FROM consent_records WHERE actor=? ORDER BY created_at DESC LIMIT 10').all(actorKeys[0]):[]
+   return send({
+    guest:user.phone?{authenticated:false,remembered:true,name:user.guestName||'',maskedMobile:ownerService.maskPhone(user.phone)}:null,
+    shopActor:sActor?{shopId:sActor.shop.id,shopName:sActor.shop.name,role:sActor.role,reportsView:!!sActor.reportsView}:null,
+    partner:pCtx?{id:pCtx.id,name:pCtx.name,status:pCtx.status,code:pCtx.code,kycStatus:pCtx.kyc_status}:null,
+    admin:ctx?{actor:ctx.actor,role:ctx.role,permissions:ctx.permissions,mfaVerified:!!ctx.mfaVerified}:null,
+    consents
+   })
+  }
+  if(path==='/v1/auth/consent'&&req.method==='POST'){
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   const pCtx=partnerService.resolvePartnerContext(db,state,user)
+   const role=b.role||(sActor?sActor.role:pCtx?'partner':'customer')
+   const actor=b.actor||(sActor?sActor.actor:pCtx?pCtx.email:'guest:'+sid)
+   const id=recordConsent(db,{role,actor,shopId:b.shopId||sActor?.shop.id||null,policyVersion:b.policyVersion||'v1-2026-12-14',accepted:b.accepted!==false,createdAt:now()})
+   return send({id,accepted:b.accepted!==false})
+  }
+  if(path==='/v1/auth/logout'&&req.method==='POST'){
+   return send(transact(()=>{
+    if(user.staffSessionId)db.prepare('UPDATE staff_sessions SET revoked_at=? WHERE id=?').run(now(),user.staffSessionId)
+    if(user.partnerSessionId)db.prepare('UPDATE partner_sessions SET revoked_at=? WHERE id=?').run(now(),user.partnerSessionId)
+    delete state.sessions[sid]
+    return {loggedOut:true}
+   }))
+  }
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/entitlements$/))&&req.method==='GET'){
    const ctx=adminService.resolveAdminContext(db,user,req)
    const sActor=ownerService.resolveShopActor(db,state,user)
    check(sActor?.shop.id===m[1]||ctx?.permissions.includes('shops:read'),'Access denied',403)
    return send(planService.getShopEntitlements(db,state,m[1],now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/subscription$/))&&req.method==='GET'){
+   const ctx=adminService.resolveAdminContext(db,user,req)
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   check(sActor?.shop.id===m[1]||ctx?.permissions.includes('shops:read'),'Access denied',403)
+   return send(planService.getShopSubscriptionDetail(db,state,m[1],agent,now))
   }
   if(path==='/v1/billing/quotes'&&req.method==='POST'){
    const ctx=adminService.resolveAdminContext(db,user,req)
@@ -642,6 +681,25 @@ const server=http.createServer(async(req,res)=>{
    const targetShop=b.shopId||sActor?.shop.id
    check(targetShop&&(sActor?.shop.id===targetShop&&sActor.role==='owner'||ctx?.permissions.includes('plans:write')),'Shop owner or Super Admin required',403)
    return send(planService.createBillingQuote(db,state,targetShop,b,now))
+  }
+  if(path==='/v1/billing/checkout'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   if(b.simulateFail===true){
+    try{transact(()=>planService.checkoutSubscriptionQuote(db,state,sActor.shop,b,sActor,integrations,partnerService,agent,now))}catch(e){
+     const payId='pay_'+crypto.randomBytes(8).toString('hex')
+     const qAmt=b.quoteId?(db.prepare('SELECT amount_paise FROM billing_quotes WHERE id=?').get(b.quoteId)?.amount_paise||0):0
+     db.prepare('INSERT INTO payments(id,shop_id,quote_id,provider,provider_payment_id,amount_paise,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(payId,sActor.shop.id,b.quoteId||null,'sandbox',null,qAmt,'INR','Failed','Simulated failed payment',now(),now())
+     res.statusCode=e.status||402
+     return send({error:e.message,paid:false,status:'Failed'})
+    }
+   }
+   return send(transact(()=>planService.checkoutSubscriptionQuote(db,state,sActor.shop,b,sActor,integrations,partnerService,agent,now)))
+  }
+  if(path==='/v1/subscriptions/changes'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   return send(transact(()=>planService.submitOwnerSubscriptionChange(db,state,sActor.shop,b,sActor,agent,integrations,now)))
   }
   // Partner Program & Wallet v1 routes
   if(path==='/v1/referrals/validate'&&req.method==='POST'){
@@ -843,6 +901,10 @@ const server=http.createServer(async(req,res)=>{
    adminService.requireAdmin(ctx,'team:write')
    return send(adminService.revokeStaff(db,m[1],b,ctx,now))
   }
+  if((m=path.match(/^\/v1\/admin\/team\/([^/]+)\/revoke-sessions$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'team:write')
+   return send(adminService.revokeStaffSessions(db,m[1],b,ctx,now))
+  }
   if(path==='/v1/admin/settings'&&req.method==='GET'){
    adminService.requireAdmin(ctx,'settings:read')
    return send(adminService.getSettings(db))
@@ -867,7 +929,7 @@ const server=http.createServer(async(req,res)=>{
    adminService.requireAdmin(ctx,'plans:write')
    return send(planService.createPlan(db,b,ctx))
   }
-  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/draft$/))&&req.method==='PATCH'){
+  if((m=path.match(/^\/v1\/admin\/plans\/([^/]+)\/(?:draft|versions)$/))&&['PATCH','POST'].includes(req.method)){
    adminService.requireAdmin(ctx,'plans:write')
    return send(planService.saveDraft(db,m[1],b,ctx))
   }
@@ -894,7 +956,7 @@ const server=http.createServer(async(req,res)=>{
  send(fs.readFileSync('public'+file),types[file]||'text/html; charset=utf-8')
  }catch(e){res.statusCode=e.status||500;if(!e.status)console.error(e.message);send({error:e.status?e.message:'Unable to process request.'})}
 })
-server.on('close',()=>clearInterval(syncTimer))
+server.on('close',()=>{clearInterval(syncTimer);clearInterval(tickTimer)})
 server.listen(port,'127.0.0.1',()=>{
  console.log('Print file storage: '+objects.mode)
  const url='http://localhost:'+port

@@ -281,8 +281,8 @@ function saInfraHtml(p){
 }
 
 function saTeamHtml(p){
- return box('Admin team & RBAC',`<h3>Staff members</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
- ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${esc(m.status)}</td><td>${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="5">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
+ return box('Admin team & RBAC',`<h3>Staff members (${p.sessions.length} active sessions)</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>MFA</th><th>Status</th><th></th></tr></thead><tbody>
+ ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${m.mfa_enabled?'Enabled':'Off (pending prod)'}</td><td>${esc(m.status)}</td><td class="actions">${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeSessions:'+m.id,'Kill sessions')+btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="6">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
  (saHasPerm('team:write')?`<h3>Invite staff member</h3>${form('saInviteStaff',field('Name','name','','required')+field('Email','email','','type="email" required')+select('role',p.availableRoles,'Support')+field('Initial passcode','passcode','','type="password" required minlength="6"')+field('Audit reason','reason','Team onboarding','required'),'Invite member')}`:''))
 }
 
@@ -429,6 +429,11 @@ async function handleAdminAction(key,i,j){
  }
  if(key==='saRevokeStaff'){
   modal('Revoke staff access',form('saRevokeForm','<input type="hidden" name="id" value="'+esc(i)+'">'+field('Audit reason','reason','','required minlength="3"'),'Revoke access'))
+  return true
+ }
+ if(key==='saRevokeSessions'){
+  await v1Send('/v1/admin/team/'+encodeURIComponent(i)+'/revoke-sessions','POST',{reason:'Admin session reset'})
+  await saRefresh(true);toast('Active sessions revoked')
   return true
  }
  return false

@@ -468,17 +468,40 @@ function catalogEditor(){
  return box('Subscription prices · INR',form('publishCatalog','<input type="hidden" name="version" value="'+c.version+'">'+c.plans.map(p=>'<h3>'+p.name+'</h3>'+['Monthly','Yearly','Lifetime'].map(k=>'<label>'+k+'<input type="number" required min="1" name="'+p.name+k+'" value="'+p[k]/100+'"></label>').join('')).join('')+'<label>Reason<input name="reason" required minlength="4"></label>','Publish prices'))
 }
 function plans(dashboard=false){
- const current=data.shop
+ const pub=data.publishedCatalog
+ const cList=pub?.plans?.length?pub.plans.filter(p=>p.id!=='daypass'):null
+ const dp=pub?.plans?.find(p=>p.id==='daypass')
+ const cycleKey=cycle.toLowerCase()
+ const cards=cList
+  ? cList.map((p,i)=>{
+   const pr=p.prices.find(x=>x.cycle===cycleKey)||p.prices[0]
+   const name=p.name[lang]||p.name.en
+   const desc=p.description[lang]||p.description.en
+   const e=p.entitlements
+   const capText=e.unlimitedPrinters?'Unlimited PCs, printers and employees':`${e.maxAgents} PC · ${e.maxPrinters} printer${e.maxPrinters===1?'':'s'}`
+   const bullets=p.highlights?.[lang]||p.highlights?.en||['Shop link, QR code and A4 posters','Online orders and pickup codes','Profit estimates and CSV exports']
+   return `<article class="tier ${p.id==='magenta'||i===1?'plus':''}"><h3>${esc(name)}</h3>
+   <div class="price">${pr?money(pr.amountPaise):'₹0'}<small>${tr(cycle)}</small></div>
+   <strong>${esc(capText)}</strong>
+   <p>${esc(desc)}</p>
+   <div class="included">${bullets.map(k=>'<div>'+icon('Check',16)+esc(tr(k))+'</div>').join('')}</div>
+   ${cycle==='Lifetime'?'<small>Terms &amp; add-on scope pending final release gate.</small>':''}
+   ${btn('plan:'+p.name.en,cycle==='Lifetime'?'Terms pending':'Choose '+p.name.en,p.id==='magenta'||i===1?'dark':'outline',cycle==='Lifetime'?'disabled':'')}</article>`
+  }).join('')
+  : data.catalog.plans.map((p,i)=>`<article class="tier ${i===1?'plus':''}"><h3>${p.name}</h3>
+   <div class="price">${money(p[cycle])}<small>${tr(cycle)}</small></div>
+   <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
+   <p>${['For a single counter','For a shared shop with multiple counters','For high-volume printing at one location'][i]}</p>
+   <div class="included">${['Shop link, QR code and A4 posters','Online orders and pickup codes','Bulk rates, duplex pricing and coupons','Profit estimates and CSV exports'].map(k=>'<div>'+icon('Check',16)+tr(k)+'</div>').join('')}</div>
+   ${btn('plan:'+p.name,cycle==='Lifetime'?'Terms pending':'Choose '+p.name,i===1?'dark':'outline',cycle==='Lifetime'?'disabled':'')}</article>`).join('')
+
+ const dpPrice=dp?.prices?.[0]?.amountPaise||data.catalog.pass
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
- <p>30-day trial on registration · One location · Unlimited paid pages and orders</p>
- <div class="grid">${data.catalog.plans.map((p,i)=>`<article class="tier ${i===1?'plus':''}"><h3>${p.name}</h3>
- <div class="price">${money(p[cycle])}<small>${tr(cycle)}</small></div>
- <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
- <p>${['For a single counter','For a shared shop with multiple counters','For high-volume printing at one location'][i]}</p>
- <div class="included">${['Shop link, QR code and A4 posters','Online orders and pickup codes','Bulk rates, duplex pricing and coupons','Profit estimates and CSV exports'].map(k=>'<div>'+icon('Check',16)+tr(k)+'</div>').join('')}</div>
- ${btn('plan:'+p.name,cycle==='Lifetime'?'Terms pending':'Choose '+p.name,i===1?'dark':'outline',cycle==='Lifetime'?'disabled':'')}</article>`).join('')}</div>
- <p>Day pass ${money(data.catalog.pass)} · Device rules pending. Extra printer ${money(data.catalog.extraPrinter)}/month. Extra PC ${money(data.catalog.extraAgent)}/month. No add-ons needed on Yellow.</p>
+ <p>30-day trial on registration · One location · Unlimited paid pages and orders · Catalog v${pub?.catalogVersion||data.catalog.version}</p>
+ <div class="grid">${cards}</div>
+ <div class="panel row"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'Day Pass')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour full features · Device cap pending final decision · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Try Day Pass ('+money(dpPrice)+')','outline'):link('/login/register','Start 30-day free trial','outline')}</div>
+ <p>Extra printer ${money(data.catalog.extraPrinter)}/month. Extra PC ${money(data.catalog.extraAgent)}/month. No add-ons needed on Yellow.</p>
  <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many printers run at the same time?</p></div>
  <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>
  <div id="cost" aria-live="polite">${cost()}</div></section>
@@ -508,7 +531,7 @@ function pitch(){
  main.innerHTML=`<section class="intro row"><div><h1>Bring your print shop online.</h1><p>Accept files, manage your queue and track walk-ins in one place.</p><div class="actions">${btn('register','Register shop '+icon('ArrowRight'),'dark')}${btn('owner','Owner sign in')}${btn('demo','Explore demo shop','plain')}</div></div>
  <div class="sample"><strong>Order workflow</strong>${['Files uploaded','Payment confirmed','Printing','Ready for pickup'].map((x,i)=>'<div><b>0'+(i+1)+'</b>'+x+'</div>').join('')}</div></section>`+plans()
 }
-function choosePlan(id){
+async function choosePlan(id){
  choice=id
  if(!data.shop)return login(true,()=>choosePlan(id),true)
  if(!data.shop.until){
@@ -516,9 +539,18 @@ function choosePlan(id){
  return modal('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
  }
  if(id==='Trial')return
+ if(id==='DayPass'){
+  const q=await v1Send('/v1/billing/quotes','POST',{planId:'daypass',cycle:'day_pass'})
+  return modal('Review Day Pass',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="event" value="'+esc(crypto.randomUUID())+'">'+row('Plan','Day Pass · 24 hours')+row('Total',money(q.amountPaise))+'<small>Local simulation only. No money charged. ₹0 partner commission.</small>','Simulate activation'))
+ }
  const p=data.catalog.plans.find(x=>x.name===id)
  if(!p||cycle==='Lifetime')return
  const count=cycle==='Monthly'&&p.printers!=null&&id==='Magenta'?Math.max(0,extras-p.printers):0
+ const pub=data.publishedCatalog?.plans?.find(x=>x.id===id.toLowerCase())
+ if(pub){
+  const q=await v1Send('/v1/billing/quotes','POST',{planId:pub.id,cycle:cycle.toLowerCase(),extraPrinters:count})
+  return modal('Review plan',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="event" value="'+esc(crypto.randomUUID())+'">'+row('Plan',id+' · '+cycle)+row('Extra printers',count)+row('Total',money(q.amountPaise))+'<small>Local simulation only. No charge.</small>','Simulate renewal'))
+ }
  const fields={plan:id,extra:count,cycle,version:data.catalog.version,event:crypto.randomUUID()}
  modal('Review plan',form('renew',Object.entries(fields).map(([k,v])=>'<input type="hidden" name="'+k+'" value="'+esc(v)+'">').join('')+row('Plan',id+' · '+cycle)+row('Active printers',p.printers===null?'Unlimited':p.printers+count)+row('Total',money(p[cycle]+count*data.catalog.extraPrinter))+'<small>Local simulation only. No charge.</small>','Simulate renewal'))
 }
@@ -880,11 +912,11 @@ function access(merchant,reg,allowSwitch,emp=false){
  const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
  const title=emp?'Employee invite sign in':merchant?(reg?'Register your shop':'Shop owner sign in'):'Sign in to InkOra'
  const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
- const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode',refPreset,'maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"'):''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
+ const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode',refPreset,'maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"')+'<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>I agree to InkOra <a href="/legal" target="_blank">Terms &amp; Privacy</a></span></label>':''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
  return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant||emp?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant||emp?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
  ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
- <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Orders are private to this browser session. No OTP required.</small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
- ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain')+btn('access:employee','Employee login','plain')+'</div>':''}</div></div>`
+ <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Unverified mobile is never used as an identity credential or cross-order lookup. <a href="/legal" target="_blank">Terms &amp; privacy</a></small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):form('otp',inputs+'<small>Local demo only. Use test details. 30-day free trial activates automatically after verification. <a href="/legal" target="_blank">Privacy &amp; terms</a></small>','Get demo code '+icon('ArrowRight'))}
+ ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain')+btn('access:employee','Employee login','plain')+link('/partners','Partner login','plain')+'</div>':''}</div></div>`
 }
 function login(merchant=false,next,reg=false,emp=false){
  afterLogin=next
@@ -1646,8 +1678,8 @@ function saInfraHtml(p){
 }
 
 function saTeamHtml(p){
- return box('Admin team & RBAC',`<h3>Staff members</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
- ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${esc(m.status)}</td><td>${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="5">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
+ return box('Admin team & RBAC',`<h3>Staff members (${p.sessions.length} active sessions)</h3><div class="saTableWrap"><table class="saTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>MFA</th><th>Status</th><th></th></tr></thead><tbody>
+ ${p.members.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(m.role)}</td><td>${m.mfa_enabled?'Enabled':'Off (pending prod)'}</td><td>${esc(m.status)}</td><td class="actions">${saHasPerm('team:write')&&m.status==='active'?btn('saRevokeSessions:'+m.id,'Kill sessions')+btn('saRevokeStaff:'+m.id,'Revoke'):''}</td></tr>`).join('')||'<tr><td colspan="6">No additional staff members invited yet.</td></tr>'}</tbody></table></div>`+
  (saHasPerm('team:write')?`<h3>Invite staff member</h3>${form('saInviteStaff',field('Name','name','','required')+field('Email','email','','type="email" required')+select('role',p.availableRoles,'Support')+field('Initial passcode','passcode','','type="password" required minlength="6"')+field('Audit reason','reason','Team onboarding','required'),'Invite member')}`:''))
 }
 
@@ -1794,6 +1826,11 @@ async function handleAdminAction(key,i,j){
  }
  if(key==='saRevokeStaff'){
   modal('Revoke staff access',form('saRevokeForm','<input type="hidden" name="id" value="'+esc(i)+'">'+field('Audit reason','reason','','required minlength="3"'),'Revoke access'))
+  return true
+ }
+ if(key==='saRevokeSessions'){
+  await v1Send('/v1/admin/team/'+encodeURIComponent(i)+'/revoke-sessions','POST',{reason:'Admin session reset'})
+  await saRefresh(true);toast('Active sessions revoked')
   return true
  }
  return false
@@ -2201,6 +2238,7 @@ function orders(id){
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team']
 const ownerOffsets=new Map()
+let shopSubCache=null
 function merchant(){
  if(typeof requestAnimationFrame==='undefined'||!data.shop)return renderMerchant()
  const previous=$('#dash'),menu=$('.dashboard aside'),y=menu?.scrollTop||0
@@ -2248,8 +2286,18 @@ function renderMerchant(){
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
  if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
  if(tab==='Subscription'){
-  const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
-  dash.innerHTML+=box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+refStatus+s.billing.map(x=>row(date(x.time),money(x.amount))).join(''))+plans(true)
+  if(isEmp){
+   dash.innerHTML+=box('Subscription (owner only)','<p>Only the shop owner can purchase, upgrade, add extra devices, or view subscription invoices.</p>')
+  }else{
+   const ent=data.entitlements?.entitlements||{}
+   const activeP=s.printers.filter(p=>p.active).length
+   const pairedA=data.agent?.devices?.length||0
+   const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
+   const addonBox=ent.unlimitedPrinters?'<p><small>Yellow includes unlimited PCs, printers, and employees — no extra device add-ons needed.</small></p>':form('ownerAddonForm',select('code',['extra_printer','extra_agent'],'extra_printer')+field('Quantity','quantity',1,'type="number" min="1" max="20" required')+select('applyMode',['now','next_renewal'],'now')+'<small>Prorated immediately for remaining cycle or scheduled for next renewal (will not activate early).</small>','Apply / Schedule add-on')
+   const invRows=shopSubCache?.shopId===s.id?(shopSubCache.invoices||[]).map(v=>row(v.id+' · '+v.cycle,money(v.amount_paise)+' ('+v.status+')')).join(''):''
+   const pendRows=shopSubCache?.shopId===s.id?[...(shopSubCache.pendingAddons||[]).map(a=>row('Scheduled '+a.code+' ×'+a.quantity,'Next renewal')),...(shopSubCache.pendingChanges||[]).map(c=>row('Scheduled change: '+c.target_plan_id,c.status))].join(''):''
+   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Trial'))+(s.until?row('Valid until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
+  }
  }
  if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
@@ -2376,7 +2424,7 @@ async function action(a){
  return drawGroups()
  }
  if(key==='reserve')return reserve()
- if(key==='tab')return updateShopTab(tabs[i])
+ if(key==='tab'){if(tabs[i]==='Subscription'&&data.shop&&data.shopRole!=='employee'&&typeof fetch!=='undefined')fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).then(r=>{shopSubCache=r;if(tab==='Subscription')merchant()}).catch(()=>{});return updateShopTab(tabs[i])}
  if(key==='device'){
  $('#devices').insertAdjacentHTML('beforeend',device({name:'',mode:'Both',role:'Both'}))
  const last=$$('#devices .device').at(-1)
@@ -2395,13 +2443,20 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){localStorage.removeItem('inkGuest');ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){localStorage.removeItem('inkGuest');shopSubCache=null;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
  if(await handleAdminSubmit(key,b,f))return
  if(await handlePartnerSubmit(key,b,f))return
+ if(key==='ownerAddonForm'){
+  const res=await v1Send('/v1/subscriptions/changes','POST',{action:'add_addon',code:b.code,quantity:+b.quantity,applyMode:b.applyMode})
+  shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
+  await sync();merchant()
+  toast(res.status==='scheduled_next_renewal'?'Scheduled for next renewal':'Activated add-on ('+money(res.proratedPaise||0)+')')
+  return
+ }
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
  if(key==='partner'){await api(key,{...b,termsAccepted:!!b.termsAccepted});main.innerHTML=box('Application saved','<p>Saved locally for admin review. Once approved by Super Admin, sign in at the Partner Portal.</p><div class="actions">'+link('/partner','Open Partner Portal','dark')+link('/','Find shops','outline')+'</div>');scrollTo(0,0);return}
  ownerFields(key,b,f)

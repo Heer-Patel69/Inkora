@@ -129,6 +129,7 @@ function orders(id){
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team']
 const ownerOffsets=new Map()
+let shopSubCache=null
 function merchant(){
  if(typeof requestAnimationFrame==='undefined'||!data.shop)return renderMerchant()
  const previous=$('#dash'),menu=$('.dashboard aside'),y=menu?.scrollTop||0
@@ -176,8 +177,18 @@ function renderMerchant(){
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
  if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
  if(tab==='Subscription'){
-  const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
-  dash.innerHTML+=box('Subscription',row(s.plan,s.until?date(s.until):tr('Not activated'))+refStatus+s.billing.map(x=>row(date(x.time),money(x.amount))).join(''))+plans(true)
+  if(isEmp){
+   dash.innerHTML+=box('Subscription (owner only)','<p>Only the shop owner can purchase, upgrade, add extra devices, or view subscription invoices.</p>')
+  }else{
+   const ent=data.entitlements?.entitlements||{}
+   const activeP=s.printers.filter(p=>p.active).length
+   const pairedA=data.agent?.devices?.length||0
+   const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
+   const addonBox=ent.unlimitedPrinters?'<p><small>Yellow includes unlimited PCs, printers, and employees — no extra device add-ons needed.</small></p>':form('ownerAddonForm',select('code',['extra_printer','extra_agent'],'extra_printer')+field('Quantity','quantity',1,'type="number" min="1" max="20" required')+select('applyMode',['now','next_renewal'],'now')+'<small>Prorated immediately for remaining cycle or scheduled for next renewal (will not activate early).</small>','Apply / Schedule add-on')
+   const invRows=shopSubCache?.shopId===s.id?(shopSubCache.invoices||[]).map(v=>row(v.id+' · '+v.cycle,money(v.amount_paise)+' ('+v.status+')')).join(''):''
+   const pendRows=shopSubCache?.shopId===s.id?[...(shopSubCache.pendingAddons||[]).map(a=>row('Scheduled '+a.code+' ×'+a.quantity,'Next renewal')),...(shopSubCache.pendingChanges||[]).map(c=>row('Scheduled change: '+c.target_plan_id,c.status))].join(''):''
+   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Trial'))+(s.until?row('Valid until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
+  }
  }
  if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
@@ -304,7 +315,7 @@ async function action(a){
  return drawGroups()
  }
  if(key==='reserve')return reserve()
- if(key==='tab')return updateShopTab(tabs[i])
+ if(key==='tab'){if(tabs[i]==='Subscription'&&data.shop&&data.shopRole!=='employee'&&typeof fetch!=='undefined')fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).then(r=>{shopSubCache=r;if(tab==='Subscription')merchant()}).catch(()=>{});return updateShopTab(tabs[i])}
  if(key==='device'){
  $('#devices').insertAdjacentHTML('beforeend',device({name:'',mode:'Both',role:'Both'}))
  const last=$$('#devices .device').at(-1)
@@ -323,13 +334,20 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){localStorage.removeItem('inkGuest');ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){localStorage.removeItem('inkGuest');shopSubCache=null;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
  if(await handleAdminSubmit(key,b,f))return
  if(await handlePartnerSubmit(key,b,f))return
+ if(key==='ownerAddonForm'){
+  const res=await v1Send('/v1/subscriptions/changes','POST',{action:'add_addon',code:b.code,quantity:+b.quantity,applyMode:b.applyMode})
+  shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
+  await sync();merchant()
+  toast(res.status==='scheduled_next_renewal'?'Scheduled for next renewal':'Activated add-on ('+money(res.proratedPaise||0)+')')
+  return
+ }
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
  if(key==='partner'){await api(key,{...b,termsAccepted:!!b.termsAccepted});main.innerHTML=box('Application saved','<p>Saved locally for admin review. Once approved by Super Admin, sign in at the Partner Portal.</p><div class="actions">'+link('/partner','Open Partner Portal','dark')+link('/','Find shops','outline')+'</div>');scrollTo(0,0);return}
  ownerFields(key,b,f)

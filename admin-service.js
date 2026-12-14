@@ -1,5 +1,5 @@
 const crypto = require('node:crypto')
-const { recordAudit, withTx } = require('./migrations')
+const { recordAudit, recordConsent, withTx } = require('./migrations')
 const planService = require('./plan-service')
 const partnerService = require('./partner-service')
 
@@ -836,6 +836,20 @@ function revokeStaff(db, staffId, payload, ctx, nowFn = Date.now) {
   })
 }
 
+function revokeStaffSessions(db, staffId, payload, ctx, nowFn = Date.now) {
+  const t = nowFn()
+  const m = db.prepare('SELECT * FROM staff_members WHERE id=?').get(staffId)
+  check(m, 'Staff member not found.', 404)
+  const reason = String(payload?.reason || 'Session revocation').trim()
+  const info = db.prepare('UPDATE staff_sessions SET revoked_at=? WHERE staff_id=? AND revoked_at IS NULL').run(t, staffId)
+  recordAudit(db, {
+    actor: ctx.actor, actorRole: ctx.role, action: 'team.revoke_sessions',
+    targetType: 'staff', targetId: staffId, reason, requestId: ctx.requestId,
+    before: { activeSessionsRevoked: Number(info.changes || 0) }, after: { revokedAt: t }, createdAt: t
+  })
+  return { staffId, revokedCount: Number(info.changes || 0) }
+}
+
 function listAudit(db, query) {
   const q = String(query.get('q') || '').trim().toLowerCase()
   const rows = db.prepare('SELECT * FROM audit_events ORDER BY created_at DESC LIMIT 300').all().map(r => ({
@@ -922,6 +936,7 @@ module.exports = {
   listTeam,
   inviteStaff,
   revokeStaff,
+  revokeStaffSessions,
   listAudit,
   exportAuditCsv,
   getSettings,

@@ -791,8 +791,398 @@ function enforceFeature(db, state, shop, featureKey, nowFn = Date.now) {
   }
 }
 
+function getPublishedPlans(db) {
+  const cat = getPublishedCatalog(db)
+  return {
+    ...cat,
+    trialDays: 30,
+    graceDays: 3,
+    billingRules: {
+      oneLocationPerSubscription: true,
+      noPlatformCommissionOnPrintGmv: true,
+      dayPassCommissionPaise: 0,
+      yellowExtraDeviceFeePaise: 0,
+      annualMultiplier: 10,
+      lifetimeMultiplier: 20,
+      lifetimeTermsPending: true
+    }
+  }
+}
+
+function getShopSubscriptionDetail(db, state, shopId, agentHelper, nowFn = Date.now) {
+  const s = (state?.shops || []).find(x => x.id === shopId)
+  check(s, 'Shop not found.', 404)
+  const t = nowFn()
+  const ent = getShopEntitlements(db, state, shopId, nowFn)
+  const activePrinters = (s.printers || []).filter(p => p.active).length
+  const pairedAgents = agentHelper ? agentHelper.devices(state, shopId).length : 0
+  const addons = db.prepare('SELECT * FROM subscription_addons WHERE shop_id=? ORDER BY created_at DESC LIMIT 30').all(shopId)
+  const changeRequests = db.prepare('SELECT * FROM subscription_change_requests WHERE shop_id=? ORDER BY created_at DESC LIMIT 20').all(shopId)
+  const invoices = db.prepare('SELECT * FROM invoices WHERE shop_id=? ORDER BY created_at DESC LIMIT 30').all(shopId)
+  const payments = db.prepare('SELECT * FROM payments WHERE shop_id=? ORDER BY created_at DESC LIMIT 30').all(shopId)
+  const events = db.prepare('SELECT * FROM subscription_events WHERE shop_id=? ORDER BY created_at DESC LIMIT 40').all(shopId)
+  const pendingAddons = addons.filter(a => a.status === 'scheduled_next_renewal')
+  const pendingChanges = changeRequests.filter(c => ['scheduled_next_renewal', 'pending_provider'].includes(c.status))
+
+  return {
+    shopId: s.id,
+    shopName: s.name,
+    plan: s.plan,
+    entitlements: ent,
+    devices: {
+      activePrinters,
+      pairedAgents,
+      effectiveMaxPrinters: ent.entitlements.effectiveMaxPrinters,
+      effectiveMaxAgents: ent.entitlements.effectiveMaxAgents,
+      printers: (s.printers || []).map((p, idx) => ({ index: idx, name: p.name, mode: p.mode, role: p.role, active: !!p.active, busy: !!p.job || p.walkEnd > t }))
+    },
+    addons,
+    pendingAddons,
+    pendingChanges,
+    invoices,
+    payments,
+    events
+  }
+}
+
+function recordSubEvent(db, shopId, eventType, idemKey, payload, t) {
+  const id = 'sev_' + crypto.randomBytes(8).toString('hex')
+  db.prepare(`
+    INSERT OR IGNORE INTO subscription_events(id,shop_id,event_type,idempotency_key,payload_json,created_at)
+    VALUES(?,?,?,?,?,?)
+  `).run(id, shopId, eventType, idemKey, JSON.stringify(payload || {}), t)
+}
+
+function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrations, partnerService, agentHelper, nowFn = Date.now) {
+  const t = nowFn()
+  check(shop, 'Shop not found.', 404)
+  check(shop.until, 'Trial not initialized.')
+  const quoteId = String(payload?.quoteId || '').trim()
+  check(quoteId, 'quoteId is required for checkout.')
+
+  const providerPayId = String(payload?.providerPaymentId || payload?.event || ('chk_' + quoteId))
+  const existingPaid = db.prepare("SELECT * FROM payments WHERE provider_payment_id=? AND status='Captured'").get(providerPayId)
+  if (existingPaid) {
+    return {
+      deduplicated: true,
+      status: 'Captured',
+      paid: true,
+      quoteId,
+      paymentId: existingPaid.id,
+      entitlements: getShopEntitlements(db, state, shop.id, nowFn)
+    }
+  }
+
+  const q = validateQuoteForCheckout(db, quoteId, shop.id, nowFn)
+  const ver = getLatestPublishedVersion(db, q.plan_id)
+  check(ver, 'Plan version not found.', 404)
+
+  const slots = ver.entitlements.unlimitedPrinters ? null : ver.entitlements.maxPrinters + q.extra_printers
+  const agentCap = ver.entitlements.unlimitedAgents ? null : ver.entitlements.maxAgents + q.extra_agents
+  const activePrinters = (shop.printers || []).filter(p => p.active).length
+  const pairedAgents = agentHelper ? agentHelper.devices(state, shop.id).length : 0
+  check(slots === null || activePrinters <= slots, 'Deactivate extra printers first.')
+  check(agentCap === null || pairedAgents <= agentCap, 'Disconnect extra PCs before switching.')
+
+  if (payload?.simulateFail === true) {
+    const payId = 'pay_' + crypto.randomBytes(8).toString('hex')
+    db.prepare('INSERT INTO payments(id,shop_id,quote_id,provider,provider_payment_id,amount_paise,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(payId, shop.id, q.id, 'sandbox', null, q.amount_paise, 'INR', 'Failed', String(payload.reason || 'Simulated failed payment'), t, t)
+    recordSubEvent(db, shop.id, 'payment_failed', 'fail:' + q.id + ':' + t, { quoteId: q.id, amountPaise: q.amount_paise }, t)
+    throw err('Payment failed. Entitlements were not activated.', 402)
+  }
+
+  if (payload?.mode === 'provider' && !integrations?.switches?.razorpay) {
+    const payId = 'pay_' + crypto.randomBytes(8).toString('hex')
+    db.prepare('INSERT INTO payments(id,shop_id,quote_id,provider,provider_payment_id,amount_paise,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(payId, shop.id, q.id, 'razorpay', null, q.amount_paise, 'INR', 'PendingProvider', 'Payment gateway disabled in local preview', t, t)
+    recordSubEvent(db, shop.id, 'checkout_pending_provider', 'pending:' + q.id, { quoteId: q.id, amountPaise: q.amount_paise }, t)
+    return { paid: false, status: 'PendingProvider', quoteId: q.id, paymentId: payId, amountPaise: q.amount_paise }
+  }
+
+  return withTx(db, () => {
+    const isFirstPaid = !(shop.billing || []).length
+    const prevCycle = String(shop.billing?.at(-1)?.cycle || '').toLowerCase()
+    const isUpgradeFromMonthly = !isFirstPaid && prevCycle === 'monthly' && ['yearly', 'lifetime'].includes(q.cycle)
+    const dur = q.cycle === 'day_pass' ? DAY_MS : q.cycle === 'yearly' ? 365 * DAY_MS : q.cycle === 'lifetime' ? 36500 * DAY_MS : 30 * DAY_MS
+
+    const nextExpiresAt = q.cycle === 'day_pass'
+      ? t + DAY_MS
+      : q.cycle === 'lifetime'
+        ? t + dur
+        : Math.max(t, shop.until) + dur
+
+    shop.slots = slots
+    shop.agentCap = agentCap
+    shop.plan = ver.name.en
+    shop.until = nextExpiresAt
+    shop.billing ??= []
+    shop.billing.push({
+      time: t,
+      amount: q.amount_paise,
+      cycle: q.cycle,
+      event: providerPayId,
+      snapshot: { id: q.plan_id, version: ver.versionNumber, extra: q.extra_printers, extraAgents: q.extra_agents }
+    })
+
+    db.prepare("UPDATE billing_quotes SET status='used' WHERE id=?").run(q.id)
+    const snapId = createSubscriptionSnapshot(db, {
+      shopId: shop.id,
+      planId: q.plan_id,
+      planVersionId: q.plan_version_id,
+      cycle: q.cycle,
+      amountPaise: q.amount_paise,
+      extraPrinters: q.extra_printers,
+      extraAgents: q.extra_agents,
+      entitlements: ver.entitlements,
+      startsAt: t,
+      expiresAt: nextExpiresAt,
+      providerRef: providerPayId
+    })
+
+    const payId = 'pay_' + crypto.randomBytes(8).toString('hex')
+    db.prepare('INSERT INTO payments(id,shop_id,quote_id,provider,provider_payment_id,amount_paise,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(payId, shop.id, q.id, payload?.mode === 'webhook' ? 'razorpay' : 'sandbox', providerPayId, q.amount_paise, 'INR', 'Captured', 'Subscription checkout', t, t)
+
+    const invId = 'inv_' + crypto.randomBytes(8).toString('hex')
+    db.prepare('INSERT INTO invoices(id,shop_id,quote_id,plan_id,plan_version_id,cycle,amount_paise,tax_note,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(invId, shop.id, q.id, q.plan_id, q.plan_version_id, q.cycle, q.amount_paise, 'Taxes & final GST invoice terms TBD before production', 'Paid', t)
+
+    recordSubEvent(db, shop.id, 'subscription_activated', 'act:' + providerPayId, { quoteId: q.id, planId: q.plan_id, cycle: q.cycle, snapId, invId, payId }, t)
+    db.prepare("UPDATE subscription_addons SET status='active', effective_at=? WHERE shop_id=? AND status='scheduled_next_renewal'").run(t, shop.id)
+    db.prepare("UPDATE subscription_change_requests SET status='applied', applied_at=? WHERE shop_id=? AND status='scheduled_next_renewal'").run(t, shop.id)
+
+    if (partnerService) {
+      partnerService.recordSubscriptionCommission(db, state, shop, {
+        sourcePaymentId: providerPayId,
+        planId: q.plan_id,
+        cycle: q.cycle,
+        amountPaise: q.amount_paise,
+        isFirstPaid,
+        isUpgradeFromMonthly,
+        nowFn: () => t
+      })
+    }
+
+    if (actorCtx) {
+      recordAudit(db, {
+        actor: actorCtx.actor, actorRole: actorCtx.role || 'owner',
+        action: 'subscription.checkout', targetType: 'shop', targetId: shop.id,
+        reason: `Checked out ${q.plan_id} (${q.cycle})`,
+        after: { quoteId: q.id, snapId, invId, expiresAt: nextExpiresAt }, createdAt: t
+      })
+    }
+
+    return {
+      deduplicated: false,
+      paid: true,
+      status: 'Captured',
+      quoteId: q.id,
+      snapshotId: snapId,
+      invoiceId: invId,
+      paymentId: payId,
+      planId: q.plan_id,
+      cycle: q.cycle,
+      expiresAt: nextExpiresAt,
+      entitlements: getShopEntitlements(db, state, shop.id, () => t)
+    }
+  })
+}
+
+function submitOwnerSubscriptionChange(db, state, shop, payload, actorCtx, agentHelper, integrations, nowFn = Date.now) {
+  const t = nowFn()
+  check(shop, 'Shop not found.', 404)
+  const action = String(payload?.action || '')
+  check(['add_addon', 'schedule_change'].includes(action), 'Unsupported subscription change action.')
+  const applyMode = payload?.applyMode === 'next_renewal' ? 'next_renewal' : 'now'
+  const ent = getShopEntitlements(db, state, shop.id, nowFn)
+
+  if (action === 'add_addon') {
+    const code = payload?.code === 'extra_agent' ? 'extra_agent' : 'extra_printer'
+    const qty = Number(payload?.quantity ?? 1)
+    check(Number.isInteger(qty) && qty >= 1 && qty <= 20, 'Quantity must be 1 to 20.')
+    const addonRow = db.prepare("SELECT * FROM addon_versions WHERE code=? AND status='published' ORDER BY created_at DESC LIMIT 1").get(code)
+    check(addonRow, 'Add-on catalog item not found.', 404)
+    const exempt = parseJson(addonRow.exempt_plans_json, [])
+    check(!exempt.includes(ent.planId), 'Selected plan already includes unlimited devices; no extra device fee applies.')
+    if (code === 'extra_printer') check(!ent.entitlements.unlimitedPrinters, 'Plan already has unlimited printers.')
+    if (code === 'extra_agent') check(!ent.entitlements.unlimitedAgents, 'Plan already has unlimited Windows agents.')
+
+    const fullMonthPaise = addonRow.amount_paise * qty
+    const remainingMs = Math.max(0, (shop.until || t) - t)
+    const ratio = shop.until > t ? Math.min(1, remainingMs / (30 * DAY_MS)) : 1
+    const proratedPaise = Math.max(100, Math.round(fullMonthPaise * ratio))
+
+    if (payload?.previewOnly) {
+      return { preview: true, code, quantity: qty, applyMode, fullMonthPaise, proratedPaise }
+    }
+
+    if (applyMode === 'next_renewal') {
+      const addonId = 'adn_' + crypto.randomBytes(8).toString('hex')
+      return withTx(db, () => {
+        db.prepare(`
+          INSERT INTO subscription_addons(id,shop_id,code,quantity,apply_mode,status,amount_paise,starts_at,effective_at,created_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?)
+        `).run(addonId, shop.id, code, qty, 'next_renewal', 'scheduled_next_renewal', fullMonthPaise, t, shop.until || t, t)
+        recordSubEvent(db, shop.id, 'addon_scheduled_next_renewal', 'adn:' + addonId, { addonId, code, qty, fullMonthPaise }, t)
+        recordAudit(db, {
+          actor: actorCtx.actor, actorRole: actorCtx.role, action: 'subscription.addon_scheduled',
+          targetType: 'shop', targetId: shop.id, reason: 'Scheduled add-on for next renewal',
+          after: { addonId, code, qty, effectiveAt: shop.until || t }, createdAt: t
+        })
+        return {
+          addonId,
+          code,
+          quantity: qty,
+          applyMode: 'next_renewal',
+          status: 'scheduled_next_renewal',
+          amountPaise: fullMonthPaise,
+          effectiveAt: shop.until || t,
+          entitlements: getShopEntitlements(db, state, shop.id, nowFn)
+        }
+      })
+    }
+
+    if (payload?.mode === 'provider' && !integrations?.switches?.razorpay) {
+      return { paid: false, status: 'PendingProvider', proratedPaise }
+    }
+
+    return withTx(db, () => {
+      const addonId = 'adn_' + crypto.randomBytes(8).toString('hex')
+      const curSnap = db.prepare("SELECT * FROM subscription_entitlement_snapshots WHERE shop_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").get(shop.id)
+      const nextExtraP = (curSnap ? curSnap.extra_printers : Math.max(0, (shop.slots || 1) - ent.entitlements.maxPrinters)) + (code === 'extra_printer' ? qty : 0)
+      const nextExtraA = (curSnap ? curSnap.extra_agents : Math.max(0, (shop.agentCap ?? ent.entitlements.maxAgents) - ent.entitlements.maxAgents)) + (code === 'extra_agent' ? qty : 0)
+
+      if (curSnap) {
+        createSubscriptionSnapshot(db, {
+          shopId: shop.id,
+          planId: curSnap.plan_id,
+          planVersionId: curSnap.plan_version_id,
+          cycle: curSnap.cycle,
+          amountPaise: curSnap.amount_paise,
+          extraPrinters: nextExtraP,
+          extraAgents: nextExtraA,
+          entitlements: parseJson(curSnap.entitlements_json, ent.entitlements),
+          startsAt: curSnap.starts_at,
+          expiresAt: curSnap.expires_at,
+          providerRef: 'addon_' + addonId
+        })
+      }
+      if (code === 'extra_printer' && shop.slots !== null) shop.slots = (shop.slots || ent.entitlements.maxPrinters) + qty
+      if (code === 'extra_agent' && shop.agentCap !== null) shop.agentCap = (shop.agentCap ?? ent.entitlements.maxAgents) + qty
+
+      db.prepare(`
+        INSERT INTO subscription_addons(id,shop_id,code,quantity,apply_mode,status,amount_paise,starts_at,effective_at,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)
+      `).run(addonId, shop.id, code, qty, 'now', 'active', proratedPaise, t, t, t)
+
+      const invId = 'inv_' + crypto.randomBytes(8).toString('hex')
+      db.prepare('INSERT INTO invoices(id,shop_id,quote_id,plan_id,plan_version_id,cycle,amount_paise,tax_note,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(invId, shop.id, null, ent.planId, ent.planVersionId, 'prorated_addon', proratedPaise, `Prorated add-on (${code} x${qty})`, 'Paid', t)
+
+      recordSubEvent(db, shop.id, 'addon_activated_now', 'adn_now:' + addonId, { addonId, code, qty, proratedPaise, invId }, t)
+      recordAudit(db, {
+        actor: actorCtx.actor, actorRole: actorCtx.role, action: 'subscription.addon_immediate',
+        targetType: 'shop', targetId: shop.id, reason: 'Immediate prorated add-on purchase',
+        after: { addonId, code, qty, proratedPaise, newSlots: shop.slots, newAgentCap: shop.agentCap }, createdAt: t
+      })
+
+      return {
+        addonId,
+        code,
+        quantity: qty,
+        applyMode: 'now',
+        status: 'active',
+        proratedPaise,
+        invoiceId: invId,
+        entitlements: getShopEntitlements(db, state, shop.id, nowFn)
+      }
+    })
+  }
+
+  // schedule_change / downgrade with safe device-choice check
+  const targetPlanId = resolveShopPlanId(db, payload.planId || payload.plan)
+  const targetVer = targetPlanId ? getLatestPublishedVersion(db, targetPlanId) : null
+  check(targetVer, 'Target plan must exist and be published.', 404)
+  const targetMaxP = targetVer.entitlements.unlimitedPrinters ? null : targetVer.entitlements.maxPrinters
+  const targetMaxA = targetVer.entitlements.unlimitedAgents ? null : targetVer.entitlements.maxAgents
+  const activePrinters = (shop.printers || []).filter(p => p.active).length
+  const pairedAgents = agentHelper ? agentHelper.devices(state, shop.id).length : 0
+
+  if (applyMode === 'now') {
+    const busyJob = (state.orders || []).some(o => o.shop === shop.id && ['Queued', 'Printing'].includes(o.status))
+    check(!busyJob, 'Wait until active print jobs finish before downsizing devices.', 409)
+
+    if ((targetMaxP !== null && activePrinters > targetMaxP) || (targetMaxA !== null && pairedAgents > targetMaxA)) {
+      if (!Array.isArray(payload.keepPrinterIndices)) {
+        return {
+          status: 'device_choice_required',
+          ownerChoiceRequired: true,
+          targetPlanId,
+          targetMaxPrinters: targetMaxP,
+          targetMaxAgents: targetMaxA,
+          activePrinters,
+          pairedAgents,
+          printers: (shop.printers || []).map((p, idx) => ({ index: idx, name: p.name, active: !!p.active }))
+        }
+      }
+      const keepSet = new Set(payload.keepPrinterIndices.map(Number))
+      check(targetMaxP === null || keepSet.size <= targetMaxP, `Select at most ${targetMaxP} printer(s) to keep active.`)
+      for (let i = 0; i < (shop.printers || []).length; i++) {
+        shop.printers[i].active = keepSet.has(i)
+      }
+    }
+    shop.slots = targetMaxP
+    shop.agentCap = targetMaxA
+  }
+
+  const reqId = 'scr_' + crypto.randomBytes(8).toString('hex')
+  const st = applyMode === 'next_renewal' ? 'scheduled_next_renewal' : 'applied'
+  const impact = { targetPlanId, targetMaxPrinters: targetMaxP, targetMaxAgents: targetMaxA, applyMode }
+  db.prepare(`
+    INSERT INTO subscription_change_requests(id,shop_id,action,target_plan_id,target_version_id,cycle,extra_printers,extra_agents,status,reason,impact_json,actor,actor_role,created_at,applied_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `).run(reqId, shop.id, 'schedule_change', targetPlanId, targetVer.id, payload.cycle || 'monthly', 0, 0, st, String(payload.reason || 'Owner plan change'), JSON.stringify(impact), actorCtx.actor, actorCtx.role, t, applyMode === 'now' ? t : null)
+  recordSubEvent(db, shop.id, st === 'applied' ? 'plan_downgraded_now' : 'plan_change_scheduled', 'scr:' + reqId, impact, t)
+  return { requestId: reqId, status: st, impact }
+}
+
+function reconcileWebhookPayment(db, state, ev, partnerService, agentHelper, nowFn = Date.now) {
+  const t = nowFn()
+  if (ev.event === 'payment.captured' && ev.quoteId) {
+    const q = db.prepare('SELECT * FROM billing_quotes WHERE id=?').get(ev.quoteId)
+    if (!q) return { ignored: true, reason: 'Quote not found' }
+    const s = (state.shops || []).find(x => x.id === q.shop_id)
+    if (!s) return { ignored: true, reason: 'Shop not found' }
+
+    const providerPayId = String(ev.paymentId || ev.eventId || ev.id)
+    const dupPay = db.prepare("SELECT id FROM payments WHERE provider_payment_id=? AND status='Captured'").get(providerPayId)
+    if (dupPay) return { deduplicated: true, paymentId: dupPay.id }
+
+    if (q.expires_at <= t) {
+      const payId = 'pay_' + crypto.randomBytes(8).toString('hex')
+      db.prepare('INSERT OR IGNORE INTO payments(id,shop_id,quote_id,provider,provider_payment_id,amount_paise,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+        .run(payId, s.id, q.id, 'razorpay', providerPayId, Number(ev.amountPaise || q.amount_paise), 'INR', 'NeedsReconciliation', 'Captured after quote expiry; requires reconciliation before activation or refund', t, t)
+      recordSubEvent(db, s.id, 'late_capture_reconcile_required', 'late:' + providerPayId, { quoteId: q.id, paymentId: payId }, t)
+      return { reconcileRequired: true, status: 'NeedsReconciliation', quoteId: q.id, paymentId: payId }
+    }
+
+    return checkoutSubscriptionQuote(db, state, s, { quoteId: q.id, mode: 'webhook', providerPaymentId: providerPayId }, { actor: 'razorpay_webhook', role: 'system' }, { switches: { razorpay: true } }, partnerService, agentHelper, () => t)
+  }
+
+  if (ev.event === 'payment.failed' && ev.shopId) {
+    const payId = 'pay_' + crypto.randomBytes(8).toString('hex')
+    db.prepare('INSERT OR IGNORE INTO payments(id,shop_id,quote_id,provider,provider_payment_id,amount_paise,currency,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(payId, ev.shopId, ev.quoteId || null, 'razorpay', ev.paymentId || null, Number(ev.amountPaise || 0), 'INR', 'Failed', String(ev.reason || 'Webhook payment failure'), t, t)
+    recordSubEvent(db, ev.shopId, 'payment_failed_webhook', 'wfail:' + (ev.eventId || ev.id), { quoteId: ev.quoteId || null }, t)
+    return { recorded: true, status: 'Failed' }
+  }
+  return null
+}
+
 module.exports = {
   getPublishedCatalog,
+  getPublishedPlans,
   syncLegacyCatalog,
   getAdminPlans,
   getLatestPublishedVersion,
@@ -804,9 +1194,13 @@ module.exports = {
   setPlanArchiveState,
   resolveShopPlanId,
   getShopEntitlements,
+  getShopSubscriptionDetail,
   createBillingQuote,
   validateQuoteForCheckout,
   createSubscriptionSnapshot,
+  checkoutSubscriptionQuote,
+  submitOwnerSubscriptionChange,
+  reconcileWebhookPayment,
   applyShopSubscriptionChange,
   enforcePrinterLimit,
   enforceFeature
