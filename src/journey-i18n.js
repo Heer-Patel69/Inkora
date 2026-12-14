@@ -1,4 +1,15 @@
-for(const line of `No WhatsApp|WhatsApp વિના|WhatsApp के बिना
+for(const line of `Map printers|પ્રિન્ટર જોડો|प्रिंटर जोड़ें
+Print summary|પ્રિન્ટનો સારાંશ|प्रिंट का सारांश
+Get pairing code|જોડાણ કોડ મેળવો|पेयरिंग कोड पाएँ
+Fit, resize & crop|માપ બદલો અને કાપો|आकार बदलें और काटें
+Last seen|છેલ્લે સક્રિય|पिछली बार सक्रिय
+Waiting|રાહ જુઓ|प्रतीक्षा करें
+Disconnect|જોડાણ દૂર કરો|कनेक्शन हटाएँ
+Mobile number|મોબાઇલ નંબર|मोबाइल नंबर
+Your name|તમારું નામ|आपका नाम
+Choose your plan|તમારો પ્લાન પસંદ કરો|अपना प्लान चुनें
+Review plan|પ્લાન તપાસો|प्लान जाँचें
+No WhatsApp|WhatsApp વિના|WhatsApp के बिना
 No email|ઈમેઇલ વિના|ईमेल के बिना
 No hassle|ઝંઝટ વિના|बिना झंझट
 No USB drive|પેન ડ્રાઇવ વિના|बिना पेन ड्राइव

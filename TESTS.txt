@@ -1,0 +1,32 @@
+Print file storage: local
+InkOra http://localhost:4849
+Γ£ö Two PCs share a queue but cannot use each otherΓÇÖs tickets (449.0578ms)
+Γ£ö Single-use pairing and native two-page demo job through Windows agent (785.4311ms)
+Γ£ö A lost agent blocks duplicate claims and requires explicit review (258.9967ms)
+Print file storage: local
+InkOra http://localhost:4827
+Γ£ö static site, QR and shop discovery (846.8681ms)
+Γ£ö validate files and tenant permissions (186.5145ms)
+Γ£ö pause blocks payment and duplicate payment never creates another order (81.734ms)
+Γ£ö print, purge files, rate limit pickup and invalidate collected code (148.1127ms)
+Γ£ö reservation expires without a charge and removes assets (38.3587ms)
+Γ£ö merchant onboarding, first connect and renewal (85.1146ms)
+Γ£ö walk-in idle window and late start (135.6097ms)
+Γ£ö volume, duplex, service fee and coupon totals come from the server (166.5609ms)
+Γ£ö weekly closure applies to checkout and no private costs leak to the public (33.8839ms)
+Γ£ö reviews require pickup and partner contacts stay private (192.1363ms)
+Γ£ö R2 mock stores encrypted bytes and deletes after restart (5.9986ms)
+Γ£ö removal during a pending R2 upload wins (1.866ms)
+Γ£ö A4 landscape proof with quarter turn and crop (73.5774ms)
+Γ£ö external integrations remain off (0.6403ms)
+Print file storage: local
+InkOra http://localhost:4832
+Γ£ö render public views and each dashboard tab against local API (164.7452ms)
+Γä╣ tests 18
+Γä╣ suites 0
+Γä╣ pass 18
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 3006.1071

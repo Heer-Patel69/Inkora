@@ -929,5 +929,5 @@ dialog iframe[title="A4 preview"]{height:65vh;width:100%;border:0}
 .saFilters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .saFilters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--sub)}
 .saFilters input,.saFilters select{min-height:40px;border:1px solid #d5dbe2;border-radius:10px;padding:0 11px;background:#fff}
-.saCycles{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.dlCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:16px 0}
 @media(max-width:860px){.saShell{grid-template-columns:1fr}.saNav{position:static;flex-direction:row;overflow-x:auto}}

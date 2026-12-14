@@ -5,6 +5,7 @@ const commerce=require('./commerce')
 const {runMigrations,recordAudit}=require('./migrations')
 const planService=require('./plan-service')
 const adminService=require('./admin-service')
+const ownerService=require('./owner-service')
 const http=require('node:http'), fs=require('node:fs'), crypto=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
@@ -36,6 +37,11 @@ let state=JSON.parse(db.prepare('SELECT body FROM state').get()?.body||'null')||
  shop('city','City Stationery','Naranpura, Ahmedabad','380013',4.1,150,600,6,23.058,72.554),
  shop('hub','Print Hub','Navrangpura, Ahmedabad','380009',5,200,800,null,23.036,72.561)],
  orders:[],assets:{},tickets:[],audit:[],sessions:{},devices:{}}
+state.catalog??={version:1,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
+ {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000,Lifetime:198000,bonus:5000},
+ {name:'Magenta',agents:2,printers:4,Monthly:39900,Yearly:399000,Lifetime:798000,bonus:20000},
+ {name:'Yellow',agents:null,printers:null,Monthly:99900,Yearly:999000,Lifetime:1998000,bonus:40000}
+]}
 let saved
 function save(){
  const json=JSON.stringify(state)
@@ -44,7 +50,7 @@ function save(){
 const check=(ok,msg='Access denied',code=400)=>{if(!ok)throw Object.assign(new Error(msg),{status:code})}
 const getShop=id=>state.shops.find(s=>s.id===id)
 const compatible=(p,c)=>p.active&&p.role!=='Walk-in'&&(!c||p.mode==='Both')
-const open=s=>(!agent.worker(state,s.id)||agent.online(agent.worker(state,s.id)))&&commerce.isOpen(s,now())&&!s.banned&&s.until>now()&&s.paused<=now()&&s.printers.some(p=>compatible(p,false))
+const open=s=>(!s.needsDevice||!!agent.worker(state,s.id))&&(!agent.worker(state,s.id)||agent.online(agent.worker(state,s.id)))&&commerce.isOpen(s,now())&&!s.banned&&s.until>now()&&s.paused<=now()&&s.printers.some(p=>compatible(p,false))
 const publicShop=({id,name,address,pin,km,bw,color,wait,lat,lon,...rest})=>{
  const s=getShop(id)
  return {...commerce.shopOptions(s),id,name,address,pin,km,bw,color,lat,lon,wait:Math.max(1,wait||1)+Math.ceil(load(id)/minute),online:open(s),colour:s.printers.some(p=>compatible(p,true))}
@@ -74,7 +80,7 @@ async function readPrint(id){
 function tick(){
  agent.expire(state)
  const t=now()
- for(const [id,a] of Object.entries(state.assets))if(!a.order&&a.expires<t){
+ for(const [id,a] of Object.entries(state.assets))if(!a.order&&a.expires<=t){
  objects.erase(id);delete state.assets[id]}
  for(const o of state.orders){
  if(o.status==='Reserved'&&o.expires<=t)cancel(o,'Reservation expired')
@@ -129,7 +135,7 @@ function quote(s,groups,sid){
  let size=0, pages=0, colour=0
  const files=g.files.map(f=>{
  const a=state.assets[f.id]
- check(a&&a.sid===sid&&!a.order&&!seen.has(f.id),'File unavailable. Please upload again.')
+ check(a&&a.sid===sid&&a.shop===s.id&&!a.order&&!seen.has(f.id),'File unavailable. Please upload again.')
  seen.add(f.id);size+=a.size;check(size<=100000000,'Maximum 100 MB per group.')
  const selected=range(f.range,a.pages),colors=g.mode==='Colour'?selected:g.mode==='Custom'&&f.colors?range(f.colors,a.pages):[]
  const allowed=new Set(selected);check(colors.every(n=>allowed.has(n)),'Colour pages must be within the print range.')
@@ -161,17 +167,19 @@ function creditPartner(s,kind,amount){
  if(!p)return
  p.ledger??=[]
  if(kind==='Activation'&&p.ledger.some(entry=>entry.kind===kind&&entry.shop===s.id))return
- p.ledger.push({shop:s.id,kind,amount,time:now()})
+ p.ledger.push({shop:s.id,kind,amount,time:now(),availableAt:now()+7*day})
 }
 function handle(path,b,user,sid,buf,pages){
- const s=getShop(user.shop),adminCtx=adminService.resolveAdminContext(db,user),admin=!!adminCtx
+ const shopActor=ownerService.resolveShopActor(db,state,user),s=shopActor?.shop
+ const adminCtx=adminService.resolveAdminContext(db,user),admin=!!adminCtx
  const o=state.orders.find(x=>x.id===b.id)
- const own=o&&user.phone&&o.phone===user.phone
+ const own=o&&user.phone&&o.sid===sid
  const owner=o&&s&&o.shop===s.id
- const audit=action=>state.audit.unshift({action,time:now(),id:b.id||s?.id||'',by:admin?adminCtx.actor:s?.id||'customer'})
+ const audit=action=>state.audit.unshift({action,time:now(),id:b.id||s?.id||'',by:admin?adminCtx.actor:s?shopActor.actor:'customer'})
  const clean=({code,phone,sid,attempts,locked,...item})=>item
  if(['pairAgent','disconnectAgent','resolveAgent'].includes(path)){
   if(path==='pairAgent'&&s){
+   ownerService.requireOwner(shopActor)
    planService.enforceFeature(db,state,s,'online_queue',now)
    const ent=planService.getShopEntitlements(db,state,s.id,now)
    if(ent.entitlements.effectiveMaxAgents===0)check(false,'Your plan does not allow pairing Windows agents.',403)
@@ -182,10 +190,10 @@ function handle(path,b,user,sid,buf,pages){
   const canPartners=adminCtx&&adminCtx.permissions.includes('partners:read')
   const canShops=adminCtx&&adminCtx.permissions.includes('shops:read')
   const canAudit=adminCtx&&adminCtx.permissions.includes('audit:read')
-  return {agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],catalog:planService.getPublishedCatalog(db),entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,partners:canPartners?state.partners||[]:undefined,shops:state.shops.map(publicShop),phone:user.phone,shop:s,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
- orders:state.orders.filter(o=>user.phone&&o.phone===user.phone&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
+  return {catalog:state.catalog,publishedCatalog:planService.getPublishedCatalog(db),agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
+ orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
  queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
- tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.phone===user.phone).map(({phone,...t})=>t),
+ tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.sid===sid).map(({phone,sid,...t})=>t),
  directory:canShops?state.shops:undefined,audit:canAudit?state.audit.slice(0,100):undefined}
  }
  if(path==='partner'){
@@ -214,6 +222,11 @@ function handle(path,b,user,sid,buf,pages){
  state.reviews.unshift({stars,message,shop:o.shop,time:now()})
  return {}
  }
+ if(path==='guest'||path==='reserve'&&!user.phone&&b.mobile){
+ check(typeof b.name==='string'&&b.name.trim().length>=2&&b.name.length<=70&&/^[6-9]\d{9}$/.test(String(b.mobile)),'Enter a name and valid mobile number.')
+ user.phone=String(b.mobile);user.guestName=b.name.trim()
+ if(path==='guest')return {}
+ }
  if(path==='otp'){
  const login=String(b.login).trim().toLowerCase()
  check(/^[6-9]\d{9}$/.test(login)||/^[\w.+-]+@[\w.-]+\.\w+$/.test(login),'Enter a valid Indian mobile number or email.')
@@ -235,17 +248,36 @@ function handle(path,b,user,sid,buf,pages){
  check(partner&&partner.email.toLowerCase()!==c.login.toLowerCase(),'Enter an approved partner code from another account.')
  m.referrer=partner.id
  }
- state.shops.push(m)
+ m.until=now()+30*day;m.needsDevice=true;state.shops.push(m)
  }
- user.shop=m.id
+ user.shop=m.id;delete user.employeeId
  }else user.phone=c.login
  challenges.delete(sid);return {}
  }
+ if(path==='acceptInvite')return ownerService.acceptEmployeeInvite(db,state,user,b,now)
  if(path==='logout'){delete state.sessions[sid];return {}}
  if(path==='admin'){
  check(process.env.INKORA_ADMIN&&b.secret===process.env.INKORA_ADMIN,'Invalid admin key.',403);user.admin=true;return {}
  }
  if(path==='staffLogin')return adminService.staffLogin(db,user,b)
+ if(path==='publishCatalog'){
+ adminService.requireAdmin(adminCtx,'plans:write')
+ check(+b.version===state.catalog.version&&String(b.reason||'').trim().length>=4,'Check version and reason')
+ const draft=structuredClone(state.catalog)
+ for(const p of draft.plans)for(const k of ['Monthly','Yearly','Lifetime']){
+ const price=Number(b[p.name+k])
+ check(Number.isSafeInteger(price)&&price>0&&price<1000000,'Enter whole INR prices')
+ p[k]=price*100
+ }
+ state.catalogHistory??=[];state.catalogHistory.push({snapshot:state.catalog,time:now(),reason:String(b.reason).slice(0,140)})
+ draft.version++;state.catalog=draft;audit('Publish catalog '+draft.version)
+ for(const p of draft.plans){
+  const pid=p.name.toLowerCase()
+  planService.saveDraft(db,pid,{prices:[{cycle:'monthly',amountPaise:p.Monthly,visible:true},{cycle:'yearly',amountPaise:p.Yearly,visible:true},{cycle:'lifetime',amountPaise:p.Lifetime,visible:true}],reason:b.reason},adminCtx)
+  planService.publishPlan(db,state,pid,{reason:b.reason},adminCtx)
+ }
+ return {}
+ }
  if(path==='ban'){
  adminService.requireAdmin(adminCtx,'shops:write')
  const target=getShop(b.id);check(target,'Shop not found.',404)
@@ -255,10 +287,11 @@ function handle(path,b,user,sid,buf,pages){
  return {}
  }
  if(path==='upload'){
+ const target=getShop(b.shop);check(target&&open(target),'Select an online shop.')
  const id=uid(),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv)
  const data=Buffer.concat([iv,cipher.update(buf),cipher.final(),cipher.getAuthTag()])
  objects.put(id,data)
- state.assets[id]={sid,size:buf.length,pages,expires:now()+3600000}
+ state.assets[id]={sid,shop:b.shop,size:buf.length,pages,expires:now()+30*minute}
  return {id,pages}
  }
  if(path==='remove'){
@@ -283,7 +316,7 @@ function handle(path,b,user,sid,buf,pages){
  for(const g of groups)for(const f of g.files)state.assets[f.id].order=id
  const pickupMinutes=b.pickupMinutes??0,instructions=String(b.instructions??'').trim()
  check([0,30,60,120].includes(pickupMinutes)&&instructions.length<=200,'Check the pickup time and instructions.')
- const order={id,sid,phone:user.phone,request:b.request,shop:m.id,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
+ const order={id,sid,phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
  state.orders.push(order);return {...clean(order),groups:groups.map(({cost,...g})=>g)}
  }
  if(path==='pay'){
@@ -296,6 +329,7 @@ function handle(path,b,user,sid,buf,pages){
  }
  if(path==='cancel'){
  check((own||owner||admin)&&['Reserved','Queued'].includes(o.status),'Cannot cancel after printing starts.')
+ if(!own&&!admin&&o.paid)ownerService.requireOwner(shopActor)
  cancel(o,'Cancelled before printing');audit('Cancel');return {}
  }
  if(path==='pickup'){
@@ -310,7 +344,7 @@ function handle(path,b,user,sid,buf,pages){
  }
  if(path==='ticket'){
  check((own||s)&&String(b.message||'').trim(),'Enter a message.')
- state.tickets.unshift({id:uid(),shop:own?o.shop:s.id,phone:own?user.phone:null,order:own?o.id:null,message:String(b.message).slice(0,1000),status:'Open'});return {}
+ state.tickets.unshift({id:uid(),shop:own?o.shop:s.id,sid:own?sid:null,phone:own?user.phone:null,order:own?o.id:null,message:String(b.message).slice(0,1000),status:'Open'});return {}
  }
  if(path==='reply'){
  const t=state.tickets.find(t=>t.id===b.id)
@@ -318,18 +352,22 @@ function handle(path,b,user,sid,buf,pages){
  t.reply=String(b.reply).slice(0,1000);t.status=admin?'Resolved':'Answered';audit('Support response');return {}
  }
  check(s,'Sign in as a shop owner.',403)
- if(commerce.modify(s,path,b)){audit(path);return {}}
+ if(path==='rates')ownerService.requireOwner(shopActor)
+ if(commerce.modify(s,path,b)){if(path==='rates')ownerService.recordRateVersion(db,s,shopActor,now);audit(path);return {}}
  if(path==='readiness'){
+ ownerService.requireOwner(shopActor)
  s.readiness={business:!!b.business,identity:!!b.identity,bank:!!b.bank}
  audit('Merchant checklist');return {}
  }
  if(path==='connect'){
- check(!s.until&&!state.devices[user.device],'Trial already activated for this browser or shop.')
- state.devices[user.device]=s.id;s.until=now()+30*day;s.wait=1
- creditPartner(s,'Activation',20000)
+ ownerService.requireOwner(shopActor)
+ check((!s.until||s.needsDevice)&&!state.devices[user.device],'Trial already activated for this browser or shop.')
+ state.devices[user.device]=s.id;s.until||=now()+30*day;s.wait=1;s.needsDevice=false
+
  }else if(path==='pause'){
  check([0,15,30,60,-1].includes(b.minutes));s.paused=b.minutes===-1?Number.MAX_SAFE_INTEGER:b.minutes?now()+b.minutes*minute:0
  }else if(path==='settings'){
+ ownerService.requireOwner(shopActor)
  check(b.name&&b.address&&/^\d{6}$/.test(b.pin)&&[b.bw,b.color].every(x=>Number.isInteger(x)&&x>0&&x<100000),'Enter valid shop details and rates.')
  if(b.lat!==undefined||b.lon!==undefined){
  if(b.lat===''&&b.lon===''){s.lat=null;s.lon=null}
@@ -340,10 +378,11 @@ function handle(path,b,user,sid,buf,pages){
  }
  Object.assign(s,{name:String(b.name).slice(0,60),address:String(b.address).slice(0,100),pin:b.pin,bw:b.bw,color:b.color})
  }else if(path==='printers'){
+ ownerService.requireOwner(shopActor)
  check(!state.orders.some(o=>o.shop===s.id&&active(o))&&!s.printers.some(p=>p.walkEnd>now()),'Finish pending jobs before changing printers.')
  check(Array.isArray(b.list)&&b.list.every(p=>p.name&&['Both','B&W'].includes(p.mode)&&['Online','Walk-in','Both'].includes(p.role)))
  const nextActive=b.list.filter(p=>p.active).length
- check(nextActive<=(s.slots||2),'Your plan has fewer active slots.')
+ check(s.slots===null||nextActive<=(s.slots||2),'Your plan has fewer active slots.')
  planService.enforcePrinterLimit(db,state,s,nextActive,now)
  s.printers=b.list.map(p=>({name:String(p.name).slice(0,50),role:p.role,mode:p.mode,active:!!p.active}))
  }else if(path==='walk'){
@@ -356,31 +395,39 @@ function handle(path,b,user,sid,buf,pages){
  }else if(path==='next'){
  check(owner&&o.status==='Queued');o.next=true
  }else if(path==='renew'){
- check(s.until,'Connect your first device before renewing.')
+ ownerService.requireOwner(shopActor)
+ check(s.until,'Trial not initialized.')
  if(b.quoteId){
   const q=planService.validateQuoteForCheckout(db,b.quoteId,s.id,now)
   const ver=planService.getLatestPublishedVersion(db,q.plan_id)
-  const slots=ver.entitlements.unlimitedPrinters?999:ver.entitlements.maxPrinters+q.extra_printers
-  check(s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
-  const duration=q.cycle==='day_pass'?day:q.cycle==='yearly'?365*day:q.cycle==='lifetime'?36500*day:30*day
-  s.slots=slots;s.plan=ver.name.en;s.until=q.cycle==='lifetime'?now()+duration:Math.max(now(),s.until)+duration
-  s.billing.push({time:now(),amount:q.amount_paise})
+  const slots=ver.entitlements.unlimitedPrinters?null:ver.entitlements.maxPrinters+q.extra_printers
+  const agentCap=ver.entitlements.unlimitedAgents?null:ver.entitlements.maxAgents+q.extra_agents
+  check(slots===null||s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
+  check(agentCap===null||agent.devices(state,s.id).length<=agentCap,'Disconnect extra PCs before switching.')
+  const dur=q.cycle==='day_pass'?day:q.cycle==='yearly'?365*day:q.cycle==='lifetime'?36500*day:30*day
+  s.slots=slots;s.agentCap=agentCap;s.plan=ver.name.en;s.until=q.cycle==='lifetime'?now()+dur:Math.max(now(),s.until)+dur
+  s.billing.push({time:now(),amount:q.amount_paise,cycle:q.cycle,event:b.event||uid(),snapshot:{id:q.plan_id,version:ver.versionNumber,extra:q.extra_printers}})
   db.prepare("UPDATE billing_quotes SET status='used' WHERE id=?").run(q.id)
   planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:q.plan_id,planVersionId:q.plan_version_id,cycle:q.cycle,amountPaise:q.amount_paise,extraPrinters:q.extra_printers,extraAgents:q.extra_agents,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_quote:'+q.id})
-  if(q.cycle!=='day_pass')creditPartner(s,'Renewal',Math.round(q.amount_paise/10))
  }else{
-  check(['Basic','Plus','Cyan','Magenta','Yellow','cyan','magenta','yellow'].includes(b.plan)&&Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra<100000)
-  const pid=planService.resolveShopPlanId(db,b.plan)||'cyan'
-  const ver=planService.getLatestPublishedVersion(db,pid)
-  const baseSlots=pid==='cyan'?1:pid==='magenta'?2:ver.entitlements.unlimitedPrinters?999:ver.entitlements.maxPrinters
-  const slots=ver.entitlements.unlimitedPrinters?999:pid==='cyan'?1:baseSlots+b.extra
-  check(s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
-  const basePrice=ver.prices.find(p=>p.cycle==='monthly')?.amountPaise||9900
-  const totalPaise=pid==='cyan'?basePrice:ver.entitlements.unlimitedPrinters?basePrice:basePrice+14900*b.extra
-  s.slots=slots;s.plan=['Basic','Plus'].includes(b.plan)?b.plan:ver.name.en;s.until=Math.max(now(),s.until)+30*day
-  s.billing.push({time:now(),amount:totalPaise})
-  planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:pid,planVersionId:ver.id,cycle:'monthly',amountPaise:totalPaise,extraPrinters:pid==='cyan'?0:b.extra,extraAgents:0,entitlements:{...ver.entitlements,maxPrinters:ver.entitlements.unlimitedPrinters?0:baseSlots},startsAt:now(),expiresAt:s.until,providerRef:'demo_renew'})
-  creditPartner(s,'Renewal',Math.round(totalPaise/10))
+  const name=({Basic:'Cyan',Plus:'Magenta'})[b.plan]||b.plan,p=state.catalog.plans.find(x=>x.name===name)
+  const cycle=b.cycle||'Monthly'
+  check(s.until&&p&&['Monthly','Yearly'].includes(cycle)&&Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra<100000,'Invalid subscription')
+  check(!b.version||+b.version===state.catalog.version,'Refresh the price quote.',409)
+  if(b.event&&s.billing.some(x=>x.event===b.event))return {}
+  check(!b.extra||cycle==='Monthly'&&p.printers!==null,'No extra printers on this plan')
+  const slots=p.printers===null?null:p.printers+b.extra
+  check(slots===null||s.printers.filter(p=>p.active).length<=slots,'Deactivate extra printers first.')
+  check(p.agents===null||agent.devices(state,s.id).length<=p.agents,'Disconnect extra PCs before switching.')
+  const first=!s.billing.length
+  s.slots=slots;s.agentCap=p.agents;s.plan=name;s.until=Math.max(now(),s.until)+(cycle==='Monthly'?30:365)*day
+  const amount=p[cycle]+state.catalog.extraPrinter*b.extra
+  s.billing.push({time:now(),amount,cycle,event:b.event||uid(),snapshot:{...p,version:state.catalog.version,extra:b.extra}})
+  const pid=planService.resolveShopPlanId(db,name),ver=pid?planService.getLatestPublishedVersion(db,pid):null
+  if(ver)planService.createSubscriptionSnapshot(db,{shopId:s.id,planId:pid,planVersionId:ver.id,cycle:cycle.toLowerCase(),amountPaise:amount,extraPrinters:b.extra,extraAgents:0,entitlements:ver.entitlements,startsAt:now(),expiresAt:s.until,providerRef:'demo_renew'})
+  const n=state.shops.filter(x=>x.referrer===s.referrer&&x.until>now()&&!x.banned&&x.billing.length).length
+  if(first&&cycle==='Monthly')creditPartner(s,'Activation',p.bonus)
+  else if(!first&&cycle===s.billing.at(-2).cycle)creditPartner(s,'Renewal',Math.round(amount*(n>10?15:10)/100))
  }
  }else check(false,'Unknown action',404)
  audit(path);return {}
@@ -412,6 +459,18 @@ const server=http.createServer(async(req,res)=>{
  const host=req.headers.host
  check(['127.0.0.1:'+port,'localhost:'+port].includes(host),'Local preview only',403)
  const url=new URL(req.url,'http://'+host), path=url.pathname
+ if(path==='/download/InkOraSetup.exe'){
+ res.setHeader('Content-Disposition','attachment; filename="InkOraSetup.exe"')
+ return send(fs.readFileSync('agent/InkOraSetup.exe'),'application/octet-stream')
+ }
+ if(path==='/download/InkOraAgent.exe'){
+ res.setHeader('Content-Disposition','attachment; filename="InkOraAgent.exe"')
+ return send(fs.readFileSync('agent/InkOraAgent.exe'),'application/octet-stream')
+ }
+ if(path==='/download/InkOra-Windows-Agent.zip'){
+ res.setHeader('Content-Disposition','attachment; filename="InkOra-Windows-Agent.zip"')
+ return send(ownerService.getPortableAgentZip(__dirname),'application/zip')
+ }
  if(path==='/agent-version')return send('InkOra Agent 1','text/plain')
  if(path==='/icons.js')return send('window.icons='+JSON.stringify(icons),'text/javascript')
  if(path.startsWith('/agent/')){
@@ -420,9 +479,14 @@ const server=http.createServer(async(req,res)=>{
  for await(const chunk of req){size+=chunk.length;check(size<=16384);chunks.push(chunk)}
  const b=JSON.parse(Buffer.concat(chunks).toString()||'{}'),secret=req.headers.authorization?.replace(/^Bearer /,''),op=path.slice(7)
  transact(tick)
+ if(op==='pair'){
+ const tries=(attempts.get('pair-local')||[]).filter(t=>t>now()-minute)
+ check(tries.length<12,'Wait one minute before retrying.',429);attempts.set('pair-local',[...tries,now()])
+ }
  if(op==='document'){
  const pdf=await agent.documentFor(state,secret,b.ticket,readPrint)
  agent.access(state,secret,b.ticket)
+ res.setHeader('X-InkOra-SHA256',crypto.createHash('sha256').update(pdf).digest('hex'))
  return send(pdf,'application/pdf')
  }
  return send(transact(()=>agent.dispatch(state,secret,b,op,finishClaim,compatible)))
@@ -440,11 +504,12 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Set-Cookie',['inkora_'+port+'='+sid+'; Path=/; HttpOnly; SameSite=Strict','device_'+port+'='+device+'; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict'])
  }
  const action=path.slice(5),upload=action==='upload',chunks=[]
+ if(upload){const target=getShop(req.headers['x-inkora-shop']);check(target&&open(target),'Select an online shop.')}
  let n=0
  for await(const c of req){n+=c.length;check(n<=(upload?1e8:5e6),'File or request too large.',413);chunks.push(c)}
- const buf=Buffer.concat(chunks),b=upload?{}:JSON.parse(buf.toString()||'{}')
+ const buf=Buffer.concat(chunks),b=upload?{shop:req.headers['x-inkora-shop']}:JSON.parse(buf.toString()||'{}')
  const pages=upload?await parseFile(buf):null
- if(['otp','verify','admin','staffLogin'].includes(action)){
+ if(['otp','verify','admin','staffLogin','acceptInvite'].includes(action)){
  const tries=(attempts.get(sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set(sid,tries)
  }
  transact(tick)
@@ -491,15 +556,87 @@ const server=http.createServer(async(req,res)=>{
   let m
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/entitlements$/))&&req.method==='GET'){
    const ctx=adminService.resolveAdminContext(db,user,req)
-   check(user.shop===m[1]||ctx?.permissions.includes('shops:read'),'Access denied',403)
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   check(sActor?.shop.id===m[1]||ctx?.permissions.includes('shops:read'),'Access denied',403)
    return send(planService.getShopEntitlements(db,state,m[1],now))
   }
   if(path==='/v1/billing/quotes'&&req.method==='POST'){
    const ctx=adminService.resolveAdminContext(db,user,req)
-   const targetShop=b.shopId||user.shop
-   check(targetShop&&(user.shop===targetShop||ctx?.permissions.includes('plans:write')),'Shop owner or Super Admin required',403)
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   const targetShop=b.shopId||sActor?.shop.id
+   check(targetShop&&(sActor?.shop.id===targetShop&&sActor.role==='owner'||ctx?.permissions.includes('plans:write')),'Shop owner or Super Admin required',403)
    return send(planService.createBillingQuote(db,state,targetShop,b,now))
   }
+  // SO-01 Shop Owner Dashboard v1 routes
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/overview$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getShopOverview(db,state,sActor.shop,url.searchParams,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/orders$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getShopOrders(db,state,sActor.shop))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/devices$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getShopDevices(db,state,sActor.shop,agent,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/devices\/pairing-code$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   planService.enforceFeature(db,state,sActor.shop,'online_queue',now)
+   return send(transact(()=>agent.extend(state,sActor.shop,b,'pairAgent',finishClaim)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/printers$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getShopPrinters(db,sActor.shop))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/printers\/(\d+)\/test-page$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.runPrinterTestPage(db,sActor.shop,m[2],b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/reports$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getShopReports(db,state,sActor.shop,sActor,url.searchParams,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/rates$/))&&['PUT','POST'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(transact(()=>{check(commerce.modify(sActor.shop,'rates',b));return ownerService.recordRateVersion(db,sActor.shop,sActor,now)}))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/offline-events$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.ingestOfflineEvent(db,sActor.shop,b,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/offline-sales\/([^/]+)\/mark-paid$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.markOfflineSalePaid(db,sActor.shop,m[2],b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/team$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(ownerService.listShopTeam(db,sActor.shop))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/employees\/invite$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.inviteEmployee(db,sActor.shop,b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/employees\/([^/]+)\/permissions$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.setEmployeePermissions(db,sActor.shop,m[2],b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/employees\/([^/]+)\/revoke$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.revokeEmployee(db,sActor.shop,m[2],b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/refunds\/request$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.requestDiscretionaryRefund(db,state,sActor.shop,b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/withdrawals\/request$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.requestWithdrawal(db,state,sActor.shop,b,sActor,integrations,now)))
+  }
+  // SA-01 Super Admin v1 routes
   const ctx=adminService.resolveAdminContext(db,user,req)
   if(path.startsWith('/v1/admin/')||path.startsWith('/admin/'))transact(tick)
   if(path==='/v1/admin/overview'&&req.method==='GET'){

@@ -1,13 +1,13 @@
 {
   "name": "inkora",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0-pilot",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js",
+    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js",
     "agent": "node agent-launch.js",
     "build": "node build.js"
   },

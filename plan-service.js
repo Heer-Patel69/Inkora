@@ -100,6 +100,39 @@ function getPublishedCatalog(db) {
   return { plans: items, addons, features }
 }
 
+function syncLegacyCatalog(db, state) {
+  const pub = getPublishedCatalog(db)
+  const bonuses = { cyan: 5000, magenta: 20000, yellow: 40000 }
+  const cmy = ['cyan', 'magenta', 'yellow'].map(id => {
+    const p = pub.plans.find(x => x.id === id)
+    if (!p) return null
+    const price = cyc => p.prices.find(x => x.cycle === cyc)?.amountPaise ?? 0
+    return {
+      name: p.name.en,
+      agents: p.entitlements.unlimitedAgents ? null : p.entitlements.maxAgents,
+      printers: p.entitlements.unlimitedPrinters ? null : p.entitlements.maxPrinters,
+      Monthly: price('monthly'),
+      Yearly: price('yearly'),
+      Lifetime: price('lifetime'),
+      bonus: bonuses[id] || 5000
+    }
+  }).filter(Boolean)
+  const printerAddon = pub.addons.find(a => a.code === 'extra_printer')?.amountPaise ?? 14900
+  const agentAddon = pub.addons.find(a => a.code === 'extra_agent')?.amountPaise ?? 9900
+  const passPlan = pub.plans.find(x => x.id === 'daypass')?.prices.find(x => x.cycle === 'day_pass')?.amountPaise ?? 2900
+  const nextVer = Math.max(state?.catalog?.version || 1, ...pub.plans.map(p => p.versionNumber || 1))
+  if (state) {
+    state.catalog = {
+      version: nextVer,
+      extraPrinter: printerAddon,
+      extraAgent: agentAddon,
+      pass: passPlan,
+      plans: cmy
+    }
+  }
+  return state?.catalog
+}
+
 function getAdminPlans(db, state) {
   const plans = db.prepare('SELECT * FROM plans ORDER BY display_order ASC, created_at ASC').all()
   const features = db.prepare('SELECT key,label,description,category FROM feature_registry ORDER BY category,key').all()
@@ -393,6 +426,7 @@ function publishPlan(db, state, planId, payload, actorCtx) {
       .run(effectiveAt, t, actorCtx.actor, t, targetRow.id)
     db.prepare("UPDATE plans SET status='active', updated_at=? WHERE id=?").run(t, planId)
     const after = hydrateVersion(db, db.prepare('SELECT * FROM plan_versions WHERE id=?').get(targetRow.id))
+    syncLegacyCatalog(db, state)
     recordAudit(db, {
       actor: actorCtx.actor, actorRole: actorCtx.role,
       action: payload?.fromVersionId ? 'plan.rollback_publish' : 'plan.publish',
@@ -457,6 +491,10 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
   const s = (state?.shops || []).find(x => x.id === shopId)
   check(s, 'Shop not found.', 404)
   const t = nowFn()
+  const graceEnd = s.until ? s.until + 3 * DAY_MS : 0
+  const inGrace = !!s.until && s.until <= t && t <= graceEnd
+  const expired = !!s.until && t > graceEnd
+
   const snap = db.prepare("SELECT * FROM subscription_entitlement_snapshots WHERE shop_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").get(shopId)
   if (snap) {
     const ent = parseJson(snap.entitlements_json, {})
@@ -469,6 +507,9 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
       planVersionId: snap.plan_version_id,
       cycle: snap.cycle,
       active: activeWindow && !s.banned,
+      inGrace: !activeWindow && t <= snap.expires_at + 3 * DAY_MS,
+      expired: !activeWindow && t > snap.expires_at + 3 * DAY_MS,
+      graceUntil: snap.expires_at ? snap.expires_at + 3 * DAY_MS : 0,
       expiresAt: snap.expires_at,
       extraPrinters: snap.extra_printers,
       extraAgents: snap.extra_agents,
@@ -480,7 +521,7 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
     }
   }
   if (s.plan === 'Trial' || !s.until) {
-    const maxPrinters = s.slots || 2
+    const maxPrinters = s.slots === null ? null : (s.slots || 2)
     return {
       shopId,
       source: 'trial_or_unactivated',
@@ -488,33 +529,36 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
       planVersionId: null,
       cycle: 'trial',
       active: !!s.until && s.until > t && !s.banned,
+      inGrace,
+      expired,
+      graceUntil: graceEnd,
       expiresAt: s.until || 0,
       extraPrinters: 0,
       extraAgents: 0,
       entitlements: {
-        maxAgents: 2,
-        maxPrinters,
+        maxAgents: s.agentCap ?? 1,
+        maxPrinters: maxPrinters ?? 0,
         maxEmployees: 2,
-        unlimitedAgents: false,
-        unlimitedPrinters: false,
+        unlimitedAgents: s.agentCap === null,
+        unlimitedPrinters: s.slots === null,
         unlimitedEmployees: false,
         unlimitedPages: true,
         unlimitedOrders: true,
         deviceCapPending: true,
         features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports'],
         effectiveMaxPrinters: maxPrinters,
-        effectiveMaxAgents: 2
+        effectiveMaxAgents: s.agentCap === null ? null : (s.agentCap ?? 1)
       }
     }
   }
   const pid = resolveShopPlanId(db, s.plan)
   const pub = pid ? getLatestPublishedVersion(db, pid) : null
   const ent = pub?.entitlements || {
-    maxAgents: 1,
+    maxAgents: s.agentCap ?? 1,
     maxPrinters: s.slots || 1,
     maxEmployees: 1,
-    unlimitedAgents: false,
-    unlimitedPrinters: false,
+    unlimitedAgents: s.agentCap === null,
+    unlimitedPrinters: s.slots === null,
     unlimitedEmployees: false,
     unlimitedPages: true,
     unlimitedOrders: true,
@@ -528,13 +572,16 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
     planVersionId: pub?.id || null,
     cycle: 'monthly',
     active: s.until > t && !s.banned,
+    inGrace,
+    expired,
+    graceUntil: graceEnd,
     expiresAt: s.until,
     extraPrinters,
     extraAgents: 0,
     entitlements: {
       ...ent,
       effectiveMaxPrinters: ent.unlimitedPrinters ? null : Math.max(ent.maxPrinters, s.slots || ent.maxPrinters),
-      effectiveMaxAgents: ent.unlimitedAgents ? null : ent.maxAgents
+      effectiveMaxAgents: ent.unlimitedAgents ? null : (s.agentCap ?? ent.maxAgents)
     }
   }
 }
@@ -548,7 +595,7 @@ function createBillingQuote(db, state, shopId, payload, nowFn = Date.now) {
   check(planRow, 'Selected plan is unavailable.')
   const ver = getLatestPublishedVersion(db, pid)
   check(ver, 'Selected plan has no published version.')
-  const cycle = payload.cycle || 'monthly'
+  const cycle = String(payload.cycle || 'monthly').toLowerCase()
   const priceRow = ver.prices.find(p => p.cycle === cycle && p.visible)
   check(priceRow, `Billing cycle "${cycle}" is unavailable for this plan.`)
 
@@ -631,7 +678,7 @@ function applyShopSubscriptionChange(db, state, shopId, payload, actorCtx, nowFn
   const before = {
     plan: s.plan,
     until: s.until,
-    slots: s.slots || 2,
+    slots: s.slots === null ? null : (s.slots || 2),
     banned: !!s.banned,
     entitlements: getShopEntitlements(db, state, shopId, nowFn)
   }
@@ -654,7 +701,6 @@ function applyShopSubscriptionChange(db, state, shopId, payload, actorCtx, nowFn
     impact.deviceLimitWarning = newLimit !== null && activePrinters > newLimit
     impact.ownerChoiceRequired = impact.deviceLimitWarning
 
-    // Never fabricate a paid provider confirmation when provider billing is requested or disabled
     if (payload.requiresProviderPayment !== false) {
       status = 'pending_provider'
       impact.providerRequired = true
@@ -686,7 +732,8 @@ function applyShopSubscriptionChange(db, state, shopId, payload, actorCtx, nowFn
     const newUntil = Math.max(t, s.until || 0) + days * DAY_MS
     s.plan = targetVer.name.en
     s.until = newUntil
-    s.slots = targetVer.entitlements.unlimitedPrinters ? 999 : targetVer.entitlements.maxPrinters
+    s.slots = targetVer.entitlements.unlimitedPrinters ? null : targetVer.entitlements.maxPrinters
+    s.agentCap = targetVer.entitlements.unlimitedAgents ? null : targetVer.entitlements.maxAgents
     createSubscriptionSnapshot(db, {
       shopId,
       planId: targetVer.planId,
@@ -746,6 +793,7 @@ function enforceFeature(db, state, shop, featureKey, nowFn = Date.now) {
 
 module.exports = {
   getPublishedCatalog,
+  syncLegacyCatalog,
   getAdminPlans,
   getLatestPublishedVersion,
   createPlan,

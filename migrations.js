@@ -20,14 +20,14 @@ const INITIAL_PLANS = [
     badge: 'Starter',
     name: { en: 'Cyan', hi: 'सियान', gu: 'સિયાન' },
     description: {
-      en: 'Single-printer shop at a predictable monthly rate.',
+      en: 'For a single counter',
       hi: 'एक प्रिंटर वाली दुकान के लिए तय मासिक प्लान।',
       gu: 'એક પ્રિન્ટરવાળી દુકાન માટે નિશ્ચિત માસિક પ્લાન.'
     },
     highlights: {
-      en: ['1 Windows Agent', '1 active printer', 'Unlimited pages & orders', 'Zero print commission'],
-      hi: ['1 विंडोज़ एजेंट', '1 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर', 'शून्य प्रिंट कमीशन'],
-      gu: ['1 વિન્ડોઝ એજન્ટ', '1 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર', 'શૂન્ય પ્રિન્ટ કમિશન']
+      en: ['1 PC · 1 printer', 'Unlimited pages & orders', 'Zero print commission'],
+      hi: ['1 विंडोज़ एजेंट', '1 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर'],
+      gu: ['1 વિન્ડોઝ એજન્ટ', '1 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર']
     },
     excluded: {
       en: ['Multi-agent routing', 'Shop employees'],
@@ -59,14 +59,14 @@ const INITIAL_PLANS = [
     badge: 'Popular',
     name: { en: 'Magenta', hi: 'मैजेंटा', gu: 'મજેન્ટા' },
     description: {
-      en: 'Run colour and B&W queues in parallel across printers.',
+      en: 'For a shared shop with multiple counters',
       hi: 'एक साथ रंगीन और बीएंडडब्ल्यू प्रिंट कतार चलाएँ।',
       gu: 'એક સાથે કલર અને B&W પ્રિન્ટ કતાર ચલાવો.'
     },
     highlights: {
-      en: ['2 Windows Agents', '4 active printers', 'Unlimited pages & orders', 'Remote monitoring & reports'],
-      hi: ['2 विंडोज़ एजेंट', '4 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर', 'रिमोट मॉनिटरिंग और रिपोर्ट'],
-      gu: ['2 વિન્ડોઝ એજન્ટ', '4 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર', 'રિમોટ મોનિટરિંગ અને રિપોર્ટ']
+      en: ['2 PC · 4 printers', 'Unlimited pages & orders', 'Remote monitoring & reports'],
+      hi: ['2 विंडोज़ एजेंट', '4 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर'],
+      gu: ['2 વિન્ડોઝ એજન્ટ', '4 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર']
     },
     excluded: {
       en: ['Unlimited shop devices'],
@@ -82,7 +82,7 @@ const INITIAL_PLANS = [
       unlimitedEmployees: false,
       unlimitedPages: true,
       unlimitedOrders: true,
-      features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports', 'remote_management', 'multi_device', 'automation', 'team_staff']
+      features: FEATURE_REGISTRY.map(([k]) => k)
     },
     prices: [
       { cycle: 'monthly', amountPaise: 39900, visible: true },
@@ -98,14 +98,14 @@ const INITIAL_PLANS = [
     badge: 'Unlimited',
     name: { en: 'Yellow', hi: 'येलो', gu: 'યેલો' },
     description: {
-      en: 'Unlimited agents, printers, employees and orders for one shop location.',
+      en: 'For high-volume printing at one location',
       hi: 'एक दुकान के लिए असीमित एजेंट, प्रिंटर, कर्मचारी और ऑर्डर।',
       gu: 'એક દુકાન માટે અમર્યાદિત એજન્ટ, પ્રિન્ટર, કર્મચારી અને ઓર્ડર.'
     },
     highlights: {
-      en: ['Unlimited Agents & printers', 'Unlimited employees', 'Unlimited pages & orders', 'No extra device fees'],
-      hi: ['असीमित एजेंट और प्रिंटर', 'असीमित कर्मचारी', 'असीमित पेज और ऑर्डर', 'कोई अतिरिक्त डिवाइस शुल्क नहीं'],
-      gu: ['અમર્યાદિત એજન્ટ અને પ્રિન્ટર', 'અમર્યાદિત કર્મચારી', 'અમર્યાદિત પેજ અને ઓર્ડર', 'વધારાનો ડિવાઇસ ચાર્જ નહીં']
+      en: ['Unlimited PCs, printers and employees', 'Unlimited pages & orders', 'No extra device fees'],
+      hi: ['असीमित एजेंट और प्रिंटर', 'असीमित कर्मचारी', 'कोई अतिरिक्त डिवाइस शुल्क नहीं'],
+      gu: ['અમર્યાદિત એજન્ટ અને પ્રિન્ટર', 'અમર્યાદિત કર્મચારી', 'વધારાનો ડિવાઇસ ચાર્જ નહીં']
     },
     excluded: { en: [], hi: [], gu: [] },
     entitlements: {
@@ -138,9 +138,9 @@ const INITIAL_PLANS = [
       gu: 'સંપૂર્ણ સુવિધાઓ સાથે એક દિવસનો પાસ (ડિવાઇસ મર્યાદા બાકી).'
     },
     highlights: {
-      en: ['Full feature access', '24-hour validity', 'Zero partner commission', 'Device cap TBD'],
-      hi: ['सभी सुविधाएँ', '24 घंटे वैधता', 'शून्य पार्टनर कमीशन', 'डिवाइस सीमा तय होनी है'],
-      gu: ['તમામ સુવિધાઓ', '24 કલાક માન્યતા', 'શૂન્ય પાર્ટનર કમિશન', 'ડિવાઇસ મર્યાદા નક્કી થવાની છે']
+      en: ['Full feature access', '24-hour validity', 'Zero partner commission'],
+      hi: ['सभी सुविधाएँ', '24 घंटे वैधता', 'शून्य पार्टनर कमीशन'],
+      gu: ['તમામ સુવિધાઓ', '24 કલાક માન્યતા', 'શૂન્ય પાર્ટનર કમિશન']
     },
     excluded: { en: [], hi: [], gu: [] },
     entitlements: {
@@ -424,6 +424,89 @@ const MIGRATIONS = [
         );
       `)
     }
+  },
+  {
+    version: 3,
+    name: '003_so_owner_dashboard',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS shop_memberships (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          email TEXT NOT NULL,
+          name TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'employee',
+          reports_view INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at INTEGER NOT NULL,
+          revoked_at INTEGER,
+          UNIQUE(shop_id, email)
+        );
+        CREATE TABLE IF NOT EXISTS employee_invites (
+          token_hash TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          email TEXT NOT NULL,
+          name TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'employee',
+          reports_view INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL,
+          used_at INTEGER,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS shop_rate_versions (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          version INTEGER NOT NULL,
+          rates_json TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          UNIQUE(shop_id, version)
+        );
+        CREATE TABLE IF NOT EXISTS offline_events (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          event_id TEXT NOT NULL,
+          device_id TEXT,
+          printer_id TEXT,
+          pages INTEGER NOT NULL,
+          copies INTEGER NOT NULL DEFAULT 1,
+          color INTEGER,
+          confidence TEXT NOT NULL DEFAULT 'Estimated',
+          proposed_paise INTEGER NOT NULL DEFAULT 0,
+          paid_paise INTEGER,
+          payment_method TEXT,
+          status TEXT NOT NULL DEFAULT 'Detected',
+          actor TEXT,
+          marked_paid_at INTEGER,
+          observed_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          UNIQUE(shop_id, event_id)
+        );
+        CREATE TABLE IF NOT EXISTS printer_test_events (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          printer_index INTEGER NOT NULL,
+          printer_name TEXT NOT NULL,
+          consent INTEGER NOT NULL,
+          mode TEXT NOT NULL,
+          status TEXT NOT NULL,
+          message TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS withdrawal_requests (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          provider_ref TEXT,
+          reason TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `)
+    }
   }
 ]
 
@@ -492,6 +575,19 @@ function seedCatalog(db, nowFn = Date.now) {
   }
 }
 
+function withTx(db, fn) {
+  if (db.isTransaction) return fn()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const out = fn()
+    db.exec('COMMIT')
+    return out
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
+}
+
 function runMigrations(db, nowFn = Date.now) {
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)')
   const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(r => r.version))
@@ -529,19 +625,6 @@ function recordAudit(db, entry) {
     entry.createdAt || Date.now()
   )
   return id
-}
-
-function withTx(db, fn) {
-  if (db.isTransaction) return fn()
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const out = fn()
-    db.exec('COMMIT')
-    return out
-  } catch (e) {
-    db.exec('ROLLBACK')
-    throw e
-  }
 }
 
 module.exports = { runMigrations, recordAudit, withTx, FEATURE_REGISTRY, INITIAL_PLANS }

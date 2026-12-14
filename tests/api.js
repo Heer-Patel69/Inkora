@@ -11,7 +11,7 @@ const host='http://127.0.0.1:4827'
 function client(){
  let cookie=''
  return async(action='state',obj={},status=200)=>{
- const r=await fetch(host+'/api/'+action,{method:'POST',headers:{cookie,'X-InkOra':'1'},body:action==='upload'?obj:JSON.stringify(obj)})
+ const r=await fetch(host+'/api/'+action,{method:'POST',headers:{cookie,'X-InkOra':'1','X-InkOra-Shop':'campus'},body:action==='upload'?obj:JSON.stringify(obj)})
  if(r.headers.has('set-cookie'))cookie=r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
  const body=await r.json();assert.equal(r.status,status,action+' '+body.error);return body
  }
@@ -67,7 +67,7 @@ test('reservation expires without a charge and removes assets',async()=>{
 })
 test('merchant onboarding, first connect and renewal',async()=>{
  await login(other,'new@example.test',{name:'New',address:'Ahmedabad',pin:'380009'})
- assert.equal((await other()).shop.until,0)
+ assert.equal((await other()).shop.until,clock+30*86400000)
  await other('connect');await other('connect',{},400)
  const until=(await other()).shop.until
  await other('renew',{plan:'Basic',extra:0},400)
@@ -149,6 +149,6 @@ test('reviews require pickup and partner contacts stay private',async()=>{
  await newShop('renew',{plan:'Plus',extra:0})
  await newShop('renew',{plan:'Plus',extra:1})
  const entries=(await admin()).partners[0].ledger
- assert.deepEqual(entries.map(e=>e.amount),[20000,3990,5480])
+ assert.deepEqual(entries.map(e=>e.amount),[20000,5480])
  assert.equal((await anon()).shops.at(-1).referrer,undefined)
 })

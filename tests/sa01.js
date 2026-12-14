@@ -6,7 +6,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { PDFDocument } = require('pdf-lib')
 
-process.env.INKORA_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'inkora-sa01-'))
+process.env.INKORA_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'inkora-pilot-sa01-'))
 process.env.PORT = '4835'
 process.env.INKORA_ADMIN = 'sa01-super-secret'
 process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec_test_only'
@@ -20,10 +20,10 @@ const host = 'http://127.0.0.1:4835'
 function makeClient() {
   let cookie = ''
   return {
-    async api(action = 'state', obj = {}, expected = 200) {
+    async api(action = 'state', obj = {}, expected = 200, shopHeader = 'campus') {
       const r = await fetch(host + '/api/' + action, {
         method: 'POST',
-        headers: { cookie, 'X-InkOra': '1' },
+        headers: { cookie, 'X-InkOra': '1', 'X-InkOra-Shop': shopHeader },
         body: action === 'upload' ? obj : JSON.stringify(obj)
       })
       if (r.headers.has('set-cookie')) cookie = r.headers.getSetCookie().map(v => v.split(';')[0]).join('; ')
@@ -83,14 +83,11 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
   const shopAId = (await shopA.api('state')).shop.id
   const shopBId = (await shopB.api('state')).shop.id
 
-  // Cross-shop entitlement isolation
   await shopA.v1(`/v1/shops/${shopBId}/entitlements`, 'GET', null, 403)
 
-  // Quote created on v1 of cyan (₹99)
   const quoteOld = await shopA.v1('/v1/billing/quotes', 'POST', { planId: 'cyan', cycle: 'monthly' })
   assert.equal(quoteOld.amountPaise, 9900)
 
-  // Quote another shop before publish, then shopA checks out on v1
   await shopA.api('printers', {
     list: [
       { name: 'P1', mode: 'Both', role: 'Both', active: true },
@@ -100,7 +97,6 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
   const quoteSnap = await shopA.v1('/v1/billing/quotes', 'POST', { planId: 'cyan', cycle: 'monthly' })
   await shopA.api('renew', { quoteId: quoteSnap.id })
 
-  // Backend rejects activating 2nd printer on Cyan even if UI is bypassed
   await shopA.api('printers', {
     list: [
       { name: 'P1', mode: 'Both', role: 'Both', active: true },
@@ -108,13 +104,11 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
     ]
   }, 400)
 
-  // Draft edit with invalid feature key rejected
   await superAdmin.v1('/v1/admin/plans/cyan/draft', 'PATCH', {
     entitlements: { maxAgents: 1, maxPrinters: 1, maxEmployees: 1, features: ['invented_capability'] },
     reason: 'Invalid feature check'
   }, 400)
 
-  // Valid draft edit does NOT change live /v1/catalog
   await superAdmin.v1('/v1/admin/plans/cyan/draft', 'PATCH', {
     prices: [
       { cycle: 'monthly', amountPaise: 12900, visible: true },
@@ -126,12 +120,10 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
   const catalogBeforePub = await shopA.v1('/v1/catalog')
   assert.equal(catalogBeforePub.plans.find(p => p.id === 'cyan').prices.find(p => p.cycle === 'monthly').amountPaise, 9900)
 
-  // Preview shows impacted snapshot
   const preview = await superAdmin.v1('/v1/admin/plans/cyan/preview', 'POST', {})
   assert.equal(preview.affectedActiveSnapshots, 1)
   assert.equal(preview.priceDiffs.find(d => d.cycle === 'monthly').afterPaise, 12900)
 
-  // Publish draft -> live catalog updates, stale quoteOld is rejected, shopA snapshot survives!
   await superAdmin.v1('/v1/admin/plans/cyan/publish', 'POST', { reason: 'Publish v2 pricing' })
   const catalogAfterPub = await shopA.v1('/v1/catalog')
   assert.equal(catalogAfterPub.plans.find(p => p.id === 'cyan').prices.find(p => p.cycle === 'monthly').amountPaise, 12900)
@@ -140,12 +132,10 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
   const entA = await shopA.v1(`/v1/shops/${shopAId}/entitlements`)
   assert.equal(entA.planVersionId, 'cyan_v1')
 
-  // Rollback via publishing v1 as v3
   await superAdmin.v1('/v1/admin/plans/cyan/publish', 'POST', { fromVersionId: 'cyan_v1', reason: 'Rollback to ₹99' })
   const catalogRolledBack = await shopA.v1('/v1/catalog')
   assert.equal(catalogRolledBack.plans.find(p => p.id === 'cyan').prices.find(p => p.cycle === 'monthly').amountPaise, 9900)
 
-  // Pending provider subscription change does NOT falsely activate
   const pendingRes = await superAdmin.v1(`/v1/admin/shops/${shopAId}/subscription-changes`, 'POST', {
     action: 'schedule_change',
     planId: 'magenta',
@@ -160,16 +150,13 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   const superAdmin = makeClient()
   await superAdmin.api('admin', { secret: 'sa01-super-secret' })
 
-  // SA-T01: Automatic new shop appears without approval
+  // SA-T01: Automatic new shop appears as Trial without approval
   const newOwner = makeClient()
   await loginShop(newOwner, 'auto@example.test', { name: 'Auto Registered Print', address: 'Maninagar', pin: '380008' })
   const shopsList = await superAdmin.v1('/v1/admin/shops?q=Auto%20Registered')
   assert.equal(shopsList.items.length, 1)
-  assert.equal(shopsList.items[0].status, 'Unactivated')
-  await newOwner.api('connect')
-  const afterConnect = await superAdmin.v1('/v1/admin/shops?q=Auto%20Registered')
-  assert.equal(afterConnect.items[0].status, 'Trial')
-  const autoShopId = afterConnect.items[0].id
+  assert.equal(shopsList.items[0].status, 'Trial')
+  const autoShopId = shopsList.items[0].id
 
   // SA-T03: RBAC Permission Matrix
   await superAdmin.v1('/v1/admin/team', 'POST', { name: 'Sup User', email: 'sup@inkora.local', role: 'Support', passcode: 'sup12345', reason: 'Support seat' })
@@ -197,6 +184,7 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   assert.equal(devicesUnpaired.devices.find(d => d.shopId === 'campus').stale, true)
   const rejCmd = await tech.v1('/v1/admin/devices/campus/commands', 'POST', { command: 'restart_agent', reason: 'Unpaired check' })
   assert.equal(rejCmd.status, 'RejectedOffline')
+
   const campusOwner = makeClient()
   await loginShop(campusOwner, 'campus@demo.local')
   const { code: pairCode } = await campusOwner.api('pairAgent')
@@ -212,7 +200,7 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
     headers: { 'x-inkora': 'agent', 'Authorization': 'Bearer ' + agentSecret, 'Content-Type': 'application/json' },
     body: JSON.stringify({ paused: false })
   })
-  clock += 35000 // Make heartbeat stale (>30s)
+  clock += 35000
   const devices = await tech.v1('/v1/admin/devices')
   const campusDev = devices.devices.find(d => d.shopId === 'campus')
   assert.equal(campusDev.paired, true)
@@ -231,13 +219,8 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   const fin = await superAdmin.v1('/v1/admin/finance')
   assert.equal(fin.ledger.filter(l => l.external_ref === 'evt_sa04_1').length, 1)
 
-  // SA-T02: Overview totals match ledger and unknown offline color is preserved
-  const stateRow = JSON.parse(db.prepare('SELECT body FROM state').get().body)
-  stateRow.shops[0].offline.push({ time: clock, pages: 7, color: null, amount: 0 })
-  db.prepare('UPDATE state SET body=? WHERE id=1').run(JSON.stringify(stateRow))
-  // Wait for reload or test via fresh offline/orders on overview
-  const ov = await superAdmin.v1('/v1/admin/overview?simulateProviderError=1')
   // SA-T09: Degraded confidence surfaced
+  const ov = await superAdmin.v1('/v1/admin/overview?simulateProviderError=1')
   assert.ok(ov.confidence.includes('Degraded'))
   assert.ok(ov.degradedReasons.some(r => r.includes('Simulated provider API timeout')))
 
@@ -249,7 +232,6 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   await superAdmin.v1(`/v1/admin/partners/${autoShopId}/referral`, 'POST', { partnerId, reason: 'Manual onboarding dispute resolution' })
 
   // SA-T07: Retry respects Review recovery and refund blocks duplicates
-  //Bring campus agent back online before customer reserves
   await fetch(host + '/agent/poll', {
     method: 'POST',
     headers: { 'x-inkora': 'agent', 'Authorization': 'Bearer ' + agentSecret, 'Content-Type': 'application/json' },
@@ -259,10 +241,9 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   await loginCustomer(cust, '9876543210')
   const pdf = await PDFDocument.create()
   pdf.addPage()
-  const f = await cust.api('upload', await pdf.save())
+  const f = await cust.api('upload', await pdf.save(), 200, 'campus')
   const ord = await cust.api('reserve', { shop: 'campus', request: 'sa07', groups: [{ copies: 1, files: [f] }] })
   await cust.api('pay', { id: ord.id })
-  // Poll and timeout claim into Review
   clock += 14000
   const pollJob = await (await fetch(host + '/agent/poll', {
     method: 'POST',
@@ -270,14 +251,23 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
     body: JSON.stringify({ paused: false })
   })).json()
   assert.equal(pollJob.id, ord.id)
-  clock += 125000 // Expire claim into Review
+  clock += 125000
   await superAdmin.v1('/v1/admin/orders/' + ord.id + '/retry', 'POST', { groupIndex: 0, ownerConfirmed: false, reason: 'Try without confirm' }, 409)
   await superAdmin.v1('/v1/admin/orders/' + ord.id + '/retry', 'POST', { groupIndex: 0, ownerConfirmed: true, reason: 'Owner confirmed unprinted' })
 
   await superAdmin.v1(`/v1/admin/orders/${ord.id}/refund`, 'POST', { kind: 'fault_full', reason: 'Test fault refund' })
   await superAdmin.v1(`/v1/admin/orders/${ord.id}/refund`, 'POST', { kind: 'fault_full', reason: 'Duplicate refund attempt' }, 409)
 
-  // SA-T02 unit check: unknown offline color never invented
+  // SA-T08 & SA-T02
+  const ordersPage = await superAdmin.v1('/v1/admin/orders')
+  const ordItem = ordersPage.items.find(x => x.id === ord.id)
+  assert.equal(ordItem.documentBytesAccessible, false)
+  assert.equal(ordItem.maskedCustomer, '••••••3210')
+  const csv = await superAdmin.v1('/v1/admin/audit.csv')
+  assert.ok(csv.includes('partner.referral_override'))
+  assert.equal(csv.includes('9876543210'), false)
+  assert.equal(csv.includes('p1@example.test'), false)
+
   const adminService = require('../admin-service')
   const synthState = {
     shops: [{ id: 's1', until: clock + 1000, plan: 'Trial', printers: [{ mode: null, active: true }], offline: [{ time: clock, pages: 5, color: null, amount: 0 }], billing: [] }],
@@ -288,14 +278,4 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   assert.equal(ovSynth.pagesAndOrders.offlineColor, 0)
   assert.equal(ovSynth.pagesAndOrders.offlineBw, 0)
   assert.equal(ovSynth.operations.printers.unknown, 1)
-
-  // SA-T08: Audit and CSV exports redact PII and never expose file bytes
-  const ordersPage = await superAdmin.v1('/v1/admin/orders')
-  const ordItem = ordersPage.items.find(x => x.id === ord.id)
-  assert.equal(ordItem.documentBytesAccessible, false)
-  assert.equal(ordItem.maskedCustomer, '98******10')
-  const csv = await superAdmin.v1('/v1/admin/audit.csv')
-  assert.ok(csv.includes('partner.referral_override'))
-  assert.equal(csv.includes('9876543210'), false)
-  assert.equal(csv.includes('p1@example.test'), false)
 })

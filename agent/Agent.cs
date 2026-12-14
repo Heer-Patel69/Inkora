@@ -18,11 +18,11 @@ class Job {
  public bool[] colour;
  public string[] printers;
 }
-class InkAgent:ApplicationContext {
+partial class InkAgent:ApplicationContext {
  static readonly string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent");
  static string vault=Path.Combine(root,"pair.dat");
  static string host="http://127.0.0.1:4178/";
- static HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(85)};
+ static HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(85),MaxResponseContentBufferSize=160000000};
  static string key="";
  static bool simulation=true;
  static volatile bool paused=false,busy=false,stopping=false;
@@ -70,7 +70,14 @@ class InkAgent:ApplicationContext {
  req.Content=new StringContent(new JavaScriptSerializer().Serialize(body),Encoding.UTF8,"application/json");
  using(var res=await http.SendAsync(req).ConfigureAwait(false)){
  res.EnsureSuccessStatusCode();
- return await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+ var payload=await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+ if(op=="document"){
+ if(payload.Length<5||Encoding.ASCII.GetString(payload,0,5)!="%PDF-"||res.Content.Headers.ContentType.MediaType!="application/pdf")throw new InvalidDataException();
+ using(var sha=SHA256.Create()){
+ var digest=BitConverter.ToString(sha.ComputeHash(payload)).Replace("-","").ToLowerInvariant();
+ if(!res.Headers.Contains("X-InkOra-SHA256")||res.Headers.GetValues("X-InkOra-SHA256").First()!=digest)throw new InvalidDataException("Checksum mismatch");
+ }}
+ return payload;
  }}
  }
  static async Task<Job> Call(string op,object body){
@@ -111,10 +118,18 @@ class InkAgent:ApplicationContext {
  var refId=new {ticket=j.ticket,physical=!simulation};
  using(var timer=new System.Threading.Timer(async _=>{try{await Request("heartbeat",refId);}catch{}},null,15000,15000)){
  try{
- var bytes=await Request("document",refId);
+ Journal.Mark(j,"preparing");
+ byte[] bytes=null;
+ for(int n=0;n<3;n++){
+ try{bytes=await Request("document",refId);break;}
+ catch(HttpRequestException){if(n==2)throw;}
+ await Task.Delay(1000*(1<<n));
+ }
+ Journal.Mark(j,"submitting");
  await Request("start",refId);
  await Task.Run(()=>ProcessPdf(j,bytes));
  await Request("done",refId);
+ Journal.Mark(j,simulation?"done":"review");
  total++;
  }catch(Exception e){
  try{Request("fail",new {ticket=j.ticket,reason="Check output before retrying. "+e.GetType().Name}).GetAwaiter().GetResult();}catch{}
@@ -128,13 +143,13 @@ class InkAgent:ApplicationContext {
  if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
- var j=await Call("poll",new {paused,physical=!simulation,available,shop=mapShop});
+ var j=await Call("poll",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.0",kind=asService?"Service":"Tray"});
  connected=j;
- wait=2500;
+ wait=4500+new Random().Next(1001);
  if(j.ticket!=null){
- busy=true;pairButton.Enabled=false;
+ busy=true;if(pairButton!=null)pairButton.Enabled=false;
  Status((simulation?"Testing ":"Printing ")+j.id);
- try{await Work(j);}finally{busy=false;pairButton.Enabled=true;}
+ try{await Work(j);}finally{busy=false;if(pairButton!=null)pairButton.Enabled=true;}
  wait=150;
  }else Status(paused?"Paused":j.physical==simulation?"Mode mismatch - check setup":j.shop+" | "+(simulation?"Demo":"Print")+" | "+total+" done");
  }catch{Status("Check server, pairing or job review");wait=Math.Min(30000,wait*2);}
@@ -154,7 +169,7 @@ class InkAgent:ApplicationContext {
  finally{pairing=false;}
  }
  InkAgent(){
- Directory.CreateDirectory(root);
+ Directory.CreateDirectory(root);Journal.Open(root);
  key=Environment.GetEnvironmentVariable("INKORA_DEMO_TOKEN")??"";
  if(key==""&&File.Exists(vault))try{key=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(vault),null,DataProtectionScope.CurrentUser));}catch{}
  var file=Path.Combine(root,"printers.txt");
@@ -178,7 +193,10 @@ class InkAgent:ApplicationContext {
  var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=async(s,e)=>{t.Stop();await Loop();};t.Start();
  }
  [STAThread] static int Main(string[] args){
+ if(args.Length==1&&args[0]=="--service")return ServiceMain();
+ if(args.Length==1&&args[0]=="--provision")return Provision();
  if(args.Length==1&&args[0]=="--test-job"){
+ if(Environment.GetEnvironmentVariable("INKORA_TEST_DIR")!=null)Journal.Open(Environment.GetEnvironmentVariable("INKORA_TEST_DIR"));
  host="http://127.0.0.1:4849/";
  key=Environment.GetEnvironmentVariable("INKORA_TEST_TOKEN");
  if(String.IsNullOrEmpty(key))return 4;

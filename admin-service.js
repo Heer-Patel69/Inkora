@@ -28,8 +28,8 @@ const hashText = v => crypto.createHash('sha256').update(String(v)).digest('hex'
 function maskPhone(phone) {
   const s = String(phone || '').trim()
   if (!s) return ''
-  if (s.length <= 4) return '****'
-  return s.slice(0, 2) + '*'.repeat(Math.max(2, s.length - 4)) + s.slice(-2)
+  if (s.length <= 4) return '••••'
+  return '••••••' + s.slice(-4)
 }
 
 function maskEmail(email) {
@@ -137,7 +137,6 @@ function parseRange(query) {
 }
 
 function syncShopBillingToLedger(db, state) {
-  // Ensure existing demo shop subscription payments are reflected in immutable ledger_entries without duplicating
   const ins = db.prepare(`
     INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
@@ -214,7 +213,7 @@ function getOverview(db, state, query, integrations, nowFn = Date.now) {
   const shopGmvPaise = ledgerMap.shop_gmv || 0
   const refundsPaise = ledgerMap.refund || 0
   const inkoraSubscriptionPaise = ledgerMap.subscription_income || 0
-  const estimatedGatewayFeePaise = Math.round(shopGmvPaise * 0.02) // Unverified 2% baseline estimate only
+  const estimatedGatewayFeePaise = Math.round(shopGmvPaise * 0.02)
 
   const workers = state.workers || {}
   const agentCounts = { paired: Object.keys(workers).length, online: 0, paused: 0, staleOffline: 0 }
@@ -292,7 +291,7 @@ function listShops(db, state, query, nowFn = Date.now) {
   const rows = (state.shops || []).map(s => {
     const ent = planService.getShopEntitlements(db, state, s.id, nowFn)
     const status = s.banned ? 'Suspended' : !s.until ? 'Unactivated' : s.until <= t ? 'Expired' : s.plan === 'Trial' ? 'Trial' : 'Active'
-    const worker = state.workers?.[s.id]
+    const workerEntries = Object.entries(state.workers || {}).filter(([k]) => k.split('|')[0] === s.id).map(([, w]) => w)
     const shopOrders = (state.orders || []).filter(o => o.shop === s.id && o.paid)
     return {
       id: s.id,
@@ -309,8 +308,8 @@ function listShops(db, state, query, nowFn = Date.now) {
       activePrinters: (s.printers || []).filter(p => p.active).length,
       totalPrinters: (s.printers || []).length,
       printerLimit: ent.entitlements.effectiveMaxPrinters,
-      agentPaired: !!worker,
-      agentOnline: !!worker && t - worker.seen < 30000 && !worker.paused,
+      agentPaired: workerEntries.length > 0,
+      agentOnline: workerEntries.some(w => t - w.seen < 30000 && !w.paused),
       orderCount: shopOrders.length,
       gmvPaise: shopOrders.reduce((a, o) => a + (o.status !== 'Refunded' ? o.amount : 0), 0),
       referrer: s.referrer || null
@@ -485,22 +484,23 @@ function refundOrder(db, state, orderId, payload, ctx, nowFn = Date.now) {
 
 function listDevices(db, state, nowFn = Date.now) {
   const t = nowFn()
-  const workers = state.workers || {}
   const cmds = db.prepare('SELECT * FROM device_commands ORDER BY created_at DESC LIMIT 100').all()
   const devices = (state.shops || []).map(s => {
-    const w = workers[s.id]
+    const entries = Object.entries(state.workers || {}).filter(([k]) => k.split('|')[0] === s.id).map(([, w]) => w)
+    const w = entries.find(x => t - x.seen < 30000 && !x.paused) || entries[0]
     const claims = Object.values(state.claims || {}).filter(c => c.shop === s.id)
     const stale = !w || (t - w.seen >= 30000)
     const health = !w ? 'Unpaired' : stale ? 'Offline (stale)' : w.paused ? 'Paused' : claims.some(c => c.stage === 'Review') ? 'Needs review' : 'Healthy'
     return {
       shopId: s.id,
       shopName: s.name,
-      paired: !!w,
+      paired: entries.length > 0,
+      pairedCount: entries.length,
       stale,
       health,
       lastHeartbeat: w?.seen || null,
       lastHeartbeatIst: formatIST(w?.seen),
-      version: w ? 'InkOra Agent 1' : 'Unknown',
+      version: w?.version || (w ? 'InkOra Agent 1' : 'Unknown'),
       capabilities: { physical: !!w?.physical, demoOnly: !!w?.demoOnly },
       queuedJobs: (state.orders || []).filter(o => o.shop === s.id && ['Queued', 'Printing'].includes(o.status)).length,
       reviewClaims: claims.filter(c => c.stage === 'Review').length,
@@ -519,9 +519,9 @@ function sendDeviceCommand(db, state, shopId, payload, ctx, nowFn = Date.now) {
   check(allowed.includes(cmd), 'Command not in allowlist.')
   const reason = String(payload?.reason || '').trim()
   check(reason.length >= 3, 'Device command requires an explicit reason.')
-  const w = state.workers?.[shopId]
+  const entries = Object.entries(state.workers || {}).filter(([k]) => k.split('|')[0] === shopId)
+  const w = entries[0]?.[1]
   const id = 'cmd_' + crypto.randomBytes(8).toString('hex')
-  // Never mark restart/command successful without explicit device acknowledgement!
   const status = w ? 'PendingAck' : 'RejectedOffline'
   const resultText = w
     ? 'Queued awaiting device acknowledgement (remote execution disabled in local preview).'

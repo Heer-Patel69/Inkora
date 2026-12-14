@@ -28,16 +28,17 @@ function inclusions(i){
  items.unshift(['No platform commission during trial','One queue for online and walk-in jobs','Add extra printers for ₹149 each per month'][i])
  return '<div class="included"><b>'+tr('Included features')+'</b>'+items.map(t=>'<div>'+icon('Check',16)+'<span>'+tr(t)+'</span></div>').join('')+(i<2?'<div class="excluded">'+icon('Minus',16)+tr('No extra printer slots')+'</div>':'')+'</div><small class="charge">'+tr(i?'Online transaction charges are separate. Final rate pending.':'Only gateway charges apply to online orders.')+'</small>'
 }
-function access(merchant,reg,allowSwitch){
- const title=merchant?(reg?'Register your shop':'Shop owner sign in'):'Sign in to InkOra'
+function access(merchant,reg,allowSwitch,emp=false){
+ const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
+ const title=emp?'Employee invite sign in':merchant?(reg?'Register your shop':'Shop owner sign in'):'Sign in to InkOra'
  const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode','','maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"'):''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
- return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
- ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant?'':'activeView')+btn('access:owner','Shop owner',merchant?'activeView':'')+'</div>':''}
- <h2>${tr(title)}</h2>${form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
- ${merchant?btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain'):''}</div></div>`
+ return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant||emp?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant||emp?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
+ ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
+ <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Orders are private to this browser session. No OTP required.</small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue'):form('otp',inputs+'<small>Local demo only. Use test details. The verification code appears here.</small>','Get demo code '+icon('ArrowRight'))}
+ ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain')+btn('access:employee','Employee login','plain')+'</div>':''}</div></div>`
 }
-function login(merchant=false,next,reg=false){
+function login(merchant=false,next,reg=false,emp=false){
  afterLogin=next
- modal('',access(merchant,reg,!next))
+ modal('',access(merchant,reg,!next,emp))
 }
 

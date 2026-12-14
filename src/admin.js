@@ -1,5 +1,6 @@
 let saSection='overview',saCache=null,saKey='',saSelectedShop='',saSelectedPlan='cyan'
 let saFilters={q:'',status:'',plan:'',days:30,from:'',to:'',simErr:false}
+let lastPairCode=null
 
 const SA_NAV=[
  ['overview','Overview','LayoutDashboard','overview:read'],
@@ -84,7 +85,8 @@ function admin(section){
  if(!data.admin){
   main.classList.add('narrow')
   main.innerHTML=box('Admin access',
-   form('admin',field('Local administrator key','secret','','type="password" required'),'Sign in')+
+   form('admin',field('Local administrator key','secret','','type="password" required autocomplete="off"'),'Sign in')+
+   '<p><small>Local pilot key is stored in <code>.env</code> (<code>INKORA_ADMIN</code>). Run <code>Copy-Admin-Key.cmd</code> to copy it.</small></p>'+
    '<details><summary>'+tr('Staff team sign in')+'</summary>'+
    form('staffLogin',field('Staff email','email','','type="email" required')+field('Passcode','passcode','','type="password" required'),'Staff sign in')+
    '</details>'
@@ -223,12 +225,12 @@ function saOrdersHtml(p){
 function saDevicesHtml(p){
  return box('Windows Agents & remote commands',`<p>Offline/unpaired devices are shown stale. Commands remain <strong>PendingAck</strong> until device acknowledges; remote execution is disabled in local preview.</p>
  <div class="saTableWrap"><table class="saTable"><thead><tr><th>Shop</th><th>Health</th><th>Heartbeat (IST)</th><th>Mode</th><th>Queue</th><th>Commands</th></tr></thead><tbody>
- ${p.devices.map(d=>`<tr><td><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)}</small></td>
+ ${p.devices.map(d=>`<tr><td><strong>${esc(d.shopName)}</strong><br><small>${esc(d.shopId)} (${d.pairedCount||0} PC)</small></td>
  <td><span class="saTag ${d.stale?'bad':d.health==='Healthy'?'ok':'warn'}">${esc(d.health)}</span></td>
  <td>${esc(d.lastHeartbeatIst||'Never')}</td>
  <td>${d.capabilities.physical?'Physical':'Demo'}</td>
  <td>${d.queuedJobs} queued · ${d.reviewClaims} review</td>
- <td>${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody></table></div>`)
+ <td>${saHasPerm('devices:write')?btn('saCmd:'+d.shopId,'Send allowlisted command'):''}<br><small>${d.commands.slice(0,2).map(c=>esc(c.command)+':'+esc(c.status)).join(' | ')}</small></td></tr>`).join('')}</tbody ></table></div>`)
 }
 
 function saPrintersHtml(p){
@@ -291,7 +293,63 @@ function saAuditHtml(p){
  ${p.items.map(a=>`<tr><td><small>${esc(a.createdIst)}</small></td><td>${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td>${esc(a.action)}</td><td>${esc(a.targetType)}:${esc(a.targetId)}</td><td>${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
 }
 
+function downloadAgentPage(){
+ const s=data.shop
+ const a=data.agent
+ const isOwner=s&&data.shopRole!=='employee'
+ return `<section class="panel stack">
+  <div class="eyebrow"><i></i> InkOra · Windows Agent (0.4.0 pilot)</div>
+  <h1>Download InkOra Desktop Agent</h1>
+  <p>Connect your Windows 10/11 x64 shop PC to accept online print queues automatically. Works as a background Windows Service or a lightweight tray app.</p>
+  <div class="dlCards">
+   <article class="order stack">
+    <strong>Windows Service Setup (Recommended)</strong>
+    <p>Installs InkOraPilot LocalService with automatic startup, crash recovery, SQLite WAL queue, and DPAPI credential storage. Requires Administrator approval.</p>
+    <a class="dark" download="InkOraSetup.exe" href="/download/InkOraSetup.exe">${icon('Download',18)} Download InkOraSetup.exe</a>
+   </article>
+   <article class="order stack">
+    <strong>Portable Tray App Bundle (.zip)</strong>
+    <p>Contains <code>InkOraAgent.exe</code>, <code>pdfium.dll</code>, and licenses. Extract and run with no installer or admin elevation needed.</p>
+    <a class="outline" download="InkOra-Windows-Agent.zip" href="/download/InkOra-Windows-Agent.zip">${icon('Download',18)} Download InkOra-Windows-Agent.zip</a>
+    <a class="plain" download="InkOraAgent.exe" href="/download/InkOraAgent.exe">Direct InkOraAgent.exe only</a>
+   </article>
+  </div>
+  <div class="order stack">
+   <h3>Pairing instructions</h3>
+   <p>1. Keep the InkOra server running on this computer (<code>http://localhost:4178</code>).</p>
+   <p>2. ${s?(isOwner?btn('agentCode','Generate 5-minute pairing code','dark'):'Sign in as the shop owner to generate a pairing code.'):link('/merchant','Open Shop owner → Device setup','dark')}</p>
+   <p>3. Run <b>InkOraSetup.exe</b> (or right-click the tray icon → <b>Pair shop</b>) and enter the single-use code within 5 minutes.</p>
+   ${lastPairCode&&lastPairCode.expires>Date.now()?`<div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Valid for 5 minutes · ${btn('copyPairCode','Copy code')}</small>`:''}
+   ${a?`<p>Current connected PCs: <b>${(a.devices||[]).length}</b></p>`:''}
+  </div>
+  <small>Note: Builds are unsigned local pilots. Physical printing is OFF by default unless <code>INKORA_ALLOW_PRINT=1</code> is configured safely.</small>
+ </section>`
+}
+
+function teamPanel(s){
+ const t=data.team||{members:[],invites:[]}
+ if(data.shopRole==='employee')return box('Team','<p>Only the shop owner can manage team invitations and permissions.</p>')
+ return box('Shop team & permissions',`<p>Invite employees with restricted shop access. Only the owner can change pricing, refunds, or payouts.</p>
+ <h3>Active employees</h3>
+ ${t.members.map(m=>`<div class="order stack">${row(esc(m.name)+' · '+esc(m.email),status(m.status,m.status==='active'))}
+  <div class="actions">
+   ${btn('empReport:'+m.id+':'+(m.reportsView?'0':'1'),m.reportsView?'Revoke report view':'Grant report view')}
+   ${m.status==='active'?btn('empRevoke:'+m.id,'Revoke employee'):''}
+  </div></div>`).join('')||'<p>No employees added yet.</p>'}
+ <h3>Invite employee</h3>
+ ${form('inviteEmp',field('Employee name','name','','required minlength="2"')+field('Employee email','email','','type="email" required')+'<label class="check"><input type="checkbox" name="reportsView">Allow view-only access to Profit reports</label>','Send invite')}
+ `)+(t.invites.length?box('Recent invites',t.invites.map(i=>row(esc(i.name)+' ('+esc(i.email)+')',i.used_at?'Accepted':'Pending')).join('')):'')
+}
+
 async function handleAdminAction(key,i,j){
+ if(key==='copyPairCode'&&lastPairCode){await navigator.clipboard?.writeText(lastPairCode.code);toast('Pairing code copied');return true}
+ if(key==='empReport'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/permissions','POST',{reportsView:j==='1'});await sync();merchant();toast('Updated');return true}
+ if(key==='empRevoke'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/revoke','POST',{reason:'Revoked in dashboard'});await sync();merchant();toast('Employee revoked');return true}
+ if(key==='markOffCash'||key==='markOffUpi'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/offline-sales/'+encodeURIComponent(i)+'/mark-paid','POST',{paymentMethod:key==='markOffCash'?'Cash':'UPI'});await sync();merchant();toast('Marked paid');return true}
+ if(key==='testPage'){
+  modal('Test page setup',form('runTestPage','<input type="hidden" name="idx" value="'+(i||'0')+'"><p>Sends a labeled test job for printer slot #'+(Number(i||0)+1)+'. Simulated in demo mode unless physical printing is explicitly enabled.</p><label class="check"><input type="checkbox" name="consent" required>I confirm this printer is ready for a setup test page</label>','Run test page'))
+  return true
+ }
  if(key==='saReload'){await saRefresh(true);return true}
  if(key==='saDays'){saFilters.days=Number(i);await saRefresh(true);return true}
  if(key==='saSimErr'){saFilters.simErr=!saFilters.simErr;await saRefresh(true);return true}
@@ -346,6 +404,11 @@ async function handleAdminAction(key,i,j){
 
 async function handleAdminSubmit(key,b,f){
  if(key==='staffLogin'){await api('staffLogin',b);dialog.close();await sync();render();toast('Signed in');return true}
+ if(key==='acceptInvite'){await api('acceptInvite',b);dialog.close();await sync();go('/merchant');toast('Joined shop team');return true}
+ if(key==='inviteEmp'){const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/invite','POST',{name:b.name,email:b.email,reportsView:!!b.reportsView});await sync();merchant();modal('Employee invite token','<p>Share this single-use invite token with <b>'+esc(res.email)+'</b> to sign in under Owner → Employee login:</p><div class="code"><strong>'+esc(res.inviteToken)+'</strong></div>');return true}
+ if(key==='addOfflineEvent'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/offline-events','POST',{eventId:'manual-'+Date.now(),pages:+b.pages,copies:+b.copies,color:b.mode==='Colour'?true:b.mode==='B&W'?false:null});await sync();merchant();toast('Offline print recorded');return true}
+ if(key==='reqWithdraw'){const w=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/withdrawals/request','POST',{amountPaise:Math.round(Number(b.rupees)*100),reason:b.reason});await sync();merchant();toast(w.status+': '+w.note);return true}
+ if(key==='runTestPage'){const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/printers/'+encodeURIComponent(b.idx)+'/test-page','POST',{consent:!!b.consent});dialog.close();toast(res.status+': '+res.message);return true}
  if(key==='saShopBan'){await v1Send('/v1/admin/shops/'+encodeURIComponent(b.id)+'/'+b.op,'POST',{reason:b.reason});await sync();await saRefresh(true);toast('Shop updated');return true}
  if(key==='saShopSub'){await v1Send('/v1/admin/shops/'+encodeURIComponent(b.id)+'/subscription-changes','POST',{action:b.action,planId:b.planId,days:+b.days,reason:b.reason,requiresProviderPayment:b.action==='schedule_change'});await sync();await saRefresh(true);toast('Subscription updated');return true}
  if(key==='saCreatePlan'){await v1Send('/v1/admin/plans','POST',{slug:b.slug,name:{en:b.nameEn},prices:[{cycle:'monthly',amountPaise:+b.pMonthly,visible:true}],entitlements:{maxPrinters:+b.maxPrinters,maxAgents:+b.maxAgents,maxEmployees:1,unlimitedPages:true,unlimitedOrders:true,features:['online_queue','walkin_tracking']},reason:b.reason});dialog.close();saSelectedPlan=b.slug;await saRefresh(true);toast('Draft created');return true}
@@ -374,4 +437,7 @@ async function handleAdminSubmit(key,b,f){
  if(key==='saRevokeForm'){await v1Send('/v1/admin/team/'+encodeURIComponent(b.id)+'/revoke','POST',{reason:b.reason});dialog.close();await saRefresh(true);toast('Revoked');return true}
  if(key==='saSaveSettings'){await v1Send('/v1/admin/settings','POST',{data:{trialDays:+b.trialDays,graceDays:+b.graceDays,partnerHoldDays:+b.partnerHoldDays,supportContact:b.supportContact},reason:b.reason});await saRefresh(true);toast('Settings published');return true}
  return false
+}
+for(const row of ['Download Agent|એજન્ટ ડાઉનલોડ કરો|एजेंट डाउनलोड करें','Team|ટીમ|टीम','Staff team sign in|સ્ટાફ સાઇન ઇન|स्टाफ साइन इन']){
+ const [k,...v]=row.split('|');dictionary.set(k,v)
 }

@@ -10,7 +10,7 @@ function customerHome(){
  ${toolsList.slice(1).map(([id,ic,label,note])=>btn('studio:'+id,icon(ic,27)+'<span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>','toolTile')).join('')}</section>
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
- <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 1 hour. Files are deleted after simulated printing.</small>`
+ <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 function pressOption(key,label,active,sub='',img=''){
  return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'"')
@@ -79,7 +79,7 @@ function helpPage(){
  ['What if the shop is closed?','Choose an online shop or check its opening hours. Your files never move between shops automatically.'],
  ['Pickup, cancellation & privacy','Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.'],
  ['How long are files kept?','Files are deleted after successful printing. Only order records remain.'],
- ['When does my trial begin?','Your 30 days start on the first device connection. Registration alone does not start the trial.']]
+ ['When does my trial begin?','Your 30 days start at registration.']]
  return `<section class="supportHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>How can we help?</h1><input type="search" id="helpSearch" aria-label="Search help" placeholder="Search help"></div>
  <div class="supportLinks">${[['ShoppingBag','My orders & support','/orders'],['Store','Shop owner','/merchant'],['CreditCard','Plans','/plans']].map(([ic,t,url])=>link(url,icon(ic,26)+'<strong>'+tr(t)+'</strong>'+icon('ChevronRight'),'supportTile')).join('')}</div>
  <div class="helpTopics"><h2>Frequently asked questions</h2><div>${faq.map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}<p id="noMatch" hidden>No matching questions</p></div></div></section>`
@@ -91,7 +91,7 @@ function printerCard(p){
  <div class="row"><small>${tr('Each group stays on one printer.')}</small>${!p.name?btn('removePrinter',icon('Trash2',17)+' '+tr('Remove'),'plain'):''}</div></article>`
 }
 function printerLimit(){
- const count=$$('#devices input[type=checkbox]:checked').length,max=data.shop.slots||2
+ const count=$$('#devices input[type=checkbox]:checked').length,max=data.shop.slots===null?Infinity:data.shop.slots||2
  $('#slotCount').textContent=count+' / '+max
  $('#printers button:not([type])').disabled=count>max
  $('#slotWarning').hidden=count<=max

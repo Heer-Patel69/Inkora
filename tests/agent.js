@@ -10,7 +10,7 @@ test.after(()=>{server.close();db.close()})
 function client(){
  let cookie=''
  return async(action,b={},code=200)=>{
- const r=await fetch(host+'api/'+action,{method:'POST',headers:{cookie,'X-InkOra':'1'},body:action==='upload'?b:JSON.stringify(b)})
+ const r=await fetch(host+'api/'+action,{method:'POST',headers:{cookie,'X-InkOra':'1','X-InkOra-Shop':'campus'},body:action==='upload'?b:JSON.stringify(b)})
  if(r.headers.has('set-cookie')) cookie=r.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ')
  const data=await r.json();assert.equal(r.status,code,action+' '+data.error);return data
  }
@@ -28,6 +28,26 @@ async function order(){
  await buyer('pay',{id:o.id});await owner('next',{id:o.id})
  return o.id
 }
+test('Two PCs share a queue but cannot use each other’s tickets',async()=>{
+ await login(owner,'campus@demo.local');await login(buyer,'9999912345')
+ await owner('renew',{plan:'Magenta',extra:0})
+ const a=await agent('pair',await owner('pairAgent'))
+ const b=await agent('pair',await owner('pairAgent'))
+ await agent('pair',await owner('pairAgent'),'',409)
+ const pc=await agent('poll',{},a.secret)
+ await agent('poll',{},b.secret)
+ const id=await order(), job=await agent('poll',{},a.secret)
+ assert.equal(job.id,id)
+ await agent('start',job,b.secret,403)
+ assert.equal((await agent('poll',{},b.secret)).ticket,undefined)
+ await agent('start',job,a.secret);await agent('done',job,a.secret)
+ const list=(await owner('state')).agent.devices
+ assert.equal(list.length,2)
+ await owner('disconnectAgent',{id:list[1].device})
+ await agent('poll',{},b.secret,403)
+ await agent('poll',{},a.secret)
+ await owner('disconnectAgent')
+})
 test('Single-use pairing and native two-page demo job through Windows agent',{skip:process.platform!=='win32'},async()=>{
  await login(owner,'campus@demo.local');await login(buyer,'9999912345')
  await buyer('pairAgent',{},403)
@@ -36,7 +56,7 @@ test('Single-use pairing and native two-page demo job through Windows agent',{sk
  await agent('pair',code,'',403);await agent('poll',{},'invalid',403)
  await agent('poll',{},secret)
  const id=await order()
- await new Promise((resolve,reject)=>require('node:child_process').execFile(path.resolve('agent/InkOraAgent.exe'),['--test-job'],{timeout:30000,windowsHide:true,env:{...process.env,INKORA_TEST_TOKEN:secret}},(e,out,err)=>e?reject(Error(e.message+' '+err)):resolve()))
+ await new Promise((resolve,reject)=>require('node:child_process').execFile(path.resolve('agent/InkOraAgent.exe'),['--test-job'],{timeout:30000,windowsHide:true,env:{...process.env,INKORA_TEST_DIR:process.env.INKORA_DATA,INKORA_TEST_TOKEN:secret}},(e,out,err)=>e?reject(Error(e.message+' '+err)):resolve()))
  const result=await owner('state')
  assert.equal(result.queue.find(o=>o.id===id).status,'Ready')
  assert.equal(result.agent.count,1)
@@ -45,6 +65,7 @@ test('Single-use pairing and native two-page demo job through Windows agent',{sk
 })
 test('A lost agent blocks duplicate claims and requires explicit review',async()=>{
  await login(owner,'campus@demo.local');await login(buyer,'9999912345')
+ await owner('disconnectAgent')
  const {secret}=await agent('pair',await owner('pairAgent'))
  await agent('poll',{},secret)
  const id=await order()

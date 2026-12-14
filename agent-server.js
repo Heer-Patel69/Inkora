@@ -5,16 +5,21 @@ const hash=t=>crypto.createHash('sha256').update(String(t)).digest('hex')
 const token=()=>crypto.randomBytes(32).toString('hex')
 const assert=(v,msg='Agent access denied',status=403)=>{if(!v)throw Object.assign(Error(msg),{status})}
 const online=w=>!!w&&Date.now()-w.seen<30000&&!w.paused
-const worker=(state,id)=>state.workers?.[id]
+const devices=(state,id)=>Object.entries(state.workers||{}).filter(([k])=>k.split('|')[0]===id).map(([,w])=>w)
+const worker=(state,id)=>{const all=devices(state,id);return all.find(online)||all[0]}
 const issues=(state,id)=>Object.values(state.claims||{}).filter(c=>c.shop===id)
 function status(state,s){
  const w=worker(state,s.id)
- return {paired:!!w,online:online(w),physical:!!w?.physical,paused:!!w?.paused,count:w?.count||0,
+ return {devices:devices(state,s.id).map(({device,kind,seen,count})=>({device,kind,seen,count})),version:w?.version,device:w?.device,kind:w?.kind,lastSeen:w?.seen,paired:!!w,online:online(w),physical:!!w?.physical,paused:!!w?.paused,count:w?.count||0,
  jobs:issues(state,s.id).map(c=>({id:c.id,index:c.index,stage:c.stage,printer:c.printer,reason:c.reason}))}
 }
 function pair(state,id,secret){
  state.workers??={}
- state.workers[id]={key:hash(secret),seen:0,paused:true,count:0}
+ const shop=state.shops.find(s=>s.id===id),device=token().slice(0,16)
+ if(state.workers[id]?.demoOnly)delete state.workers[id]
+ assert(shop.agentCap===null||devices(state,id).length<(shop.agentCap||1),'Device limit reached. Disconnect a PC first.',409)
+ if(shop.agentPaused){shop.paused=0;delete shop.agentPaused}
+ state.workers[state.workers[id]?id+'|'+device:id]={key:hash(secret),device,seen:0,paused:true,count:0}
 }
 function extend(state,s,b,action,finish){
  assert(s)
@@ -32,8 +37,9 @@ function extend(state,s,b,action,finish){
  assert(!issues(state,s.id).length&&!s.printers.some(p=>p.job),'Finish or review active jobs first.',409)
  if(action==='disconnectAgent'){
  assert(worker(state,s.id))
- delete state.workers[s.id];delete state.pairCodes?.[s.id]
- s.paused=Number.MAX_SAFE_INTEGER
+ for(const [k,v] of Object.entries(state.workers))if(k.split('|')[0]===s.id&&(!b.id||v.device===b.id))delete state.workers[k]
+ delete state.pairCodes?.[s.id]
+ if(!worker(state,s.id)){s.paused=Number.MAX_SAFE_INTEGER;s.agentPaused=true}
  return {}
  }
  const code=token().slice(0,12).toUpperCase()
@@ -51,13 +57,13 @@ function expire(state){
 function auth(state,key){
  const entry=Object.entries(state.workers||{}).find(([,w])=>w.key===hash(key))
  assert(entry)
- const shop=state.shops.find(s=>s.id===entry[0])
+ const shop=state.shops.find(s=>s.id===entry[0].split("|")[0])
  assert(shop&&!shop.banned)
  return [shop,entry[1]]
 }
 function access(state,key,ticket){
- const [s]=auth(state,key),c=state.claims?.[ticket]
- assert(c&&c.shop===s.id&&c.stage!=='Review'&&c.until>Date.now())
+ const [s,w]=auth(state,key),c=state.claims?.[ticket]
+ assert(c&&c.device===w.device&&c.shop===s.id&&c.stage!=='Review'&&c.until>Date.now())
  return c
 }
 function dispatch(state,key,b,action,finish,compatible){
@@ -69,7 +75,7 @@ function dispatch(state,key,b,action,finish,compatible){
  }
  const [s,w]=auth(state,key)
  if(action==='poll'){
- w.seen=now;w.paused=!!b.paused
+ w.version=String(b.version||"legacy").slice(0,24);w.kind=b.kind==="Service"?"Service":"Tray";w.seen=now;w.paused=!!b.paused
  w.physical=b.physical===true&&process.env.INKORA_ALLOW_PRINT==='1'&&!w.demoOnly&&s.id===b.shop
  if(!!b.physical!==w.physical||w.physical&&!s.printers.some((p,i)=>p.active&&b.available?.includes(i)))w.paused=true
  const meta={shop:s.id,physical:w.physical,printers:s.printers.map(p=>p.name)}
@@ -82,7 +88,7 @@ function dispatch(state,key,b,action,finish,compatible){
  const printer=s.printers.findIndex((p,i)=>!p.job&&!(p.walkEnd>now)&&compatible(p,g.colour)&&(!w.physical||b.available?.includes(i)))
  if(printer<0)continue
  const ticket=token()
- state.claims[ticket]={key:ticket,id:o.id,index,shop:s.id,printer,stage:'Preparing',until:now+120000,physical:w.physical}
+ state.claims[ticket]={key:ticket,device:w.device,id:o.id,index,shop:s.id,printer,stage:'Preparing',until:now+120000,physical:w.physical}
  g.printer=printer;s.printers[printer].job=o.id;o.status='Printing'
  return {...meta,ticket,id:o.id,printer,copies:g.copies,duplex:g.duplex,landscape:g.orientation==='Landscape',colour:g.files.flatMap(f=>{const set=new Set(f.colors);return f.pages.map(p=>set.has(p))})}
  }
@@ -97,7 +103,8 @@ function dispatch(state,key,b,action,finish,compatible){
  else if(action==='fail'){c.stage='Review';c.reason=String(b.reason||'Check device').slice(0,160)}
  else if(action==='done'){
  assert(c.stage==='Processing')
- finish(c);w.count++
+ if(c.physical){c.stage='Review';c.reason='Spooler accepted the job. Confirm the physical output before releasing files.'}
+ else {finish(c);w.count++}
  }else assert(false,'Unknown action',404)
  return {}
 }
@@ -111,4 +118,4 @@ async function documentFor(state,key,ticket,read){
  }
  return Buffer.from(await out.save())
 }
-module.exports={pair,online,worker,extend,dispatch,expire,status,access,documentFor}
+module.exports={devices,pair,online,worker,extend,dispatch,expire,status,access,documentFor}
