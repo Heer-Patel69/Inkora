@@ -11,9 +11,17 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
+class CounterBucket{
+ public int ordersReceived,pendingJobs,printingJobs,completedJobs,failedJobs,totalPagesPrinted,physicalSheets,onlineJobsCompleted,offlineObservedJobs;
+}
+class AgentCounters{
+ public CounterBucket today,lifetime;
+ public string spoolerCaveat,scopeCaveat;
+}
 class Summary{
  public string shop,cap,error,sync,monitor,endpoint,reasonCode;
  public string[][] printers,pcs,jobs,faults;
+ public AgentCounters counters;
  public bool paired,stale;
 }
 class QueueInfo {

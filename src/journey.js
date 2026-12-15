@@ -93,12 +93,15 @@ function seekStage(i){
  window.scrollTo({top,behavior:'smooth'})
 }
 function benefits(){
+ const rw=data.publishedCatalog?.commissionRule?.rewards||{magenta:{monthlyPaise:20000,yearlyPaise:200000},yellow:{monthlyPaise:40000,yearlyPaise:400000},key:{monthlyPaise:90000,yearlyPaise:900000},cyan:{monthlyPaise:5000,yearlyPaise:50000}}
+ const t1=data.publishedCatalog?.commissionRule?.tier1Pct||10
+ const t2=data.publishedCatalog?.commissionRule?.tier2Pct||15
  return `<div class="rewards">${[
- ['₹200','New shop activation','Earn once for each new shop you help activate.'],
- ['10%','Lifetime renewal commission','Receive 10% of each subscription renewal from your referred shops.'],
- ['+','Extra incentives','Additional campaigns may offer bonuses. Amounts and eligibility will be announced separately.']
+ [`${money(rw.magenta?.monthlyPaise||20000)}–${money(rw.key?.monthlyPaise||90000)}`,'Monthly shop activation reward',`Earn Cyan ${money(rw.cyan?.monthlyPaise||5000)}, Magenta ${money(rw.magenta?.monthlyPaise||20000)}, Yellow ${money(rw.yellow?.monthlyPaise||40000)}, or Key ${money(rw.key?.monthlyPaise||90000)} on first verified paid monthly activation.`],
+ [`${money(rw.magenta?.yearlyPaise||200000)}–${money(rw.key?.yearlyPaise||900000)}`,'Yearly shop activation reward',`Yearly verified conversion awards Cyan ${money(rw.cyan?.yearlyPaise||50000)}, Magenta ${money(rw.magenta?.yearlyPaise||200000)}, Yellow ${money(rw.yellow?.yearlyPaise||400000)}, or Key ${money(rw.key?.yearlyPaise||900000)}.`],
+ [`${t1}% / ${t2}%`,'Deterministic ordinal shop slab',`Shops #1–10 earn ${t1}% and shops #11+ earn ${t2}% (first 10 stay ${t1}%, no retroactive uplift; commercial base subject to final release sign-off).`]
  ].map(([n,t,d])=>'<article><strong>'+n+'</strong><h3>'+tr(t)+'</h3><p>'+tr(d)+'</p></article>').join('')}</div>
- <section class="earnCalc"><div><h3>Estimate your rewards</h3><p>Example only · No real payouts in the demo.</p></div>${field('New activations','activations',1,'id="activations" type="number" min="0" max="100000" step="1"')}${field('Renewal value (₹)','renewals',399,'id="renewals" type="number" min="0" max="100000000" step=".01"')}<output id="rewardTotal" aria-live="polite">₹239.90</output></section>`
+ <section class="earnCalc"><div><h3>Estimate your rewards</h3><p>Example only based on ₹499 Magenta plan · Verified paid conversions required.</p></div>${field('New Magenta activations','activations',1,'id="activations" type="number" min="0" max="100000" step="1"')}${field('Renewal base estimate (₹)','renewals',499,'id="renewals" type="number" min="0" max="100000000" step=".01"')}<output id="rewardTotal" aria-live="polite">₹249.90</output></section>`
 }
 function rewardTotal(){
  const a=$('#activations'),r=$('#renewals')

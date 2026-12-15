@@ -300,3 +300,32 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
  .footerCol:last-child{grid-column:1/-1}
  .footerWordmark{font-size:clamp(68px,21vw,120px);margin-top:4px}
 }
+
+.cmyk4{align-items:stretch}
+.cmyk4 .tier{display:flex;flex-direction:column;justify-content:flex-start}
+.tierHead{min-height:142px;display:flex;flex-direction:column;gap:6px}
+.tierCap{margin-top:auto}
+.tierCap p{margin:4px 0 0;font-size:13px;color:#51606f;min-height:36px}
+.saveNote{font-size:12.5px;min-height:36px;display:flex;flex-direction:column;justify-content:center}
+.saveGreen,.inlineGreen{color:#098249;font-weight:700}
+.saveGreen{background:#ebfbf2;border:1px solid #b8e8cd;padding:6px 9px;border-radius:8px}
+.waPill{min-height:92px;display:flex;flex-direction:column;gap:4px;justify-content:center;padding:10px 12px;border-radius:12px;background:#f7fafc;border:1px solid #dbe4ed;margin:8px 0}
+.waAvailTag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
+.waAvailTag.live{background:#e6faf0;color:#098249}
+.waAvailTag.future{background:#fff6e5;color:#8a5300;border:1px solid #f4d38a}
+.waAvailTag.excluded{background:#fef1f2;color:#b42318}
+.tierCtaWrap{margin:8px 0 12px;display:grid;gap:6px}
+.tierSubNote{font-size:11.5px;color:#556575;min-height:30px}
+.featRow{display:flex;align-items:flex-start;gap:8px;font-size:13px;padding:3px 0}
+.featRow.ok svg{color:#098249;flex:none;margin-top:2px}
+.featRow.no svg{color:#c81e1e;flex:none;margin-top:2px}
+.featRow.ok b{color:#098249}
+.featRow.no b{color:#c81e1e}
+.daPassTopBanner{margin:10px 0 16px;background:linear-gradient(120deg,#f5fcff,#fff7fa);border:1px solid #cde4ef}
+.partnerCtaBanner{margin:14px 0;background:#f8fafc}
+.kycDropRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:8px 0}
+.kycFileField{display:grid;gap:4px;padding:10px;border:1px dashed #c4d2de;border-radius:10px;background:#fcfdff;font-size:12.5px}
+.kycFileField input[type=file]{font-size:12px}
+.quoteBox{background:#f5fbf8;border:1px solid #bfe6d2;border-radius:12px;padding:12px;display:grid;gap:4px;margin:8px 0}
+.refInputRow{align-items:flex-end;gap:8px}
+.refInputRow label{flex:1}

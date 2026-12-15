@@ -12,61 +12,76 @@ function plans(dashboard=false){
  const rules=data.publishedPlans?.billingRules||{merchantOnlineFeeBps:400,merchantOfflineFeeBps:0,customerFeePaise:0}
  const feeBadge='0% offline · 4% online fee (pending approval)'
 
- const renderEntitlementCheck=(ok,label)=>`<div class="featRow ${ok?'ok':'no'}">${icon(ok?'Check':'X',16)}<span>${esc(tr(label))}</span></div>`
+  const renderEntitlementCheck=(ok,label)=>`<div class="featRow ${ok?'ok':'no'}">${icon(ok?'Check':'X',16)}<span class="featLabel"><b>${ok?tr('Included:'):tr('Excluded:')}</b> ${esc(tr(label))}</span></div>`
+
+ const waAvailable=!!(pub?.integrationsAvailable?.whatsapp??data.integrations?.whatsapp)
+ const waAvailTag=waAvailable?'<span class="waAvailTag live">Meta Cloud Live</span>':'<span class="waAvailTag future">Future phase / Sandbox — pending Meta setup</span>'
 
  const cards=cList
   ? cList.map((p,i)=>{
    const pr=p.prices.find(x=>x.cycle===cycleKey)
    const monthlyPr=p.prices.find(x=>x.cycle==='monthly')
+   const yearlyPr=p.prices.find(x=>x.cycle==='yearly')
    const name=p.name[lang]||p.name.en
    const desc=p.description[lang]||p.description.en
    const e=p.entitlements||{}
    const waQuota=Number(e.waMonthlyQuota||0)
-   const waOrders=waQuota?`${Math.floor(waQuota/4)}–${Math.floor(waQuota/3)} est. orders`:'Not included'
+   const waEstOrders=waQuota?Math.round(waQuota/3).toLocaleString('en-IN'):0
    const capText=e.unlimitedPrinters?'Unlimited PCs · Unlimited printers · Unlimited staff':`${e.maxAgents} PC · ${e.maxPrinters} printer${e.maxPrinters===1?'':'s'} · ${e.maxEmployees||1} employee${(e.maxEmployees||1)===1?'':'s'}`
    const bullets=p.highlights?.[lang]||p.highlights?.en||[]
    const excluded=p.excluded?.[lang]||p.excluded?.en||[]
    const isLife=cycle==='Lifetime'
    const isSupported=!!pr&&!isLife
    const monthlyTotal=monthlyPr?monthlyPr.amountPaise:0
-   const savingsNote=cycle==='Yearly'&&pr&&monthlyTotal
-    ? `<small class="saveNote">Billed ${money(pr.amountPaise)}/yr (${money(Math.round(pr.amountPaise/12))}/mo eff.) · Save ${money(monthlyTotal*12-pr.amountPaise)} vs 12 monthly payments</small>`
+   const yearlySavings=p.yearlySavingsPaise??(monthlyTotal&&yearlyPr?Math.max(0,monthlyTotal*12-yearlyPr.amountPaise):0)
+   const savingsNote=cycle==='Yearly'&&pr&&yearlySavings>0
+    ? `<div class="saveNote saveGreen"><strong>Save ${money(yearlySavings)}/yr</strong> (${money(Math.round(pr.amountPaise/12))}/mo eff. · billed ${money(pr.amountPaise)}/yr vs 12×${money(monthlyTotal)})</div>`
     : isLife&&pr&&monthlyTotal
-     ? `<small class="saveNote">One-time software license only (${money(pr.amountPaise)} vs ${money(monthlyTotal*24)} over 24 mo) · Recurring WhatsApp &amp; final scope pending approval</small>`
-     : '<small class="saveNote">Per registered shop location · Cancel any time before first debit</small>'
+     ? `<div class="saveNote">One-time software license (${money(pr.amountPaise)}) · Recurring WhatsApp &amp; final scope pending approval</div>`
+     : yearlySavings>0&&cycle==='Monthly'
+      ? `<div class="saveNote">Per shop · Yearly option: ${money(yearlyPr.amountPaise)}/yr (<strong class="inlineGreen">Save ${money(yearlySavings)}</strong>)</div>`
+      : '<div class="saveNote">Per registered shop location · Cancel any time before first debit</div>'
    const trialChargeDate=date(Date.now()+30*86400000)
    const ctaLabel=isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
    const ctaAttr=!isSupported?'disabled':''
    return `<article class="tier ${CMYK_CSS[p.id]||''}">
-   <div class="row"><h3>${esc(name)}</h3>${p.badge?status(p.badge,true):''}</div>
+   <div class="tierHead"><div class="row"><h3>${esc(name)}</h3>${p.badge?status(p.badge,true):''}</div>
    <div class="price">${pr?money(pr.amountPaise):'Unavailable'}<small>${pr?' / '+tr(cycle):''}</small></div>
    ${savingsNote}
-   <strong>${esc(capText)}</strong>
-   <p>${esc(desc)}</p>
-   <div class="waPill"><strong>WhatsApp allowance:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' outgoing msgs/mo ('+waOrders+')':'0 msgs (Excluded — upgrade to Yellow/Key)'}</div>
+   <div class="tierCap"><strong>${esc(capText)}</strong><p>${esc(desc)}</p></div></div>
+   <div class="waPill">
+    <div class="row"><strong>WhatsApp allowance:</strong>${waQuota?waAvailTag:'<span class="waAvailTag excluded">Not included</span>'}</div>
+    ${waQuota
+      ? `<div><b>${waQuota.toLocaleString('en-IN')} outgoing messages / month</b> (resets monthly)</div><small>Sent by shop account (~${waEstOrders} est. orders at 3 alerts/order — illustrative capacity, not guaranteed order volume).</small>`
+      : '<div><b>0 outgoing messages / month</b></div><small>Upgrade to Yellow or Key for WhatsApp alerts once Meta integration is active.</small>'}
+   </div>
+   <div class="tierCtaWrap">${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}<small class="tierSubNote">Next debit ${trialChargeDate}: ${pr?money(pr.amountPaise):'—'} · Verified KYC required before commercial activation</small></div>
    <div class="included">${bullets.map(k=>renderEntitlementCheck(true,k)).join('')}${excluded.map(k=>renderEntitlementCheck(false,k)).join('')}</div>
-   <small>First scheduled renewal after 30 days (${trialChargeDate}): ${pr?money(pr.amountPaise):'—'} · ${feeBadge}</small>
-   ${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}</article>`
+   </article>`
   }).join('')
   : data.catalog.plans.map((p,i)=>{
    const priceVal=p[cycle]
+   const monthlyVal=p.Monthly||0
+   const yearlySavings=p.yearlySavingsPaise??(monthlyVal&&p.Yearly?Math.max(0,monthlyVal*12-p.Yearly):0)
    const isLife=cycle==='Lifetime'
    const ctaAttr=!priceVal||isLife?'disabled':''
    const waQuota=p.waMonthlyQuota??(p.name==='Key'?6000:p.name==='Yellow'?1500:0)
-   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''}"><h3>${esc(p.name)}</h3>
+   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''}"><div class="tierHead"><h3>${esc(p.name)}</h3>
    <div class="price">${priceVal?money(priceVal):'Unavailable'}<small>${priceVal?' / '+tr(cycle):''}</small></div>
-   <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
-   <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' msgs/mo':'0 msgs (Excluded)'}</div>
-   ${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial','outline tierCta',ctaAttr)}</article>`
+   ${cycle==='Yearly'&&yearlySavings>0?`<div class="saveNote saveGreen"><strong>Save ${money(yearlySavings)}/yr</strong></div>`:'<div class="saveNote">Per shop location</div>'}
+   <div class="tierCap"><strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong></div></div>
+   <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' outgoing msgs/mo (monthly reset)': '0 msgs (Excluded)'} ${waQuota?waAvailTag:''}</div>
+   <div class="tierCtaWrap">${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial','outline tierCta',ctaAttr)}</div>
+   <div class="included">${renderEntitlementCheck(true,'Online ordering & pickup PINs')}${renderEntitlementCheck(waQuota>0,'WhatsApp alerts')}</div></article>`
   }).join('')
 
  const dpPrice=dp?.prices?.[0]?.amountPaise||data.catalog.pass
  const matrixGroups=buildComparisonMatrix(cList)
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
- <p>30-day plan-selected free trial · One location per subscription · Unlimited paid print pages and orders · Online merchant fee 4% (pending release approval) · Walk-ins 0% · Catalog v${pub?.plans?.[0]?.versionNumber||data.catalog.version}</p>
+ <p>30-day plan-selected free trial starts on activation · One location per subscription · Online merchant fee 4% (pending approval) · Walk-ins 0% · Catalog v${pub?.plans?.[0]?.versionNumber||data.catalog.version}</p>
+ <div class="panel row daPassTopBanner"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'D.A. Pass (Day Pass)')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location D.A. Pass · Unlimited walk-in & web queue for 24h · 0 WhatsApp alerts · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get D.A. Pass ('+money(dpPrice)+')','outline'):link('/register','Start 30-day free trial','outline')}</div>
  <div class="grid cmyk4">${cards}</div>
- <div class="panel row"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'Day Pass')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location pass · No WhatsApp allowance · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get Day Pass ('+money(dpPrice)+')','outline'):link('/login/register','Start 30-day free trial','outline')}</div>
  <p>Extra printer ${money(data.catalog.extraPrinter)}/month · Extra PC ${money(data.catalog.extraAgent)}/month (Cyan &amp; Magenta only; Yellow &amp; Key include unlimited devices at one location).</p>
  <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many active printers run at the same time?</p></div>
  <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>

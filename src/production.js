@@ -14,9 +14,17 @@ function agentPanel(compact){
   const localP=(d.local||[]).filter(q=>!['Busy','Unknown'].includes(q.status))
   return `<div class="pcCard"><div class="row"><div><strong>${esc(d.pc||d.kind||'Shop PC')}</strong><small class="pcMeta">${sid?esc(sid)+' · ':''}v${esc(d.version||'—')} · ${(d.local?.length??0)} printers</small></div><div class="actions">${status(d.online?'Online':'Offline',d.online)}${isOwner?btn('removePC:'+d.device,'Remove','outline'):''}</div></div>${localP.length?`<div class="pcQueues">${localP.map(q=>status(esc(q.name)+' · '+esc(q.status),false)).join('')}</div>`:''}</div>`
  }).join('')
+ const ac=data.agentCounters
+ const cntBox=ac?`<div class="saKpis" style="margin:10px 0">
+  <div class="saKpi"><small>Today / Lifetime Orders</small><strong>${ac.today.ordersReceived} / ${ac.lifetime.ordersReceived}</strong><span>Online: ${ac.today.completedJobs} done · ${ac.today.failedJobs} fail</span></div>
+  <div class="saKpi"><small>Pending / Printing Now</small><strong>${ac.today.pendingJobs} pending · ${ac.today.printingJobs} printing</strong><span>Sync: ${ac.lastTelemetrySyncAt?date(ac.lastTelemetrySyncAt):'Standby'}</span></div>
+  <div class="saKpi"><small>Total Pages (Today / Lifetime)</small><strong>${ac.today.totalPagesPrinted}p / ${ac.lifetime.totalPagesPrinted}p</strong><span>Offline observed: ${ac.lifetime.offlineObservedJobs} jobs</span></div>
+  <div class="saKpi"><small>Physical Sheets (Duplex &amp; N-up)</small><strong>${ac.today.physicalSheets} / ${ac.lifetime.physicalSheets}</strong><span>${esc(ac.spoolerCaveat)}</span></div>
+ </div>`:''
  return box('InkOra Agent',row(icon('Monitor',20)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
  dlBar+
  pcList+
+ cntBox+
  (a.device?row('Last heartbeat',a.lastSeen?date(a.lastSeen):'Waiting')+row('Configured printers',data.shop.printers.length):'')+
  (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install InkoraSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
  (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
@@ -117,32 +125,60 @@ function financeCards(s,list){
  return '<section class="finance">'+[['Online sales',sum(list.filter(o=>o.paid&&o.status!=='Refunded'))],['Walk-in estimate',sum(s.offline||[])],['Refunds',sum(list.filter(o=>o.status==='Refunded'))]].map(([k,n])=>'<article><small>'+tr(k)+'</small><strong>'+money(n)+'</strong></article>').join('')+'</section>'+btn('tab:15',icon('Wallet')+' KYC & payouts')
 }
 function payoutPanel(s,list){
- const isOwner=data.shopRole!=='employee',k=ownerKycCache?.shopId===s.id?ownerKycCache:(data.overview?.kyc||null)
+ const isOwner=data.shopRole!=='employee',k=ownerKycCache?.shopId===s.id?ownerKycCache:(data.kyc||data.overview?.kyc||null)
  const kStatus=k?.status||'NotStarted'
- const wList=data.withdrawals||[]
- return box('Merchant KYC & Razorpay Route Onboarding',
+ const ws=data.withdrawalSummary||{pendingSettlementPaise:0,availablePaise:0,reservedPaise:0,completedPaise:0,failedPaise:0,withdrawals:data.withdrawals||[]}
+ const wList=ws.withdrawals||data.withdrawals||[]
+ return box('Merchant KYC & Commercial Activation',
   `<div class="saKpis">
-   <div class="saKpi"><small>Verification state (rev ${k?.revision||1})</small><strong>${esc(kStatus)}</strong></div>
-   <div class="saKpi"><small>Online payments collection</small><strong>${k?.onlinePaymentsReady?'Enabled':'Disabled (KYC/Route pending)'}</strong></div>
+   <div class="saKpi"><small>Onboarding &amp; KYC state (rev ${k?.revision||1})</small><strong>${esc(data.onboardingStatus||'Registered')} · ${esc(kStatus)}</strong><span>Email: ${k?.emailVerified!==false?'Verified':'Pending'} · Mobile: ${k?.mobileVerified?'Verified':'Pending'}</span></div>
+   <div class="saKpi"><small>Online payments collection</small><strong>${k?.onlinePaymentsReady?'Enabled':'Disabled (KYC/Route pending)'}</strong><span>${kStatus==='Verified'?'Admin KYC verified':'Requires Verified KYC'}</span></div>
    <div class="saKpi"><small>Settlement payout capability</small><strong>${k?.settlementReady?'Active':'Suspended / Pending'}</strong></div>
   </div>
-  ${k?.maskedPan||k?.maskedBankAccount?row('Masked tax & bank on file',`${esc(k.maskedPan||'—')} · ${esc(k.maskedBankAccount||'—')} (${esc(k.ifsc||'—')})`):''}
+  ${k?.rejectionReason?`<div class="saBanner"><strong>KYC ${esc(kStatus)}:</strong> ${esc(k.rejectionReason)}</div>`:''}
+  ${k?.maskedPan||k?.maskedBankAccount||k?.upiMasked?row('Masked KYC details on file',`${esc(k.maskedPan||'—')} · ${esc(k.maskedBankAccount||'—')} (${esc(k.ifsc||'—')}) ${k.upiMasked?'· UPI '+esc(k.upiMasked):''} · ID ${esc(k.idType||'')} ••${esc(k.idLast4||'')}`):''}
   ${k?.providerAccountId?row('Linked Route account ID',esc(k.providerAccountId)):''}
   ${(k?.requiredActions||[]).length?`<div class="saBanner"><strong>Required actions:</strong> ${k.requiredActions.map(esc).join(', ')}</div>`:''}
+  ${isOwner&&kStatus==='Verified'&&!s.commercialActive?`<div class="actions">${btn('commercialActivateBtn','Activate commercial go-live','dark')}</div>`:''}
   ${isOwner?form('ownerKycForm',
+   '<input type="hidden" name="panFileId" value="'+esc(k?.panFileId||'')+'">'+
+   '<input type="hidden" name="idFrontFileId" value="'+esc(k?.idFrontFileId||'')+'">'+
+   '<input type="hidden" name="idBackFileId" value="'+esc(k?.idBackFileId||'')+'">'+
+   '<input type="hidden" name="selfieFileId" value="'+esc(k?.selfieFileId||'')+'">'+
    select('entityType',['proprietorship','individual','partnership','company','llp'],k?.entityType||'proprietorship')+
    field('Legal business / proprietor name','legalName',k?.legalName||s.name,'required minlength="2"')+
    field('Display business name','businessName',k?.businessName||s.name,'required minlength="2"')+
-   field('Business PAN (optional at draft)','pan','','maxlength="10" placeholder="ABCDE1234F"')+
+   field('Business PAN','pan','','maxlength="10" placeholder="ABCDE1234F"')+
+   select('idType',['AadhaarConsent','Passport','DrivingLicense','VoterID'],k?.idType||'AadhaarConsent')+
+   field('ID last 4 digits (never enter full Aadhaar)','idLast4',k?.idLast4||'','maxlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="1234"')+
+   `<div class="kycDropRow">
+    <label class="kycFileField"><span>PAN Card (PNG/JPG/PDF)</span><input type="file" data-kyc-role="shop" data-kyc-doc="pan" accept=".png,.jpg,.jpeg,.pdf"><small>${k?.panFileId?'Uploaded ✓':'Encrypted vault'}</small></label>
+    <label class="kycFileField"><span>ID Front (Consent / Alt ID)</span><input type="file" data-kyc-role="shop" data-kyc-doc="id_front" accept=".png,.jpg,.jpeg,.pdf"><small>${k?.idFrontFileId?'Uploaded ✓':'Encrypted vault'}</small></label>
+    <label class="kycFileField"><span>ID Back</span><input type="file" data-kyc-role="shop" data-kyc-doc="id_back" accept=".png,.jpg,.jpeg,.pdf"><small>${k?.idBackFileId?'Uploaded ✓':'Encrypted vault'}</small></label>
+    <label class="kycFileField"><span>Owner Selfie Photo</span><input type="file" data-kyc-role="shop" data-kyc-doc="selfie" accept=".png,.jpg,.jpeg"><small>${k?.selfieFileId?'Uploaded ✓':'Encrypted vault'}</small></label>
+   </div>`+
+   field('UPI ID (optional / instant payout)','upi','','placeholder="shop@upi"')+
    field('Bank account number (changing suspends settlement pending re-check)','bankAccount','','minlength="6" maxlength="24" placeholder="1234567890"')+
    field('IFSC code','ifsc',k?.ifsc||'','maxlength="11" placeholder="HDFC0001234"')+
-   '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize InkOra to submit merchant details for provider Route onboarding and bank verification.</span></label>',
-   'Save / Submit KYC Profile'
+   '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize InkOra encrypted KYC verification &amp; provider onboarding (raw Aadhaar is never stored unmasked).</span></label>',
+   'Save & Submit KYC Profile'
   ):'<p>Only the verified shop owner can edit KYC or payout bank details.</p>'}`)+
- box('Settlements & fee schedule',row('Online merchant fee (pending approval)','4% of online print subtotal')+row('Offline walk-in platform fee','0% (Walk-ins belong 100% to shop)')+row('Gateway & Route provider fees','Reconciled separately (est. 2%+GST / 0.25%+GST)')+'<p>Updating bank details suspends settlements until re-verified by the payment provider.</p>'+
- (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="1" step="1" required')+field('Note / reason','reason','Counter settlement','required'),'Request settlement release'):'')+
- wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise),status(w.status,w.status==='Completed'))).join('')+
- btn('tab:4','View payments'))
+ box('Withdrawals & Settlement Balance (₹0 InkOra minimum)',
+  `<div class="saKpis">
+   <div class="saKpi"><small>Pending settlement (T+1 / Unverified)</small><strong>${money(ws.pendingSettlementPaise||0)}</strong></div>
+   <div class="saKpi"><small>Available to withdraw</small><strong>${money(ws.availablePaise||0)}</strong></div>
+   <div class="saKpi"><small>Reserved / Processing</small><strong>${money(ws.reservedPaise||0)}</strong></div>
+   <div class="saKpi"><small>Completed / Failed</small><strong>${money(ws.completedPaise||0)} / ${money(ws.failedPaise||0)}</strong></div>
+  </div>`+
+  row('Online merchant fee (pending approval)','4% of online print subtotal')+row('InkOra withdrawal minimum','₹0 (No InkOra minimum balance lock)')+row('InkOra withdrawal fee','₹0 (Provider processing fee & GST shown upfront before submit)')+
+  '<p><small>Verified KYC is required before requesting withdrawals. Request time is immediate; bank credit settles as per provider IMPS/NEFT schedule.</small></p>'+
+  (isOwner?form('reqVerifiedWithdraw',
+   field('Withdrawal amount (₹ · no InkOra min)','rupees',Math.max(1,Math.floor((ws.availablePaise||10000)/100)),'id="ownerWithdrawRupees" type="number" min="1" step="1" required')+
+   field('Note / reason','reason','Counter settlement','required')+
+   `<div class="actions">${btn('quoteOwnerWithdrawBtn','Preview fee, tax & net credit','outline')}</div><div id="ownerWithdrawQuote"></div>`,
+   'Request Verified Withdrawal'):'')+
+  wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise)+(w.net_paise?' (Net '+money(w.net_paise)+')':''),status(w.status,['Paid','Completed'].includes(w.status)))).join('')+
+  btn('tab:4','View payments'))
 }
 function deviceSetup(){
  return box('Printer connection','<div class="deviceIntro">'+(data.layoutVersion?'<img src="/printer.webp" alt="">':'')+'<div class="stack">'+row('Windows IPP detection',status('Off',false))+row('Automatic printing',status('Off',false))+'<p>Install your IPP printer in Windows. This preview only uses simulated printers. No print jobs are sent to your device.</p>'+btn('detect','Detect installed printers','outline','disabled')+'</div></div>')

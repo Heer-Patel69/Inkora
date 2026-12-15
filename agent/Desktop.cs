@@ -106,7 +106,25 @@ class Desktop:Form{
  var pcs=state.pcs??empty;var printers=state.printers??empty;
  var today=DateTime.UtcNow.AddMinutes(330).Date;
  var jobs=(state.jobs??empty).Where(r=>{DateTime dt;if(!DateTime.TryParse(r[5],out dt))return period.SelectedIndex==4;int days=(today-dt.ToUniversalTime().AddMinutes(330).Date).Days;return period.SelectedIndex==4||(period.SelectedIndex<2?days==period.SelectedIndex:days>=0&&days<(period.SelectedIndex==2?7:30));}).ToArray();
- if(page==0)Table("Shop overview   /   IST|Observed value",new[]{new[]{"Shop",state.shop??"Waiting for pairing"},new[]{"Connected PCs",state.pcs==null?"Unknown":pcs.Count(r=>r[3]=="Online")+" online / "+pcs.Length+" registered"},new[]{"Local Windows queues",local.Length.ToString()},new[]{"Shop printers",state.printers==null?"Unknown":printers.Length.ToString()},new[]{"Physical output","Unknown • verify at printer"},new[]{"Online jobs",state.jobs==null?"Unknown":jobs.Count(r=>r[1]!="Offline").ToString()},new[]{"Offline events",state.jobs==null?"Unknown":jobs.Count(r=>r[1]=="Offline").ToString()},new[]{"Pending / active",state.jobs==null?"Unknown":jobs.Count(r=>r[2]=="Queued")+" / "+jobs.Count(r=>r[2]=="Printing")},new[]{"Requested pages • online",state.jobs==null?"Unknown":jobs.Where(r=>r[1]!="Offline"&&r[3]!="?").Sum(r=>(long)Convert.ToInt32(r[3])*Convert.ToInt32(r[4])).ToString()},new[]{"Offline pages • reported",state.monitor==null||state.monitor.Contains("unavailable")?"Unknown":jobs.Where(r=>r[1]=="Offline").Sum(r=>Convert.ToInt32(r[3])).ToString()},new[]{"Alerts",problems.Length.ToString()},new[]{"History scope","Latest 500 groups and events"}});
+ var tCnt=state.counters!=null&&state.counters.today!=null?state.counters.today:null;
+ var lCnt=state.counters!=null&&state.counters.lifetime!=null?state.counters.lifetime:null;
+ Func<int,int,string> fmtTL=(td,lt)=>td+" today / "+lt+" lifetime";
+ if(page==0)Table("Shop overview   /   IST|Observed value",new[]{
+  new[]{"Shop & workstation",(state.shop??"Waiting for pairing")+" ("+Environment.MachineName+")"},
+  new[]{"Connection & last sync",(!alive||state.stale?"Offline / Stale":"Online")+" • "+(state.sync??"—")},
+  new[]{"Connected PCs",state.pcs==null?"Unknown":pcs.Count(r=>r[3]=="Online")+" online / "+pcs.Length+" registered"},
+  new[]{"Local Windows queues (excl. \\\\network)",local.Length.ToString()},
+  new[]{"Total orders received (Today / Lifetime)",tCnt!=null&&lCnt!=null?fmtTL(tCnt.ordersReceived,lCnt.ordersReceived):(state.jobs==null?"Unknown":jobs.Select(r=>r[0]).Distinct().Count().ToString())},
+  new[]{"Pending print jobs (Queued)",tCnt!=null?tCnt.pendingJobs.ToString():(state.jobs==null?"Unknown":jobs.Count(r=>r[2]=="Queued").ToString())},
+  new[]{"Printing in progress",tCnt!=null?tCnt.printingJobs.ToString():(state.jobs==null?"Unknown":jobs.Count(r=>r[2]=="Printing").ToString())},
+  new[]{"Completed jobs (Today / Lifetime)",tCnt!=null&&lCnt!=null?fmtTL(tCnt.completedJobs,lCnt.completedJobs):"Unknown"},
+  new[]{"Failed / Review jobs (Today / Lifetime)",tCnt!=null&&lCnt!=null?fmtTL(tCnt.failedJobs,lCnt.failedJobs):problems.Length.ToString()},
+  new[]{"Total pages printed (Today / Lifetime)",tCnt!=null&&lCnt!=null?(tCnt.totalPagesPrinted+"p today / "+lCnt.totalPagesPrinted+"p lifetime"):(state.jobs==null?"Unknown":jobs.Where(r=>r[1]!="Offline"&&r[3]!="?").Sum(r=>(long)Convert.ToInt32(r[3])*Convert.ToInt32(r[4])).ToString())},
+  new[]{"Physical sheets • duplex & N-up (Today / Life)",tCnt!=null&&lCnt!=null?(tCnt.physicalSheets+" today / "+lCnt.physicalSheets+" lifetime"):"Unknown"},
+  new[]{"Online vs locally observed offline jobs",tCnt!=null&&lCnt!=null?("Online "+tCnt.onlineJobsCompleted+" today ("+lCnt.onlineJobsCompleted+" life) • Offline "+tCnt.offlineObservedJobs+" today ("+lCnt.offlineObservedJobs+" life)"):"Unknown"},
+  new[]{"Physical output notice","Spooler acceptance != proof of physical print completion • verify at printer"},
+  new[]{"Counter scope & dedup","Shop-wide online + local workstation offline (shared \\\\ printers excluded)"}
+ });
  if(page==1){if(wide)Table("Registered printer|Routing|State",printers);else Table("Windows queue|Driver status|Jobs|Capabilities|Driver|Port",local.Select(q=>new[]{q.name,q.Virtual?"Virtual":q.status,q.depth,q.capabilities,q.driver,q.port}));}
  if(page==2)Table("Device|PC|Location|Status|Last seen UTC|Version|Printers",pcs);
  if(page==3)Table("Reference|Source|Status|Pages|Copies|UTC|Payment|Printer|Colour pages",jobs.Where(r=>String.Join(" ",r).IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0));

@@ -56,6 +56,20 @@ partial class InkAgent{
  var codec=new JavaScriptSerializer();
  var events=rows.Select(b=>codec.DeserializeObject(Encoding.UTF8.GetString(Convert.FromBase64String(b)))).ToArray();
  var result=codec.Deserialize<Ack>(Encoding.UTF8.GetString(await Request("v1/agents/offline-events/batch",new{events})));
+ try{
+  var telEvents=events.OfType<Dictionary<string,object>>().Select(ev=>new{
+   eventId="tel_"+Convert.ToString(ev["eventId"]),
+   pcName=Environment.MachineName,
+   source="offline",
+   category="job_completed",
+   printerName=ev.ContainsKey("printerId")?Convert.ToString(ev["printerId"]):"",
+   pages=ev.ContainsKey("pages")?Convert.ToInt32(ev["pages"]):0,
+   physicalSheets=ev.ContainsKey("pages")?Convert.ToInt32(ev["pages"]):0,
+   status="Observed",
+   observedAt=ev.ContainsKey("observedAt")?Convert.ToInt64(ev["observedAt"]):0
+  }).ToArray();
+  await Request("v1/agents/telemetry",new{pc=Environment.MachineName,events=telEvents});
+ }catch{}
  var doneIds=(result!=null&&result.accepted!=null?result.accepted:new string[0]).Concat(result!=null&&result.duplicate!=null?result.duplicate:new string[0]);
  foreach(string id in doneIds)if(System.Text.RegularExpressions.Regex.IsMatch(id,"^[A-Fa-f0-9]{64}$"))Sql("DELETE FROM outbox WHERE id='"+id.ToUpperInvariant()+"'");
  }

@@ -11,15 +11,16 @@ const ROLES = {
     'overview:read', 'shops:read', 'shops:write', 'plans:read', 'plans:write',
     'orders:read', 'orders:write', 'devices:read', 'devices:write', 'printers:read',
     'finance:read', 'finance:write', 'partners:read', 'partners:write',
+    'kyc:read', 'kyc:write',
     'support:read', 'support:write', 'infra:read', 'team:read', 'team:write',
     'settings:read', 'settings:write', 'audit:read', 'export:read', 'coupons:write'
   ],
   Sales: ['overview:read', 'shops:read', 'partners:read', 'audit:read'],
-  Support: ['overview:read', 'shops:read', 'orders:read', 'orders:write', 'support:read', 'support:write', 'audit:read'],
+  Support: ['overview:read', 'shops:read', 'orders:read', 'orders:write', 'support:read', 'support:write', 'kyc:read', 'audit:read'],
   Technical: ['overview:read', 'shops:read', 'devices:read', 'devices:write', 'printers:read', 'infra:read', 'audit:read'],
-  Finance: ['overview:read', 'shops:read', 'orders:read', 'finance:read', 'finance:write', 'partners:read', 'audit:read', 'export:read'],
+  Finance: ['overview:read', 'shops:read', 'orders:read', 'finance:read', 'finance:write', 'partners:read', 'kyc:read', 'audit:read', 'export:read'],
   Marketing: ['overview:read', 'shops:read', 'plans:read', 'coupons:write', 'audit:read'],
-  Analyst: ['overview:read', 'shops:read', 'orders:read', 'finance:read', 'partners:read', 'infra:read', 'audit:read', 'export:read']
+  Analyst: ['overview:read', 'shops:read', 'orders:read', 'finance:read', 'partners:read', 'infra:read', 'kyc:read', 'audit:read', 'export:read']
 }
 
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
@@ -236,6 +237,8 @@ function getOverview(db, state, query, integrations, nowFn = Date.now) {
   const failedOrReviewJobs = Object.values(state.claims || {}).filter(c => c.stage === 'Review').length
   const fileStats = db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(data)),0) AS bytes FROM files').get()
   const openTickets = (state.tickets || []).filter(tk => tk.status === 'Open').length
+  const pendingKycCount = db.prepare("SELECT COUNT(*) AS c FROM kyc_submissions WHERE status IN ('Pending','UnderReview','Submitted')").get()?.c || 0
+  const openPartnerTasksCount = db.prepare("SELECT COUNT(*) AS c FROM partner_service_tasks WHERE status IN ('Assigned','Acknowledged','InProgress','Escalated')").get()?.c || 0
 
   const degradedReasons = []
   if (!integrations.switches.razorpay) degradedReasons.push('Payment provider live sync off (local demo ledger)')
@@ -278,7 +281,9 @@ function getOverview(db, state, query, integrations, nowFn = Date.now) {
       failedOrReviewJobs,
       storageFiles: fileStats.count,
       storageBytes: fileStats.bytes,
-      openTickets
+      openTickets,
+      pendingKycCount,
+      openPartnerTasksCount
     }
   }
 }
@@ -766,7 +771,189 @@ function listPartners(db, state, nowFn = Date.now) {
         : 'Manual (hold 7 days, min ₹500)'
     }
   })
-  return { partners, pendingPayouts: allPayouts.filter(r => ['PendingApproval', 'PendingProvider', 'UnknownPendingReconcile'].includes(r.status)) }
+  const tasks = db.prepare('SELECT * FROM partner_service_tasks ORDER BY created_at DESC LIMIT 100').all().map(tRow => {
+    const sh = (state.shops || []).find(s => s.id === tRow.shop_id)
+    const pt = (state.partners || []).find(p => p.id === tRow.partner_id)
+    return {
+      ...tRow,
+      shopName: sh?.name || tRow.shop_id,
+      partnerName: pt?.name || tRow.partner_id
+    }
+  })
+  return {
+    partners,
+    tasks,
+    pendingPayouts: allPayouts.filter(r => ['PendingApproval', 'PendingProvider', 'UnknownPendingReconcile'].includes(r.status))
+  }
+}
+
+function listKycQueue(db, state, query) {
+  const roleFilter = String(query?.get?.('role') || 'all').toLowerCase()
+  const statusFilter = String(query?.get?.('status') || 'all')
+  const from = query?.get?.('from') ? Number(query.get('from')) : 0
+  const to = query?.get?.('to') ? Number(query.get('to')) : Number.MAX_SAFE_INTEGER
+
+  const rows = db.prepare('SELECT * FROM kyc_submissions ORDER BY updated_at DESC').all()
+  const shopMap = new Map((state.shops || []).map(s => [s.id, s]))
+  const partnerMap = new Map((state.partners || []).map(p => [p.id, p]))
+  const accMap = new Map(db.prepare('SELECT * FROM shop_accounts').all().map(a => [a.shop_id, a]))
+  const eventsBySub = new Map()
+  for (const ev of db.prepare('SELECT * FROM kyc_review_events ORDER BY created_at DESC').all()) {
+    if (!eventsBySub.has(ev.submission_id)) eventsBySub.set(ev.submission_id, [])
+    eventsBySub.get(ev.submission_id).push(ev)
+  }
+
+  const items = rows.map(r => {
+    const isShop = r.owner_type === 'shop'
+    const sh = isShop ? shopMap.get(r.owner_id) : null
+    const pt = !isShop ? partnerMap.get(r.owner_id) : null
+    const acc = isShop ? accMap.get(r.owner_id) : null
+    return {
+      id: r.id,
+      ownerType: r.owner_type,
+      ownerId: r.owner_id,
+      displayName: r.business_name || sh?.name || pt?.name || r.legal_name || r.owner_id,
+      legalName: r.legal_name,
+      maskedContact: isShop ? maskEmail(sh?.owner || acc?.email || '') : maskEmail(pt?.email || ''),
+      maskedPhone: maskPhone(isShop ? (acc?.owner_phone || sh?.phone || '') : (pt?.phone || '')),
+      status: r.status,
+      providerStatus: r.provider_status,
+      idType: r.id_type,
+      idLast4: r.id_last4,
+      panMasked: r.pan_masked,
+      bankMasked: r.bank_masked,
+      ifsc: r.ifsc,
+      upiMasked: r.upi_masked,
+      evidence: {
+        panFileId: r.pan_file_id || null,
+        idFrontFileId: r.id_front_file_id || null,
+        idBackFileId: r.id_back_file_id || null,
+        selfieFileId: r.selfie_file_id || null
+      },
+      mobileVerified: !!r.mobile_verified,
+      emailVerified: !!r.email_verified,
+      rejectionReason: r.rejection_reason,
+      internalNotes: r.internal_notes,
+      reviewer: r.reviewer,
+      reviewedAt: r.reviewed_at,
+      revision: r.revision,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      events: eventsBySub.get(r.id) || []
+    }
+  }).filter(item => {
+    if (roleFilter !== 'all' && item.ownerType !== roleFilter) return false
+    if (statusFilter !== 'all' && item.status !== statusFilter) return false
+    if (item.updatedAt < from || item.updatedAt > to) return false
+    return true
+  })
+
+  return {
+    items,
+    counts: {
+      total: rows.length,
+      pending: rows.filter(x => ['Pending', 'Submitted', 'UnderReview'].includes(x.status)).length,
+      verified: rows.filter(x => x.status === 'Verified').length,
+      rejected: rows.filter(x => ['Rejected', 'NeedsAction'].includes(x.status)).length
+    }
+  }
+}
+
+function reviewKycSubmission(db, state, submissionId, payload, ctx, integrations, nowFn = Date.now) {
+  const t = nowFn()
+  const sub = db.prepare('SELECT * FROM kyc_submissions WHERE id=?').get(submissionId)
+  check(sub, 'KYC submission not found.', 404)
+  const action = String(payload?.action || '').toLowerCase()
+  check(['approve', 'reject', 'resubmit', 'under_review'].includes(action), 'Invalid KYC review action.')
+  const userReason = String(payload?.userReason || payload?.reason || '').trim()
+  const internalNote = String(payload?.internalNote || '').trim()
+  if (['reject', 'resubmit'].includes(action)) {
+    check(userReason.length >= 4, 'User-facing rejection or resubmission reason is required.')
+  }
+
+  const nextStatus = action === 'approve'
+    ? 'Verified'
+    : action === 'reject'
+      ? 'Rejected'
+      : action === 'resubmit'
+        ? 'NeedsAction'
+        : 'UnderReview'
+
+  const providerPending = !!(integrations?.switches?.kyc) && action === 'approve' && payload?.providerVerified !== true
+  const providerStatus = action === 'approve'
+    ? (providerPending ? 'provider_verification_pending' : 'verified')
+    : nextStatus.toLowerCase()
+
+  return withTx(db, () => {
+    db.prepare(`
+      UPDATE kyc_submissions
+      SET status=?, rejection_reason=?, internal_notes=?, provider_status=?, reviewer=?, reviewed_at=?, updated_at=?
+      WHERE id=?
+    `).run(
+      nextStatus,
+      ['reject', 'resubmit'].includes(action) ? userReason : '',
+      internalNote || sub.internal_notes,
+      providerStatus,
+      ctx.actor,
+      t,
+      t,
+      sub.id
+    )
+
+    if (sub.owner_type === 'shop') {
+      const mRow = db.prepare('SELECT * FROM merchant_kyc_profiles WHERE shop_id=?').get(sub.owner_id)
+      const settlementReady = action === 'approve' && !providerPending ? 1 : 0
+      const onlineReady = action === 'approve' && !providerPending ? 1 : 0
+      const reqActs = action === 'approve'
+        ? (providerPending ? ['activate_route_product'] : [])
+        : [action === 'reject' ? 'kyc_rejected' : 'resubmit_documents']
+      if (mRow) {
+        db.prepare(`
+          UPDATE merchant_kyc_profiles
+          SET status=?, settlement_ready=?, online_payments_ready=?, required_actions_json=?, last_checked_at=?, updated_at=?
+          WHERE shop_id=?
+        `).run(nextStatus, settlementReady, onlineReady, JSON.stringify(reqActs), t, t, sub.owner_id)
+      }
+      const sh = (state.shops || []).find(s => s.id === sub.owner_id)
+      if (sh) sh.kycVerified = action === 'approve'
+    } else {
+      db.prepare('UPDATE partners SET kyc_status=?, updated_at=? WHERE id=?').run(nextStatus, t, sub.owner_id)
+      db.prepare('UPDATE partner_kyc_refs SET status=?, verified_at=? WHERE partner_id=?')
+        .run(nextStatus, action === 'approve' ? t : null, sub.owner_id)
+      if (action === 'approve') {
+        db.prepare('UPDATE payout_beneficiaries SET verified=1 WHERE partner_id=?').run(sub.owner_id)
+      } else if (['reject', 'resubmit'].includes(action)) {
+        db.prepare('UPDATE payout_beneficiaries SET verified=0 WHERE partner_id=?').run(sub.owner_id)
+      }
+    }
+
+    db.prepare(`
+      INSERT INTO kyc_review_events(id,submission_id,actor,actor_role,action,user_reason,internal_note,created_at)
+      VALUES(?,?,?,?,?,?,?,?)
+    `).run('kre_' + crypto.randomBytes(8).toString('hex'), sub.id, ctx.actor, ctx.role, action, userReason, internalNote, t)
+
+    recordAudit(db, {
+      actor: ctx.actor,
+      actorRole: ctx.role,
+      action: `kyc.${action}`,
+      targetType: 'kyc_submission',
+      targetId: sub.id,
+      reason: userReason || internalNote || `Admin marked KYC ${nextStatus}`,
+      requestId: ctx.requestId,
+      before: { status: sub.status },
+      after: { status: nextStatus, providerStatus, ownerType: sub.owner_type, ownerId: sub.owner_id },
+      createdAt: t
+    })
+
+    return {
+      id: sub.id,
+      ownerType: sub.owner_type,
+      ownerId: sub.owner_id,
+      status: nextStatus,
+      providerStatus,
+      rejectionReason: ['reject', 'resubmit'].includes(action) ? userReason : ''
+    }
+  })
 }
 
 function decidePartner(db, state, partnerId, payload, ctx, nowFn = Date.now) {
@@ -1048,6 +1235,9 @@ module.exports = {
   approvePayout,
   processWebhook,
   listPartners,
+  listKycQueue,
+  reviewKycSubmission,
+  assignPartnerTask: partnerService.assignPartnerTask,
   decidePartner,
   changePartnerReferral,
   listSupport,

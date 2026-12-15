@@ -5,6 +5,7 @@ let lastPairCode=null
 const SA_NAV=[
  ['overview','Overview','LayoutDashboard','overview:read'],
  ['shops','Shops','Store','shops:read'],
+ ['kyc','KYC Queue','ShieldCheck','kyc:read'],
  ['plans','Plan Builder','CreditCard','plans:read'],
  ['orders','Orders','ShoppingBag','orders:read'],
  ['devices','Devices','Monitor','devices:read'],
@@ -52,6 +53,7 @@ function saEndpoint(sec){
   return '/v1/admin/overview?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+(f.simErr?'&simulateProviderError=1':'')
  }
  if(sec==='shops')return '/v1/admin/shops?q='+encodeURIComponent(f.q)+'&status='+encodeURIComponent(f.status)+'&plan='+encodeURIComponent(f.plan)
+ if(sec==='kyc')return '/v1/admin/kyc?role='+encodeURIComponent(f.plan||'all')+'&status='+encodeURIComponent(f.status||'all')
  if(sec==='orders')return '/v1/admin/orders?q='+encodeURIComponent(f.q)+'&status='+encodeURIComponent(f.status)
  if(sec==='plans')return '/v1/admin/plans'
  if(sec==='devices')return '/v1/admin/devices'
@@ -113,13 +115,14 @@ function adminRender(){
   }
  }
  main.innerHTML=`<div class="row title"><div><h1>InkOra Super Admin</h1><small>Role: ${esc(role)} · No ordinary document content access</small></div><div class="actions">${btn('saToggleDrawer',icon('Menu',16)+' Sections','outline saDrawerToggle','aria-expanded="'+saDrawerOpen+'"')}${btn('saReload',icon('RefreshCw',16)+' Refresh')}${btn('logout','Sign out','outline')}</div></div>
- <div class="saMobPrio">${['overview','partners','orders','plans','finance','support'].map(id=>link('/admin/'+(id==='overview'?'':id),id[0].toUpperCase()+id.slice(1),saSection===id?'dark':'outline')).join('')}</div>
+ <div class="saMobPrio">${['overview','kyc','partners','orders','plans','finance'].map(id=>link('/admin/'+(id==='overview'?'':id),id==='kyc'?'KYC':id[0].toUpperCase()+id.slice(1),saSection===id?'dark':'outline')).join('')}</div>
  <div class="saShell ${saDrawerOpen?'open':''}"><aside class="saNav ${saDrawerOpen?'open':''}">${navHtml}</aside><div class="saMain">${body}</div></div>`
 }
 
 function renderSaSection(sec,p,detail){
  if(sec==='overview')return saOverviewHtml(p)
  if(sec==='shops')return saShopsHtml(p,detail)
+ if(sec==='kyc')return saKycHtml(p)
  if(sec==='plans')return saPlansHtml(p)
  if(sec==='orders')return saOrdersHtml(p)
  if(sec==='devices')return saDevicesHtml(p)
@@ -134,7 +137,7 @@ function renderSaSection(sec,p,detail){
  return ''
 }
 
-function saOverviewHtml(p){
+ function saOverviewHtml(p){
  const deg=p.degradedReasons||[]
  return `<div class="saBanner ${deg.length?'':'good'}"><div><strong>${esc(p.confidence)}</strong> · Updated ${esc(p.lastUpdatedIst)} (${esc(p.window.timezone)})${deg.length?'<br><small>'+deg.map(esc).join(' · ')+'</small>':''}</div>
  <div class="actions">${[1,7,30].map(d=>btn('saDays:'+d,d+'d',saFilters.days===d?'dark':'outline')).join('')}${btn('saSimErr',saFilters.simErr?'Clear simulated error':'Simulate provider error')}</div></div>
@@ -145,9 +148,32 @@ function saOverviewHtml(p){
   <div class="saKpi"><small>Walk-in pages (estimate)</small><strong>${p.pagesAndOrders.offlinePages}p</strong><span>Colour ${p.pagesAndOrders.offlineColor}p · B&amp;W ${p.pagesAndOrders.offlineBw}p · Unknown ${p.pagesAndOrders.offlineUnknown}p</span></div>
   <div class="saKpi"><small>Shop GMV (belongs to shops)</small><strong>${money(p.finance.shopGmvPaise)}</strong><span>Est. gateway baseline ${money(p.finance.estimatedGatewayFeePaise)} · Refunds ${money(p.finance.refundsPaise)}</span></div>
   <div class="saKpi"><small>Inkora subscription income</small><strong>${money(p.finance.inkoraSubscriptionPaise)}</strong><span>Zero print commission · Walk-in est. ${money(p.finance.offlineEstimatePaise)}</span></div>
+  <div class="saKpi"><small>KYC Queue &amp; Partner Tasks</small><strong>${p.operations.pendingKycCount??0} KYC pending · ${p.operations.openPartnerTasksCount??0} tasks</strong><span>${link('/admin/kyc','Open KYC Queue','plain')}</span></div>
   <div class="saKpi"><small>Agents & printers</small><strong>${p.operations.agents.online}/${p.operations.agents.paired} agents online</strong><span>Stale ${p.operations.agents.staleOffline} · Review jobs ${p.operations.failedOrReviewJobs} · Printers ${p.operations.printers.active}/${p.operations.printers.total}</span></div>
   <div class="saKpi"><small>Storage & support</small><strong>${p.operations.openTickets} open tickets</strong><span>${p.operations.storageFiles} encrypted blobs (${(p.operations.storageBytes/1024).toFixed(1)} KB)</span></div>
  </div>`
+}
+
+function saKycHtml(p){
+ const c=p.counts||{total:0,pending:0,verified:0,rejected:0}
+ const filters=`<div class="saFilters">
+  <label>Role<select id="saKycRole"><option value="all" ${saFilters.plan==='all'||!saFilters.plan?'selected':''}>All</option><option value="shop" ${saFilters.plan==='shop'?'selected':''}>Shop Owners</option><option value="partner" ${saFilters.plan==='partner'?'selected':''}>Partners</option></select></label>
+  <label>Status<select id="saKycStatus"><option value="all" ${saFilters.status==='all'||!saFilters.status?'selected':''}>All</option>${['Pending','Submitted','UnderReview','Verified','Rejected','NeedsAction'].map(x=>`<option value="${x}" ${saFilters.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  ${btn('saApplyKycFilter','Filter','dark')}
+ </div>`
+ const viewLink=(fid,lbl)=>fid?`<a class="outline" href="/v1/admin/kyc/${esc(fid)}/view" target="_blank" rel="noopener">${esc(lbl)}</a>`:''
+ return box(`KYC verification queue (${c.total})`,
+  `<div class="actions" style="margin-bottom:10px">${status('Pending/Review: '+c.pending,c.pending===0)}${status('Verified: '+c.verified,true)}${status('Rejected/Resubmit: '+c.rejected,false)}</div>
+  <p><small>Authorized KYC review access is logged. Raw Aadhaar &amp; PAN remain masked; evidence opens via short-lived no-store view. When live provider KYC switch is enabled, Admin approval alone never marks payment-provider settlement ready.</small></p>
+  ${filters}
+  <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Applicant</th><th>Role &amp; Verification</th><th>Masked PAN / ID / Payout</th><th>Evidence</th><th>Status</th><th>Decision</th></tr></thead><tbody>
+  ${(p.items||[]).map(k=>`<tr><td data-label="Applicant"><strong>${esc(k.displayName)}</strong><br><small>${esc(k.ownerId)} · ${esc(k.maskedContact)}</small></td>
+  <td data-label="Role">${esc(k.ownerType)} · rev ${k.revision}<br><small>Mobile: ${k.mobileVerified?'✓':'—'} · Email: ${k.emailVerified?'✓':'—'}</small></td>
+  <td data-label="Details"><small>PAN: ${esc(k.panMasked||'—')} · ${esc(k.idType)} ••${esc(k.idLast4||'—')}</small><br><small>${esc(k.bankMasked||k.upiMasked||'—')} (${esc(k.ifsc||'-')})</small></td>
+  <td data-label="Evidence" class="actions">${viewLink(k.evidence?.panFileId,'PAN')}${viewLink(k.evidence?.idFrontFileId,'ID Front')}${viewLink(k.evidence?.idBackFileId,'ID Back')}${viewLink(k.evidence?.selfieFileId,'Selfie')||'<small>Metadata only</small>'}</td>
+  <td data-label="Status"><span class="saTag ${k.status==='Verified'?'ok':['Rejected','NeedsAction'].includes(k.status)?'bad':'warn'}">${esc(k.status)}</span><br><small>Provider: ${esc(k.providerStatus)}</small>${k.rejectionReason?'<br><small>Reason: '+esc(k.rejectionReason)+'</small>':''}</td>
+  <td data-label="Decision" class="actions">${saHasPerm('kyc:write')?btn('saKycModal:'+k.id+':approve','Approve','dark')+btn('saKycModal:'+k.id+':resubmit','Resubmit','outline')+btn('saKycModal:'+k.id+':reject','Reject','outline'):''}</td></tr>`).join('')||'<tr><td colspan="6">No KYC submissions yet.</td></tr>'}</tbody></table></div>`
+ )
 }
 
 function saShopsHtml(p,detail){
@@ -278,6 +304,9 @@ function saPartnersHtml(p){
  <td data-label="Actions" class="actions">${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saApproveQuick:'+pt.id,saApproveBusy===pt.id?'Approving…':'Approve','dark',saApproveBusy===pt.id?'disabled':''):''}${saHasPerm('partners:write')&&pt.status==='Pending'?btn('saPartner:'+pt.id+':Declined','Decline'):''}${saHasPerm('partners:write')&&pt.status==='Approved'?btn('saPartner:'+pt.id+':Suspended','Suspend'):''}</td></tr>`).join('')||'<tr><td colspan="6">No partner applications yet.</td></tr>'}</tbody></table></div>`+
  `<h3>Pending payout requests (${(p.pendingPayouts||[]).length})</h3><div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Request ID</th><th>Partner</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
  ${(p.pendingPayouts||[]).map(pr=>`<tr><td data-label="ID"><small>${esc(pr.id)}</small></td><td data-label="Partner"><small>${esc(pr.partner_id)}</small></td><td data-label="Amount">${money(pr.amount_paise)}</td><td data-label="Status">${esc(pr.status)}</td><td data-label="Actions" class="actions">${saHasPerm('finance:write')?btn('saPayoutDecision:'+pr.id+':Approved','Approve')+btn('saPayoutDecision:'+pr.id+':Rejected','Reject'):''}</td></tr>`).join('')||'<tr><td colspan="5">No pending partner payout requests.</td></tr>'}</tbody></table></div>`+
+ `<h3>Assigned partner service tasks (${(p.tasks||[]).length})</h3><div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Task</th><th>Partner</th><th>Shop</th><th>Status</th><th>Notes</th></tr></thead><tbody>
+ ${(p.tasks||[]).map(tk=>`<tr><td data-label="Task"><strong>${esc(tk.title)}</strong> <small>(${esc(tk.priority)})</small></td><td data-label="Partner">${esc(tk.partnerName)}</td><td data-label="Shop">${esc(tk.shopName)}</td><td data-label="Status">${esc(tk.status)}</td><td data-label="Notes"><small>${esc(tk.resolution_note||tk.escalation_reason||tk.description)}</small></td></tr>`).join('')||'<tr><td colspan="5">No service tasks assigned yet.</td></tr>'}</tbody></table></div>`+
+ (saHasPerm('partners:write')?`<h3>Assign partner service task</h3>${form('saAssignTaskForm',field('Approved Partner ID','partnerId','','required')+field('Shop ID','shopId','','required')+select('priority',['normal','high','urgent','low'],'normal')+field('Task title','title','','required minlength="3" placeholder="e.g. Assist printer setup"')+field('Issue description (no customer files)','description','','placeholder="Counter guidance / troubleshooting scope"'),'Assign task')}`:'')+
  (saHasPerm('partners:write')?`<h3>Audited referral override</h3>${form('saRefFix',field('Shop ID','shopId','','required')+field('Approved Partner ID (blank to clear)','partnerId','','')+field('Dispute / audit reason','reason','','required minlength="3"'),'Update attribution')}`:'')+
  (saHasPerm('finance:write')?`<h3>Reverse commission on refunded payment</h3>${form('saReverseComm',field('Source payment event ID','sourcePaymentId','','required')+field('Refund / chargeback reason','reason','','required minlength="3"'),'Reverse commission')}`:''))
 }
@@ -392,6 +421,16 @@ async function handleAdminAction(key,i,j){
  if(key==='saDays'){saFilters.days=Number(i);await saRefresh(true);return true}
  if(key==='saSimErr'){saFilters.simErr=!saFilters.simErr;await saRefresh(true);return true}
  if(key==='saApplyFilter'){saFilters.q=$('#saQ')?.value||'';saFilters.status=$('#saStatus')?.value||'';await saRefresh(true);return true}
+ if(key==='saApplyKycFilter'){saFilters.plan=$('#saKycRole')?.value||'all';saFilters.status=$('#saKycStatus')?.value||'all';await saRefresh(true);return true}
+ if(key==='saKycModal'){
+  modal('KYC Review: '+esc(j),form('saKycReviewForm',
+   '<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="action" value="'+esc(j)+'">'+
+   field(j==='approve'?'Optional verification note':'User-facing reason (required — visible to applicant)','userReason',j==='approve'?'Verified KYC evidence':'','minlength="'+(j==='approve'?'0':'4')+'" '+(j==='approve'?'':'required'))+
+   field('Internal reviewer note (private — hidden from applicant)','internalNote','',''),
+   'Confirm '+esc(j)
+  ))
+  return true
+ }
  if(key==='saPickShop'){saSelectedShop=i;await saRefresh(true);return true}
  if(key==='saPickPlan'){saSelectedPlan=i;adminRender();return true}
  if(key==='saNewPlan'){
@@ -489,6 +528,8 @@ async function handleAdminSubmit(key,b,f){
  if(key==='saRefundForm'){await v1Send('/v1/admin/orders/'+encodeURIComponent(b.id)+'/refund','POST',{kind:b.kind,reason:b.reason});dialog.close();await saRefresh(true);toast('Refund recorded');return true}
  if(key==='saCmdForm'){await v1Send('/v1/admin/devices/'+encodeURIComponent(b.id)+'/commands','POST',{command:b.command,reason:b.reason});dialog.close();await saRefresh(true);toast('Command queued');return true}
  if(key==='saPartnerForm'){await v1Send('/v1/admin/partners/'+encodeURIComponent(b.id)+'/approve','POST',{status:b.status,reason:b.reason});dialog.close();await sync();await saRefresh(true);toast('Updated');return true}
+ if(key==='saAssignTaskForm'){await v1Send('/v1/admin/partner-tasks','POST',{partnerId:b.partnerId,shopId:b.shopId,priority:b.priority,title:b.title,description:b.description});await sync();await saRefresh(true);toast('Service task assigned');return true}
+ if(key==='saKycReviewForm'){await v1Send('/v1/admin/kyc/'+encodeURIComponent(b.id)+'/decision','POST',{action:b.action,userReason:b.userReason,internalNote:b.internalNote});dialog.close();await sync();await saRefresh(true);toast('KYC decision recorded');return true}
  if(key==='saRefFix'){await v1Send('/v1/admin/partners/'+encodeURIComponent(b.shopId)+'/referral','POST',{partnerId:b.partnerId||null,reason:b.reason});await sync();await saRefresh(true);toast('Referral updated');return true}
  if(key==='saTicketForm'){await v1Send('/v1/admin/support/'+encodeURIComponent(b.id),'PATCH',{status:b.status,priority:b.priority,category:b.category,reply:b.reply,note:b.note,reason:'Support update'});dialog.close();await saRefresh(true);toast('Ticket saved');return true}
  if(key==='saInviteStaff'){await v1Send('/v1/admin/team','POST',{name:b.name,email:b.email,role:b.role,passcode:b.passcode,reason:b.reason});await saRefresh(true);toast('Staff invited');return true}

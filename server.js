@@ -72,19 +72,15 @@ let state=JSON.parse(db.prepare('SELECT body FROM state').get()?.body||'null')||
  shop('hub','Print Hub','Navrangpura, Ahmedabad','380009',5,200,800,null,23.036,72.561)],
  orders:[],assets:{},tickets:[],audit:[],sessions:{},devices:{}}
 state.catalog??={version:2,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
- {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000,Lifetime:198000,bonus:5000},
- {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000,Lifetime:998000,bonus:20000},
- {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000,Lifetime:2398000,bonus:40000},
- {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000,Lifetime:3998000,bonus:60000}
+ {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000,Lifetime:198000,bonus:5000,yearlyBonus:50000},
+ {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000,Lifetime:998000,bonus:20000,yearlyBonus:200000},
+ {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000,Lifetime:2398000,bonus:40000,yearlyBonus:400000},
+ {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000,Lifetime:3998000,bonus:90000,yearlyBonus:900000}
 ]}
-if(!state.catalog?.plans?.some(p=>p.name==='Key')||state.catalog.plans.find(p=>p.name==='Magenta')?.Monthly===39900){
- state.catalog={version:2,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
-  {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000,Lifetime:198000,bonus:5000},
-  {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000,Lifetime:998000,bonus:20000},
-  {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000,Lifetime:2398000,bonus:40000},
-  {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000,Lifetime:3998000,bonus:60000}
- ]}
+if(!state.catalog?.plans?.some(p=>p.name==='Key')||state.catalog.plans.find(p=>p.name==='Magenta')?.Monthly===39900||state.catalog.plans.find(p=>p.name==='Key')?.bonus!==90000){
+ planService.syncLegacyCatalog(db,state)
 }
+planService.syncLegacyCatalog(db,state)
 let saved
 function save(){
  const json=JSON.stringify(state)
@@ -227,6 +223,51 @@ function creditPartner(s,kind,amount){
 function hashOtpCode(salt,code){
  return crypto.createHmac('sha256',String(salt)).update(String(code)).digest('hex')
 }
+function hashPassword(password){
+ const salt=crypto.randomBytes(16).toString('hex')
+ const derived=crypto.scryptSync(String(password),salt,32).toString('hex')
+ return `scrypt:${salt}:${derived}`
+}
+function verifyPassword(password,stored){
+ const parts=String(stored||'').split(':')
+ if(parts[0]!=='scrypt'||parts.length!==3)return false
+ const derived=crypto.scryptSync(String(password),parts[1],32)
+ const target=Buffer.from(parts[2],'hex')
+ return derived.length===target.length&&crypto.timingSafeEqual(derived,target)
+}
+function normalizeIndianPhone(raw){
+ const digits=String(raw||'').replace(/\D/g,'')
+ return digits.length===12&&digits.startsWith('91')?digits.slice(2):digits
+}
+function computeShopOnboardingStatus(shopObj){
+ if(!shopObj)return 'Registered'
+ if(shopObj.banned)return 'Suspended'
+ const t=now()
+ const kyc=ownerService.getMerchantKyc(db,shopObj)
+ if(shopObj.until&&shopObj.until>t){
+  const hasPaid=(shopObj.billing||[]).some(b=>Number(b.amount||0)>0)
+  return hasPaid?'Paid Active':'Trial Active'
+ }
+ if(shopObj.until&&shopObj.until<=t&&shopObj.plan!=='Unactivated')return 'Expired'
+ if(kyc.status==='Verified')return 'KYC Verified'
+ if(['UnderReview','Submitted'].includes(kyc.status))return 'KYC Under Review'
+ if(['Rejected','NeedsAction'].includes(kyc.status))return 'KYC Action Required'
+ if(kyc.status==='Pending'||kyc.status==='NotStarted')return 'KYC Pending'
+ return 'Registered'
+}
+function kycGateCheck(shopObj,{requireProviderRoute=true,action='commercial activation'}={}){
+ if(!shopObj)return
+ const hasAccount=!!db.prepare('SELECT 1 FROM shop_accounts WHERE shop_id=?').get(shopObj.id)
+ const strict=hasAccount||integrations.switches.kyc||process.env.INKORA_ENFORCE_LIVE_KYC==='1'
+ if(!strict)return
+ const kyc=ownerService.getMerchantKyc(db,shopObj)
+ if(kyc.status!=='Verified'){
+  throw Object.assign(Error(`Verified KYC is required before ${action}. Current KYC status: ${kyc.status}.`),{status:403,code:'KYC_REQUIRED'})
+ }
+ if(integrations.switches.kyc&&requireProviderRoute&&!kyc.onlinePaymentsReady){
+  throw Object.assign(Error(`Payment provider KYC & Route verification is still pending for ${action}. Admin approval alone cannot enable live collections.`),{status:403,code:'PROVIDER_KYC_REQUIRED'})
+ }
+}
 function handle(path,b,user,sid,buf,pages,rotateFn){
  const shopActor=ownerService.resolveShopActor(db,state,user),s=shopActor?.shop
  const adminCtx=adminService.resolveAdminContext(db,user),admin=!!adminCtx
@@ -249,7 +290,10 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
   const canPartners=adminCtx&&adminCtx.permissions.includes('partners:read')
   const canShops=adminCtx&&adminCtx.permissions.includes('shops:read')
   const canAudit=adminCtx&&adminCtx.permissions.includes('audit:read')
-  return {catalog:state.catalog,publishedCatalog:planService.getPublishedCatalog(db),legalDisclosures:legalDisclosures(db),agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
+  const canKyc=adminCtx&&adminCtx.permissions.includes('kyc:read')
+  const shopAcc=s?db.prepare('SELECT shop_id,email,owner_name,owner_phone,city,state_name,email_verified,mobile_verified,terms_version,terms_accepted_at FROM shop_accounts WHERE shop_id=?').get(s.id):null
+  const pubCat=planService.getPublishedCatalog(db,integrations)
+  return {catalog:state.catalog,publishedCatalog:pubCat,legalDisclosures:legalDisclosures(db),agent:s?agent.status(state,s):undefined,agentCounters:s?ownerService.getAgentCountersSnapshot(db,s,state,now):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,adminPartners:canPartners?adminService.listPartners(db,state,now).partners:undefined,adminPartnerTasks:canPartners?adminService.listPartners(db,state,now).tasks:undefined,adminKycQueue:canKyc?adminService.listKycQueue(db,state,new URLSearchParams()):undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopAccount:shopAcc,onboardingStatus:s?computeShopOnboardingStatus(s):undefined,kyc:s?ownerService.getMerchantKyc(db,s):undefined,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,withdrawalSummary:s&&shopActor.role==='owner'?ownerService.getMerchantWithdrawalSummary(db,state,s,integrations,now):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
  orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
  queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
  tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.sid===sid).map(({phone,sid,...t})=>t),
@@ -433,8 +477,12 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  if(path==='pay'){
  check(own,'Customer only',403)
  if(o.paid)return {...clean(o),groups:o.groups.map(({cost,...g})=>g)}
- check(o.status==='Reserved'&&o.expires>now(),'Reservation expired. Upload again.')
+ if(o.status==='Reserved'){
+  check(o.expires>now(),'Reservation expired. Upload again.')
+ }
+ check(o.status==='Reserved','Order cannot be paid in current state.')
  const m=getShop(o.shop)
+ kycGateCheck(m,{requireProviderRoute:true,action:'accepting online print payments'})
  check(open(m)&&o.groups.every(g=>m.printers.some(p=>compatible(p,g.colour)&&!(p.walkEnd>now()+13*minute))),'Shop unavailable. No payment taken.')
  o.paid=now();o.status='Queued';o.code=String(crypto.randomInt(1000,10000));audit('Demo payment');return {...clean(o),groups:o.groups.map(({cost,...g})=>g)}
  }
@@ -650,7 +698,15 @@ const server=http.createServer(async(req,res)=>{
    for(const e of db.prepare('SELECT * FROM offline_events WHERE shop_id=? ORDER BY observed_at DESC LIMIT 500').all(s.id))jobs.push([e.id,'Offline',e.status,String(e.pages),String(e.copies),new Date(e.observed_at).toISOString(),e.status==='Detected'?'Unrecorded':'Manual',e.printer_id||'Unknown',e.color===1?String(e.pages):e.color===0?'0':'?'])
    const faults=agent.status(state,s).jobs.filter(j=>j.stage==='Review').map(j=>[j.id,s.printers[j.printer]?.name||'Unknown','Check output before retry','Unknown'])
    for(const d of agent.devices(state,s.id))if(agent.online(d))for(const p of d.local||[])if(/offline|error|jam|paper out|fault/i.test(p.status))faults.push([d.pc,p.name,p.status,'Unknown'])
-   return send({ok:true,shopId:s.id,shop:s.name,cap:s.agentCap===null?'Unlimited':String(s.agentCap||1),pcs,printers,jobs:jobs.sort((a,b)=>b[5].localeCompare(a[5])).slice(0,500),faults})
+   const counters=ownerService.getAgentCountersSnapshot(db,s,state,now)
+   return send({ok:true,shopId:s.id,shop:s.name,cap:s.agentCap===null?'Unlimited':String(s.agentCap||1),pcs,printers,jobs:jobs.sort((a,b)=>b[5].localeCompare(a[5])).slice(0,500),faults,counters})
+  }
+  if(sub==='telemetry'){
+   const [s,w]=agent.auth(state,secret)
+   if(req.method==='GET')return send({...ownerService.getAgentCountersSnapshot(db,s,state,now),correlationId})
+   check(req.method==='POST','POST or GET required',405)
+   const out=transact(()=>ownerService.recordAgentTelemetryBatch(db,state,s,{...b,pcName:b.pcName||b.pc||w.pc},now))
+   return send({ok:true,...out,correlationId})
   }
   if(sub==='heartbeat'){
    const [s,w]=agent.auth?agent.auth(state,secret):(() => {throw Object.assign(Error('Agent auth unavailable'),{status:500})})()
@@ -666,6 +722,10 @@ const server=http.createServer(async(req,res)=>{
    return send({ok:true,shop:s.id,device:w.device,serverTimeUtc:now(),heartbeatIntervalSeconds:60,commands:pendingCmds,correlationId})
   }
   if(sub==='jobs/claim'){
+   const [s]=agent.auth(state,secret)
+   if(db.prepare('SELECT 1 FROM shop_accounts WHERE shop_id=?').get(s.id)&&(s.billing||[]).length>0){
+    kycGateCheck(s,{requireProviderRoute:false,action:'claiming paid commercial print jobs'})
+   }
    const out=transact(()=>agent.dispatch(state,secret,b,'poll',finishClaim,compatible))
    syncAgentTelemetry('poll',b,out,secret)
    return send({...out,fencingToken:out.ticket||null,correlationId})
@@ -793,6 +853,7 @@ const server=http.createServer(async(req,res)=>{
    db.prepare('UPDATE order_quotes SET sid=? WHERE sid=?').run(nextSid,oldSid)
    db.prepare('UPDATE guest_sessions SET sid=? WHERE sid=?').run(nextSid,oldSid)
    sid=nextSid
+   save()
    res.setHeader('Set-Cookie',['inkora_'+port+'='+nextSid+cookieFlags,'device_'+port+'='+dev+'; Max-Age=31536000'+cookieFlags])
    return nextSid
   }
@@ -864,8 +925,9 @@ const server=http.createServer(async(req,res)=>{
   }
   let b={}
   if(isMut){
+   const maxReqBytes=path==='/v1/kyc/upload'?8e6:1e6
    const chunks=[];let n=0
-   for await(const c of req){n+=c.length;check(n<=1e6,'Request too large.',413);chunks.push(c)}
+   for await(const c of req){n+=c.length;check(n<=maxReqBytes,'Request too large.',413);chunks.push(c)}
    b=JSON.parse(Buffer.concat(chunks).toString()||'{}')
   }
   // CW-01 Customer Website & QR Ordering routes
@@ -907,12 +969,18 @@ const server=http.createServer(async(req,res)=>{
    return send(transact(()=>{
     tick()
     const ord=customerService.createOrderFromQuote(db,state,user,sid,b,quote,open,compatible,load,now)
+    kycGateCheck(getShop(ord.shop),{requireProviderRoute:true,action:'accepting online print payments'})
     const pay=customerService.recordOrderPayment(db,state,user,sid,ord.id,b,open,compatible,integrations,now)
     return {...ord,...pay,correlationId}
    }))
   }
   if((m=path.match(/^\/v1\/orders\/([^/]+)\/payment$/))&&req.method==='POST'){
-   return send(transact(()=>{tick();return customerService.recordOrderPayment(db,state,user,sid,m[1],b,open,compatible,integrations,now)}))
+   return send(transact(()=>{
+    tick()
+    const ordObj=state.orders.find(x=>x.id===m[1])
+    if(ordObj)kycGateCheck(getShop(ordObj.shop),{requireProviderRoute:true,action:'accepting online print payments'})
+    return customerService.recordOrderPayment(db,state,user,sid,m[1],b,open,compatible,integrations,now)
+   }))
   }
   if((m=path.match(/^\/v1\/orders\/([^/]+)\/status$/))&&req.method==='GET'){
    transact(tick)
@@ -933,8 +1001,115 @@ const server=http.createServer(async(req,res)=>{
   if((m=path.match(/^\/(?:v1\/)?track\/([^/]+)\/issue$/))&&req.method==='POST'){
    return send(transact(()=>{tick();return customerService.reportIssueByTrackToken(db,state,m[1],b,now)}))
   }
-  if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db))
+  if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db,integrations))
   if(path==='/v1/plans'&&req.method==='GET')return send(planService.getPublishedPlans(db))
+  if(path==='/v1/auth/shop/register'&&req.method==='POST'){
+   const tries=(attempts.get('sreg:'+sid)||[]).filter(t=>t>now()-minute)
+   check(tries.length<12,'Too many registration attempts. Please wait a minute.',429)
+   attempts.set('sreg:'+sid,[...tries,now()])
+   return send(transact(()=>{
+    const shopName=String(b.shopName||b.name||'').trim()
+    const address=String(b.address||'').trim()
+    const city=String(b.city||'').trim()
+    const pin=String(b.pin||'').trim()
+    const stateName=String(b.state||b.stateName||'').trim()
+    const ownerName=String(b.ownerName||'').trim()
+    const ownerPhone=normalizeIndianPhone(b.ownerPhone||b.phone||'')
+    const email=String(b.email||'').trim().toLowerCase()
+    const password=String(b.password||'')
+    const partnerCode=String(b.partnerCode||'').trim().toUpperCase()
+    const termsVersion=String(b.policyVersion||'v2.0-2026-12-15')
+
+    check(shopName.length>=2&&shopName.length<=60,'Enter your shop business name (2–60 characters).')
+    check(address.length>=3&&address.length<=120,'Enter your complete shop address.')
+    check(city.length>=2&&city.length<=60,'Enter your city or town.')
+    check(/^\d{6}$/.test(pin),'Enter a valid 6-digit PIN code.')
+    check(stateName.length>=2&&stateName.length<=60,'Enter your state.')
+    check(ownerName.length>=2&&ownerName.length<=65,'Enter the owner full name.')
+    check(/^[6-9]\d{9}$/.test(ownerPhone),'Enter a valid 10-digit Indian mobile number.')
+    check(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)&&email.length<=120,'Enter a valid email address.')
+    check(password.length>=8&&password.length<=128,'Choose a password with at least 8 characters.')
+    check(b.termsAccepted===true,'Accept the Terms & Conditions and Privacy Policy to register.')
+    check(!state.shops.some(x=>String(x.owner||'').toLowerCase()===email)&&!db.prepare('SELECT 1 FROM shop_accounts WHERE email=?').get(email),'An account with this email already exists. Please sign in instead.',409)
+
+    let refPartner=null
+    if(partnerCode){
+     partnerService.syncLegacyPartners(db,state)
+     refPartner=state.partners?.find(p=>p.code===partnerCode&&p.status==='Approved')
+     check(refPartner,'Invalid or unapproved partner referral code.',400)
+     const refPhone=normalizeIndianPhone(refPartner.phone||'')
+     check(refPartner.email.toLowerCase()!==email&&(!refPhone||refPhone!==ownerPhone),'Self-referral is not allowed.',400)
+    }
+
+    const slug=shopName.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)+'-'+uid().slice(0,4)
+    const mShop=shop(slug,shopName,`${address}, ${city}, ${stateName}`.slice(0,100),pin,null,200,1000,null,null,null,email)
+    mShop.city=city
+    mShop.state=stateName
+    mShop.ownerName=ownerName
+    mShop.phone=ownerPhone
+    mShop.plan='Unactivated'
+    mShop.until=0
+    mShop.trialConsumed=false
+    mShop.needsDevice=true
+    mShop.onboardingStatus='Registered'
+    if(refPartner)mShop.referrer=refPartner.id
+    state.shops.push(mShop)
+
+    const tNow=now()
+    const pwHash=hashPassword(password)
+    const emailVerified=b.emailVerified===false?0:1
+    const mobileVerified=b.mobileVerified===false?0:1
+    db.prepare(`
+     INSERT INTO shop_accounts(shop_id,email,owner_name,owner_phone,city,state_name,password_hash,email_verified,mobile_verified,terms_version,terms_accepted_at,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run(mShop.id,email,ownerName,ownerPhone,city,stateName,pwHash,emailVerified,mobileVerified,termsVersion,tNow,tNow,tNow)
+
+    if(refPartner){
+     db.prepare('INSERT OR IGNORE INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at) VALUES(?,?,0,NULL,?,?)')
+      .run(mShop.id,refPartner.id,'registration',tNow)
+    }
+    recordConsent(db,{role:'owner',actor:email,shopId:mShop.id,policyVersion:termsVersion,accepted:true,createdAt:tNow})
+    recordAudit(db,{actor:email,actorRole:'owner',action:'shop.register',targetType:'shop',targetId:mShop.id,reason:'New shop account registered',after:{shopId:mShop.id,city,pin,referrer:refPartner?.id||null,termsVersion},createdAt:tNow})
+
+    user.shop=mShop.id
+    delete user.employeeId
+    rotateV1Session()
+
+    return {
+     shopId:mShop.id,
+     shopName:mShop.name,
+     email,
+     ownerName,
+     onboardingStatus:'Registered',
+     kycStatus:'NotStarted',
+     referrerPartnerId:refPartner?.id||null,
+     termsVersion,
+     termsAcceptedAt:tNow
+    }
+   }))
+  }
+  if(path==='/v1/auth/shop/login'&&req.method==='POST'){
+   const tries=(attempts.get('slogin:'+sid)||[]).filter(t=>t>now()-minute)
+   check(tries.length<20,'Too many login attempts. Please wait a minute.',429)
+   attempts.set('slogin:'+sid,[...tries,now()])
+   const email=String(b.email||b.login||'').trim().toLowerCase()
+   const password=String(b.password||'')
+   check(email&&password,'Email and password are required.')
+   const acc=db.prepare('SELECT * FROM shop_accounts WHERE email=?').get(email)
+   check(acc&&verifyPassword(password,acc.password_hash),'Invalid email or password.',403)
+   const mShop=getShop(acc.shop_id)
+   check(mShop,'Shop record not found.',404)
+   user.shop=mShop.id
+   delete user.employeeId
+   rotateV1Session()
+   return send({
+    authenticated:true,
+    shopId:mShop.id,
+    shopName:mShop.name,
+    onboardingStatus:computeShopOnboardingStatus(mShop),
+    kycStatus:ownerService.getMerchantKyc(db,mShop).status
+   })
+  }
   if(path==='/v1/legal'||(m=path.match(/^\/v1\/legal\/([^/]+)$/))&&req.method==='GET'){
    const legalDocs=['terms','privacy','refund-policy','shipping-delivery','payment-policy','acceptable-use','shop-agreement','subscription-policy','partner-agreement','data-retention','grievance','cookie-policy']
    const aliasMap={'refunds':'refund-policy','fulfilment':'shipping-delivery','subscription':'subscription-policy','commission-payout':'partner-agreement','shop-guide':'shop-agreement','faqs':'terms','about':'grievance','contact':'grievance'}
@@ -1005,6 +1180,9 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/billing/checkout'&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
    ownerService.requireOwner(sActor)
+   if(!b.simulateFail){
+    kycGateCheck(sActor.shop,{requireProviderRoute:false,action:'paid commercial subscription activation'})
+   }
    if(b.simulateFail===true){
     try{transact(()=>planService.checkoutSubscriptionQuote(db,state,sActor.shop,b,sActor,integrations,partnerService,agent,now))}catch(e){
      const payId='pay_'+crypto.randomBytes(8).toString('hex')
@@ -1035,6 +1213,39 @@ const server=http.createServer(async(req,res)=>{
    ownerService.requireOwner(sActor)
    return send(transact(()=>planService.cancelSubscriptionTrial(db,state,sActor.shop,b,sActor,now)))
   }
+  if(path==='/v1/kyc/upload'&&req.method==='POST'){
+   const tries=(attempts.get('kycup:'+sid)||[]).filter(t=>t>now()-minute*60)
+   check(tries.length<30,'Too many KYC uploads. Try again later.',429)
+   attempts.set('kycup:'+sid,[...tries,now()])
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   const pCtx=partnerService.resolvePartnerContext(db,state,user)
+   const targetRole=b.ownerType==='partner'?'partner':sActor?.role==='owner'?'shop':pCtx?'partner':null
+   check(targetRole,'Authenticated Shop Owner or Partner session required for KYC upload.',403)
+   if(targetRole==='shop'){
+    check(sActor&&sActor.role==='owner','Only shop owners can upload shop KYC documents.',403)
+   }else{
+    check(pCtx,'Partner session required.',403)
+   }
+   const ownerId=targetRole==='shop'?sActor.shop.id:pCtx.id
+   const upRes=transact(()=>ownerService.storeKycEvidenceFile(db,dir,key,{ownerType:targetRole,ownerId,docType:b.docType,mime:b.mime,base64:b.contentBase64},now))
+   recordAudit(db,{actor:targetRole==='shop'?sActor.actor:pCtx.email,actorRole:targetRole,action:'kyc.evidence_upload',targetType:'kyc_file',targetId:upRes.fileId,reason:`Uploaded ${upRes.docType}`,after:{docType:upRes.docType,mime:upRes.mime,sizeBytes:upRes.sizeBytes},createdAt:now()})
+   return send(upRes)
+  }
+  if((m=path.match(/^\/v1\/(?:kyc\/evidence|admin\/kyc)\/([^/]+)\/view$/))&&req.method==='GET'||(m=path.match(/^\/v1\/kyc\/evidence\/([^/]+)$/))&&req.method==='GET'){
+   const aCtx=adminService.resolveAdminContext(db,user,req)
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   const pCtx=partnerService.resolvePartnerContext(db,state,user)
+   const fileMeta=db.prepare('SELECT id,owner_type,owner_id FROM kyc_evidence_files WHERE id=?').get(m[1])
+   check(fileMeta,'KYC evidence not found.',404)
+   const isAllowedAdmin=!!(aCtx&&aCtx.permissions.includes('kyc:read'))
+   const isOwningShop=!!(fileMeta.owner_type==='shop'&&sActor&&sActor.role==='owner'&&sActor.shop.id===fileMeta.owner_id)
+   const isOwningPartner=!!(fileMeta.owner_type==='partner'&&pCtx&&pCtx.id===fileMeta.owner_id)
+   check(isAllowedAdmin||isOwningShop||isOwningPartner,'Unauthorized KYC document access.',403)
+   const dec=ownerService.readKycEvidenceDecrypted(db,dir,key,m[1])
+   recordAudit(db,{actor:isAllowedAdmin?aCtx.actor:isOwningShop?sActor.actor:pCtx.email,actorRole:isAllowedAdmin?aCtx.role:fileMeta.owner_type,action:'kyc.evidence_viewed',targetType:'kyc_file',targetId:dec.id,reason:'Authorized short-lived inspection',createdAt:now()})
+   res.setHeader('Cache-Control','no-store, private, max-age=0')
+   return send(dec.buffer,dec.mime)
+  }
   if(path==='/v1/owner/kyc'&&req.method==='GET'){
    const sActor=ownerService.requireShopActor(db,state,user,url.searchParams.get('shopId')||null)
    ownerService.requireOwner(sActor)
@@ -1045,10 +1256,39 @@ const server=http.createServer(async(req,res)=>{
    ownerService.requireOwner(sActor)
    return send(await ownerService.submitMerchantKyc(db,state,sActor.shop,b,sActor,integrations,now).then(r=>transact(()=>r)))
   }
+  if(path==='/v1/owner/withdrawals'&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,url.searchParams.get('shopId')||null)
+   ownerService.requireOwner(sActor)
+   return send(ownerService.getMerchantWithdrawalSummary(db,state,sActor.shop,integrations,now))
+  }
+  if(path==='/v1/owner/withdrawals/quote'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   return send(ownerService.quoteMerchantWithdrawal(db,state,sActor.shop,b.amountPaise,integrations,now))
+  }
+  if(path==='/v1/owner/withdrawals'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   return send(transact(()=>ownerService.requestVerifiedOwnerWithdrawal(db,state,sActor.shop,b,sActor,integrations,now)))
+  }
   if(path==='/v1/owner/payments'&&req.method==='GET'){
    const sActor=ownerService.requireShopActor(db,state,user,url.searchParams.get('shopId')||null)
    ownerService.requireOwner(sActor)
    return send(ownerService.getOwnerPaymentsLedger(db,state,sActor.shop,url.searchParams,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/commercial\/activate$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   kycGateCheck(sActor.shop,{requireProviderRoute:true,action:'commercial go-live'})
+   return send(transact(()=>{
+    sActor.shop.commercialActive=true
+    recordAudit(db,{actor:sActor.actor,actorRole:sActor.role,action:'shop.commercial_activate',targetType:'shop',targetId:sActor.shop.id,reason:'Verified KYC shop activated commercial mode',after:{commercialActive:true},createdAt:now()})
+    return {shopId:sActor.shop.id,commercialActive:true,onboardingStatus:computeShopOnboardingStatus(sActor.shop)}
+   }))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/agent-counters$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getAgentCountersSnapshot(db,sActor.shop,state,now))
   }
   if(path==='/v1/subscriptions/changes'&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
@@ -1060,11 +1300,12 @@ const server=http.createServer(async(req,res)=>{
    return send(b.bindShop?transact(()=>partnerService.validateAndBindReferral(db,state,user,b,now)):partnerService.validateAndBindReferral(db,state,user,b,now))
   }
   if(path==='/v1/partner/apply'&&req.method==='POST'){
-   return send(transact(()=>partnerService.applyPartnerApplication(db,state,b,now)))
+   const payload={...b,passcode:b.passcode||b.password||''}
+   return send(transact(()=>partnerService.applyPartnerApplication(db,state,payload,now)))
   }
   if(path==='/v1/partner/login'&&req.method==='POST'){
    const tries=(attempts.get('plogin:'+sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set('plogin:'+sid,tries)
-   const out=transact(()=>partnerService.partnerLogin(db,state,user,b,now))
+   const out=transact(()=>partnerService.partnerLogin(db,state,user,{...b,passcode:b.passcode||b.password||''},now))
    rotateV1Session()
    return send(out)
   }
@@ -1083,9 +1324,21 @@ const server=http.createServer(async(req,res)=>{
    const pCtx=partnerService.requirePartner(db,state,user)
    return send({shops:partnerService.getPartnerShops(db,state,pCtx)})
   }
+  if(path==='/v1/partner/tasks'&&req.method==='GET'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send({tasks:partnerService.listPartnerTasks(db,state,pCtx)})
+  }
+  if((m=path.match(/^\/v1\/partner\/tasks\/([^/]+)\/status$/))&&req.method==='POST'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send(transact(()=>partnerService.updatePartnerTaskStatus(db,state,pCtx,m[1],b,now)))
+  }
   if(path==='/v1/partner/kyc'&&req.method==='POST'){
    const pCtx=partnerService.requirePartner(db,state,user)
    return send(transact(()=>partnerService.submitPartnerKycAndBeneficiary(db,pCtx,b,integrations,now)))
+  }
+  if(path==='/v1/partner/withdrawals/quote'&&req.method==='POST'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send(partnerService.quotePartnerWithdrawal(db,state,pCtx,b.amountPaise,now))
   }
   if(path==='/v1/partner/withdrawals'&&req.method==='POST'){
    const pCtx=partnerService.requirePartner(db,state,user)
@@ -1263,6 +1516,18 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/admin/partners'&&req.method==='GET'){
    adminService.requireAdmin(ctx,'partners:read')
    return send(adminService.listPartners(db,state,now))
+  }
+  if(path==='/v1/admin/partner-tasks'&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'partners:write')
+   return send(transact(()=>adminService.assignPartnerTask(db,state,b,ctx,now)))
+  }
+  if(path==='/v1/admin/kyc'&&req.method==='GET'){
+   adminService.requireAdmin(ctx,'kyc:read')
+   return send(adminService.listKycQueue(db,state,url.searchParams))
+  }
+  if((m=path.match(/^\/v1\/admin\/kyc\/([^/]+)\/decision$/))&&req.method==='POST'){
+   adminService.requireAdmin(ctx,'kyc:write')
+   return send(transact(()=>adminService.reviewKycSubmission(db,state,m[1],b,ctx,integrations,now)))
   }
   if((m=path.match(/^\/(?:v1\/)?admin\/partners\/([^/]+)\/approve$/))&&req.method==='POST'){
    adminService.requireAdmin(ctx,'partners:write')

@@ -310,6 +310,7 @@ function render(){
  else if(route==='shop'||route==='s')builder(shop(id))
  else if(route==='orders')orders(id)
  else if(route==='track')trackView(id)
+ else if(route==='register'){afterLogin=null;main.innerHTML=access(true,true,true,false)}
  else if(route==='login'){afterLogin=null;main.innerHTML=access(id==='owner'||id==='register',id==='register',true,id==='employee')}
  else if(route==='partners'){main.innerHTML=partnerPage()+mobileDock();setupJourney()}
  else if(route==='partner')main.innerHTML=partnerPortal()
@@ -334,6 +335,29 @@ async function action(a){
   await v1Send('/v1/subscriptions/trial/cancel','POST',{reason:'Owner cancelled AutoPay before first debit'})
   shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
   await sync();merchant();toast('Trial AutoPay cancelled');return
+ }
+ if(key==='validateRefBtn'){
+  const code=String($('#regPartnerCode')?.value||'').trim().toUpperCase()
+  const boxEl=$('#refStatusNote')
+  if(!code){if(boxEl)boxEl.innerHTML='<small>Enter a partner referral code to verify.</small>';return}
+  try{
+   const res=await v1Send('/v1/referrals/validate','POST',{code,bindShop:false})
+   if(boxEl)boxEl.innerHTML=`<small class="inlineGreen">Verified partner: ${esc(res.partnerName)} (${esc(res.partnerCity||'')}) · Code ${esc(res.code)}</small>`
+  }catch(e){
+   if(boxEl)boxEl.innerHTML=`<small style="color:#c81e1e">${esc(e.message)}</small>`
+  }
+  return
+ }
+ if(key==='commercialActivateBtn'&&data.shop){
+  const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/commercial/activate','POST',{})
+  await sync();merchant();toast('Commercial go-live activated');return
+ }
+ if(key==='quoteOwnerWithdrawBtn'&&data.shop){
+  const rupees=Number($('#ownerWithdrawRupees')?.value||1)
+  const q=await v1Send('/v1/owner/withdrawals/quote','POST',{amountPaise:Math.round(rupees*100)})
+  const qBox=$('#ownerWithdrawQuote')
+  if(qBox)qBox.innerHTML=`<div class="quoteBox">${row('Gross withdrawal',money(q.grossPaise))}${row('Provider transfer fee (est.)','−'+money(q.providerFeePaise))}${row('Applicable tax (18% on fee)','−'+money(q.taxPaise))}${row('InkOra fee','₹0 (0% fee, no min)')}${row('Expected bank credit',money(q.netPaise))}<small>${esc(q.estimatedSettlementNote)}</small></div>`
+  return
  }
  if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:LEGAL_META.version,accepted:true});return toast('Policy acceptance recorded')}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
@@ -503,8 +527,27 @@ async function submit(f){
   dialog.close();await sync();tab='Subscription';go('/merchant');toast('30-day free trial activated for '+res.planId)
   return
  }
+ if(key==='shopRegisterForm'){
+  const res=await v1Send('/v1/auth/shop/register','POST',{...b,termsAccepted:!!b.termsAccepted})
+  dialog.close();await sync()
+  if(afterLogin){const next=afterLogin;afterLogin=null;shell();return next()}
+  go('/merchant');toast('Welcome '+esc(res.shopName)+'! Choose a plan to start your 30-day free trial.')
+  return
+ }
+ if(key==='shopPasswordLogin'){
+  await v1Send('/v1/auth/shop/login','POST',{email:b.email,password:b.password})
+  dialog.close();await sync()
+  if(afterLogin){const next=afterLogin;afterLogin=null;shell();return next()}
+  go('/merchant');toast('Signed in to '+esc(data.shop?.name||'dashboard'))
+  return
+ }
+ if(key==='reqVerifiedWithdraw'){
+  const w=await v1Send('/v1/owner/withdrawals','POST',{amountPaise:Math.round(Number(b.rupees)*100),reason:b.reason})
+  await sync();merchant();toast(w.status+': Net '+money(w.netPaise||w.amountPaise))
+  return
+ }
  if(key==='ownerKycForm'){
-  ownerKycCache=await v1Send('/v1/owner/kyc','POST',{entityType:b.entityType,legalName:b.legalName,businessName:b.businessName,pan:b.pan,bankAccount:b.bankAccount,ifsc:b.ifsc,consentAccepted:!!b.consentAccepted})
+  ownerKycCache=await v1Send('/v1/owner/kyc','POST',{entityType:b.entityType,legalName:b.legalName,businessName:b.businessName,pan:b.pan,bankAccount:b.bankAccount,ifsc:b.ifsc,upi:b.upi,idType:b.idType,idLast4:b.idLast4,panFileId:b.panFileId,idFrontFileId:b.idFrontFileId,idBackFileId:b.idBackFileId,selfieFileId:b.selfieFileId,consentAccepted:!!b.consentAccepted})
   await sync();merchant();toast('Merchant KYC profile saved ('+ownerKycCache.status+')');return
  }
  if(key==='ownerAddonForm'){
@@ -623,6 +666,25 @@ document.onchange=e=>{
  const parent=e.target.closest('.device')
  parent.querySelector('.deviceIcon .badge').outerHTML=status(e.target.checked?tr('Active'):tr('Offline'),e.target.checked)
  return printerLimit()
+ }
+ if(e.target.dataset.kycDoc&&e.target.files?.[0]){
+  const inp=e.target,file=inp.files[0],docType=inp.dataset.kycDoc,ownerType=inp.dataset.kycRole||'shop'
+  if(file.size>5*1024*1024)return toast('KYC document must be 5 MB or less.')
+  const fr=new FileReader()
+  fr.onload=async()=>{
+   try{
+    const base64=String(fr.result||'').split(',')[1]||''
+    const res=await v1Send('/v1/kyc/upload','POST',{ownerType,docType,mime:file.type||'image/png',contentBase64:base64})
+    const formEl=inp.closest('form'),fieldMap={pan:'panFileId',id_front:'idFrontFileId',id_back:'idBackFileId',selfie:'selfieFileId'}
+    const hidden=formEl?.querySelector(`input[name="${fieldMap[docType]}"]`)
+    if(hidden)hidden.value=res.fileId
+    const hint=inp.parentElement?.querySelector('small')
+    if(hint)hint.textContent='Encrypted & saved ✓'
+    toast('Uploaded '+docType+' securely')
+   }catch(err){toast(err.message)}
+  }
+  fr.readAsDataURL(file)
+  return
  }
  if(e.target.dataset.local){if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
 document.ondragover=e=>e.preventDefault()

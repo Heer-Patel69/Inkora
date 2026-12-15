@@ -240,9 +240,69 @@ function maskBankAccount(acc) {
   return '••••' + clean.slice(-4)
 }
 
+const KYC_MIME_SIGS = {
+  'image/png': buf => buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47,
+  'image/jpeg': buf => buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff,
+  'application/pdf': buf => buf.length >= 4 && buf.slice(0, 4).toString('ascii') === '%PDF'
+}
+
+function deriveVaultKey(secret) {
+  return crypto.createHash('sha256').update(String(secret || 'inkora-dev-kyc-vault-key')).digest()
+}
+
+function storeKycEvidenceFile(db, dataDir, vaultSecret, payload, nowFn = Date.now) {
+  const t = nowFn()
+  const ownerType = payload?.ownerType === 'partner' ? 'partner' : 'shop'
+  const ownerId = String(payload?.ownerId || '').trim()
+  const docType = ['pan', 'id_front', 'id_back', 'selfie'].includes(payload?.docType) ? payload.docType : ''
+  const mime = String(payload?.mime || '').toLowerCase() === 'image/jpg' ? 'image/jpeg' : String(payload?.mime || '').toLowerCase()
+  check(ownerId.length >= 2, 'Owner identifier is required for KYC evidence upload.')
+  check(docType, 'docType must be pan, id_front, id_back, or selfie.')
+  check(Object.hasOwn(KYC_MIME_SIGS, mime), 'Only PNG, JPG, and PDF KYC files are accepted.')
+  const raw = Buffer.isBuffer(payload?.buffer) ? payload.buffer : Buffer.from(String(payload?.base64 || '').replace(/^data:[^;]+;base64,/, ''), 'base64')
+  check(raw.length > 0 && raw.length <= 5 * 1024 * 1024, 'KYC file must be between 1 byte and 5 MB.')
+  check(KYC_MIME_SIGS[mime](raw), 'File bytes do not match declared PNG/JPG/PDF type.')
+
+  const fileId = 'kef_' + crypto.randomBytes(10).toString('hex')
+  const sha = crypto.createHash('sha256').update(raw).digest('hex')
+  const iv = crypto.randomBytes(12)
+  const cipher = crypto.createCipheriv('aes-256-gcm', deriveVaultKey(vaultSecret), iv)
+  const enc = Buffer.concat([cipher.update(raw), cipher.final()])
+  const tag = cipher.getAuthTag()
+  const vaultDir = path.join(dataDir, 'kyc-vault')
+  fs.mkdirSync(vaultDir, { recursive: true })
+  const vaultKey = `${fileId}.enc`
+  fs.writeFileSync(path.join(vaultDir, vaultKey), Buffer.concat([iv, tag, enc]))
+
+  db.prepare(`
+    INSERT INTO kyc_evidence_files(id,owner_type,owner_id,doc_type,mime,size_bytes,sha256,vault_key,masked_summary,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?)
+  `).run(fileId, ownerType, ownerId, docType, mime, raw.length, sha, vaultKey, `${docType} (${mime}, ${Math.ceil(raw.length / 1024)} KB)`, t)
+
+  return { fileId, ownerType, ownerId, docType, mime, sizeBytes: raw.length, sha256: sha }
+}
+
+function readKycEvidenceDecrypted(db, dataDir, vaultSecret, fileId) {
+  const row = db.prepare('SELECT * FROM kyc_evidence_files WHERE id=?').get(String(fileId || ''))
+  if (!row) return null
+  const fp = path.join(dataDir, 'kyc-vault', path.basename(row.vault_key))
+  check(fs.existsSync(fp), 'Encrypted KYC evidence file not found on disk.', 404)
+  const packed = fs.readFileSync(fp)
+  const iv = packed.subarray(0, 12)
+  const tag = packed.subarray(12, 28)
+  const enc = packed.subarray(28)
+  const decipher = crypto.createDecipheriv('aes-256-gcm', deriveVaultKey(vaultSecret), iv)
+  decipher.setAuthTag(tag)
+  const plain = Buffer.concat([decipher.update(enc), decipher.final()])
+  check(crypto.createHash('sha256').update(plain).digest('hex') === row.sha256, 'KYC evidence integrity mismatch.', 500)
+  return { id: row.id, ownerType: row.owner_type, ownerId: row.owner_id, docType: row.doc_type, mime: row.mime, sizeBytes: row.size_bytes, buffer: plain }
+}
+
 function getMerchantKyc(db, shop) {
   const row = db.prepare('SELECT * FROM merchant_kyc_profiles WHERE shop_id=?').get(shop.id)
-  if (!row) {
+  const sub = db.prepare("SELECT * FROM kyc_submissions WHERE owner_type='shop' AND owner_id=?").get(shop.id)
+  const acc = db.prepare('SELECT email_verified, mobile_verified FROM shop_accounts WHERE shop_id=?').get(shop.id)
+  if (!row && !sub) {
     return {
       shopId: shop.id,
       entityType: 'proprietorship',
@@ -251,6 +311,16 @@ function getMerchantKyc(db, shop) {
       maskedPan: '',
       maskedBankAccount: '',
       ifsc: '',
+      upiMasked: '',
+      idType: 'AadhaarConsent',
+      idLast4: '',
+      panFileId: '',
+      idFrontFileId: '',
+      idBackFileId: '',
+      selfieFileId: '',
+      mobileVerified: !!acc?.mobile_verified,
+      emailVerified: acc ? !!acc.email_verified : true,
+      rejectionReason: '',
       providerAccountId: null,
       status: 'NotStarted',
       providerKycStatus: 'not_started',
@@ -262,26 +332,38 @@ function getMerchantKyc(db, shop) {
       revision: 1
     }
   }
-  const reqActs = (() => { try { return JSON.parse(row.required_actions_json || '[]') } catch { return [] } })()
-  const routeProductActive = !!row.online_payments_ready || (row.status === 'Verified' && !reqActs.includes('activate_route_product'))
+  const reqActs = (() => { try { return JSON.parse(row?.required_actions_json || '[]') } catch { return [] } })()
+  const status = row?.status || sub?.status || 'NotStarted'
+  const routeProductActive = !!(row?.online_payments_ready) || (status === 'Verified' && !reqActs.includes('activate_route_product'))
   return {
-    shopId: row.shop_id,
-    entityType: row.entity_type,
-    legalName: row.legal_name,
-    businessName: row.contact_name || shop.name,
-    maskedPan: row.pan_masked,
-    maskedBankAccount: row.bank_masked,
-    ifsc: row.ifsc_masked,
-    providerAccountId: row.provider_account_id || null,
-    status: row.status,
-    providerKycStatus: String(row.status || 'not_started').toLowerCase(),
+    shopId: shop.id,
+    submissionId: sub?.id || null,
+    entityType: row?.entity_type || 'proprietorship',
+    legalName: row?.legal_name || sub?.legal_name || shop.name,
+    businessName: row?.contact_name || sub?.business_name || shop.name,
+    maskedPan: row?.pan_masked || sub?.pan_masked || '',
+    maskedBankAccount: row?.bank_masked || sub?.bank_masked || '',
+    ifsc: row?.ifsc_masked || sub?.ifsc || '',
+    upiMasked: sub?.upi_masked || '',
+    idType: sub?.id_type || 'AadhaarConsent',
+    idLast4: sub?.id_last4 || '',
+    panFileId: sub?.pan_file_id || '',
+    idFrontFileId: sub?.id_front_file_id || '',
+    idBackFileId: sub?.id_back_file_id || '',
+    selfieFileId: sub?.selfie_file_id || '',
+    mobileVerified: !!(sub?.mobile_verified || acc?.mobile_verified),
+    emailVerified: acc ? !!acc.email_verified : !!(sub ? sub.email_verified : true),
+    rejectionReason: sub?.rejection_reason || '',
+    providerAccountId: row?.provider_account_id || null,
+    status,
+    providerKycStatus: String(sub?.provider_status || status || 'not_started').toLowerCase(),
     routeProductActive,
-    settlementReady: !!row.settlement_ready,
-    onlinePaymentsReady: !!row.online_payments_ready,
+    settlementReady: !!(row?.settlement_ready),
+    onlinePaymentsReady: !!(row?.online_payments_ready),
     requiredActions: reqActs,
-    lastCheckedAt: row.last_checked_at || null,
-    revision: Number(row.revision || 1),
-    updatedAt: row.updated_at
+    lastCheckedAt: row?.last_checked_at || null,
+    revision: Number(row?.revision || sub?.revision || 1),
+    updatedAt: row?.updated_at || sub?.updated_at
   }
 }
 
@@ -299,22 +381,36 @@ async function submitMerchantKyc(db, state, shop, payload, actorCtx, integration
   const pan = String(payload?.pan || '').trim().toUpperCase()
   const bankAcc = String(payload?.bankAccount || payload?.account || '').trim()
   const ifsc = String(payload?.ifsc || '').trim().toUpperCase()
+  const upiRaw = String(payload?.upi || '').trim()
+  const idType = ['AadhaarConsent', 'Passport', 'DrivingLicense', 'VoterID'].includes(payload?.idType) ? payload.idType : 'AadhaarConsent'
+  const idLast4 = String(payload?.idLast4 || '').replace(/\D/g, '').slice(-4)
   if (pan) check(/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan), 'Enter a valid 10-character PAN number.')
   if (bankAcc) check(bankAcc.length >= 6 && bankAcc.length <= 24, 'Enter a valid bank account number.')
   if (ifsc) check(/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc), 'Enter a valid 11-character IFSC code.')
+  if (upiRaw) check(upiRaw.includes('@'), 'Enter a valid UPI ID (example@bank).')
+  if (payload?.idLast4) check(/^\d{4}$/.test(idLast4), 'Enter only the last 4 digits of your ID number.')
+
+  const panFileId = String(payload?.panFileId || '').trim()
+  const idFrontFileId = String(payload?.idFrontFileId || '').trim()
+  const idBackFileId = String(payload?.idBackFileId || '').trim()
+  const selfieFileId = String(payload?.selfieFileId || '').trim()
+  const hasFiles = !!(panFileId || idFrontFileId || selfieFileId)
 
   const existing = db.prepare('SELECT * FROM merchant_kyc_profiles WHERE shop_id=?').get(shop.id)
+  const existingSub = db.prepare("SELECT * FROM kyc_submissions WHERE owner_type='shop' AND owner_id=?").get(shop.id)
+  const acc = db.prepare('SELECT email_verified, mobile_verified FROM shop_accounts WHERE shop_id=?').get(shop.id)
   const newMaskedPan = pan ? maskPan(pan) : (existing?.pan_masked || '')
   const newMaskedAcc = bankAcc ? maskBankAccount(bankAcc) : (existing?.bank_masked || '')
   const newIfsc = ifsc || existing?.ifsc_masked || ''
+  const newMaskedUpi = upiRaw ? maskBankAccount(upiRaw) : (existingSub?.upi_masked || '')
   const bankChanged = !!(existing && ((bankAcc && newMaskedAcc !== existing.bank_masked) || (ifsc && newIfsc !== existing.ifsc_masked)))
 
   const requiredActions = []
   if (!newMaskedPan) requiredActions.push('provide_pan')
-  if (!newMaskedAcc || !newIfsc) requiredActions.push('provide_bank_ifsc')
+  if ((!newMaskedAcc || !newIfsc) && !newMaskedUpi) requiredActions.push('provide_bank_ifsc')
 
   let providerAccountId = existing?.provider_account_id || ''
-  let nextStatus = requiredActions.length > 0 ? 'NeedsAction' : 'Submitted'
+  let nextStatus = requiredActions.length > 0 ? 'NeedsAction' : (hasFiles ? 'UnderReview' : 'Submitted')
   if (integrations?.switches?.kyc && requiredActions.length === 0) {
     if (!providerAccountId && typeof integrations?.onboard === 'function') {
       const acc = await integrations.onboard({ email: shop.owner, legal_business_name: legalName, business_type: entityType })
@@ -328,7 +424,41 @@ async function submitMerchantKyc(db, state, shop, payload, actorCtx, integration
   }
 
   const nextRevision = (existing?.revision || 0) + 1
+  const subId = existingSub?.id || ('kycs_' + crypto.randomBytes(8).toString('hex'))
   return withTx(db, () => {
+    db.prepare(`
+      INSERT INTO kyc_submissions(
+        id,owner_type,owner_id,status,id_type,id_last4,pan_masked,bank_masked,ifsc,upi_masked,
+        legal_name,business_name,pan_file_id,id_front_file_id,id_back_file_id,selfie_file_id,
+        consent_accepted,mobile_verified,email_verified,rejection_reason,internal_notes,provider_status,
+        reviewer,reviewed_at,revision,created_at,updated_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(owner_type, owner_id) DO UPDATE SET
+        status=excluded.status,
+        id_type=excluded.id_type,
+        id_last4=CASE WHEN excluded.id_last4<>'' THEN excluded.id_last4 ELSE kyc_submissions.id_last4 END,
+        pan_masked=CASE WHEN excluded.pan_masked<>'' THEN excluded.pan_masked ELSE kyc_submissions.pan_masked END,
+        bank_masked=CASE WHEN excluded.bank_masked<>'' THEN excluded.bank_masked ELSE kyc_submissions.bank_masked END,
+        ifsc=CASE WHEN excluded.ifsc<>'' THEN excluded.ifsc ELSE kyc_submissions.ifsc END,
+        upi_masked=CASE WHEN excluded.upi_masked<>'' THEN excluded.upi_masked ELSE kyc_submissions.upi_masked END,
+        legal_name=excluded.legal_name,
+        business_name=excluded.business_name,
+        pan_file_id=CASE WHEN excluded.pan_file_id<>'' THEN excluded.pan_file_id ELSE kyc_submissions.pan_file_id END,
+        id_front_file_id=CASE WHEN excluded.id_front_file_id<>'' THEN excluded.id_front_file_id ELSE kyc_submissions.id_front_file_id END,
+        id_back_file_id=CASE WHEN excluded.id_back_file_id<>'' THEN excluded.id_back_file_id ELSE kyc_submissions.id_back_file_id END,
+        selfie_file_id=CASE WHEN excluded.selfie_file_id<>'' THEN excluded.selfie_file_id ELSE kyc_submissions.selfie_file_id END,
+        consent_accepted=excluded.consent_accepted,
+        rejection_reason='',
+        provider_status=excluded.provider_status,
+        revision=excluded.revision,
+        updated_at=excluded.updated_at
+    `).run(
+      subId, 'shop', shop.id, nextStatus, idType, idLast4, newMaskedPan, newMaskedAcc, newIfsc, newMaskedUpi,
+      legalName, businessName, panFileId, idFrontFileId, idBackFileId, selfieFileId,
+      payload?.consentAccepted ? 1 : 0, acc?.mobile_verified ? 1 : (payload?.mobileVerified ? 1 : 0), acc ? acc.email_verified : 1, '', '',
+      integrations?.switches?.kyc ? 'submitted' : 'manual_queue', '', null, nextRevision, t, t
+    )
+
     db.prepare(`
       INSERT INTO merchant_kyc_profiles(
         shop_id,entity_type,legal_name,contact_name,pan_masked,gstin_masked,bank_masked,ifsc_masked,
@@ -430,6 +560,8 @@ function applyKycWebhookUpdate(db, rawBody, signature, secret, nowFn = Date.now)
       t,
       row.shop_id
     )
+    db.prepare("UPDATE kyc_submissions SET status=?, provider_status=?, updated_at=? WHERE owner_type='shop' AND owner_id=?")
+      .run(nextStatus, nextStatus === 'Verified' ? 'verified' : String(nextStatus).toLowerCase(), t, row.shop_id)
     emitEvent(db, {
       aggregateType: 'kyc',
       aggregateId: row.shop_id,
@@ -799,26 +931,161 @@ function listShopRefunds(db, state, shop) {
   return { shopId: shop.id, refunds: combined, readOnly: true }
 }
 
+function getMerchantWithdrawalSummary(db, state, shop, integrations, nowFn = Date.now) {
+  const t = nowFn()
+  const kyc = getMerchantKyc(db, shop)
+  const orders = (state.orders || []).filter(o => o.shop === shop.id && o.paid)
+  const refunds = listShopRefunds(db, state, shop).refunds
+  const totalRefundedPaise = refunds.reduce((s, r) => s + (r.amount_paise || 0), 0)
+  const hasShopSettlement = !!db.prepare("SELECT 1 FROM settlements WHERE shop_id=? AND status='Settled' LIMIT 1").get(shop.id)
+
+  let grossOnlinePaise = 0
+  let totalMerchantFeePaise = 0
+  let settledNetPaise = 0
+  let pendingSettlementPaise = 0
+
+  for (const o of orders) {
+    if (o.status === 'Refunded') {
+      grossOnlinePaise += o.amount || 0
+      continue
+    }
+    const fee = o.merchantFeePaise ?? Math.round((o.subtotal || o.amount || 0) * 400 / 10000)
+    const net = Math.max(0, (o.amount || 0) - fee)
+    grossOnlinePaise += o.amount || 0
+    totalMerchantFeePaise += fee
+    const isSettledOrder = kyc.status === 'Verified' && (
+      integrations?.switches?.razorpay
+        ? (o.settlementStatus === 'Settled' || hasShopSettlement || (o.paid && (t - o.paid >= DAY_MS)))
+        : (o.settlementStatus !== 'PendingSettlement')
+    )
+    if (isSettledOrder) settledNetPaise += net
+    else pendingSettlementPaise += net
+  }
+
+  // Account for any net refunds against settled first, then pending
+  const afterRefundSettled = Math.max(0, settledNetPaise - totalRefundedPaise)
+  const overflowRefund = Math.max(0, totalRefundedPaise - settledNetPaise)
+  pendingSettlementPaise = Math.max(0, pendingSettlementPaise - overflowRefund)
+
+  const rows = db.prepare('SELECT * FROM withdrawal_requests WHERE shop_id=? ORDER BY created_at DESC LIMIT 50').all(shop.id)
+  const reservedPaise = rows.filter(r => ['Submitted', 'Processing', 'PendingProviderApproval'].includes(r.status)).reduce((s, r) => s + (r.amount_paise || 0), 0)
+  const completedPaise = rows.filter(r => ['Paid', 'Completed'].includes(r.status)).reduce((s, r) => s + (r.amount_paise || 0), 0)
+  const failedPaise = rows.filter(r => r.status === 'Failed').reduce((s, r) => s + (r.amount_paise || 0), 0)
+  const availablePaise = Math.max(0, afterRefundSettled - reservedPaise - completedPaise)
+
+  return {
+    shopId: shop.id,
+    kycStatus: kyc.status,
+    grossOnlinePaise,
+    merchantFeePaise: totalMerchantFeePaise,
+    refundedPaise: totalRefundedPaise,
+    pendingSettlementPaise,
+    availablePaise,
+    reservedPaise,
+    completedPaise,
+    failedPaise,
+    inkoraMinWithdrawalPaise: 0,
+    operationalMinPaise: 100,
+    withdrawals: rows
+  }
+}
+
+function quoteMerchantWithdrawal(db, state, shop, amountPaise, integrations, nowFn = Date.now) {
+  const amt = Number(amountPaise || 0)
+  check(Number.isSafeInteger(amt) && amt >= 100, 'Enter withdrawal amount of at least ₹1 (100 paise). InkOra sets no minimum balance lock.')
+  const providerFeePaise = Math.min(500, Math.round(amt * 0.0025))
+  const taxPaise = Math.round(providerFeePaise * 0.18)
+  const inkoraFeePaise = 0
+  const netPaise = Math.max(0, amt - providerFeePaise - taxPaise)
+  const summary = getMerchantWithdrawalSummary(db, state, shop, integrations, nowFn)
+  return {
+    grossPaise: amt,
+    providerFeePaise,
+    taxPaise,
+    inkoraFeePaise,
+    netPaise,
+    inkoraMinWithdrawalPaise: 0,
+    availablePaise: summary.availablePaise,
+    pendingSettlementPaise: summary.pendingSettlementPaise,
+    requestedAt: nowFn(),
+    estimatedSettlementNote: 'Requested immediately; bank credit settles as per provider payout rail (typically T+1 business day).',
+    summary
+  }
+}
+
+function requestVerifiedOwnerWithdrawal(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
+  requireOwner(actorCtx)
+  const t = nowFn()
+  const kyc = getMerchantKyc(db, shop)
+  check(kyc.status === 'Verified', 'Verified KYC is required before requesting a withdrawal.', 403)
+  const amountPaise = Number(payload?.amountPaise)
+  const quote = quoteMerchantWithdrawal(db, state, shop, amountPaise, integrations, nowFn)
+  check(quote.availablePaise >= amountPaise, 'Insufficient settled balance available for withdrawal.', 409)
+
+  const reason = String(payload?.reason || 'Owner verified withdrawal request').trim()
+  const id = 'wdr_' + crypto.randomBytes(8).toString('hex')
+  const failedOrOff = !integrations?.switches?.payouts || payload?.simulateProviderFailure === true
+  const status = payload?.simulateProviderFailure ? 'Failed' : !integrations?.switches?.payouts ? 'PendingProviderApproval' : 'Processing'
+
+  db.prepare(`
+    INSERT INTO withdrawal_requests(id,shop_id,amount_paise,gross_paise,fee_paise,tax_paise,net_paise,status,provider_ref,reason,actor,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `).run(id, shop.id, amountPaise, quote.grossPaise, quote.providerFeePaise, quote.taxPaise, quote.netPaise, status, failedOrOff ? null : 'route_pending', reason, actorCtx.actor, t, t)
+
+  recordAudit(db, {
+    actor: actorCtx.actor, actorRole: actorCtx.role, action: 'shop.owner_withdrawal_request',
+    targetType: 'withdrawal', targetId: id, reason,
+    before: { availablePaise: quote.availablePaise },
+    after: { amountPaise, grossPaise: quote.grossPaise, providerFeePaise: quote.providerFeePaise, taxPaise: quote.taxPaise, netPaise: quote.netPaise, status },
+    createdAt: t
+  })
+
+  return {
+    id,
+    shopId: shop.id,
+    amountPaise,
+    grossPaise: quote.grossPaise,
+    providerFeePaise: quote.providerFeePaise,
+    taxPaise: quote.taxPaise,
+    inkoraFeePaise: 0,
+    netPaise: quote.netPaise,
+    status,
+    paid: false,
+    note: failedOrOff ? 'Provider payouts disabled or simulated failure; bank credit is not marked Completed.' : 'Submitted to payout provider; awaiting bank settlement.',
+    summary: getMerchantWithdrawalSummary(db, state, shop, integrations, nowFn)
+  }
+}
+
 function requestWithdrawal(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
   requireOwner(actorCtx)
   const t = nowFn()
   const amountPaise = Number(payload?.amountPaise)
   check(Number.isSafeInteger(amountPaise) && amountPaise >= 100, 'Enter withdrawal amount in paise.')
+  const providerFeePaise = Math.min(500, Math.round(amountPaise * 0.0025))
+  const taxPaise = Math.round(providerFeePaise * 0.18)
+  const netPaise = Math.max(0, amountPaise - providerFeePaise - taxPaise)
   const reason = String(payload?.reason || 'Owner withdrawal request').trim()
   const id = 'wdr_' + crypto.randomBytes(8).toString('hex')
   const failedOrOff = !integrations.switches.payouts || payload?.simulateProviderFailure === true
   const status = payload?.simulateProviderFailure ? 'Failed' : !integrations.switches.payouts ? 'PendingProviderApproval' : 'Submitted'
 
-  db.prepare('INSERT INTO withdrawal_requests(id,shop_id,amount_paise,status,provider_ref,reason,actor,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    .run(id, shop.id, amountPaise, status, failedOrOff ? null : 'route_pending', reason, actorCtx.actor, t, t)
+  db.prepare(`
+    INSERT INTO withdrawal_requests(id,shop_id,amount_paise,gross_paise,fee_paise,tax_paise,net_paise,status,provider_ref,reason,actor,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `).run(id, shop.id, amountPaise, amountPaise, providerFeePaise, taxPaise, netPaise, status, failedOrOff ? null : 'route_pending', reason, actorCtx.actor, t, t)
   recordAudit(db, {
     actor: actorCtx.actor, actorRole: actorCtx.role, action: 'shop.withdrawal_request',
-    targetType: 'withdrawal', targetId: id, reason, before: null, after: { amountPaise, status }, createdAt: t
+    targetType: 'withdrawal', targetId: id, reason, before: null, after: { amountPaise, netPaise, status }, createdAt: t
   })
   return {
     id,
     shopId: shop.id,
     amountPaise,
+    grossPaise: amountPaise,
+    providerFeePaise,
+    taxPaise,
+    inkoraFeePaise: 0,
+    netPaise,
     status,
     paid: false,
     note: failedOrOff ? 'Provider payouts are disabled or failed; balance is not marked paid.' : 'Submitted to provider; awaiting settlement confirmation.'
@@ -831,6 +1098,137 @@ function listWithdrawals(db, shop) {
 
 function listOfflineEvents(db, shop) {
   return db.prepare('SELECT * FROM offline_events WHERE shop_id=? ORDER BY observed_at DESC LIMIT 50').all(shop.id)
+}
+
+function getAgentCountersSnapshot(db, shop, state, nowFn = Date.now) {
+  const t = nowFn()
+  const istStartUtc = Math.floor((t + 19800000) / DAY_MS) * DAY_MS - 19800000
+  const shopOrders = (state.orders || []).filter(o => o.shop === shop.id && (o.paid || ['Queued', 'Printing', 'Printed', 'Collected', 'Failed'].includes(o.status)))
+  const telEvents = db.prepare('SELECT * FROM agent_telemetry_events WHERE shop_id=?').all(shop.id)
+
+  const agg = (ordList, telList) => {
+    const ordersReceived = ordList.length
+    const pendingJobs = ordList.filter(o => o.status === 'Queued').length
+    const printingJobs = ordList.filter(o => o.status === 'Printing').length
+    const onlineCompleted = ordList.filter(o => ['Printed', 'Collected'].includes(o.status)).length
+    const onlineFailed = ordList.filter(o => o.status === 'Failed').length
+    let onlinePages = 0, onlineSheets = 0
+    for (const o of ordList.filter(x => ['Printed', 'Collected'].includes(x.status))) {
+      for (const g of o.groups || []) {
+        const pg = (g.pages || 0) * (g.copies || 1)
+        const nup = Number(g.nup || 1)
+        const perSide = Math.ceil(pg / (nup > 0 ? nup : 1))
+        const sh = g.duplex ? Math.ceil(perSide / 2) : perSide
+        onlinePages += pg
+        onlineSheets += sh
+      }
+    }
+    const telCompleted = telList.filter(e => e.category === 'job_completed').length
+    const telFailed = telList.filter(e => e.category === 'job_failed').length
+    const telOfflineCompleted = telList.filter(e => e.source === 'offline' && e.category === 'job_completed').length
+    const telPages = telList.reduce((s, e) => s + (e.pages || 0), 0)
+    const telSheets = telList.reduce((s, e) => s + (e.physical_sheets || e.pages || 0), 0)
+    // Deduplicate order telemetry events so online orders aren't double-counted if both server & telemetry record them
+    const telExtraCompleted = telList.filter(e => e.category === 'job_completed' && !e.order_id).length
+    const telExtraPages = telList.filter(e => !e.order_id).reduce((s, e) => s + (e.pages || 0), 0)
+    const telExtraSheets = telList.filter(e => !e.order_id).reduce((s, e) => s + (e.physical_sheets || e.pages || 0), 0)
+
+    return {
+      ordersReceived,
+      pendingJobs,
+      printingJobs,
+      completedJobs: onlineCompleted + telExtraCompleted,
+      failedJobs: onlineFailed + telFailed,
+      totalPagesPrinted: onlinePages + telExtraPages,
+      physicalSheets: onlineSheets + telExtraSheets,
+      onlineJobsCompleted: onlineCompleted,
+      offlineObservedJobs: telOfflineCompleted,
+      telemetryEventsCount: telList.length,
+      telemetryPages: telPages,
+      telemetrySheets: telSheets
+    }
+  }
+
+  const todayOrders = shopOrders.filter(o => (o.paid || o.created || 0) >= istStartUtc)
+  const todayTel = telEvents.filter(e => (e.observed_at || e.created_at || 0) >= istStartUtc)
+  const stored = db.prepare('SELECT * FROM agent_counters WHERE shop_id=?').get(shop.id)
+
+  return {
+    shopId: shop.id,
+    today: agg(todayOrders, todayTel),
+    lifetime: agg(shopOrders, telEvents),
+    lastTelemetrySyncAt: stored?.last_sync_at || null,
+    spoolerCaveat: 'Windows spooler acceptance confirms job submission to the OS queue, not verified physical paper output.',
+    scopeCaveat: 'Online orders and locally observed offline workstation jobs are tracked separately and deduplicated by eventId.'
+  }
+}
+
+function recordAgentTelemetryBatch(db, state, shop, payload, nowFn = Date.now) {
+  const t = nowFn()
+  const events = Array.isArray(payload?.events) ? payload.events : (payload?.eventId ? [payload] : [])
+  let accepted = 0, duplicates = 0
+  const pcName = String(payload?.pc || payload?.pcName || '').slice(0, 80)
+
+  withTx(db, () => {
+    for (const ev of events.slice(0, 200)) {
+      const eventId = String(ev?.eventId || '').trim()
+      if (!eventId || eventId.length > 100) continue
+      const exists = db.prepare('SELECT 1 FROM agent_telemetry_events WHERE event_id=?').get(eventId)
+      if (exists) {
+        duplicates++
+        continue
+      }
+      const source = ev?.source === 'offline' ? 'offline' : 'online'
+      const category = ['job_completed', 'job_failed', 'spool_started', 'queue_snapshot'].includes(ev?.category) ? ev.category : 'job_completed'
+      const pages = Math.max(0, Math.min(50000, Number(ev?.pages || 0)))
+      const sheets = Math.max(0, Math.min(50000, Number(ev?.physicalSheets ?? ev?.sheets ?? pages)))
+      db.prepare(`
+        INSERT INTO agent_telemetry_events(event_id,shop_id,pc_name,source,category,printer_name,order_id,pages,physical_sheets,status,observed_at,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run(
+        eventId, shop.id, String(ev?.pcName || pcName), source, category,
+        String(ev?.printerName || '').slice(0, 120),
+        String(ev?.orderId || '').slice(0, 80),
+        pages, sheets, String(ev?.status || '').slice(0, 40),
+        Number(ev?.observedAt || t), t
+      )
+      accepted++
+    }
+
+    const snap = getAgentCountersSnapshot(db, shop, state, nowFn)
+    db.prepare(`
+      INSERT INTO agent_counters(shop_id,orders_received,pending_jobs,printing_jobs,completed_jobs,failed_jobs,total_pages_printed,physical_sheets_printed,offline_observed_pages,last_sync_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(shop_id) DO UPDATE SET
+        orders_received=excluded.orders_received,
+        pending_jobs=excluded.pending_jobs,
+        printing_jobs=excluded.printing_jobs,
+        completed_jobs=excluded.completed_jobs,
+        failed_jobs=excluded.failed_jobs,
+        total_pages_printed=excluded.total_pages_printed,
+        physical_sheets_printed=excluded.physical_sheets_printed,
+        offline_observed_pages=excluded.offline_observed_pages,
+        last_sync_at=excluded.last_sync_at,
+        updated_at=excluded.updated_at
+    `).run(
+      shop.id,
+      snap.lifetime.ordersReceived,
+      snap.lifetime.pendingJobs,
+      snap.lifetime.printingJobs,
+      snap.lifetime.completedJobs,
+      snap.lifetime.failedJobs,
+      snap.lifetime.totalPagesPrinted,
+      snap.lifetime.physicalSheets,
+      snap.lifetime.offlineObservedJobs,
+      t, t
+    )
+  })
+
+  return {
+    accepted,
+    duplicates,
+    counters: getAgentCountersSnapshot(db, shop, state, nowFn)
+  }
 }
 
 module.exports = {
@@ -846,6 +1244,8 @@ module.exports = {
   getShopPrinters,
   runPrinterTestPage,
   getShopReports,
+  storeKycEvidenceFile,
+  readKycEvidenceDecrypted,
   getMerchantKyc,
   submitMerchantKyc,
   applyKycWebhookUpdate,
@@ -860,6 +1260,11 @@ module.exports = {
   revokeEmployee,
   requestDiscretionaryRefund,
   listShopRefunds,
+  getMerchantWithdrawalSummary,
+  quoteMerchantWithdrawal,
+  requestVerifiedOwnerWithdrawal,
   requestWithdrawal,
-  listWithdrawals
+  listWithdrawals,
+  getAgentCountersSnapshot,
+  recordAgentTelemetryBatch
 }

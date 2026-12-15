@@ -62,12 +62,46 @@ function getLatestPublishedVersion(db, planId) {
   return hydrateVersion(db, row)
 }
 
-function getPublishedCatalog(db) {
+function getCommissionRule(db) {
+  try {
+    const r = db.prepare('SELECT * FROM commission_rule_versions WHERE active=1 ORDER BY version DESC LIMIT 1').get()
+    if (r) return r
+  } catch {}
+  return {
+    activation_cyan_paise: 5000,
+    activation_magenta_paise: 20000,
+    activation_yellow_paise: 40000,
+    activation_key_paise: 90000,
+    yearly_cyan_paise: 50000,
+    yearly_magenta_paise: 200000,
+    yearly_yellow_paise: 400000,
+    yearly_key_paise: 900000,
+    tier1_bps: 1000,
+    tier2_bps: 1500,
+    tier2_min_shops: 11,
+    pct_base_approved: 0
+  }
+}
+
+function getPublishedCatalog(db, integrations) {
   const plans = db.prepare("SELECT * FROM plans WHERE status='active' ORDER BY display_order ASC, created_at ASC").all()
+  const rule = getCommissionRule(db)
+  const rewardMap = {
+    cyan: { monthlyPaise: Number(rule.activation_cyan_paise || 5000), yearlyPaise: Number(rule.yearly_cyan_paise || 50000) },
+    magenta: { monthlyPaise: Number(rule.activation_magenta_paise || 20000), yearlyPaise: Number(rule.yearly_magenta_paise || 200000) },
+    yellow: { monthlyPaise: Number(rule.activation_yellow_paise || 40000), yearlyPaise: Number(rule.yearly_yellow_paise || 400000) },
+    key: { monthlyPaise: Number(rule.activation_key_paise || 90000), yearlyPaise: Number(rule.yearly_key_paise || 900000) },
+    daypass: { monthlyPaise: 0, yearlyPaise: 0 }
+  }
+  const waIntegrationAvailable = !!integrations?.switches?.whatsapp
   const items = []
   for (const p of plans) {
     const v = getLatestPublishedVersion(db, p.id)
     if (!v) continue
+    const visiblePrices = v.prices.filter(pr => pr.visible)
+    const monthlyPaise = visiblePrices.find(pr => pr.cycle === 'monthly')?.amountPaise || 0
+    const yearlyPaise = visiblePrices.find(pr => pr.cycle === 'yearly')?.amountPaise || 0
+    const yearlySavingsPaise = monthlyPaise > 0 && yearlyPaise > 0 ? Math.max(0, monthlyPaise * 12 - yearlyPaise) : 0
     items.push({
       id: p.id,
       slug: p.slug,
@@ -84,7 +118,13 @@ function getPublishedCatalog(db) {
       graceDays: v.graceDays,
       effectiveAt: v.effectiveAt,
       publishedAt: v.publishedAt,
-      prices: v.prices.filter(pr => pr.visible),
+      prices: visiblePrices,
+      yearlySavingsPaise,
+      referralRewards: rewardMap[p.id] || { monthlyPaise: 0, yearlyPaise: 0 },
+      waIntegrationAvailable,
+      waCapacityNote: Number(v.entitlements?.waMonthlyQuota || 0) > 0
+        ? `Includes ${Number(v.entitlements.waMonthlyQuota).toLocaleString('en-IN')} WhatsApp alerts/month (~${Math.round(Number(v.entitlements.waMonthlyQuota) / 3).toLocaleString('en-IN')} est. orders at 3 updates/order — illustrative capacity, not a guaranteed order count; outgoing alerts are initiated by your shop account).`
+        : 'No WhatsApp alerts included (₹0 alerts/month).',
       entitlements: v.entitlements
     })
   }
@@ -98,12 +138,24 @@ function getPublishedCatalog(db) {
     effectiveAt: a.effective_at
   }))
   const features = db.prepare('SELECT key,label,description,category FROM feature_registry ORDER BY category,key').all()
-  return { plans: items, addons, features }
+  return {
+    plans: items,
+    addons,
+    features,
+    integrationsAvailable: { whatsapp: waIntegrationAvailable },
+    commissionRule: {
+      tier1Pct: Math.round((rule.tier1_bps || 1000) / 100),
+      tier2Pct: Math.round((rule.tier2_bps || 1500) / 100),
+      tier2MinShops: rule.tier2_min_shops || 11,
+      pctBaseApproved: !!rule.pct_base_approved,
+      rewards: rewardMap
+    }
+  }
 }
 
 function syncLegacyCatalog(db, state) {
   const pub = getPublishedCatalog(db)
-  const bonuses = { cyan: 5000, magenta: 20000, yellow: 40000, key: 60000 }
+  const bonuses = Object.fromEntries((pub.plans || []).map(p => [p.id, p.referralRewards?.monthlyPaise || 0]))
   const cmy = ['cyan', 'magenta', 'yellow', 'key'].map(id => {
     const p = pub.plans.find(x => x.id === id)
     if (!p) return null
@@ -118,7 +170,9 @@ function syncLegacyCatalog(db, state) {
       Monthly: price('monthly'),
       Yearly: price('yearly'),
       Lifetime: price('lifetime'),
-      bonus: bonuses[id] || 5000
+      yearlySavingsPaise: p.yearlySavingsPaise || 0,
+      bonus: bonuses[id] || 0,
+      yearlyBonus: p.referralRewards?.yearlyPaise || 0
     }
   }).filter(Boolean)
   const printerAddon = pub.addons.find(a => a.code === 'extra_printer')?.amountPaise ?? 14900

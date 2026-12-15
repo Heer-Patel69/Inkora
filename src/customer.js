@@ -15,6 +15,7 @@ function customerHome(){
  ${toolsList.slice(1).map(([id,ic,label,note])=>btn('studio:'+id,icon(ic,27)+'<span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>','toolTile')).join('')}</section>
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
+ <div class="panel row partnerCtaBanner"><div><strong>Know a local print shop? Become an Inkora Partner</strong><br><small>Refer print shops and earn fixed activation rewards + recurring commission without delaying your order.</small></div>${link('/partners','Become an Inkora Partner','outline')}</div>
  <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 function pressOption(key,label,active,sub='',img='',atts=''){

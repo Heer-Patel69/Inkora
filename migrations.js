@@ -1146,6 +1146,184 @@ const MIGRATIONS = [
           .run(cyanPlan.badge, JSON.stringify(cyanPlan.description), JSON.stringify(cyanPlan.highlights), JSON.stringify(cyanPlan.excluded), t, pv.id)
       }
     }
+  },
+  {
+    version: 12,
+    name: '012_prd_v1_rev1_full',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS shop_accounts (
+          shop_id TEXT PRIMARY KEY,
+          email TEXT UNIQUE NOT NULL,
+          owner_name TEXT NOT NULL DEFAULT '',
+          owner_phone TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '',
+          state_name TEXT NOT NULL DEFAULT '',
+          password_hash TEXT NOT NULL DEFAULT '',
+          email_verified INTEGER NOT NULL DEFAULT 0,
+          mobile_verified INTEGER NOT NULL DEFAULT 0,
+          terms_version TEXT NOT NULL DEFAULT 'v2.0-2026-12-15',
+          terms_accepted_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS partner_shop_slabs (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          ordinal_number INTEGER NOT NULL,
+          slab_bps INTEGER NOT NULL,
+          base_approved INTEGER NOT NULL DEFAULT 0,
+          assigned_at INTEGER NOT NULL,
+          UNIQUE(partner_id, shop_id),
+          UNIQUE(partner_id, ordinal_number)
+        );
+
+        CREATE TABLE IF NOT EXISTS partner_service_tasks (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          shop_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          priority TEXT NOT NULL DEFAULT 'normal',
+          status TEXT NOT NULL DEFAULT 'Assigned',
+          resolution_note TEXT NOT NULL DEFAULT '',
+          escalation_reason TEXT NOT NULL DEFAULT '',
+          assigned_by TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          resolved_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_pst_partner_status ON partner_service_tasks(partner_id, status);
+
+        CREATE TABLE IF NOT EXISTS partner_task_events (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          from_status TEXT NOT NULL DEFAULT '',
+          to_status TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS kyc_evidence_files (
+          id TEXT PRIMARY KEY,
+          owner_type TEXT NOT NULL,
+          owner_id TEXT NOT NULL,
+          doc_type TEXT NOT NULL,
+          mime TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 TEXT NOT NULL,
+          vault_key TEXT NOT NULL,
+          masked_summary TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS kyc_submissions (
+          id TEXT PRIMARY KEY,
+          owner_type TEXT NOT NULL,
+          owner_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'Pending',
+          id_type TEXT NOT NULL DEFAULT 'AadhaarConsent',
+          id_last4 TEXT NOT NULL DEFAULT '',
+          pan_masked TEXT NOT NULL DEFAULT '',
+          bank_masked TEXT NOT NULL DEFAULT '',
+          ifsc TEXT NOT NULL DEFAULT '',
+          upi_masked TEXT NOT NULL DEFAULT '',
+          legal_name TEXT NOT NULL DEFAULT '',
+          business_name TEXT NOT NULL DEFAULT '',
+          pan_file_id TEXT NOT NULL DEFAULT '',
+          id_front_file_id TEXT NOT NULL DEFAULT '',
+          id_back_file_id TEXT NOT NULL DEFAULT '',
+          selfie_file_id TEXT NOT NULL DEFAULT '',
+          consent_accepted INTEGER NOT NULL DEFAULT 0,
+          mobile_verified INTEGER NOT NULL DEFAULT 0,
+          email_verified INTEGER NOT NULL DEFAULT 0,
+          rejection_reason TEXT NOT NULL DEFAULT '',
+          internal_notes TEXT NOT NULL DEFAULT '',
+          provider_status TEXT NOT NULL DEFAULT 'Pending',
+          reviewer TEXT NOT NULL DEFAULT '',
+          reviewed_at INTEGER,
+          revision INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          UNIQUE(owner_type, owner_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS kyc_review_events (
+          id TEXT PRIMARY KEY,
+          submission_id TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          action TEXT NOT NULL,
+          user_reason TEXT NOT NULL DEFAULT '',
+          internal_note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_telemetry_events (
+          event_id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          pc_name TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'online',
+          category TEXT NOT NULL DEFAULT 'job_completed',
+          printer_name TEXT NOT NULL DEFAULT '',
+          order_id TEXT NOT NULL DEFAULT '',
+          pages INTEGER NOT NULL DEFAULT 0,
+          physical_sheets INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT '',
+          observed_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_ate_shop_obs ON agent_telemetry_events(shop_id, observed_at);
+
+        CREATE TABLE IF NOT EXISTS agent_counters (
+          shop_id TEXT PRIMARY KEY,
+          orders_received INTEGER NOT NULL DEFAULT 0,
+          pending_jobs INTEGER NOT NULL DEFAULT 0,
+          printing_jobs INTEGER NOT NULL DEFAULT 0,
+          completed_jobs INTEGER NOT NULL DEFAULT 0,
+          failed_jobs INTEGER NOT NULL DEFAULT 0,
+          total_pages_printed INTEGER NOT NULL DEFAULT 0,
+          physical_sheets_printed INTEGER NOT NULL DEFAULT 0,
+          offline_observed_pages INTEGER NOT NULL DEFAULT 0,
+          last_sync_at INTEGER,
+          updated_at INTEGER NOT NULL
+        );
+      `)
+      const addCol = sql => { try { db.exec(sql) } catch {} }
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN yearly_cyan_paise INTEGER NOT NULL DEFAULT 50000')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN yearly_magenta_paise INTEGER NOT NULL DEFAULT 200000')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN yearly_yellow_paise INTEGER NOT NULL DEFAULT 400000')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN yearly_key_paise INTEGER NOT NULL DEFAULT 900000')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN pct_base_approved INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE shop_referrals ADD COLUMN ordinal_number INTEGER')
+      addCol('ALTER TABLE shop_referrals ADD COLUMN slab_bps INTEGER')
+      addCol('ALTER TABLE shop_referrals ADD COLUMN reconciled_at INTEGER')
+      addCol('ALTER TABLE withdrawal_requests ADD COLUMN gross_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE withdrawal_requests ADD COLUMN fee_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE withdrawal_requests ADD COLUMN tax_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE withdrawal_requests ADD COLUMN net_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE withdrawal_requests ADD COLUMN settled_at INTEGER')
+      addCol('ALTER TABLE payout_requests ADD COLUMN gross_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payout_requests ADD COLUMN fee_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payout_requests ADD COLUMN tax_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payout_requests ADD COLUMN net_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payout_requests ADD COLUMN settled_at INTEGER')
+      addCol('ALTER TABLE partner_kyc_refs ADD COLUMN submission_id TEXT')
+
+      db.prepare(`
+        UPDATE commission_rule_versions
+        SET activation_key_paise=90000,
+            yearly_cyan_paise=50000,
+            yearly_magenta_paise=200000,
+            yearly_yellow_paise=400000,
+            yearly_key_paise=900000
+        WHERE version=1
+      `).run()
+    }
   }
 ]
 

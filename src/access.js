@@ -30,13 +30,35 @@ function inclusions(i){
 }
 function access(merchant,reg,allowSwitch,emp=false){
  const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
- const title=emp?'Employee invite sign in':merchant?(reg?'Register your shop':'Shop owner sign in'):'Sign in to InkOra'
+ const title=emp?'Employee invite sign in':merchant?(reg?'Register your print shop':'Shop owner sign in'):'Sign in to InkOra'
  const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
- const inputs=merchant?field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+(reg?field('Shop name','name')+field('Partner code (optional)','partnerCode',refPreset,'maxlength="10"')+field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"')+'<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>I agree to InkOra <a href="/terms" target="_blank">Terms</a>, <a href="/shop-agreement" target="_blank">Merchant Agreement</a> &amp; <a href="/privacy" target="_blank">Privacy</a></span></label>':''):field('Mobile number (+91)','login','','required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile number"')
+ const shopRegForm=form('shopRegisterForm',
+  field('Shop business name','shopName','','required minlength="2" maxlength="60" placeholder="e.g. Campus Prints"')+
+  field('Street address','address','','required minlength="3" maxlength="120" placeholder="Building, road, landmark"')+
+  '<div class="two">'+field('City / Town','city','','required minlength="2" maxlength="60"')+field('State','state','','required minlength="2" maxlength="60" placeholder="Gujarat"')+'</div>'+
+  '<div class="two">'+field('PIN code','pin','','required pattern="[0-9]{6}" inputmode="numeric" maxlength="6"')+field('Owner full name','ownerName','','required minlength="2" maxlength="65"')+'</div>'+
+  '<div class="two">'+field('Owner mobile (+91)','ownerPhone','','required pattern="[6-9][0-9]{9}" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"')+field('Email address','email','','required type="email" autocomplete="email" placeholder="shop@example.com"')+'</div>'+
+  field('Create password (min 8 chars)','password','','required type="password" minlength="8" autocomplete="new-password"')+
+  `<div class="row refInputRow">${field('Partner referral code (optional)','partnerCode',refPreset,'id="regPartnerCode" maxlength="12" placeholder="Optional partner code"')}${btn('validateRefBtn','Verify code','outline')}</div><div id="refStatusNote"></div>`+
+  '<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>I agree to InkOra <a href="/terms" target="_blank">Terms</a>, <a href="/shop-agreement" target="_blank">Merchant Agreement</a> &amp; <a href="/privacy" target="_blank">Privacy</a> (v2.0)</span></label>',
+  'Register shop '+icon('ArrowRight')
+ )+`<details><summary>Demo / Quick Email OTP Registration</summary>${form('otp',
+  field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+
+  field('Shop name','name')+field('Partner code (optional)','partnerCode',refPreset,'maxlength="10"')+
+  field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"')+
+  '<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>Accept Terms &amp; Privacy</span></label>',
+  'Get demo OTP '+icon('ArrowRight')
+ )}</details>`
+ const shopLoginForm=form('shopPasswordLogin',
+  field('Shop email address','email','','required type="email" autocomplete="email" placeholder="shop@example.com"')+
+  field('Password','password','','required type="password" minlength="8" autocomplete="current-password"'),
+  'Sign in to shop dashboard '+icon('ArrowRight')
+ )+`<details><summary>Sign in with Email OTP</summary>${form('otp',field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"'),'Get demo OTP '+icon('ArrowRight'))}</details>`
+
  return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="">InkOra</div><h2>${tr(merchant||emp?'Your shop, at a glance.':'Your prints, in one place.')}</h2><img class="art" src="/press.svg" alt=""><p>${tr(merchant||emp?'Manage orders, prices and pickup from one dashboard.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
  ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
- <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Unverified mobile is never used as an identity credential or cross-order lookup. <a href="/privacy" target="_blank">Privacy</a> &amp; <a href="/terms" target="_blank">Terms</a></small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):form('otp',inputs+'<small>Local demo only. Use test details. Choose Cyan, Magenta, Yellow, or Key after sign-in to start your 30-day free trial. <a href="/terms" target="_blank">Terms &amp; privacy</a></small>','Get demo code '+icon('ArrowRight'))}
- ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Owner sign in':'Register shop','plain')+btn('access:employee','Employee login','plain')+link('/partners','Partner login','plain')+'</div>':''}</div></div>`
+ <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>For pickup only. Unverified mobile is never used as an identity credential or cross-order lookup. <a href="/privacy" target="_blank">Privacy</a> &amp; <a href="/terms" target="_blank">Terms</a></small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):`<small>Choose Cyan, Magenta, Yellow, or Key after sign-in to start your 30-day free trial. KYC is required before commercial go-live &amp; payouts.</small>${reg?shopRegForm:shopLoginForm}`}
+ ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Already registered? Sign in':'New shop? Register here','plain')+btn('access:employee','Employee login','plain')+link('/partners','Partner login','plain')+'</div>':''}</div></div>`
 }
 function login(merchant=false,next,reg=false,emp=false){
  afterLogin=next
