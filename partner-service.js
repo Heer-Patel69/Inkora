@@ -5,6 +5,18 @@ const DAY_MS = 86400000
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
 const hash = v => crypto.createHash('sha256').update(String(v)).digest('hex')
+const hashPassword = v => {
+  const salt = crypto.randomBytes(16).toString('hex')
+  return 'scrypt:' + salt + ':' + crypto.scryptSync(String(v), salt, 64).toString('hex')
+}
+function verifyPassword(v, encoded) {
+  if (typeof encoded !== 'string') return false
+  if (/^[a-f0-9]{64}$/.test(encoded)) {
+    return crypto.timingSafeEqual(Buffer.from(hash(v), 'hex'), Buffer.from(encoded, 'hex'))
+  }
+  const m = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(encoded)
+  return !!m && crypto.timingSafeEqual(crypto.scryptSync(String(v), m[1], 64), Buffer.from(m[2], 'hex'))
+}
 
 function getActiveRule(db) {
   return db.prepare('SELECT * FROM commission_rule_versions ORDER BY version DESC LIMIT 1').get() || {
@@ -66,7 +78,7 @@ function applyPartnerApplication(db, state, payload, nowFn = Date.now) {
   }
 
   const id = existing ? existing.id : crypto.randomBytes(16).toString('hex')
-  const accessHash = passcode ? hash(passcode) : ''
+  const accessHash = passcode ? hashPassword(passcode) : ''
   return withTx(db, () => {
     state.partners ??= []
     if (existing) {
@@ -144,8 +156,9 @@ function partnerLogin(db, state, user, payload, nowFn = Date.now) {
   const passcode = String(payload?.passcode || '')
   check(email && passcode, 'Email and passcode required.')
   const p = db.prepare('SELECT * FROM partners WHERE email=?').get(email)
-  check(p && p.access_hash && p.access_hash === hash(passcode), 'Invalid partner credentials.', 403)
+  check(p && p.access_hash && verifyPassword(passcode, p.access_hash), 'Invalid partner credentials.', 403)
   check(p.status !== 'Suspended', 'Partner account is suspended.', 403)
+  if (!p.access_hash.startsWith('scrypt:')) db.prepare('UPDATE partners SET access_hash=?, updated_at=? WHERE id=?').run(hashPassword(passcode), t, p.id)
   const sid = 'ps_' + crypto.randomBytes(12).toString('hex')
   db.prepare('INSERT INTO partner_sessions(id,partner_id,created_at) VALUES(?,?,?)').run(sid, p.id, t)
   user.partnerSessionId = sid
@@ -167,7 +180,7 @@ function resolvePartnerContext(db, state, user) {
     SELECT s.id AS sid, p.*
     FROM partner_sessions s
     JOIN partners p ON p.id = s.partner_id
-    WHERE s.id=? AND s.revoked_at IS NULL
+    WHERE s.id=? AND s.revoked_at IS NULL AND p.status!='Suspended'
   `).get(user.partnerSessionId)
   return row || null
 }
