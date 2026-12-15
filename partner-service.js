@@ -5,6 +5,18 @@ const DAY_MS = 86400000
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
 const hash = v => crypto.createHash('sha256').update(String(v)).digest('hex')
+const hashPassword = v => {
+  const salt = crypto.randomBytes(16).toString('hex')
+  return 'scrypt:' + salt + ':' + crypto.scryptSync(String(v), salt, 64).toString('hex')
+}
+function verifyPassword(v, encoded) {
+  if (typeof encoded !== 'string') return false
+  if (/^[a-f0-9]{64}$/.test(encoded)) {
+    return crypto.timingSafeEqual(Buffer.from(hash(v), 'hex'), Buffer.from(encoded, 'hex'))
+  }
+  const m = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(encoded)
+  return !!m && crypto.timingSafeEqual(crypto.scryptSync(String(v), m[1], 64), Buffer.from(m[2], 'hex'))
+}
 
 function getActiveRule(db) {
   return db.prepare('SELECT * FROM commission_rule_versions ORDER BY version DESC LIMIT 1').get() || {
@@ -59,13 +71,14 @@ function applyPartnerApplication(db, state, payload, nowFn = Date.now) {
   if (passcode) check(passcode.length >= 6, 'Partner passcode must be at least 6 characters.')
 
   let existing = (state.partners || []).find(p => p.email.toLowerCase() === email)
-  if (existing && existing.status !== 'Declined') {
-    if (passcode) db.prepare('UPDATE partners SET access_hash=?, updated_at=? WHERE id=?').run(hash(passcode), t, existing.id)
-    return { id: existing.id, status: existing.status, duplicate: true }
+  if (existing) {
+    // Registration is public. Never let it replace credentials of an existing account.
+    // Existing partners must use authenticated account recovery/reapplication.
+    throw err('An application already exists. Sign in or contact support for account recovery.', 409)
   }
 
   const id = existing ? existing.id : crypto.randomBytes(16).toString('hex')
-  const accessHash = passcode ? hash(passcode) : ''
+  const accessHash = passcode ? hashPassword(passcode) : ''
   return withTx(db, () => {
     state.partners ??= []
     if (existing) {
@@ -143,8 +156,9 @@ function partnerLogin(db, state, user, payload, nowFn = Date.now) {
   const passcode = String(payload?.passcode || '')
   check(email && passcode, 'Email and passcode required.')
   const p = db.prepare('SELECT * FROM partners WHERE email=?').get(email)
-  check(p && p.access_hash && p.access_hash === hash(passcode), 'Invalid partner credentials.', 403)
+  check(p && p.access_hash && verifyPassword(passcode, p.access_hash), 'Invalid partner credentials.', 403)
   check(p.status !== 'Suspended', 'Partner account is suspended.', 403)
+  if (!p.access_hash.startsWith('scrypt:')) db.prepare('UPDATE partners SET access_hash=?, updated_at=? WHERE id=?').run(hashPassword(passcode), t, p.id)
   const sid = 'ps_' + crypto.randomBytes(12).toString('hex')
   db.prepare('INSERT INTO partner_sessions(id,partner_id,created_at) VALUES(?,?,?)').run(sid, p.id, t)
   user.partnerSessionId = sid
@@ -166,7 +180,7 @@ function resolvePartnerContext(db, state, user) {
     SELECT s.id AS sid, p.*
     FROM partner_sessions s
     JOIN partners p ON p.id = s.partner_id
-    WHERE s.id=? AND s.revoked_at IS NULL
+    WHERE s.id=? AND s.revoked_at IS NULL AND p.status!='Suspended'
   `).get(user.partnerSessionId)
   return row || null
 }
@@ -187,16 +201,21 @@ function validateAndBindReferral(db, state, user, payload, nowFn = Date.now) {
 
   if (payload?.bindShop) {
     const shop = (state.shops || []).find(s => s.id === user?.shop)
-    check(shop, 'Sign in as shop owner to apply a referral code.', 403)
+    check(shop && !user.employeeId, 'Sign in as shop owner to apply a referral code.', 403)
     check(p.email.toLowerCase() !== shop.owner.toLowerCase(), 'Self-referral is not permitted.', 400)
-    const refRow = db.prepare('SELECT * FROM shop_referrals WHERE shop_id=?').get(shop.id)
-    check(!refRow || !refRow.locked, 'Referral attribution is locked after first paid subscription.', 409)
+    withTx(db, () => {
+      const refRow = db.prepare('SELECT * FROM shop_referrals WHERE shop_id=?').get(shop.id)
+      if (refRow) {
+        check(refRow.partner_id === p.id, 'Referral attribution already exists and cannot be changed.', 409)
+        return
+      }
+      check(!(shop.billing || []).length, 'Referral attribution is unavailable after a paid subscription.', 409)
+      db.prepare(`
+        INSERT INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at)
+        VALUES(?,?,?,?,?,?)
+      `).run(shop.id, p.id, 1, t, 'checkout_bind', t)
+    })
     shop.referrer = p.id
-    db.prepare(`
-      INSERT INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at)
-      VALUES(?,?,?,?,?,?)
-      ON CONFLICT(shop_id) DO UPDATE SET partner_id=excluded.partner_id, source='checkout_bind'
-    `).run(shop.id, p.id, 0, null, 'checkout_bind', t)
   }
   return { valid: true, partnerId: p.id, partnerName: p.name, code: p.code }
 }
@@ -253,7 +272,8 @@ function computePartnerWallet(db, partnerId, nowFn = Date.now) {
 
 function countActivePayingReferredShops(db, state, partnerId, nowFn = Date.now) {
   const t = nowFn()
-  return (state.shops || []).filter(s => s.referrer === partnerId && !s.banned && s.until > t && (s.billing || []).length > 0).length
+  const referredIds = new Set(db.prepare('SELECT shop_id FROM shop_referrals WHERE partner_id=?').all(partnerId).map(r => r.shop_id))
+  return (state.shops || []).filter(s => referredIds.has(s.id) && !s.banned && s.until > t && (s.billing || []).length > 0).length
 }
 
 function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId, cycle, amountPaise, isFirstPaid, isUpgradeFromMonthly, nowFn = Date.now }) {
@@ -397,7 +417,9 @@ function getPartnerDashboard(db, state, partner, nowFn = Date.now) {
 
 function getPartnerShops(db, state, partner) {
   const t = Date.now()
-  return (state.shops || []).filter(s => s.referrer === partner.id).map(s => {
+  syncLegacyPartners(db, state)
+  const referredIds = new Set(db.prepare('SELECT shop_id FROM shop_referrals WHERE partner_id=?').all(partner.id).map(r => r.shop_id))
+  return (state.shops || []).filter(s => referredIds.has(s.id)).map(s => {
     const status = s.banned ? 'Suspended' : !s.until ? 'Unactivated' : s.until <= t ? 'Expired' : s.plan === 'Trial' ? 'Trial' : 'Active'
     return {
       id: s.id,

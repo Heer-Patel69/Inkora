@@ -88,6 +88,15 @@ test('Partner Program PRD acceptance tests (tiering, holds, KYC, withdrawals, lo
   })
   assert.equal(applyRes.status, 'Pending')
 
+  // Duplicate public applications must not overwrite existing credentials.
+  await outsider.v1('/v1/partner/apply', 'POST', {
+    name: 'Aarav Campus Partner', email: 'partner1@demo.local',
+    city: 'Ahmedabad', passcode: 'changedPass123', termsAccepted: true
+  }, 409)
+  await outsider.v1('/v1/partner/login', 'POST', {
+    email: 'partner1@demo.local', passcode: 'changedPass123'
+  }, 403)
+
   await partner.v1('/v1/partner/login', 'POST', { email: 'partner1@demo.local', passcode: 'pass1234' })
   const pendingDash = await partner.v1('/v1/partner/dashboard')
   assert.equal(pendingDash.partner.status, 'Pending')
