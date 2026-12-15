@@ -339,9 +339,11 @@ async function startCheckout(body){
 }
 
 
-let mapView=false,focusShop='',viewport,resizeMap
-const hasPoint=s=>Number.isFinite(s?.lat)&&Number.isFinite(s?.lon)
-const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&amp;mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">'+icon('Navigation',15)+' OpenStreetMap</a>':''
+let mapView=false,focusShop='',viewport,resizeMap,mapGen=0
+const tileStates=new Map()
+const hasPoint=s=>Number.isFinite(Number(s?.lat))&&Number.isFinite(Number(s?.lon))&&s?.lat!==null&&s?.lon!==null&&(Number(s.lat)!==0||Number(s.lon)!==0)
+const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon)+'">'+icon('Navigation',15)+' '+tr('Open directions')+'</a>':''
+function disposeMap(){mapGen++;resizeMap?.disconnect?.();resizeMap=null;tileStates.clear()}
 function retentionBar(){
  const favIds=savedShops(),lastId=storeGet('inkLastShopId'),pref=savedPrintPref()
  const ready=(data.orders||[]).find(o=>o.status==='Ready'||o.status==='Printing'||o.status==='Queued')
@@ -385,100 +387,124 @@ function distance(s){
 function shopCard(s){
  const d=distance(s),isSaved=savedShops().includes(s.id)
  return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
- <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${d!=null?' · '+Number(d.toFixed(1))+' km':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
+ <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${geo&&d!=null?' · ~'+Number(d.toFixed(1))+' km (approx.)':!hasPoint(s)?' · <small>Location pin not set</small>':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
  <div class="row">${status(s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
  <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
- resizeMap?.disconnect()
+ resizeMap?.disconnect?.()
  const favSet=new Set(savedShops())
  const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(favSet.has(b.id)-favSet.has(a.id))||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
  const points=list.filter(hasPoint)
- if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id
+ if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id||''
  const map=mapView&&points.length
+ const nextKey=points.map(p=>p.id+':'+p.lat+':'+p.lon).join('|')
+ const keepVp=!!(viewport&&viewport.pointsKey===nextKey&&$('#atlas'))
  $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>Demo</small>${query||geo?btn('clear','Clear','plain'):''}</div>
  ${mapView&&!map&&list.length?'<p>Map coordinates unavailable for these shops.</p>':''}
- <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden>Map tiles unavailable. Open a shop in OpenStreetMap.</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>':''}
+ <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden><span>'+tr('Map unavailable. Browse shops by address.')+'</span> '+btn('retryMap',tr('Retry map'),'outline')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>':''}
  <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops',`<p>${query.trim()?'No shops match “'+esc(query.trim())+'”.':'No shops match this filter.'}${filter!=='All shops'?' Active filter: <strong>'+esc(tr(filter))+'</strong>.':''}</p>${btn('clear','Show all shops','dark')}`)}`
- if(map)mountMap(points)
+ if(map)mountMap(points,keepVp,nextKey)
 }
 function projected(s,z){
- const scale=256*2**z,lat=Math.max(-85,Math.min(85,s.lat))*Math.PI/180
- return [(s.lon+180)/360*scale,(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale]
+ const scale=256*2**z,lat=Math.max(-85,Math.min(85,Number(s.lat)))*Math.PI/180
+ return [(Number(s.lon)+180)/360*scale,(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale]
 }
-function mountMap(points){
- const el=$('#atlas')
+function updateMapNotice(visibleKeys){
+ const el=$('#mapnotice');if(!el)return
+ let failCount=0,loadCount=0
+ for(const k of visibleKeys){const st=tileStates.get(k);if(st==='failed')failCount++;else if(st==='loaded')loadCount++}
+ if(!failCount){el.hidden=true;return}
+ const sp=el.querySelector('span')
+ if(sp)sp.textContent=tr(loadCount>0?'Map partially unavailable':'Map unavailable. Browse shops by address.')
+ el.hidden=false
+}
+function mountMap(points,keepVp=false,pointsKey=''){
+ const el=$('#atlas');if(!el)return
+ const gen=++mapGen
+ tileStates.clear()
  let drag
  function fit(){
- let z=16,x,y
- do{
- const coords=points.map(p=>projected(p,z))
- x=coords.map(c=>c[0]);y=coords.map(c=>c[1])
- if(Math.max(...x)-Math.min(...x)<el.clientWidth-130&&Math.max(...y)-Math.min(...y)<el.clientHeight-210)break
- }while(--z>1)
- viewport={points,z,x:(Math.max(...x)+Math.min(...x))/2,y:(Math.max(...y)+Math.min(...y))/2+25,fit}
- paintMap()
+  const ew=Math.max(320,el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
+  let z=points.length===1?15:16,x,y
+  do{
+   const coords=points.map(p=>projected(p,z))
+   x=coords.map(c=>c[0]);y=coords.map(c=>c[1])
+   if(points.length===1||(Math.max(...x)-Math.min(...x)<ew-130&&Math.max(...y)-Math.min(...y)<eh-180))break
+  }while(--z>2)
+  viewport={points,pointsKey,z,x:(Math.max(...x)+Math.min(...x))/2,y:(Math.max(...y)+Math.min(...y))/2+20,fit}
+  paintMap()
  }
  el.onpointerdown=e=>{
- if(e.target.closest('button,a,#mapinfo'))return
- drag=[e.clientX,e.clientY,viewport.x,viewport.y]
- el.setPointerCapture(e.pointerId)
+  if(e.target.closest('button,a,#mapinfo'))return
+  drag=[e.clientX,e.clientY,viewport.x,viewport.y]
+  el.setPointerCapture?.(e.pointerId)
  }
  el.onpointermove=e=>{
- if(!drag)return
- const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
- $('#tiles').style.transform=$('#pins').style.transform='translate('+dx+'px,'+dy+'px)'
+  if(!drag)return
+  const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+  $('#tiles').style.transform=$('#pins').style.transform='translate('+dx+'px,'+dy+'px)'
  }
  el.onpointercancel=el.onpointerup=e=>{
- if(!drag)return
- viewport.x=drag[2]-e.clientX+drag[0];viewport.y=drag[3]-e.clientY+drag[1];drag=null
- $('#tiles').style.transform=$('#pins').style.transform=''
- paintMap()
+  if(!drag)return
+  viewport.x=drag[2]-e.clientX+drag[0];viewport.y=drag[3]-e.clientY+drag[1];drag=null
+  $('#tiles').style.transform=$('#pins').style.transform=''
+  paintMap()
  }
- fit()
- resizeMap=new ResizeObserver(()=>{if(el.isConnected)paintMap()})
- resizeMap.observe(el)
+ if(keepVp&&viewport){viewport.points=points;viewport.fit=fit;paintMap()}
+ else fit()
+ if(typeof ResizeObserver!=='undefined'){
+  resizeMap=new ResizeObserver(()=>{if(el.isConnected&&gen===mapGen)paintMap()})
+  resizeMap.observe(el)
+ }
 }
 function paintMap(){
+ if(!viewport)return
  const {x,y,z,points}=viewport,el=$('#atlas'),tiles=$('#tiles')
- if(!el)return
- const l=x-el.clientWidth/2,t=y-el.clientHeight/2
- const keep=new Set()
- for(let i=Math.floor(l/256);i<(l+el.clientWidth)/256;i++)for(let j=Math.floor(t/256);j<(t+el.clientHeight)/256;j++){
- if(i<0||j<0||Math.max(i,j)>=2**z)continue
- const key='tile-'+z+'-'+i+'-'+j
- let img=document.getElementById(key)
- if(!img){
- img=new Image(256,256);img.alt='';img.id=key;img.draggable=false
- img.onerror=()=>{img.hidden=true;if(img.isConnected)$('#mapnotice').hidden=false}
- img.onload=()=>{if(img.isConnected)$('#mapnotice').hidden=true}
- img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
- tiles.append(img)
- }
- img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
+ if(!el||!tiles)return
+ const ew=Math.max(320,el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
+ const l=x-ew/2,t=y-eh/2,gen=mapGen
+ const keep=new Set(),visibleKeys=[]
+ for(let i=Math.floor(l/256);i<(l+ew)/256;i++)for(let j=Math.floor(t/256);j<(t+eh)/256;j++){
+  if(i<0||j<0||Math.max(i,j)>=2**z)continue
+  const key='tile-'+z+'-'+i+'-'+j
+  visibleKeys.push(key)
+  let img=document.getElementById(key)
+  if(!img){
+   tileStates.set(key,'loading')
+   img=new Image(256,256);img.alt='';img.id=key;img.draggable=false;img.referrerPolicy='strict-origin-when-cross-origin'
+   img.onerror=()=>{if(gen!==mapGen)return;tileStates.set(key,'failed');img.hidden=true;updateMapNotice(visibleKeys)}
+   img.onload=()=>{if(gen!==mapGen)return;tileStates.set(key,'loaded');img.hidden=false;updateMapNotice(visibleKeys)}
+   img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
+   tiles.append(img)
+  }
+  img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
  }
  for(const img of [...tiles.children])if(!keep.has(img))img.remove()
+ updateMapNotice(visibleKeys)
  $('#pins').innerHTML=points.map(s=>{
- const [px,py]=projected(s,z)
- const compact=points.some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
- return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
+  const [px,py]=projected(s,z)
+  const compact=points.some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
+  return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
  }).join('')
- const s=shop(focusShop)
- $('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
+ const s=shop(focusShop)||points[0]
+ if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
 }
 function positionMap(key,i){
+ if(!viewport)return
+ if(key==='retryMap'){for(const el of [...($('#tiles')?.children||[])])el.remove();tileStates.clear();return paintMap()}
  if(key==='fit')return viewport.fit()
  if(key==='zoom'){
- const z=Math.min(18,Math.max(2,viewport.z+Number(i)))
- viewport.x*=2**(z-viewport.z);viewport.y*=2**(z-viewport.z);viewport.z=z
+  const z=Math.min(18,Math.max(2,viewport.z+Number(i)))
+  viewport.x*=2**(z-viewport.z);viewport.y*=2**(z-viewport.z);viewport.z=z
  }else{
- focusShop=i
- const s=shop(i)
- ;[viewport.x,viewport.y]=projected(s,viewport.z)
- $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn').getAttribute('href')==='/shop/'+i))
- if(key==='pin')$('.chosen')?.scrollIntoView({block:'nearest'})
- else $('#atlas').scrollIntoView({block:'nearest'})
+  focusShop=i
+  const s=shop(i)
+  ;[viewport.x,viewport.y]=projected(s,viewport.z)
+  $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn')?.getAttribute('href')==='/shop/'+i))
+  if(key==='pin')$('.chosen')?.scrollIntoView({block:'nearest'})
+  else $('#atlas')?.scrollIntoView({block:'nearest'})
  }
  paintMap()
 }
@@ -832,7 +858,7 @@ function closed(s){
  return box('This shop is offline','<p>Choose an online shop or check its opening hours. Your files never move between shops automatically.</p><div class="grid">'+shops.filter(x=>x.online&&x.id!==s.id).sort((x,y)=>(distance(x)??Infinity)-(distance(y)??Infinity)).slice(0,3).map(shopCard).join('')+'</div>'+link('/','Find another shop','dark'))
 }
 function requestBody(){
- return {shop:selected.id,coupon:couponText,pickupMinutes,instructions,groups:groups.map(g=>({...g,files:g.files.map(({id,range,colors})=>({id,range,colors}))}))}
+ return {shop:selected.id,coupon:couponText,pickupMinutes,instructions,markConsent:typeof markConsent!=='undefined'?!!markConsent:false,items:typeof merchRequestItems==='function'?merchRequestItems():[],groups:groups.map(g=>({...g,files:g.files.map(({id,range,colors})=>({id,range,colors}))}))}
 }
 function computeClientManifest(g){
  const l=g.layout||{},arr=l.arrangement==='REPEAT_PAGE'?'REPEAT_PAGE':'ORDER',nup=Math.max(1,Number(l.nup||1)),copies=Math.max(1,Math.min(999,Number(g.copies||1)))
@@ -879,15 +905,19 @@ function quote(){
  }).join('')
  const fee=selected.fee||0
  const discount=deal?.subtotal===total?deal.discount:0
+ const mItems=typeof selectedMerchList==='function'?selectedMerchList():[]
+ const mTotal=mItems.reduce((a,x)=>a+x.pricePaise*x.qty,0)
+ const mRows=mItems.map(x=>row(esc(x.name)+' × '+x.qty,money(x.pricePaise*x.qty))).join('')
  const review=step==='summary'
  const isManual=selected.automationMode==='MANUAL'
  const payBtnLabel=review?(isManual?'Send for shop approval':'Reserve & pay'):'Proceed to pickup'
+ const grandTotal=ok?total+mTotal+fee-discount:mTotal
  $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')} · ${totalSource} src → ${totalPlacements} ${tr('placements')} → ${totalSides} ${tr('sides')} · <b>${physicalSheets}</b> sheet${physicalSheets===1?'':'s'}</p>
  ${isManual?`<div class="saBanner"><strong>Manual approval shop</strong> · Submit for counter review before payment (no charge now).</div>`:''}
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
- ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
- ${review?`${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
- ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(payBtnLabel)+(ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
+ ${bulk?status('Bulk rate applied'):''}${rows}${mRows}${fee?row('Service fee',money(fee)):''}
+ ${review?`<label class="check"><input type="checkbox" ${typeof markConsent!=='undefined'&&markConsent?'checked':''} data-mark-consent="1"><span>Print with small 7pt order reference (e.g. F-0001-A · 0 extra sheets; leave unchecked for ${tr('Clean print (no order mark)')})</span></label>${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?grandTotal:0))}${btn(review?'reserve':'checkoutStep:summary',tr(payBtnLabel)+(ok?' · '+money(grandTotal):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${review&&!isManual?`<div class="partnerPassiveLink"><a href="/partners" target="_blank" rel="noopener noreferrer">${tr('Know a print shop? Explore the Partner Program.')}</a></div>`:''}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
  if(deal){deal=null;couponText='';quote();return}
@@ -951,6 +981,76 @@ function receipt(o){
 }
 function adjustments(o){return (o.fee?row('Service fee',money(o.fee)):'')+(o.discount?row('Discount · '+esc(o.coupon),'−'+money(o.discount)):'')}
 
+
+let shopCatalogCache=null,selectedMerch={},prodMediaDraft=null,prodFilter='All',markConsent=false
+function loadShopProducts(slug){
+ if(window.inkPreview||typeof fetch==='undefined'||!slug)return
+ if(shopCatalogCache?.shopId===slug&&(shopCatalogCache.loading||Date.now()-shopCatalogCache.ts<30000))return
+ shopCatalogCache={shopId:slug,loading:true,products:shopCatalogCache?.shopId===slug?shopCatalogCache.products:[],suggestionsEnabled:true,ts:Date.now()}
+ fetch('/v1/public/shops/'+encodeURIComponent(slug)+'/products')
+  .then(r=>r.ok?r.json():{products:[],suggestionsEnabled:false})
+  .then(res=>{
+   shopCatalogCache={shopId:slug,loading:false,products:res.products||[],suggestionsEnabled:!!res.suggestionsEnabled,ts:Date.now()}
+   if(selected?.id===slug&&$('#merchSliderWrap'))$('#merchSliderWrap').outerHTML=merchSliderHtml()
+  })
+  .catch(()=>{shopCatalogCache={shopId:slug,loading:false,products:[],suggestionsEnabled:false,ts:Date.now()}})
+}
+function selectedMerchList(){
+ return Object.entries(selectedMerch).filter(([,v])=>v&&v.qty>0).map(([productId,v])=>({productId,qty:v.qty,...v.product}))
+}
+function merchRequestItems(){
+ return selectedMerchList().map(x=>({productId:x.productId,quantity:x.qty}))
+}
+function merchSubtotal(){
+ return selectedMerchList().reduce((s,x)=>s+x.pricePaise*x.qty,0)
+}
+function merchSliderHtml(){
+ if(!selected||!shopCatalogCache||shopCatalogCache.shopId!==selected.id||!shopCatalogCache.suggestionsEnabled||!shopCatalogCache.products?.length)return '<div id="merchSliderWrap"></div>'
+ if(data.catalogFlags&&(!data.catalogFlags.catalogEnabled||!data.catalogFlags.recommendationsEnabled))return '<div id="merchSliderWrap"></div>'
+ return `<section id="merchSliderWrap" class="merchSlider" aria-label="Stationery add-ons">
+  <div class="row"><div><strong>${tr('Need anything with your prints?')}</strong><small>${tr('Pick up stationery with your order.')}</small></div>
+   <div class="actions">${btn('merchScroll:-1','◀','outline','aria-label="Previous items"')}${btn('merchScroll:1','▶','outline','aria-label="Next items"')}</div></div>
+  <div class="merchTrack">${shopCatalogCache.products.slice(0,5).map(p=>{
+   const cur=selectedMerch[p.id]?.qty||0,sold=p.availableQty<=0
+   return `<article class="merchCard">
+    ${p.imageUrl?`<img src="${esc(p.imageUrl)}" alt="${esc(p.name)}">`:`<div class="merchPlaceholder">${icon('Package',24)}</div>`}
+    <div class="merchBody"><strong>${esc(p.name)}</strong><small>${esc(p.unitLabel||'per piece')}${p.description?' · '+esc(p.description):''}</small>
+    <div class="row"><b>${money(p.pricePaise)}</b>${sold?status(tr('Sold out'),false):cur?`<div class="qty">${btn('merchQty:'+p.id+':-1',icon('Minus',14),'','aria-label="Decrease"')}<span>${cur}</span>${btn('merchQty:'+p.id+':1',icon('Plus',14),'',cur>=p.maxPerOrder?'disabled aria-label="Increase"':'aria-label="Increase"')}</div>`:btn('merchAdd:'+p.id,tr('Add'),'dark')}</div></div>
+   </article>`
+  }).join('')}</div></section>`
+}
+function productsPanel(s){
+ const cat=data.shopProducts||{config:{suggestionsEnabled:true,catalogRevision:1},publishedCount:0,maxPublished:5,products:[]}
+ const isOwner=data.shopRole!=='employee'
+ const filtered=(cat.products||[]).filter(p=>prodFilter==='All'||(prodFilter==='SoldOut'?p.stock?.available<=0:p.status===prodFilter))
+ const suggestOn=cat.config?.suggestionsEnabled!==false
+ return box('Stationery & add-ons',`<div class="row"><div><small>Suggest stationery alongside print orders at pickup. Up to ${cat.maxPublished||5} live SKUs.</small><br><strong>${cat.publishedCount||0} of ${cat.maxPublished||5} live</strong></div>
+  ${isOwner?btn('toggleMerchSuggest',tr('Suggestions')+': '+(suggestOn?tr('On'):tr('Off')),suggestOn?'dark':'outline'):''}</div>
+  <div class="toggle" style="margin:10px 0">${['All','Published','Draft','SoldOut','Archived'].map(f=>btn('prodFilter:'+f,f==='SoldOut'?'Sold out':f,prodFilter===f?'activeView':'')).join('')}</div>
+  ${isOwner?`<details class="panel"><summary>${icon('Plus',16)} Add product (${cat.publishedCount||0}/${cat.maxPublished||5} published)</summary>${form('createProductForm',
+   `<input type="hidden" name="imageAssetId" value="${esc(prodMediaDraft?.imageAssetId||'')}">`+
+   field('Product name (2–80 chars)','name','','required minlength="2" maxlength="80" placeholder="e.g. A4 Clear Button Folder"')+
+   `<div class="two">${select('category',['folder_file','pen_pencil','notebook','stationery_accessory','other'],'folder_file')}${field('Unit / pack','unitLabel','per piece','maxlength="32" required')}</div>`+
+   field('Description (plain text, max 300 chars)','description','','maxlength="300" placeholder="Pack details, material or size"')+
+   `<div class="two">${field('Selling price (₹)','priceRupees','','type="number" step="0.01" min="0.01" max="10000" required')}${field('Initial stock (0–9999)','stock','10','type="number" min="0" max="9999" required')}</div>`+
+   `<div class="two">${field('Private cost ₹ (optional)','costRupees','','type="number" step="0.01" min="0" max="10000"')}<label>Product photo (JPG/PNG/WebP ≤2MB)<input type="file" accept=".jpg,.jpeg,.png,.webp" data-prod-media="1"></label></div>`+
+   `<label class="check"><input type="checkbox" name="publish" value="true" checked><span>Publish immediately</span></label>`,
+   'Save product'
+  )}</details>`:''}
+  <div class="stack">${filtered.length?filtered.map((p,idx)=>`<article class="order stack">
+   <div class="row"><div class="actions">${p.imageUrl?`<img src="${esc(p.imageUrl)}" width="44" height="44" style="border-radius:8px;object-fit:cover" alt="">`:''}<div><strong>${esc(p.name)}</strong><small>${esc(p.unitLabel)} · ${money(p.pricePaise)}${p.costPaise!=null?' · Cost '+money(p.costPaise):''}</small></div></div>${status(p.stock?.available<=0?'Sold out':p.status,p.status==='Published'&&p.stock?.available>0)}</div>
+   <div class="saKpis"><div class="saKpi"><small>Available</small><strong>${p.stock?.available??0}</strong></div><div class="saKpi"><small>On hand</small><strong>${p.stock?.onHand??0}</strong></div><div class="saKpi"><small>Reserved / Paid</small><strong>${p.stock?.reserved??0} / ${p.stock?.allocated??0}</strong></div></div>
+   ${p.stock?.lowStock?`<small class="readWarn">Low stock (${p.stock.available} left)</small>`:''}
+   ${isOwner?`<div class="actions">${btn('stockAdj:'+p.id+':1:'+p.stock?.version,'+5 Restock','outline')}${btn('stockAdj:'+p.id+':-1:'+p.stock?.version,'−1 Counter sale','outline')}${p.status!=='Archived'?btn('toggleProdStatus:'+p.id+':'+(p.status==='Published'?'Draft':'Published')+':'+p.productRevision,p.status==='Published'?'Unpublish':'Publish','outline'):''}${idx>0?btn('moveProdRank:'+p.id+':-1','Up','outline'):''}${p.status!=='Archived'?btn('archiveProd:'+p.id+':'+p.productRevision,'Archive','outline'):''}</div>`:''}
+  </article>`).join(''):'<p>No stationery products yet.</p>'}</div>`)
+}
+function orderBundlesAndPackingHtml(o){
+ const bs=o.bundles||[],its=o.items||[],sId=o.shop||data.shop?.id||''
+ if(!bs.length&&!its.length)return ''
+ const bHtml=bs.map(b=>`<div class="bundleRow"><div class="row"><strong>#${esc(b.groupRef)}</strong>${status(b.sortStatus,b.sortStatus==='SORTED')}</div><small>SmartMark: ${esc(b.markStatus)}${b.markReason?' ('+esc(b.markReason)+')':''} · ${b.expectedSides} sides / ${b.expectedSheets} sheets${b.binId?' · Bin '+esc(b.binId):''}</small>${b.sortStatus!=='SORTED'?`<div class="actions">${btn('confirmBundle:'+esc(sId)+':'+esc(b.bundleId)+':'+b.version,tr('Confirm sorted'),'outline')}${btn('assignBin:'+esc(sId)+':'+esc(b.bundleId),'Assign bin','outline')}</div>`:''}</div>`).join('')
+ const iHtml=its.map(l=>`<div class="bundleRow"><div class="row"><strong>${esc(l.nameSnapshot)} × ${l.quantity}</strong>${status(l.fulfillmentState,l.fulfillmentState==='PACKED')}</div><small>${money(l.lineTotalPaise)}${l.shortageReason?' · Shortage: '+esc(l.shortageReason):''}</small>${!['COLLECTED','CANCELLED'].includes(l.fulfillmentState)?`<div class="actions">${l.fulfillmentState!=='PACKED'?btn('packLine:'+esc(sId)+':'+esc(o.id)+':'+esc(l.id)+':PACK:'+l.version,'Mark packed','dark'):btn('packLine:'+esc(sId)+':'+esc(o.id)+':'+esc(l.id)+':UNDO_PACK:'+l.version,'Undo packed','outline')}${l.fulfillmentState!=='SHORTAGE'?btn('packLine:'+esc(sId)+':'+esc(o.id)+':'+esc(l.id)+':REPORT_SHORTAGE:'+l.version,'Report shortage','outline'):''}</div>`:''}</div>`).join('')
+ return `${bs.length?`<div class="stack"><small><b>SmartMark &amp; physical bundles</b></small>${bHtml}</div>`:''}${its.length?`<div class="stack"><small><b>Items to pack (stationery)</b></small>${iHtml}</div>`:''}`
+}
 
 for(const line of `Local print network|સ્થાનિક પ્રિન્ટ નેટવર્ક|स्थानीय प्रिंट नेटवर्क
 Scan shop QR|દુકાનનો QR સ્કૅન કરો|दुकान का QR स्कैन करें
@@ -1069,7 +1169,21 @@ Offline|ઑફલાઇન|ऑफ़लाइन
 Key (Black)|કી (બ્લૅક)|की (ब्लैक)
 Start 30-day free trial|30-દિવસીય મફત ટ્રાયલ શરૂ કરો|30-दिवसीय मुफ़्त ट्रायल शुरू करें
 WhatsApp allowance|WhatsApp સંદેશ મર્યાદા|WhatsApp संदेश सीमा
-Merchant KYC|વેપારી KYC|व्यापारी KYC`.split('\n')){
+Merchant KYC|વેપારી KYC|व्यापारी KYC
+Loading map…|નકશો લોડ થઈ રહ્યો છે…|मैप लोड हो रहा है…
+Map unavailable. Browse shops by address.|નકશો ઉપલબ્ધ નથી. સરનામાથી દુકાન શોધો.|मैप उपलब्ध नहीं है। पते से दुकान खोजें।
+Map partially unavailable|નકશાનો કેટલોક ભાગ ઉપલબ્ધ નથી|मैप आंशिक रूप से उपलब्ध नहीं है
+Retry map|નકશો ફરી ખોલો|मैप फिर से खोलें
+Confirm shop location|દુકાનનું લોકેશન ખાતરી કરો|दुकान की लोकेशन की पुष्टि करें
+Open directions|રસ્તો જુઓ|रास्ता देखें
+Clean print (no order mark)|ઓર્ડર નિશાન વગર પ્રિન્ટ|बिना ऑर्डर निशान के प्रिंट
+Confirm sorted|દસ્તાવેજો અલગ રાખ્યાની પુષ્ટિ કરો|दस्तावेज़ अलग रखने की पुष्टि करें
+Need anything with your prints?|પ્રિન્ટ સાથે કંઈ બીજું જોઈએ છે?|प्रिंट के साथ कुछ और चाहिए?
+Pick up stationery with your order.|તમારા ઓર્ડર સાથે સ્ટેશનરી પણ લઈ જાઓ.|अपने ऑर्डर के साथ स्टेशनरी भी ले जाएँ।
+Add|ઉમેરો|जोड़ें
+Sold out|સ્ટોક ખલાસ|स्टॉक खत्म
+Stationery|સ્ટેશનરી|स्टेशनरी
+Items being packed|સામાન તૈયાર થઈ રહ્યો છે|सामान तैयार किया जा रहा है`.split('\n')){
  const [key,...translations]=line.split('|')
  dictionary.set(key,translations)
 }
@@ -1234,7 +1348,7 @@ function workbench(s,live,sales,list,today,sum){
  ${btn('tab:11',icon('QrCode')+' Shop QR code','outline')}</section></div>
  <section class="panel stack"><div class="row workHead"><h3>Print queue</h3><div class="toggle">${['All','Queued','Printing','Ready'].map(t=>btn('queueView:'+t,tr(t),queueFilter===t?'activeView':'')).join('')}</div></div>
  ${selectedJobs.length?orderList(selectedJobs,true):'<div class="quiet">'+icon('Package',28)+'<strong>'+tr('No pending orders')+'</strong><p>'+tr('New online orders will appear here.')+'</p></div>'}</section>
- <div class="row">${btn('tab:5',tr(s.plan)+' · '+tr('Subscription'))}${btn('tab:13','Profit report')}</div>`
+ <div class="row">${btn('tab:5',tr(s.plan)+' · '+tr('Subscription'))}${btn('tab:18',tr('Stationery'))}${btn('tab:13','Profit report')}</div>`
 }
 function motionLayout(){
  if(typeof IntersectionObserver==='undefined')return
@@ -1411,6 +1525,7 @@ function customerHome(){
  const draftCard=d?`<section class="draftResumeCard"><div><span class="retTag ready">${tr('Unfinished draft')}</span><strong>${fCount} ${fCount===1?'file':'files'} waiting (${esc(d.groups[0]?.mode||'B&W')} · ${(d.groups[0]?.layout?.nup||1)}-up)</strong><small>${tr('Saved locally — unsubmitted uploads remain active up to 30 minutes.')}</small></div><div class="actions">${btn('restoreDraft:'+selected.id,tr('Resume print'),'dark')}${btn('discardDraft:'+selected.id,tr('Discard'),'outline')}</div></section>`:''
  return `${draftCard}<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
  ${toolsList.slice(1).map(([id,ic,label,note])=>btn('studio:'+id,icon(ic,27)+'<span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>','toolTile')).join('')}</section>
+ ${typeof merchSliderHtml==='function'?merchSliderHtml():''}
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
  <div class="panel row partnerCtaBanner"><div><strong>Know a print shop? Earn by referring it.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become an Inkora Partner','outline')}</div>
@@ -1716,7 +1831,7 @@ async function openProof(g,f){
  dialog.addEventListener('close',()=>{URL.revokeObjectURL(proofUrl);proofUrl=null},{once:true})
 }
 function reviewDetails(){
- return box('Print options','<div class="row">'+status('A4')+btn('checkoutStep:options',icon('ChevronLeft')+' Edit settings','outline')+'</div>'+summaryCards({groups}))+box('Collection',orderPreferences())
+ return box('Print options','<div class="row">'+status('A4')+btn('checkoutStep:options',icon('ChevronLeft')+' Edit settings','outline')+'</div>'+summaryCards({groups}))+(typeof merchSliderHtml==='function'?merchSliderHtml():'')+box('Collection',orderPreferences())
 }
 function channelOrders(s,list){
  const offline=s.offline||[],events=data.offlineEvents||[]
@@ -3417,7 +3532,8 @@ function builder(s){
  selected=s
  storeSet('inkLastShopId',s.id)
  const waParam=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('wa')||'':''
- if(draftShop!==s.id){instructions='';pickupMinutes=0;step='options';couponText='';deal=null;tool='';waToken='';waLoadedToken='';groups=[];groups.push(newGroup());draftShop=s.id}
+ if(draftShop!==s.id){instructions='';pickupMinutes=0;step='options';couponText='';deal=null;tool='';waToken='';waLoadedToken='';groups=[];groups.push(newGroup());draftShop=s.id;if(typeof selectedMerch==='object')selectedMerch={}}
+ if(typeof loadShopProducts==='function')loadShopProducts(s.id)
  if(waParam&&waLoadedToken!==waParam&&typeof fetch!=='undefined'){
   waLoadedToken=waParam
   fetch('/v1/shops/'+encodeURIComponent(s.id)+'/whatsapp-checkout?token='+encodeURIComponent(waParam))
@@ -3452,7 +3568,7 @@ function drawGroups(){
  <label class="drop">${icon('Upload',28)}<strong>Choose files or drop them here</strong>PDF, JPG, PNG · ${(g.files.reduce((n,f)=>n+f.size,0)/1e6).toFixed(2)} / 100 MB<input aria-label="Upload files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg" data-upload="${i}"></label>
  ${printOptions(g,i)}${layoutChoices(g,i)}
  ${g.files.map((f,j)=>`<div class="file stack" data-file="${j}"><div class="row"><strong>${esc(f.name)} · ${f.pages}p</strong><div class="actions">${['Eye','ArrowUp','ArrowDown','Trash2'].map((k,n)=>btn(k+':'+i+':'+j,icon(k,17),'plain','aria-label="'+['Preview','Move up','Move down','Remove file'][n]+'"')).join('')}</div></div>
- ${pageControls(f,g,i,j)}${data.layoutVersion?btn("proof:"+i+":"+j,icon("Eye")+" A4 preview"):""}</div>`).join('')}</section>`).join('')+btn('add',icon('Plus')+' Add print group')
+ ${pageControls(f,g,i,j)}${data.layoutVersion?btn("proof:"+i+":"+j,icon("Eye")+" A4 preview"):""}</div>`).join('')}</section>`).join('')+btn('add',icon('Plus')+' Add print group')+(typeof merchSliderHtml==='function'?merchSliderHtml():'')
  quote()
 }
 function count(spec,n){
@@ -3487,8 +3603,8 @@ async function reserve(){
  await sync();go('/orders/'+o.id)
 }
 function orderList(list,merchant=false){
- return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${o.id} · ${money(o.amount)}</strong><div class="actions">${o.source?status(o.source,o.source!=='WhatsApp'):''}${status(o.status)}</div></div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}</p>
- ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='PendingReview'?`<small>Manual review expires ${date(o.reviewExpiresAt||o.expires)}</small><div class="actions">${btn('reviewOrder:'+o.id+':approve:'+(o.revision||1),'Approve for payment','dark')}${btn('reviewOrder:'+o.id+':reject:'+(o.revision||1),'Reject','outline')}</div>`:o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):'<div class="actions orderCardBtns">'+link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')+link('/s/'+o.shop,icon('RefreshCw',14)+' '+tr('Print again'),'outline')+'</div>'}</div>`).join(''):'<p>No orders yet.</p>'
+ return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${esc(o.displayNumber?o.displayNumber+' · '+o.id:o.id)} · ${money(o.amount)}</strong><div class="actions">${o.source?status(o.source,o.source!=='WhatsApp'):''}${status(o.status)}</div></div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}${(o.items||[]).length?' · '+(o.items.reduce((a,x)=>a+x.quantity,0))+' stationery':''}</p>
+ ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.groupRef||g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(typeof orderBundlesAndPackingHtml==='function'?orderBundlesAndPackingHtml(o):'')+(o.status==='PendingReview'?`<small>Manual review expires ${date(o.reviewExpiresAt||o.expires)}</small><div class="actions">${btn('reviewOrder:'+o.id+':approve:'+(o.revision||1),'Approve for payment','dark')}${btn('reviewOrder:'+o.id+':reject:'+(o.revision||1),'Reject','outline')}</div>`:o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):'<div class="actions orderCardBtns">'+link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')+link('/s/'+o.shop,icon('RefreshCw',14)+' '+tr('Print again'),'outline')+'</div>'}</div>`).join(''):'<p>No orders yet.</p>'
 }
 const tickets=(list,manage=false)=>list.map(t=>`<div class="order stack">${row(t.order?'#'+t.order:'Support',t.status)}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${manage?btn('reply:'+t.id,'Respond'):''}</div>`).join('')
 function orders(id){
@@ -3497,17 +3613,21 @@ function orders(id){
  if(!data.phone)return main.innerHTML=box('My orders','<p>Sign in with your mobile number to see your print orders.</p>'+btn('customer','Sign in','dark'))
  const o=data.orders.find(x=>x.id===id)
  if(!o)return main.innerHTML=box('My orders',link('/orders','My orders','dark'))
- const s=shop(o.shop),canPay=o.status==='Reserved'||o.status==='Approved',pendingRev=o.status==='PendingReview'
- main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(canPay?'Review your order':tr('Order')+' #'+o.id,`
- ${timeline(o)}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
- ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
+ const s=shop(o.shop),canPay=o.status==='Reserved'||o.status==='Approved',pendingRev=o.status==='PendingReview',isPaidSubmitted=['Queued','Printing','Ready','Collected'].includes(o.status)
+ const doneGrp=o.groups.filter(g=>g.done).length,grpProgress=o.groups.length>1?`${doneGrp} of ${o.groups.length} groups completed`:''
+ const mLines=(o.items||[]).map(l=>row(esc(l.nameSnapshot)+' × '+l.quantity+' ('+tr(l.fulfillmentState)+')',money(l.lineTotalPaise))).join('')
+ const partnerAfterCard=isPaidSubmitted?`<section class="panel stack partnerPostCard"><strong>Know a Xerox shop? Turn that connection into an opportunity.</strong><small>Refer a stationery or print shop near your college, help it get started, and earn commissions on eligible subscriptions under the program terms.</small><div class="actions"><a class="outline" href="/partners" target="_blank" rel="noopener noreferrer">Explore Partner Program →</a></div><small>Eligibility, verification and program terms apply.</small></section>`:''
+ main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(canPay?'Review your order':tr('Order')+' #'+(o.displayNumber?o.displayNumber+' ('+o.id+')':o.id),`
+ ${timeline(o)}${grpProgress?`<small class="subtleNote">${esc(grpProgress)}${o.printsReadyAt&&o.status!=='Ready'?' · '+tr('Items being packed'):''}</small>`:''}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
+ ${o.groups.map(g=>row(esc(g.groupRef||g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
+ ${mLines}
  ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
  ${adjustments(o)}<hr>${row('Total',money(o.amount))}<div class="actions">${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}${o.trackToken?btn('copyTrack:'+o.trackToken,'Copy tracking link','outline'):''}</div>
  ${pendingRev?`<p>Waiting for shop owner approval (expires ${date(o.reviewExpiresAt||o.expires)}). You have not been charged yet.</p>`:canPay?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
  ${canPay||pendingRev||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
- ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)
+ ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)+partnerAfterCard
 }
-const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
+const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp','Products']
 const ownerOffsets=new Map()
 let shopSubCache=null,ownerKycCache=null,ownerPaymentsCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null,notifDrawerOpen=false,toastNotifs=[],lastNotifSeq=0,notifSSE=null,notifShopId=''
 const notifChan=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('inkora_notif_sound'):null
@@ -3603,7 +3723,7 @@ function renderMerchant(){
  const s=data.shop
  if(!s)return pitch()
  const isEmp=data.shopRole==='employee',lc=data.lifecycle||{}
- const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail']
+ const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail','Package']
  const ownerQuick=[[0,'Overview','LayoutDashboard'],[1,'Orders','ShoppingBag'],[8,'Queue','ClipboardList'],[2,'Printers','Printer']]
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
@@ -3651,7 +3771,7 @@ function renderMerchant(){
    const cap=p.capabilities||{},unsupDuplex=cap.autoDuplex==='UNSUPPORTED'
    return `<div class="order stack">${row(esc(p.name||'Printer '+(idx+1)),status('Duplex: '+(cap.autoDuplex||'UNKNOWN'),cap.autoDuplex==='SUPPORTED'))}<form class="stack" data-printer-settings="${idx}">
     <input type="hidden" name="index" value="${idx}"><input type="hidden" name="expectedVersion" value="${p.version||1}">
-    <div class="two">${field('Post-job delay (0–120 sec)','postJobDelaySeconds',p.postJobDelaySeconds??0,'type="number" min="0" max="120" required')}${field('Speed (PPM)','speedPpm',p.speedPpm??20,'type="number" min="1" max="250"')}</div>
+    <div class="two">${field('Post-job delay (0–60 sec)','postJobDelaySeconds',p.postJobDelaySeconds??10,'type="number" min="0" max="60" required')}${field('Speed (PPM)','speedPpm',p.speedPpm??20,'type="number" min="1" max="250"')}</div>
     <label class="check"><input type="checkbox" name="allowDuplex" ${p.allowDuplex!==false&&!unsupDuplex?'checked':''} ${unsupDuplex?'disabled':''}><span>Allow automatic double-sided printing ${unsupDuplex?'(UNSUPPORTED by hardware)':''}</span></label>
     <button type="submit" class="outline">Save Printer #${idx+1} Capabilities</button>
    </form></div>`
@@ -3690,7 +3810,8 @@ function renderMerchant(){
  }
  if(tab==='Settings'){
   const ss=data.shopSettings||{automationMode:'AUTO',acceptingOrders:true,notificationSoundEnabled:true,notificationBrowserEnabled:false,version:1}
-  dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+
+  const hasGeoPin=Number.isFinite(Number(s.lat))&&Number.isFinite(Number(s.lon))&&s.lat!==null&&s.lon!==null
+  dash.innerHTML+=box('Shop details & map pin',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+'<div class="two">'+field('Latitude (-85..85)','lat',s.lat??'','type="number" step="any" min="-85" max="85"')+field('Longitude (-180..180)','lon',s.lon??'','type="number" step="any" min="-180" max="180"')+'</div>'+field('Paste map URL or "lat, lon"','mapPaste','','placeholder="https://www.openstreetmap.org/?mlat=23.07&mlon=72.51"')+`<div class="actions">${btn('coords','Use current location','outline')}${btn('parseMapPin','Extract coordinates','outline')}${btn('clearPin','Clear pin','outline')}${hasGeoPin?`<a class="outline" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=${Number(s.lat)}&amp;mlon=${Number(s.lon)}#map=17/${Number(s.lat)}/${Number(s.lon)}">Preview public location</a>`:''}</div><small id="pinCoordHint">Optional: coordinates are public when saved; clearing removes map pin while keeping address &amp; QR stable.</small>`+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+
   box('Order automation & notification alerts',form('shopSettingsForm',`<input type="hidden" name="expectedVersion" value="${ss.version||1}">
    <label>Order approval mode${select('automationMode',['AUTO','MANUAL'],ss.automationMode||'AUTO')}</label>
    <small>AUTO sends paid orders straight to queue. MANUAL holds orders as PendingReview for 10 min without charging until you approve.</small>
@@ -3702,12 +3823,13 @@ function renderMerchant(){
  }
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
  if(tab==='WhatsApp')dash.innerHTML+=whatsappPanel(s)
+ if(tab==='Products'&&typeof productsPanel==='function')dash.innerHTML+=productsPanel(s)
 }
 function device(p){return printerCard(p)}
 function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
 function render(){
  if(window.inkPreview&&data){if(location.pathname.startsWith('/merchant'))data.shop=window.inkPreview.shop;else delete data.shop}
- journeyCleanup?.();journeyCleanup=null
+ journeyCleanup?.();journeyCleanup=null;disposeMap()
  path=location.pathname
  shell()
  const [_,route,id,subId]=path.split('/')
@@ -3820,6 +3942,67 @@ async function action(a){
   else toast('Permission: '+p)
   return
  }
+ if(key==='merchAdd'){
+  const prod=shopCatalogCache?.products?.find(p=>p.id===i);if(!prod||prod.availableQty<1)return toast(tr('Sold out'))
+  selectedMerch[i]={product:prod,qty:1};deal=null
+  if($('#merchSliderWrap'))$('#merchSliderWrap').outerHTML=merchSliderHtml()
+  if($('#quote'))quote()
+  toast('Added '+prod.name);return
+ }
+ if(key==='merchQty'){
+  const prod=shopCatalogCache?.products?.find(p=>p.id===i)
+  const cur=selectedMerch[i]?.qty||0,next=cur+Number(j)
+  if(next<=0)delete selectedMerch[i]
+  else if(prod)selectedMerch[i]={product:prod,qty:Math.min(prod.maxPerOrder||20,next)}
+  deal=null
+  if($('#merchSliderWrap'))$('#merchSliderWrap').outerHTML=merchSliderHtml()
+  if($('#quote'))quote()
+  return
+ }
+ if(key==='merchScroll'){const trk=$('.merchTrack');if(trk)trk.scrollBy({left:Number(i)*220,behavior:'smooth'});return}
+ if(key==='prodFilter'){prodFilter=i;return merchant()}
+ if(key==='toggleMerchSuggest'&&data.shop){
+  const cur=data.shopProducts?.config?.suggestionsEnabled!==false
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/merchandise-settings','PATCH',{suggestionsEnabled:!cur})
+  await sync();return merchant()
+ }
+ if(key==='toggleProdStatus'&&data.shop){
+  const [,,st,rev]=a.split(':')
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/products/'+encodeURIComponent(i),'PATCH',{status:st,expectedRevision:Number(rev)})
+  await sync();merchant();return toast('Updated product status')
+ }
+ if(key==='archiveProd'&&data.shop){
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/products/'+encodeURIComponent(i),'PATCH',{status:'Archived',expectedRevision:Number(j)})
+  await sync();merchant();return toast('Product archived')
+ }
+ if(key==='moveProdRank'&&data.shop){
+  const list=(data.shopProducts?.products||[]).filter(p=>p.status==='Published').map(p=>p.id)
+  const idx=list.indexOf(i);if(idx>0){[list[idx-1],list[idx]]=[list[idx],list[idx-1]]}
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/products/order','PUT',{orderedIds:list})
+  await sync();return merchant()
+ }
+ if(key==='stockAdj'&&data.shop){
+  const [,,dStr,ver]=a.split(':'),delta=Number(dStr)>0?5:-1
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/products/'+encodeURIComponent(i)+'/stock-adjustments','POST',{delta,reason:delta>0?'Restock':'Counter sale',expectedVersion:Number(ver)})
+  await sync();merchant();return toast('Stock adjusted')
+ }
+ if(key==='confirmBundle'){
+  const [,,bid,ver]=a.split(':')
+  await v1Send('/v1/shops/'+encodeURIComponent(i)+'/bundles/'+encodeURIComponent(bid)+'/confirm','POST',{expectedVersion:Number(ver)})
+  await sync();merchant();return toast('Bundle marked sorted')
+ }
+ if(key==='assignBin'){
+  const binId=typeof prompt==='function'?prompt('Enter pickup bin/shelf label (e.g. Shelf B2):','Bin 1'):'Bin 1'
+  if(!binId)return
+  await v1Send('/v1/shops/'+encodeURIComponent(i)+'/bundles/'+encodeURIComponent(j)+'/assign-bin','POST',{binId})
+  await sync();merchant();return toast('Assigned bin '+binId)
+ }
+ if(key==='packLine'){
+  const [,,oid,lid,act,ver]=a.split(':')
+  const reason=act==='REPORT_SHORTAGE'&&typeof prompt==='function'?prompt('Reason for shortage:','Out of stock')||'Out of stock':''
+  await v1Send('/v1/shops/'+encodeURIComponent(i)+'/orders/'+encodeURIComponent(oid)+'/items/'+encodeURIComponent(lid)+'/packing','PATCH',{action:act,reason,expectedVersion:Number(ver)})
+  await sync();merchant();return toast('Packing status updated')
+ }
  if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
  if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
  if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
@@ -3897,12 +4080,22 @@ async function action(a){
  if(key==='toggleCoupon'){await api('toggleCoupon',{code:i});await sync();merchant();return}
  if(key==='addTier')return $('#tiers').insertAdjacentHTML('beforeend',tier())
  if(key==='view'){mapView=i==='1';return refreshShops()}
- if(['focus','zoom','fit','pin'].includes(key))return positionMap(key,i)
+ if(['focus','zoom','fit','pin','retryMap'].includes(key))return positionMap(key,i)
  if(key==='plan')return choosePlan(i)
  if(key==='cycle'){cycle=i;return render()}
  if(key==='slots'){extras=Math.max(1,extras+Number(i));$('#slots').textContent=extras;$('#cost').innerHTML=cost();return}
  if(key==='period'){period=+i;return merchant()}
- if(key==='coords')return navigator.geolocation.getCurrentPosition(p=>{document.querySelector('[name=lat]').value=p.coords.latitude.toFixed(6);document.querySelector('[name=lon]').value=p.coords.longitude.toFixed(6)},()=>toast('Location unavailable. Enter coordinates manually.'))
+ if(key==='clearPin'){const la=document.querySelector('[name=lat]'),lo=document.querySelector('[name=lon]');if(la)la.value='';if(lo)lo.value='';toast('Pin cleared — click Save changes to apply');return}
+ if(key==='parseMapPin'){
+  const raw=String(document.querySelector('[name=mapPaste]')?.value||'').trim()
+  const m=raw.match(/mlat=([-+]?\d+(?:\.\d+)?).*?mlon=([-+]?\d+(?:\.\d+)?)/i)||raw.match(/@([-+]?\d+(?:\.\d+)?),([-+]?\d+(?:\.\d+)?)/)||raw.match(/([-+]?\d{1,2}\.\d+)\s*[,\s]\s*([-+]?\d{1,3}\.\d+)/)
+  if(!m)return toast('Paste a valid OpenStreetMap/Google URL or "lat, lon" pair.')
+  const lat=Number(m[1]),lon=Number(m[2])
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)return toast('Coordinates out of valid range.')
+  document.querySelector('[name=lat]').value=lat.toFixed(6);document.querySelector('[name=lon]').value=lon.toFixed(6)
+  toast('Extracted '+lat.toFixed(5)+', '+lon.toFixed(5)+' — review & Save changes');return
+ }
+ if(key==='coords')return navigator.geolocation.getCurrentPosition(p=>{document.querySelector('[name=lat]').value=p.coords.latitude.toFixed(6);document.querySelector('[name=lon]').value=p.coords.longitude.toFixed(6);const h=$('#pinCoordHint');if(h)h.textContent='Location captured (~'+Math.round(p.coords.accuracy||0)+'m accuracy). Confirm pin at your shop & Save changes.'},()=>toast('Location unavailable. Enter coordinates manually.'))
  if(key==='close'){if($('#qrVideo'))stopCamQr();return dialog.close()}
  if(key==='login')return data.phone||data.shop?modal('Account','<div class="stack"><p>'+esc(data.phone||'')+' '+esc(data.shop?.owner||'')+'</p>'+(data.shop?btn('switch','My shop'):'')+(data.phone?btn('customer','Edit guest details'):'')+btn('logout','Sign out & forget','dark')+'</div>'):login()
  if(key==='switch'){dialog.close();return go('/merchant')}
@@ -4018,6 +4211,15 @@ async function submit(f){
   await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/printers/'+idx+'/settings','PATCH',{postJobDelaySeconds:Number(b.postJobDelaySeconds||0),speedPpm:Number(b.speedPpm||20),allowDuplex:!!b.allowDuplex,expectedVersion:Number(b.expectedVersion||1)})
   await sync();merchant();toast('Printer #'+(idx+1)+' capabilities saved');return
  }
+ if(key==='createProductForm'&&data.shop){
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/products','POST',{
+   name:b.name,category:b.category,unitLabel:b.unitLabel,description:b.description,
+   pricePaise:Math.round(Number(b.priceRupees||0)*100),
+   costPaise:b.costRupees?Math.round(Number(b.costRupees)*100):null,
+   stock:Number(b.stock||0),imageAssetId:b.imageAssetId||'',publish:!!b.publish
+  })
+  prodMediaDraft=null;await sync();merchant();toast('Product saved');return
+ }
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
  if(key==='partner'){await api(key,{...b,termsAccepted:!!b.termsAccepted});main.innerHTML=box('Application saved','<p>Saved locally for admin review. Once approved by Super Admin, sign in at the Partner Portal.</p><div class="actions">'+link('/partner','Open Partner Portal','dark')+link('/','Find shops','outline')+'</div>');scrollTo(0,0);return}
  ownerFields(key,b,f)
@@ -4113,6 +4315,13 @@ document.oninput=({target:t})=>{
 }
 document.onchange=e=>{
  if(e.target.dataset.layoutAck!==undefined){groups[e.target.dataset.layoutAck].layoutAck=e.target.checked;return}
+ if(e.target.dataset.markConsent!==undefined){markConsent=!!e.target.checked;return}
+ if(e.target.dataset.prodMedia&&e.target.files?.[0]&&data.shop){
+  const f=e.target.files[0];if(f.size>2*1024*1024)return toast('Product image must be 2 MB or less.')
+  const fr=new FileReader()
+  fr.onload=async()=>{try{prodMediaDraft=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/product-media','POST',{mime:f.type,contentBase64:String(fr.result||'').split(',')[1]||''});const inp=$('[name=imageAssetId]');if(inp)inp.value=prodMediaDraft.imageAssetId;toast('Product photo uploaded')}catch(err){toast(err.message)}}
+  fr.readAsDataURL(f);return
+ }
  if(e.target.dataset.layout){delete e.target.dataset.edited;return drawGroups()}
  if(e.target.matches('#devices input[type=checkbox]')){
  const parent=e.target.closest('.device')

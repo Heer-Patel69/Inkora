@@ -29,7 +29,7 @@ function workbench(s,live,sales,list,today,sum){
  ${btn('tab:11',icon('QrCode')+' Shop QR code','outline')}</section></div>
  <section class="panel stack"><div class="row workHead"><h3>Print queue</h3><div class="toggle">${['All','Queued','Printing','Ready'].map(t=>btn('queueView:'+t,tr(t),queueFilter===t?'activeView':'')).join('')}</div></div>
  ${selectedJobs.length?orderList(selectedJobs,true):'<div class="quiet">'+icon('Package',28)+'<strong>'+tr('No pending orders')+'</strong><p>'+tr('New online orders will appear here.')+'</p></div>'}</section>
- <div class="row">${btn('tab:5',tr(s.plan)+' · '+tr('Subscription'))}${btn('tab:13','Profit report')}</div>`
+ <div class="row">${btn('tab:5',tr(s.plan)+' · '+tr('Subscription'))}${btn('tab:18',tr('Stationery'))}${btn('tab:13','Profit report')}</div>`
 }
 function motionLayout(){
  if(typeof IntersectionObserver==='undefined')return

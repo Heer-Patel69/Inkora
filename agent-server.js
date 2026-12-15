@@ -1,5 +1,5 @@
 const crypto=require('node:crypto')
-const {computeGroupManifest,composeGroupPdf}=require('./print-layout')
+const {computeGroupManifest,composeGroupPdf,composeGroupPdfWithMeta,formatBundleRef}=require('./print-layout')
 const hash=t=>crypto.createHash('sha256').update(String(t)).digest('hex')
 const token=()=>crypto.randomBytes(32).toString('hex')
 const assert=(v,msg='Agent access denied',status=403)=>{if(!v)throw Object.assign(Error(msg),{status})}
@@ -111,7 +111,7 @@ function dispatch(state,key,b,action,finish,compatible){
  const ticket=token()
  state.claims[ticket]={key:ticket,device:w.device,id:o.id,index,shop:s.id,printer,stage:'Preparing',until:now+120000,physical:w.physical}
  g.printer=printer;s.printers[printer].job=o.id;o.status='Printing'
- return {...meta,ticket,id:o.id,printer,copies:manifest.driverCopies,duplex:!!g.duplex,landscape:g.orientation==='Landscape',colour:manifest.sideColors,layoutVersion:2,driverNup:1,counts:{sourcePages:manifest.sourcePages,placements:manifest.placements,printedSides:manifest.printedSides,plannedSheets:manifest.physicalSheetsPlanned}}
+ return {...meta,ticket,id:o.id,displayNumber:o.displayNumber||'',groupRef:g.groupRef||formatBundleRef(o.displayNumber,index,o.groups.length),printer,copies:manifest.driverCopies,duplex:!!g.duplex,landscape:g.orientation==='Landscape',colour:manifest.sideColors,layoutVersion:2,driverNup:1,smartMark:{enabled:!g.cleanPrint&&!!o.markConsent,groupRef:g.groupRef||''},counts:{sourcePages:manifest.sourcePages,placements:manifest.placements,printedSides:manifest.printedSides,plannedSheets:manifest.physicalSheetsPlanned}}
  }
  }
  return meta
@@ -134,10 +134,15 @@ function dispatch(state,key,b,action,finish,compatible){
  }else assert(false,'Unknown action',404)
  return {}
 }
-async function documentFor(state,key,ticket,read){
+async function documentFor(state,key,ticket,read,db=null){
  const c=access(state,key,ticket)
  assert(c.stage==='Preparing')
- const g=state.orders.find(o=>o.id===c.id).groups[c.index]
- return composeGroupPdf(read,g)
+ const o=state.orders.find(x=>x.id===c.id),g=o.groups[c.index]
+ const sortRow=db?db.prepare('SELECT smartmark_enabled FROM shop_sorting_settings WHERE shop_id=?').get(o.shop):null
+ const enabled=sortRow?!!sortRow.smartmark_enabled:true
+ const groupRef=g.groupRef||formatBundleRef(o.displayNumber,c.index,o.groups.length)
+ const res=await composeGroupPdfWithMeta(read,g,null,{enabled,consent:!!o.markConsent,groupRef})
+ if(db){try{db.prepare('UPDATE order_bundles SET mark_status=?,mark_reason=? WHERE shop_id=? AND order_id=? AND group_index=?').run(res.markStatus,res.markReason||'',o.shop,o.id,c.index)}catch{}}
+ return res.buffer
 }
 module.exports={devices,pair,online,worker,extend,dispatch,expire,status,access,auth,documentFor}

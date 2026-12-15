@@ -115,7 +115,21 @@ Offline|ઑફલાઇન|ऑफ़लाइन
 Key (Black)|કી (બ્લૅક)|की (ब्लैक)
 Start 30-day free trial|30-દિવસીય મફત ટ્રાયલ શરૂ કરો|30-दिवसीय मुफ़्त ट्रायल शुरू करें
 WhatsApp allowance|WhatsApp સંદેશ મર્યાદા|WhatsApp संदेश सीमा
-Merchant KYC|વેપારી KYC|व्यापारी KYC`.split('\n')){
+Merchant KYC|વેપારી KYC|व्यापारी KYC
+Loading map…|નકશો લોડ થઈ રહ્યો છે…|मैप लोड हो रहा है…
+Map unavailable. Browse shops by address.|નકશો ઉપલબ્ધ નથી. સરનામાથી દુકાન શોધો.|मैप उपलब्ध नहीं है। पते से दुकान खोजें।
+Map partially unavailable|નકશાનો કેટલોક ભાગ ઉપલબ્ધ નથી|मैप आंशिक रूप से उपलब्ध नहीं है
+Retry map|નકશો ફરી ખોલો|मैप फिर से खोलें
+Confirm shop location|દુકાનનું લોકેશન ખાતરી કરો|दुकान की लोकेशन की पुष्टि करें
+Open directions|રસ્તો જુઓ|रास्ता देखें
+Clean print (no order mark)|ઓર્ડર નિશાન વગર પ્રિન્ટ|बिना ऑर्डर निशान के प्रिंट
+Confirm sorted|દસ્તાવેજો અલગ રાખ્યાની પુષ્ટિ કરો|दस्तावेज़ अलग रखने की पुष्टि करें
+Need anything with your prints?|પ્રિન્ટ સાથે કંઈ બીજું જોઈએ છે?|प्रिंट के साथ कुछ और चाहिए?
+Pick up stationery with your order.|તમારા ઓર્ડર સાથે સ્ટેશનરી પણ લઈ જાઓ.|अपने ऑर्डर के साथ स्टेशनरी भी ले जाएँ।
+Add|ઉમેરો|जोड़ें
+Sold out|સ્ટોક ખલાસ|स्टॉक खत्म
+Stationery|સ્ટેશનરી|स्टेशनरी
+Items being packed|સામાન તૈયાર થઈ રહ્યો છે|सामान तैयार किया जा रहा है`.split('\n')){
  const [key,...translations]=line.split('|')
  dictionary.set(key,translations)
 }

@@ -3,6 +3,7 @@ const commerce = require('./commerce')
 const { withTx, recordAudit, emitEvent } = require('./migrations')
 const { layoutHash, computeGroupManifest } = require('./print-layout')
 const ownerService = require('./owner-service')
+const catalogService = require('./catalog-service')
 
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
@@ -135,16 +136,20 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
   check(payload?.policyAccepted !== false, 'Confirm pickup and temporary file policies before continuing.')
 
   const groups = quoteFn(m, payload.groups, sid)
-  const breakdown = commerce.price(m, groups, state.orders, user.phone || 'guest', payload.coupon, t, { includeMerchantFee: true })
+  const merch = catalogService.validateAndPriceMerchandiseItems(db, m.id, payload.items || [])
+  const breakdown = commerce.price(m, groups, state.orders, user.phone || 'guest', payload.coupon, t, { includeMerchantFee: true, merchandiseSubtotalPaise: merch.merchandiseSubtotalPaise })
   const quoteId = 'oqt_' + crypto.randomBytes(10).toString('hex')
   const expiresAt = t + 10 * 60000
   const rateVersion = m.rateVersion || 1
   const snapshot = {
     shopId: m.id,
     rateVersion,
+    catalogRevision: merch.catalogRevision,
+    markConsent: !!(payload?.markConsent || payload?.smartMarkConsent),
     pickupMinutes: payload.pickupMinutes ?? 0,
     instructions: String(payload.instructions ?? '').trim().slice(0, 200),
-    groups: groups.map(({ cost, ...g }) => g)
+    groups: groups.map(({ cost, ...g }) => g),
+    items: merch.items
   }
   check([0, 30, 60, 120].includes(snapshot.pickupMinutes), 'Invalid pickup preference.')
 
@@ -178,6 +183,8 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
     physicalSheets,
     colorSides,
     bwSides,
+    items: merch.items,
+    catalogRevision: merch.catalogRevision,
     billingUnit: m.billingUnit || 'LOGICAL_PLACEMENT',
     layoutVersion: 2,
     layoutHash: lHash,
@@ -202,7 +209,8 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   const snap = JSON.parse(q.payload_json)
   // Re-validate assets & groups from server quote engine (never trust client tampered price/size)
   const groups = quoteFn(m, snap.groups, sid)
-  const breakdown = commerce.price(m, groups, state.orders, user.phone, payload.coupon || '', t, { includeMerchantFee: true })
+  const merch = catalogService.validateAndPriceMerchandiseItems(db, m.id, snap.items || [])
+  const breakdown = commerce.price(m, groups, state.orders, user.phone, payload.coupon || '', t, { includeMerchantFee: true, merchandiseSubtotalPaise: merch.merchandiseSubtotalPaise })
   check(breakdown.amount === q.amount_paise, 'Quote total changed; refresh summary.', 409)
 
   let delay = loadFn(m.id) + (m.wait || 1) * 60000
@@ -223,8 +231,12 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   const modeSnapshot = setRow?.automation_mode === 'MANUAL' || m.automationMode === 'MANUAL' ? 'MANUAL' : 'AUTO'
   const initialStatus = modeSnapshot === 'MANUAL' ? 'PendingReview' : 'Reserved'
 
+  const displayNumber = ownerService.allocateDisplayNumber(db, m.id, () => t)
+  const markConsent = payload?.markConsent !== undefined ? !!payload.markConsent : !!snap.markConsent
   const order = {
     id: orderId,
+    displayNumber,
+    markConsent,
     sid,
     source,
     layoutHash: lHash,
@@ -237,6 +249,7 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
     rateVersion: q.rate_version,
     modeSnapshot,
     groups,
+    items: merch.items,
     pickupMinutes: snap.pickupMinutes,
     instructions: snap.instructions,
     ...breakdown,
@@ -246,6 +259,9 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
     revision: 1,
     status: initialStatus
   }
+  const merchLines = catalogService.reserveItemsForOrder(db, m.id, orderId, String(payload?.idempotencyKey || orderId), merch.items, order.expires, () => t)
+  order.items = merchLines
+  ownerService.createOrderBundles(db, order, () => t)
   state.orders.push(order)
   emitEvent(db, {
     aggregateType: 'order',
@@ -292,11 +308,15 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
 
   return {
     id: order.id,
+    displayNumber: order.displayNumber,
     source: order.source,
     layoutHash: order.layoutHash,
     trackToken,
     status: order.status,
     amount: order.amount,
+    printSubtotal: order.printSubtotal ?? order.subtotal,
+    merchandiseSubtotal: order.merchandiseSubtotal || 0,
+    items: order.items || [],
     expires: order.expires,
     groups: groups.map(({ cost, ...g }) => g)
   }
@@ -364,6 +384,15 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
     o.status = 'Queued'
     o.revision = (o.revision || 1) + 1
     o.code = String(crypto.randomInt(1000, 10000))
+    catalogService.confirmPaidAllocation(db, o.shop, o.id, () => t)
+    if (db.prepare('SELECT COUNT(*) AS c FROM order_charge_lines WHERE order_id=?').get(o.id).c === 0) {
+      db.prepare('INSERT INTO order_charge_lines(id,order_id,kind,label,amount_paise,refunded_paise,created_at) VALUES(?,?,?,?,?,?,?)')
+        .run('chg_' + o.id + '_prt', o.id, 'print', 'Print service', o.printSubtotal ?? o.subtotal ?? o.amount, 0, t)
+      if ((o.merchandiseSubtotal || 0) > 0) {
+        db.prepare('INSERT INTO order_charge_lines(id,order_id,kind,label,amount_paise,refunded_paise,created_at) VALUES(?,?,?,?,?,?,?)')
+          .run('chg_' + o.id + '_mrc', o.id, 'merchandise', 'Stationery items', o.merchandiseSubtotal, 0, t)
+      }
+    }
     o.trackToken ||= 'trk_' + crypto.randomBytes(24).toString('hex')
     o.merchantFeePaise = merchantFeePaise
     o.merchantPayablePaise = merchantPayablePaise
@@ -421,6 +450,9 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
         paymentState: payload?.testCapture ? 'CAPTURED_TEST' : 'CAPTURED',
         groupState: 'QUEUED',
         ...nTotals,
+        merchandiseCount: (o.items || []).reduce((n, l) => n + Number(l.quantity || 0), 0),
+        merchandiseSubtotalPaise: o.merchandiseSubtotal || 0,
+        displayNumber: o.displayNumber || '',
         amountPaise: o.amount,
         test: !!payload?.testCapture
       },

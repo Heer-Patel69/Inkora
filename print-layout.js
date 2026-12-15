@@ -1,5 +1,5 @@
 const crypto = require('node:crypto')
-const { PDFDocument, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = require('pdf-lib')
+const { PDFDocument, StandardFonts, rgb, degrees, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = require('pdf-lib')
 const sharp = require('sharp')
 
 const VALID_ALIGNS = ['center', 'top', 'bottom', 'left', 'right', 'tl', 'tr', 'bl', 'br']
@@ -185,9 +185,28 @@ async function drawPlacement(doc, sheet, slot, asset, pageNum, spec) {
   sheet.pushOperators(popGraphicsState())
 }
 
+function groupOrdinalSuffix(idx) {
+  let n = Number(idx || 0) + 1
+  let s = ''
+  while (n > 0) {
+    const r = (n - 1) % 26
+    s = String.fromCharCode(65 + r) + s
+    n = Math.floor((n - 1) / 26)
+  }
+  return s
+}
+
+function formatBundleRef(displayNumber, idx, totalGroups = 1) {
+  const dn = String(displayNumber || '0000')
+  return Number(totalGroups) <= 1 ? dn : `${dn}-${groupOrdinalSuffix(idx)}`
+}
+
 // One canonical print-ready sheet artifact across all files in a group. Spooler/driver scaling disabled on physical agent.
-async function composeGroupPdf(readFileFn, group, layoutOverride = null) {
+async function composeGroupPdfWithMeta(readFileFn, group, layoutOverride = null, markOpts = null) {
   const merged = layoutOverride ? { ...group, layout: layoutOverride } : group
+  if (merged?.coverSheet || merged?.identificationSheet || markOpts?.identificationSheet) {
+    throw Object.assign(Error('Identification cover sheets are disabled; zero extra paper sheets are allowed.'), { status: 400 })
+  }
   const manifest = computeGroupManifest(merged)
   const spec = manifest.spec
   const landscape = merged.orientation === 'Landscape'
@@ -206,10 +225,12 @@ async function composeGroupPdf(readFileFn, group, layoutOverride = null) {
       : { pdf: null, photo: await doc.embedPng(await sharp(buf, { limitInputPixels: 40000000 }).rotate().png().toBuffer()) })
   }
 
+  const contentPages = []
   const copyLoops = manifest.materializeCopies ? manifest.copies : 1
   for (let cIdx = 0; cIdx < copyLoops; cIdx++) {
     for (let start = 0; start < manifest.placementsPerCopy.length; start += spec.nup) {
       const sheet = doc.addPage([W, H])
+      contentPages.push(sheet)
       for (let sIdx = 0; sIdx < spec.nup && start + sIdx < manifest.placementsPerCopy.length; sIdx++) {
         const ref = manifest.placementsPerCopy[start + sIdx]
         await drawPlacement(doc, sheet, slots[sIdx], assetCache.get(ref.fileId), ref.page, spec)
@@ -220,7 +241,60 @@ async function composeGroupPdf(readFileFn, group, layoutOverride = null) {
       doc.addPage([W, H])
     }
   }
-  return Buffer.from(await doc.save())
+
+  let markStatus = 'SKIPPED_CLEAN'
+  let markReason = 'CLEAN_DEFAULT'
+  const targetSideIndices = []
+  const wantMark = !!(markOpts && markOpts.enabled && markOpts.consent && markOpts.groupRef && !merged.cleanPrint)
+  if (!wantMark) {
+    if (markOpts?.enabled === false) markStatus = 'SKIPPED_POLICY'
+    else if (merged.cleanPrint || markOpts?.consent === false) markStatus = 'SKIPPED_CLEAN'
+  } else {
+    // Check bottom-right safe empty printable margin (must leave >=4mm margin and non-fill content)
+    const minSafePts = 4 * mm
+    if (m < minSafePts || spec.fit === 'Fill' || spec.scale > 105) {
+      markStatus = 'SKIPPED_NO_SAFE_MARGIN'
+      markReason = 'NO_SAFE_MARGIN'
+    } else if (contentPages.length > 0) {
+      const font = await doc.embedFont(StandardFonts.Helvetica)
+      const targets = contentPages.length === 1
+        ? [[0, `S-${markOpts.groupRef}`]]
+        : [[0, `F-${markOpts.groupRef}`], [contentPages.length - 1, `L-${markOpts.groupRef}`]]
+      const gray = rgb(0.502, 0.502, 0.502) // #808080 neutral grayscale
+      for (const [idx, label] of targets) {
+        const pg = contentPages[idx]
+        const tw = font.widthOfTextAtSize(label, 7)
+        const tx = Math.max(8, W - tw - 8)
+        const ty = 6
+        if (m < 11 || ty + 8 > m) {
+          markStatus = 'SKIPPED_NO_SAFE_MARGIN'
+          markReason = 'NO_SAFE_MARGIN'
+          targetSideIndices.length = 0
+          break
+        }
+        pg.drawText(label, { x: tx, y: ty, size: 7, font, color: gray, opacity: 0.6 })
+        targetSideIndices.push(idx)
+      }
+      if (targetSideIndices.length) {
+        markStatus = 'APPLIED'
+        markReason = ''
+      }
+    }
+  }
+
+  return {
+    buffer: Buffer.from(await doc.save()),
+    markStatus,
+    markReason,
+    targetSideIndices,
+    expectedSides: manifest.printedSides,
+    expectedSheets: manifest.physicalSheetsPlanned
+  }
+}
+
+async function composeGroupPdf(readFileFn, group, layoutOverride = null, markOpts = null) {
+  const res = await composeGroupPdfWithMeta(readFileFn, group, layoutOverride, markOpts)
+  return res.buffer
 }
 
 async function composeA4(buffer, pages, options, landscape = false) {
@@ -233,4 +307,4 @@ async function composeA4(buffer, pages, options, landscape = false) {
   })
 }
 
-module.exports = { layout, layoutHash, computeGroupManifest, composeGroupPdf, composeA4 }
+module.exports = { layout, layoutHash, computeGroupManifest, composeGroupPdf, composeGroupPdfWithMeta, composeA4, groupOrdinalSuffix, formatBundleRef }

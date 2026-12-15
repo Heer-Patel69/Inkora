@@ -1,6 +1,8 @@
-let mapView=false,focusShop='',viewport,resizeMap
-const hasPoint=s=>Number.isFinite(s?.lat)&&Number.isFinite(s?.lon)
-const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&amp;mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">'+icon('Navigation',15)+' OpenStreetMap</a>':''
+let mapView=false,focusShop='',viewport,resizeMap,mapGen=0
+const tileStates=new Map()
+const hasPoint=s=>Number.isFinite(Number(s?.lat))&&Number.isFinite(Number(s?.lon))&&s?.lat!==null&&s?.lon!==null&&(Number(s.lat)!==0||Number(s.lon)!==0)
+const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon)+'">'+icon('Navigation',15)+' '+tr('Open directions')+'</a>':''
+function disposeMap(){mapGen++;resizeMap?.disconnect?.();resizeMap=null;tileStates.clear()}
 function retentionBar(){
  const favIds=savedShops(),lastId=storeGet('inkLastShopId'),pref=savedPrintPref()
  const ready=(data.orders||[]).find(o=>o.status==='Ready'||o.status==='Printing'||o.status==='Queued')
@@ -44,100 +46,124 @@ function distance(s){
 function shopCard(s){
  const d=distance(s),isSaved=savedShops().includes(s.id)
  return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
- <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${d!=null?' · '+Number(d.toFixed(1))+' km':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
+ <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${geo&&d!=null?' · ~'+Number(d.toFixed(1))+' km (approx.)':!hasPoint(s)?' · <small>Location pin not set</small>':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
  <div class="row">${status(s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
  <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
- resizeMap?.disconnect()
+ resizeMap?.disconnect?.()
  const favSet=new Set(savedShops())
  const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(favSet.has(b.id)-favSet.has(a.id))||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
  const points=list.filter(hasPoint)
- if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id
+ if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id||''
  const map=mapView&&points.length
+ const nextKey=points.map(p=>p.id+':'+p.lat+':'+p.lon).join('|')
+ const keepVp=!!(viewport&&viewport.pointsKey===nextKey&&$('#atlas'))
  $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>Demo</small>${query||geo?btn('clear','Clear','plain'):''}</div>
  ${mapView&&!map&&list.length?'<p>Map coordinates unavailable for these shops.</p>':''}
- <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden>Map tiles unavailable. Open a shop in OpenStreetMap.</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>':''}
+ <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden><span>'+tr('Map unavailable. Browse shops by address.')+'</span> '+btn('retryMap',tr('Retry map'),'outline')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>':''}
  <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops',`<p>${query.trim()?'No shops match “'+esc(query.trim())+'”.':'No shops match this filter.'}${filter!=='All shops'?' Active filter: <strong>'+esc(tr(filter))+'</strong>.':''}</p>${btn('clear','Show all shops','dark')}`)}`
- if(map)mountMap(points)
+ if(map)mountMap(points,keepVp,nextKey)
 }
 function projected(s,z){
- const scale=256*2**z,lat=Math.max(-85,Math.min(85,s.lat))*Math.PI/180
- return [(s.lon+180)/360*scale,(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale]
+ const scale=256*2**z,lat=Math.max(-85,Math.min(85,Number(s.lat)))*Math.PI/180
+ return [(Number(s.lon)+180)/360*scale,(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale]
 }
-function mountMap(points){
- const el=$('#atlas')
+function updateMapNotice(visibleKeys){
+ const el=$('#mapnotice');if(!el)return
+ let failCount=0,loadCount=0
+ for(const k of visibleKeys){const st=tileStates.get(k);if(st==='failed')failCount++;else if(st==='loaded')loadCount++}
+ if(!failCount){el.hidden=true;return}
+ const sp=el.querySelector('span')
+ if(sp)sp.textContent=tr(loadCount>0?'Map partially unavailable':'Map unavailable. Browse shops by address.')
+ el.hidden=false
+}
+function mountMap(points,keepVp=false,pointsKey=''){
+ const el=$('#atlas');if(!el)return
+ const gen=++mapGen
+ tileStates.clear()
  let drag
  function fit(){
- let z=16,x,y
- do{
- const coords=points.map(p=>projected(p,z))
- x=coords.map(c=>c[0]);y=coords.map(c=>c[1])
- if(Math.max(...x)-Math.min(...x)<el.clientWidth-130&&Math.max(...y)-Math.min(...y)<el.clientHeight-210)break
- }while(--z>1)
- viewport={points,z,x:(Math.max(...x)+Math.min(...x))/2,y:(Math.max(...y)+Math.min(...y))/2+25,fit}
- paintMap()
+  const ew=Math.max(320,el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
+  let z=points.length===1?15:16,x,y
+  do{
+   const coords=points.map(p=>projected(p,z))
+   x=coords.map(c=>c[0]);y=coords.map(c=>c[1])
+   if(points.length===1||(Math.max(...x)-Math.min(...x)<ew-130&&Math.max(...y)-Math.min(...y)<eh-180))break
+  }while(--z>2)
+  viewport={points,pointsKey,z,x:(Math.max(...x)+Math.min(...x))/2,y:(Math.max(...y)+Math.min(...y))/2+20,fit}
+  paintMap()
  }
  el.onpointerdown=e=>{
- if(e.target.closest('button,a,#mapinfo'))return
- drag=[e.clientX,e.clientY,viewport.x,viewport.y]
- el.setPointerCapture(e.pointerId)
+  if(e.target.closest('button,a,#mapinfo'))return
+  drag=[e.clientX,e.clientY,viewport.x,viewport.y]
+  el.setPointerCapture?.(e.pointerId)
  }
  el.onpointermove=e=>{
- if(!drag)return
- const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
- $('#tiles').style.transform=$('#pins').style.transform='translate('+dx+'px,'+dy+'px)'
+  if(!drag)return
+  const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+  $('#tiles').style.transform=$('#pins').style.transform='translate('+dx+'px,'+dy+'px)'
  }
  el.onpointercancel=el.onpointerup=e=>{
- if(!drag)return
- viewport.x=drag[2]-e.clientX+drag[0];viewport.y=drag[3]-e.clientY+drag[1];drag=null
- $('#tiles').style.transform=$('#pins').style.transform=''
- paintMap()
+  if(!drag)return
+  viewport.x=drag[2]-e.clientX+drag[0];viewport.y=drag[3]-e.clientY+drag[1];drag=null
+  $('#tiles').style.transform=$('#pins').style.transform=''
+  paintMap()
  }
- fit()
- resizeMap=new ResizeObserver(()=>{if(el.isConnected)paintMap()})
- resizeMap.observe(el)
+ if(keepVp&&viewport){viewport.points=points;viewport.fit=fit;paintMap()}
+ else fit()
+ if(typeof ResizeObserver!=='undefined'){
+  resizeMap=new ResizeObserver(()=>{if(el.isConnected&&gen===mapGen)paintMap()})
+  resizeMap.observe(el)
+ }
 }
 function paintMap(){
+ if(!viewport)return
  const {x,y,z,points}=viewport,el=$('#atlas'),tiles=$('#tiles')
- if(!el)return
- const l=x-el.clientWidth/2,t=y-el.clientHeight/2
- const keep=new Set()
- for(let i=Math.floor(l/256);i<(l+el.clientWidth)/256;i++)for(let j=Math.floor(t/256);j<(t+el.clientHeight)/256;j++){
- if(i<0||j<0||Math.max(i,j)>=2**z)continue
- const key='tile-'+z+'-'+i+'-'+j
- let img=document.getElementById(key)
- if(!img){
- img=new Image(256,256);img.alt='';img.id=key;img.draggable=false
- img.onerror=()=>{img.hidden=true;if(img.isConnected)$('#mapnotice').hidden=false}
- img.onload=()=>{if(img.isConnected)$('#mapnotice').hidden=true}
- img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
- tiles.append(img)
- }
- img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
+ if(!el||!tiles)return
+ const ew=Math.max(320,el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
+ const l=x-ew/2,t=y-eh/2,gen=mapGen
+ const keep=new Set(),visibleKeys=[]
+ for(let i=Math.floor(l/256);i<(l+ew)/256;i++)for(let j=Math.floor(t/256);j<(t+eh)/256;j++){
+  if(i<0||j<0||Math.max(i,j)>=2**z)continue
+  const key='tile-'+z+'-'+i+'-'+j
+  visibleKeys.push(key)
+  let img=document.getElementById(key)
+  if(!img){
+   tileStates.set(key,'loading')
+   img=new Image(256,256);img.alt='';img.id=key;img.draggable=false;img.referrerPolicy='strict-origin-when-cross-origin'
+   img.onerror=()=>{if(gen!==mapGen)return;tileStates.set(key,'failed');img.hidden=true;updateMapNotice(visibleKeys)}
+   img.onload=()=>{if(gen!==mapGen)return;tileStates.set(key,'loaded');img.hidden=false;updateMapNotice(visibleKeys)}
+   img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
+   tiles.append(img)
+  }
+  img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
  }
  for(const img of [...tiles.children])if(!keep.has(img))img.remove()
+ updateMapNotice(visibleKeys)
  $('#pins').innerHTML=points.map(s=>{
- const [px,py]=projected(s,z)
- const compact=points.some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
- return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
+  const [px,py]=projected(s,z)
+  const compact=points.some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
+  return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
  }).join('')
- const s=shop(focusShop)
- $('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
+ const s=shop(focusShop)||points[0]
+ if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
 }
 function positionMap(key,i){
+ if(!viewport)return
+ if(key==='retryMap'){for(const el of [...($('#tiles')?.children||[])])el.remove();tileStates.clear();return paintMap()}
  if(key==='fit')return viewport.fit()
  if(key==='zoom'){
- const z=Math.min(18,Math.max(2,viewport.z+Number(i)))
- viewport.x*=2**(z-viewport.z);viewport.y*=2**(z-viewport.z);viewport.z=z
+  const z=Math.min(18,Math.max(2,viewport.z+Number(i)))
+  viewport.x*=2**(z-viewport.z);viewport.y*=2**(z-viewport.z);viewport.z=z
  }else{
- focusShop=i
- const s=shop(i)
- ;[viewport.x,viewport.y]=projected(s,viewport.z)
- $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn').getAttribute('href')==='/shop/'+i))
- if(key==='pin')$('.chosen')?.scrollIntoView({block:'nearest'})
- else $('#atlas').scrollIntoView({block:'nearest'})
+  focusShop=i
+  const s=shop(i)
+  ;[viewport.x,viewport.y]=projected(s,viewport.z)
+  $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn')?.getAttribute('href')==='/shop/'+i))
+  if(key==='pin')$('.chosen')?.scrollIntoView({block:'nearest'})
+  else $('#atlas')?.scrollIntoView({block:'nearest'})
  }
  paintMap()
 }

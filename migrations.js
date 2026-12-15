@@ -1400,6 +1400,177 @@ const MIGRATIONS = [
       addCol('ALTER TABLE agent_telemetry_events ADD COLUMN bw_sides INTEGER NOT NULL DEFAULT 0')
       addCol('ALTER TABLE agent_telemetry_events ADD COLUMN color_sides INTEGER NOT NULL DEFAULT 0')
     }
+  },
+  {
+    version: 14,
+    name: 'v33_smartmark_catalog_stock_reservations_map',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS shop_display_sequences (
+          shop_id TEXT PRIMARY KEY,
+          next_number INTEGER NOT NULL DEFAULT 1 CHECK(next_number>=1),
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS order_bundles (
+          bundle_id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          order_id TEXT NOT NULL,
+          group_index INTEGER NOT NULL,
+          group_ref TEXT NOT NULL,
+          attempt_no INTEGER NOT NULL DEFAULT 1,
+          printer_index INTEGER,
+          expected_sides INTEGER NOT NULL DEFAULT 0,
+          expected_sheets INTEGER NOT NULL DEFAULT 0,
+          observed_sides INTEGER,
+          observed_sheets INTEGER,
+          mark_status TEXT NOT NULL DEFAULT 'SKIPPED_CLEAN',
+          mark_reason TEXT NOT NULL DEFAULT '',
+          sort_status TEXT NOT NULL DEFAULT 'AWAITING_SORT',
+          bin_id TEXT NOT NULL DEFAULT '',
+          version INTEGER NOT NULL DEFAULT 1,
+          confirmed_by TEXT NOT NULL DEFAULT '',
+          confirmed_at INTEGER,
+          created_at INTEGER NOT NULL,
+          UNIQUE(shop_id, group_ref)
+        );
+        CREATE INDEX IF NOT EXISTS idx_ob_order ON order_bundles(shop_id, order_id, group_index);
+
+        CREATE TABLE IF NOT EXISTS shop_sorting_settings (
+          shop_id TEXT PRIMARY KEY,
+          smartmark_enabled INTEGER NOT NULL DEFAULT 1,
+          smartmark_style_version INTEGER NOT NULL DEFAULT 1,
+          sort_confirm_required INTEGER NOT NULL DEFAULT 0,
+          bins_json TEXT NOT NULL DEFAULT '[]',
+          updated_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_merchandise_config (
+          shop_id TEXT PRIMARY KEY,
+          suggestions_enabled INTEGER NOT NULL DEFAULT 1,
+          catalog_revision INTEGER NOT NULL DEFAULT 1,
+          updated_by TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_products (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          sku TEXT NOT NULL DEFAULT '',
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          category TEXT NOT NULL DEFAULT 'other',
+          unit_label TEXT NOT NULL DEFAULT 'per piece',
+          image_asset_id TEXT NOT NULL DEFAULT '',
+          price_paise INTEGER NOT NULL CHECK(price_paise>=1),
+          cost_paise INTEGER,
+          status TEXT NOT NULL DEFAULT 'Draft',
+          suggestion_enabled INTEGER NOT NULL DEFAULT 1,
+          display_rank INTEGER NOT NULL DEFAULT 0,
+          product_revision INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          archived_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_sp_shop_status ON shop_products(shop_id, status, display_rank);
+
+        CREATE TABLE IF NOT EXISTS shop_product_stock (
+          shop_id TEXT NOT NULL,
+          product_id TEXT PRIMARY KEY,
+          on_hand INTEGER NOT NULL DEFAULT 0 CHECK(on_hand>=0),
+          reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved>=0),
+          allocated INTEGER NOT NULL DEFAULT 0 CHECK(allocated>=0),
+          version INTEGER NOT NULL DEFAULT 1,
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS stock_movements (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          delta_on_hand INTEGER NOT NULL DEFAULT 0,
+          delta_reserved INTEGER NOT NULL DEFAULT 0,
+          delta_allocated INTEGER NOT NULL DEFAULT 0,
+          ref_type TEXT NOT NULL DEFAULT '',
+          ref_id TEXT NOT NULL DEFAULT '',
+          actor TEXT NOT NULL DEFAULT '',
+          reason TEXT NOT NULL DEFAULT '',
+          idempotency_key TEXT NOT NULL UNIQUE,
+          prior_version INTEGER NOT NULL DEFAULT 1,
+          new_version INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sm_shop_prod ON stock_movements(shop_id, product_id, created_at);
+
+        CREATE TABLE IF NOT EXISTS merchandise_reservations (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          order_id TEXT,
+          checkout_attempt_id TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          quantity INTEGER NOT NULL CHECK(quantity>0),
+          state TEXT NOT NULL DEFAULT 'HELD',
+          expires_at INTEGER NOT NULL,
+          fencing_version INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          released_at INTEGER,
+          converted_at INTEGER,
+          UNIQUE(checkout_attempt_id, product_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mr_exp ON merchandise_reservations(state, expires_at);
+
+        CREATE TABLE IF NOT EXISTS order_merchandise_lines (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          order_id TEXT NOT NULL,
+          product_id TEXT NOT NULL,
+          sku_snapshot TEXT NOT NULL DEFAULT '',
+          name_snapshot TEXT NOT NULL,
+          unit_snapshot TEXT NOT NULL DEFAULT '',
+          unit_price_paise INTEGER NOT NULL,
+          quantity INTEGER NOT NULL CHECK(quantity>0),
+          line_total_paise INTEGER NOT NULL,
+          allocated_qty INTEGER NOT NULL DEFAULT 0,
+          packed_qty INTEGER NOT NULL DEFAULT 0,
+          collected_qty INTEGER NOT NULL DEFAULT 0,
+          refunded_qty INTEGER NOT NULL DEFAULT 0,
+          refunded_paise INTEGER NOT NULL DEFAULT 0,
+          fulfillment_state TEXT NOT NULL DEFAULT 'PENDING_PACK',
+          shortage_reason TEXT NOT NULL DEFAULT '',
+          version INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_oml_order ON order_merchandise_lines(shop_id, order_id);
+
+        CREATE TABLE IF NOT EXISTS order_charge_lines (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          label TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          refunded_paise INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS product_media (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          storage_key TEXT NOT NULL,
+          mime TEXT NOT NULL,
+          width INTEGER NOT NULL DEFAULT 0,
+          height INTEGER NOT NULL DEFAULT 0,
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          sha256 TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'ACTIVE',
+          created_at INTEGER NOT NULL,
+          deleted_at INTEGER
+        );
+      `)
+    }
   }
 ]
 

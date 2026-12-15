@@ -33,3 +33,14 @@
 - Frontend: `src/base.css`, `src/admin.css`, `src/translations.js`, `src/access.js`, `src/discovery.js`, `src/customer.js`, `src/studio.js`, `src/production.js`, `src/workbench.js`, `src/counter.js`, `src/core.js`, built `public/` & `preview/`
 - Windows Agent (C#): `agent/Desktop.cs`, `agent/Agent.cs`, `agent/Bridge.cs`, `agent/Monitor.cs`, `SHA256.txt`
 - Tests & Docs: `tests/prd_v3.js`, `docs/IMPLEMENTATION_LOG.md`
+
+---
+
+## Rev 3.3 Extension (2026-12-16)
+| ID | Description | Status | Verification Scope |
+|---|---|---|---|
+| `MAP-01..MAP-12` | OpenStreetMap repair (`Referrer-Policy: strict-origin-when-cross-origin`, per-tile state tracking preventing one loaded tile from hiding failures, retry/clear viewport preservation, zero-width container fallback, `/v1/public/shops/:slug`, owner pin extractor & coord clear) | **PASS** | `server.js`, `src/discovery.js`, `src/core.js`, `src/translations.js`, `tests/prd_v33.js` |
+| `SM-01..SM-12` | SmartMark (`7pt` `#808080` `60%` opacity on `F`/`L`/`S` content sides only, `NO_SAFE_MARGIN` clean skip, zero extra sheets, identification sheets rejected `400`), transactional 4+ digit display numbers (`0001`..`10000`), group refs (`0001-A`), SmartGap (`0–60s` w/ legacy guard), bundle confirm/bin APIs | **PASS** | `migrations.js` (v14), `print-layout.js`, `owner-service.js`, `agent-server.js`, `customer-service.js`, `server.js`, `tests/prd_v33.js` |
+| `PC-01..PC-07` | Non-blocking checkout Partner Program (`"Know a print shop? Explore the Partner Program."` passive link below payment CTA in AUTO mode; post-payment Partner card after pickup/tracking info; hidden on pending/failed/refunded) | **PASS** | `src/studio.js`, `src/core.js`, `src/admin.css`, `tests/prd_v33.js` |
+| `CAT-01..CAT-19` | Shop-owned 5-SKU stationery catalog (`catalog-service.js`), JPG/PNG/WebP sanitization (`saveProductMedia`, SVG rejected `422`), atomic stock ledger & checkout reservations (`409 INSUFFICIENT_STOCK` & `409 PUBLISHED_LIMIT`), optional storefront slider (`src/products.js`), aggregate Ready guard (`Prints + Packing`), `INKORA_ENV=production` live goods checkout gate | **PASS** | `catalog-service.js`, `commerce.js`, `customer-service.js`, `server.js`, `src/products.js`, `src/core.js`, `tests/prd_v33.js` |
+| `UPG-AUTO` | Windows Agent signed SHA-256 auto-updater (`Updater.cs`, `/v1/agents/update-manifest` v`0.4.2`, `Setup.cs --update`, persistent `Switch / Re-pair` & `Disconnect shop`) | **PASS** | `agent/Updater.cs`, `agent/Desktop.cs`, `agent/Setup.cs`, `server.js`, `tests/prd_v3.js` |

@@ -129,7 +129,7 @@ async function openProof(g,f){
  dialog.addEventListener('close',()=>{URL.revokeObjectURL(proofUrl);proofUrl=null},{once:true})
 }
 function reviewDetails(){
- return box('Print options','<div class="row">'+status('A4')+btn('checkoutStep:options',icon('ChevronLeft')+' Edit settings','outline')+'</div>'+summaryCards({groups}))+box('Collection',orderPreferences())
+ return box('Print options','<div class="row">'+status('A4')+btn('checkoutStep:options',icon('ChevronLeft')+' Edit settings','outline')+'</div>'+summaryCards({groups}))+(typeof merchSliderHtml==='function'?merchSliderHtml():'')+box('Collection',orderPreferences())
 }
 function channelOrders(s,list){
  const offline=s.offline||[],events=data.offlineEvents||[]

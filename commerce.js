@@ -52,24 +52,25 @@ function price(s,groups,orders,phone,input,time,options={}){
  g.amount=(g.pages-g.colour)*r.bw+g.colour*r.color
  g.cost=(g.pages-g.colour)*(s.bwCost||0)+g.colour*(s.colorCost||0)
  }
- const subtotal=groups.reduce((n,g)=>n+g.amount,0),fee=s.fee||0
+ const printSubtotal=groups.reduce((n,g)=>n+g.amount,0),merchandiseSubtotal=Number(options?.merchandiseSubtotalPaise||0),fee=s.fee||0
+ const subtotal=printSubtotal+merchandiseSubtotal
  const coupon=String(input||'').trim().toUpperCase()
  let discount=0
  if(coupon){
  const c=s.coupons?.find(c=>c.code===coupon&&c.enabled)
  valid(c&&(!c.expires||c.expires>time),'Coupon is invalid or expired.')
- valid(c.min<=subtotal,'Order below coupon minimum.')
+ valid(c.min<=printSubtotal,'Order below coupon minimum.')
  const used=orders.filter(o=>o.shop===s.id&&o.coupon===coupon&&!['Refunded','Released'].includes(o.status)&&(o.status!=='Reserved'||o.expires>time))
  valid((!c.limit||used.length<c.limit)&&(!c.per||used.filter(o=>o.phone===phone).length<c.per),'Coupon usage limit reached.')
- discount=Math.min(subtotal,c.max||subtotal,c.type==='Percent'?Math.round(subtotal*c.value/100):c.value)
+ discount=Math.min(printSubtotal,c.max||printSubtotal,c.type==='Percent'?Math.round(printSubtotal*c.value/100):c.value)
  }
  const amount=subtotal+fee-discount
  valid(amount>=1&&Number.isSafeInteger(amount),'Discount must leave a positive payable amount.')
  const isOffline=options?.channel==='offline'||options?.channel==='walkin'
  const merchantFeeBps=isOffline?0:400
- const merchantFeePaise=isOffline?0:Math.round(subtotal*merchantFeeBps/10000)
+ const merchantFeePaise=isOffline?0:Math.round(printSubtotal*merchantFeeBps/10000)
  const merchantPayablePaise=Math.max(0,amount-merchantFeePaise)
- return {subtotal,fee,coupon,discount,amount,...(options?.includeMerchantFee?{merchantFeeBps,merchantFeePaise,merchantPayablePaise,feePolicyVersion:'v1.1-pending',merchantFeePendingApproval:true}:{})}
+ return {subtotal,...(merchandiseSubtotal>0?{printSubtotal,merchandiseSubtotal}:{}),fee,coupon,discount,amount,...(options?.includeMerchantFee?{merchantFeeBps,merchantFeePaise,merchantPayablePaise,feePolicyVersion:'v1.1-pending',merchantFeePendingApproval:true}:{})}
 }
 module.exports={isOpen,shopOptions,modify,price}
 

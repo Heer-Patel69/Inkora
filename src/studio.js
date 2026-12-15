@@ -34,7 +34,7 @@ function closed(s){
  return box('This shop is offline','<p>Choose an online shop or check its opening hours. Your files never move between shops automatically.</p><div class="grid">'+shops.filter(x=>x.online&&x.id!==s.id).sort((x,y)=>(distance(x)??Infinity)-(distance(y)??Infinity)).slice(0,3).map(shopCard).join('')+'</div>'+link('/','Find another shop','dark'))
 }
 function requestBody(){
- return {shop:selected.id,coupon:couponText,pickupMinutes,instructions,groups:groups.map(g=>({...g,files:g.files.map(({id,range,colors})=>({id,range,colors}))}))}
+ return {shop:selected.id,coupon:couponText,pickupMinutes,instructions,markConsent:typeof markConsent!=='undefined'?!!markConsent:false,items:typeof merchRequestItems==='function'?merchRequestItems():[],groups:groups.map(g=>({...g,files:g.files.map(({id,range,colors})=>({id,range,colors}))}))}
 }
 function computeClientManifest(g){
  const l=g.layout||{},arr=l.arrangement==='REPEAT_PAGE'?'REPEAT_PAGE':'ORDER',nup=Math.max(1,Number(l.nup||1)),copies=Math.max(1,Math.min(999,Number(g.copies||1)))
@@ -81,15 +81,19 @@ function quote(){
  }).join('')
  const fee=selected.fee||0
  const discount=deal?.subtotal===total?deal.discount:0
+ const mItems=typeof selectedMerchList==='function'?selectedMerchList():[]
+ const mTotal=mItems.reduce((a,x)=>a+x.pricePaise*x.qty,0)
+ const mRows=mItems.map(x=>row(esc(x.name)+' × '+x.qty,money(x.pricePaise*x.qty))).join('')
  const review=step==='summary'
  const isManual=selected.automationMode==='MANUAL'
  const payBtnLabel=review?(isManual?'Send for shop approval':'Reserve & pay'):'Proceed to pickup'
+ const grandTotal=ok?total+mTotal+fee-discount:mTotal
  $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')} · ${totalSource} src → ${totalPlacements} ${tr('placements')} → ${totalSides} ${tr('sides')} · <b>${physicalSheets}</b> sheet${physicalSheets===1?'':'s'}</p>
  ${isManual?`<div class="saBanner"><strong>Manual approval shop</strong> · Submit for counter review before payment (no charge now).</div>`:''}
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
- ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
- ${review?`${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
- ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(payBtnLabel)+(ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
+ ${bulk?status('Bulk rate applied'):''}${rows}${mRows}${fee?row('Service fee',money(fee)):''}
+ ${review?`<label class="check"><input type="checkbox" ${typeof markConsent!=='undefined'&&markConsent?'checked':''} data-mark-consent="1"><span>Print with small 7pt order reference (e.g. F-0001-A · 0 extra sheets; leave unchecked for ${tr('Clean print (no order mark)')})</span></label>${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?grandTotal:0))}${btn(review?'reserve':'checkoutStep:summary',tr(payBtnLabel)+(ok?' · '+money(grandTotal):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${review&&!isManual?`<div class="partnerPassiveLink"><a href="/partners" target="_blank" rel="noopener noreferrer">${tr('Know a print shop? Explore the Partner Program.')}</a></div>`:''}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
  if(deal){deal=null;couponText='';quote();return}

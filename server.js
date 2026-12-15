@@ -10,6 +10,7 @@ const ownerService=require('./owner-service')
 const customerService=require('./customer-service')
 const partnerService=require('./partner-service')
 const qrWaService=require('./qr-wa-service')
+const catalogService=require('./catalog-service')
 const http=require('node:http'), fs=require('node:fs'), crypto=require('node:crypto')
 const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
@@ -107,6 +108,7 @@ function erase(o){
 function cancel(o,reason,kind='eligible_auto'){
  const wasPaid=!!o.paid&&o.status!=='Refunded'
  o.status=o.status==='Reserved'?'Released':'Refunded';o.reason=reason;delete o.code;erase(o)
+ try{catalogService.releaseOrderStock(db,o.shop,o.id,reason,now)}catch{}
  if(wasPaid&&db.isOpen){
   const t=now(),refId='ref_'+crypto.randomBytes(8).toString('hex')
   db.prepare('INSERT OR IGNORE INTO order_refunds(id,order_id,shop_id,amount_paise,fee_deduction_paise,kind,provider_status,idempotency_key,reason,actor,actor_role,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -118,12 +120,20 @@ function cancel(o,reason,kind='eligible_auto'){
   o.refundedPaise=o.amount
  }
 }
+function markOrderReadyIfEligible(o,t=now()){
+ if(o.groups.every(g=>g.done)){
+  o.printsReadyAt??=t
+  if(catalogService.areOrderItemsReady(db,o.shop,o.id)){
+   o.status='Ready';o.deadline=t+3*day
+  }
+ }
+}
 function finishClaim(c){
  const o=state.orders.find(o=>o.id===c.id),g=o.groups[c.index],p=getShop(c.shop).printers[c.printer]
  check(!g.done&&p.job===o.id)
  g.done=true;delete p.job;delete state.claims[c.key]
  erase({groups:[g]})
- if(o.groups.every(g=>g.done)){o.status='Ready';o.deadline=now()+3*day}
+ markOrderReadyIfEligible(o,now())
 }
 async function readPrint(id){
  const encrypted=await objects.get(id)
@@ -156,7 +166,7 @@ function tick(){
   p.nextEligibleAt=t+delaySec*1000
   try{db.prepare('UPDATE printer_settings SET next_eligible_at=? WHERE shop_id=? AND printer_index=?').run(p.nextEligibleAt,s.id,i)}catch{}
  }
- if(order.groups.every(g=>g.done)){order.status='Ready';order.deadline=t+3*day}
+ markOrderReadyIfEligible(order,t)
  }
  if(p.walkEnd>t||!p.active||p.nextEligibleAt>t)continue
  const pending=jobs.filter(o=>o.groups.some(g=>g.printer==null&&compatible(p,g.colour,g)))
@@ -310,9 +320,9 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
   const canKyc=adminCtx&&adminCtx.permissions.includes('kyc:read')
   const shopAcc=s?db.prepare('SELECT shop_id,email,owner_name,owner_phone,city,state_name,email_verified,mobile_verified,terms_version,terms_accepted_at FROM shop_accounts WHERE shop_id=?').get(s.id):null
   const pubCat=planService.getPublishedCatalog(db,integrations)
-  return {catalog:state.catalog,publishedCatalog:pubCat,legalDisclosures:legalDisclosures(db),agent:s?agent.status(state,s):undefined,agentCounters:s?ownerService.getAgentCountersSnapshot(db,s,state,now):undefined,shopSettings:s?ownerService.getShopSettings(db,s):undefined,printersNormalized:s?ownerService.getNormalizedPrinters(db,s):undefined,notifications:s?ownerService.listShopNotifications(db,s.id,0,30):undefined,overview:s?ownerService.getShopOverview(db,state,s,new URLSearchParams(),now):undefined,layoutVersion:2,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,adminPartners:canPartners?adminService.listPartners(db,state,now).partners:undefined,adminPartnerTasks:canPartners?adminService.listPartners(db,state,now).tasks:undefined,adminKycQueue:canKyc?adminService.listKycQueue(db,state,new URLSearchParams()):undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopAccount:shopAcc,onboardingStatus:s?computeShopOnboardingStatus(s):undefined,kyc:s?ownerService.getMerchantKyc(db,s):undefined,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,withdrawalSummary:s&&shopActor.role==='owner'?ownerService.getMerchantWithdrawalSummary(db,state,s,integrations,now):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
- orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
- queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
+  return {catalog:state.catalog,publishedCatalog:pubCat,legalDisclosures:legalDisclosures(db),catalogFlags:catalogService.getCatalogFlags(),shopProducts:s?catalogService.listOwnerProducts(db,s.id):undefined,sortingSettings:s?ownerService.getSortingSettings(db,s.id):undefined,agent:s?agent.status(state,s):undefined,agentCounters:s?ownerService.getAgentCountersSnapshot(db,s,state,now):undefined,shopSettings:s?ownerService.getShopSettings(db,s):undefined,printersNormalized:s?ownerService.getNormalizedPrinters(db,s):undefined,notifications:s?ownerService.listShopNotifications(db,s.id,0,30):undefined,overview:s?ownerService.getShopOverview(db,state,s,new URLSearchParams(),now):undefined,layoutVersion:2,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,adminPartners:canPartners?adminService.listPartners(db,state,now).partners:undefined,adminPartnerTasks:canPartners?adminService.listPartners(db,state,now).tasks:undefined,adminKycQueue:canKyc?adminService.listKycQueue(db,state,new URLSearchParams()):undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopAccount:shopAcc,onboardingStatus:s?computeShopOnboardingStatus(s):undefined,kyc:s?ownerService.getMerchantKyc(db,s):undefined,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,withdrawalSummary:s&&shopActor.role==='owner'?ownerService.getMerchantWithdrawalSummary(db,state,s,integrations,now):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
+ orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),displayNumber:o.displayNumber||'',bundles:ownerService.listOrderBundles(db,o.shop,o.id),items:catalogService.listOrderMerchandiseLines(db,o.shop,o.id),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
+ queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(o=>({...clean(o),displayNumber:o.displayNumber||'',bundles:ownerService.listOrderBundles(db,o.shop,o.id),items:catalogService.listOrderMerchandiseLines(db,o.shop,o.id)})).reverse(),
  tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.sid===sid).map(({phone,sid,...t})=>t),
  directory:canShops?state.shops:undefined,audit:canAudit?state.audit.slice(0,100):undefined}
  }
@@ -467,8 +477,9 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  const existing=b.request&&state.orders.find(x=>x.sid===sid&&x.request===b.request&&x.status==='Reserved')
  if(existing)return clean(existing)
  const groups=quote(m,b.groups,sid)
- const breakdown=commerce.price(m,groups,state.orders,user.phone,b.coupon,now())
- if(path==='estimate')return breakdown
+ const merch=catalogService.validateAndPriceMerchandiseItems(db,m.id,b.items||[])
+ const breakdown=commerce.price(m,groups,state.orders,user.phone,b.coupon,now(),{merchandiseSubtotalPaise:merch.merchandiseSubtotalPaise})
+ if(path==='estimate')return merch.items.length?{...breakdown,items:merch.items}:breakdown
  let delay=load(m.id)+m.wait*minute
  for(const g of groups){
  const normalizedPrns=ownerService.getNormalizedPrinters(db,m)
@@ -492,12 +503,16 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  const setRow=db.prepare('SELECT automation_mode FROM shop_settings WHERE shop_id=?').get(m.id)
  const modeSnapshot=setRow?.automation_mode==='MANUAL'||m.automationMode==='MANUAL'?'MANUAL':'AUTO'
  const isManual=modeSnapshot==='MANUAL'
- const order={id,sid,source:src,layoutHash:lHash,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,modeSnapshot,revision:1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+(isManual?10*minute:120000),reviewExpiresAt:isManual?now()+10*minute:null,status:isManual?'PendingReview':'Reserved'}
+ const displayNumber=ownerService.allocateDisplayNumber(db,m.id,now)
+ const markConsent=!!(b.markConsent||b.smartMarkConsent)
+ const order={id,displayNumber,markConsent,sid,source:src,layoutHash:lHash,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,modeSnapshot,revision:1,groups,items:merch.items,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+(isManual?10*minute:120000),reviewExpiresAt:isManual?now()+10*minute:null,status:isManual?'PendingReview':'Reserved'}
+ order.items=catalogService.reserveItemsForOrder(db,m.id,id,String(b.idempotencyKey||id),merch.items,order.expires,now)
+ ownerService.createOrderBundles(db,order,now)
  state.orders.push(order)
  if(isManual){
-  ownerService.emitShopNotification(db,m.id,{eventId:'notif_rev_'+id,type:'order.review_required',aggregateId:id,payload:{orderRef:id,source:src,paymentState:'NOT_CHARGED',groupState:'PENDING_REVIEW',amountPaise:breakdown.amount},nowFn:now})
+  ownerService.emitShopNotification(db,m.id,{eventId:'notif_rev_'+id,type:'order.review_required',aggregateId:id,payload:{orderRef:id,displayNumber,source:src,paymentState:'NOT_CHARGED',groupState:'PENDING_REVIEW',merchandiseCount:(order.items||[]).reduce((n,l)=>n+Number(l.quantity||0),0),merchandiseSubtotalPaise:order.merchandiseSubtotal||0,amountPaise:breakdown.amount},nowFn:now})
  }
- return {...clean(order),source:src,layoutHash:lHash,trackToken:order.trackToken,modeSnapshot,revision:1,groups:groups.map(({cost,...g})=>g)}
+ return {...clean(order),displayNumber,source:src,layoutHash:lHash,trackToken:order.trackToken,modeSnapshot,revision:1,items:order.items,groups:groups.map(({cost,...g})=>g)}
  }
  if(path==='pay'){
  check(own,'Customer only',403)
@@ -511,7 +526,8 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  kycGateCheck(m,{requireProviderRoute:true,action:'accepting online print payments'})
  check(open(m)&&o.groups.every(g=>m.printers.some(p=>compatible(p,g.colour,g)&&!(p.walkEnd>now()+13*minute))),'Shop unavailable. No payment taken.')
  o.paid=now();o.status='Queued';o.code=String(crypto.randomInt(1000,10000));audit('Demo payment')
- ownerService.emitShopNotification(db,o.shop,{eventId:'notif_pay_'+o.id,type:'order.payment_confirmed',aggregateId:o.id,payload:{orderRef:o.id,source:o.source||'Web',paymentState:'CAPTURED_TEST',groupState:'QUEUED',amountPaise:o.amount,test:true},nowFn:now})
+ catalogService.confirmPaidAllocation(db,o.shop,o.id,now)
+ ownerService.emitShopNotification(db,o.shop,{eventId:'notif_pay_'+o.id,type:'order.payment_confirmed',aggregateId:o.id,payload:{orderRef:o.id,displayNumber:o.displayNumber||'',source:o.source||'Web',paymentState:'CAPTURED_TEST',groupState:'QUEUED',merchandiseCount:(o.items||[]).reduce((n,l)=>n+Number(l.quantity||0),0),merchandiseSubtotalPaise:o.merchandiseSubtotal||0,amountPaise:o.amount,test:true},nowFn:now})
  return {...clean(o),groups:o.groups.map(({cost,...g})=>g)}
  }
  if(path==='cancel'){
@@ -527,7 +543,9 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  if(o.attempts%5===0)o.locked=now()+300000
  return {error:'Incorrect pickup code.'}
  }
- delete o.code;o.status='Collected';audit('Pickup');return {}
+ delete o.code;o.status='Collected';audit('Pickup')
+ catalogService.collectOrderMerchandise(db,o.shop,o.id,now)
+ return {}
  }
  if(path==='ticket'){
  check((own||s)&&String(b.message||'').trim(),'Enter a message.')
@@ -557,10 +575,11 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  ownerService.requireOwner(shopActor)
  check(b.name&&b.address&&/^\d{6}$/.test(b.pin)&&[b.bw,b.color].every(x=>Number.isInteger(x)&&x>0&&x<100000),'Enter valid shop details and rates.')
  if(b.lat!==undefined||b.lon!==undefined){
- if(b.lat===''&&b.lon===''){s.lat=null;s.lon=null}
+ if((b.lat===''||b.lat===null)&&(b.lon===''||b.lon===null)){s.lat=null;s.lon=null}
  else{
- check(b.lat!==''&&b.lon!==''&&Math.abs(+b.lat)<=85&&Math.abs(+b.lon)<=180,'Enter a valid latitude and longitude.')
- s.lat=+b.lat;s.lon=+b.lon
+ const lat=Number(b.lat),lon=Number(b.lon)
+ check(b.lat!==''&&b.lon!==''&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=85&&Math.abs(lon)<=180&&(lat!==0||lon!==0),'Enter a valid latitude (-85..85) and longitude (-180..180).')
+ s.lat=lat;s.lon=lon
  }
  }
  Object.assign(s,{name:String(b.name).slice(0,60),address:String(b.address).slice(0,100),pin:b.pin,bw:b.bw,color:b.color})
@@ -678,7 +697,7 @@ const server=http.createServer(async(req,res)=>{
  const allowedHosts=['127.0.0.1:'+port,'localhost:'+port,pubHost,...lanHosts].filter(Boolean)
  check(allowedHosts.includes(host),'Invalid host header',403)
  const isHttps=Boolean(req.headers['x-forwarded-proto']==='https'||pubOrigin.startsWith('https://'))
- res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer')
+ res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin')
  if(isHttps||envMode()==='production')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains')
  const baseOrigin=(isHttps?'https':'http')+'://'+host
  const allowedOrigins=[baseOrigin,'http://'+host,'https://'+host,pubOrigin,...lanOrigins].filter(Boolean)
@@ -805,7 +824,7 @@ const server=http.createServer(async(req,res)=>{
  check(tries.length<12,'Wait one minute before retrying.',429);attempts.set('pair-local',[...tries,now()])
  }
  if(op==='document'){
- const pdf=await agent.documentFor(state,secret,b.ticket,readPrint)
+ const pdf=await agent.documentFor(state,secret,b.ticket,readPrint,db)
  agent.access(state,secret,b.ticket)
  res.setHeader('X-InkOra-SHA256',crypto.createHash('sha256').update(pdf).digest('hex'))
  return send(pdf,'application/pdf')
@@ -972,15 +991,25 @@ const server=http.createServer(async(req,res)=>{
   }
   let b={}
   if(isMut){
-   const maxReqBytes=path==='/v1/kyc/upload'?8e6:1e6
+   const maxReqBytes=path==='/v1/kyc/upload'?8e6:/\/product-media$/.test(path)?4e6:1e6
    const chunks=[];let n=0
    for await(const c of req){n+=c.length;check(n<=maxReqBytes,'Request too large.',413);chunks.push(c)}
    b=JSON.parse(Buffer.concat(chunks).toString()||'{}')
   }
-  // CW-01 Customer Website & QR Ordering routes
+  // Appendix E & F: Public Shop Info, Products Slider & Media
   if((m=path.match(/^\/v1\/public\/shops\/([^/]+)$/))&&req.method==='GET'){
    transact(tick)
    return send(customerService.getPublicShop(state,m[1],publicShop,open))
+  }
+  if((m=path.match(/^\/v1\/public\/shops\/([^/]+)\/products$/))&&req.method==='GET'){
+   const shp=getShop(decodeURIComponent(m[1]))
+   check(shp,'Shop not found.',404)
+   return send(catalogService.listPublicShopProducts(db,shp))
+  }
+  if((m=path.match(/^\/v1\/product-media\/([^/]+)$/))&&req.method==='GET'){
+   const med=catalogService.readProductMedia(db,decodeURIComponent(m[1]))
+   res.setHeader('Cache-Control','public, max-age=3600')
+   return send(med.bytes,med.mime)
   }
   if(path==='/v1/guest-sessions'&&req.method==='POST'){
    return send(transact(()=>customerService.createOrUpdateGuestSession(db,user,sid,b,now)))
@@ -1390,6 +1419,71 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/partner/withdrawals'&&req.method==='POST'){
    const pCtx=partnerService.requirePartner(db,state,user)
    return send(transact(()=>partnerService.requestPartnerWithdrawal(db,state,pCtx,b,integrations,now)))
+  }
+  // Appendix B & E: SmartMark Sorting, Bundles, Stationery Catalog & Packing Routes
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/sorting-settings$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getSortingSettings(db,sActor.shop.id))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/sorting-settings$/))&&['PUT','PATCH'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.updateSortingSettings(db,sActor.shop.id,b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/orders\/([^/]+)\/bundles$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send({bundles:ownerService.listOrderBundles(db,sActor.shop.id,m[2])})
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/bundles\/([^/]+)\/confirm$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.confirmBundleSorted(db,sActor.shop.id,m[2],sActor,b,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/bundles\/([^/]+)\/assign-bin$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.assignBundleBin(db,sActor.shop.id,m[2],sActor,b.binId,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/products$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(catalogService.listOwnerProducts(db,sActor.shop.id))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/products$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(catalogService.createProduct(db,sActor.shop.id,sActor,b,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/products\/order$/))&&req.method==='PUT'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(catalogService.reorderProducts(db,sActor.shop.id,sActor,b.orderedIds,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/products\/([^/]+)$/))&&['PATCH','PUT'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(catalogService.updateProduct(db,sActor.shop.id,m[2],sActor,b,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/products\/([^/]+)\/stock-adjustments$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(catalogService.adjustProductStock(db,sActor.shop.id,m[2],sActor,b,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/product-media$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   check(b.contentBase64,'contentBase64 required.')
+   const buf=Buffer.from(String(b.contentBase64),'base64')
+   return send(await catalogService.saveProductMedia(db,sActor.shop.id,buf,b.mime,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/merchandise-settings$/))&&['PATCH','PUT'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   ownerService.requireOwner(sActor)
+   return send(transact(()=>catalogService.setShopSuggestionsEnabled(db,sActor.shop.id,!!b.suggestionsEnabled,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/orders\/([^/]+)\/items\/([^/]+)\/packing$/))&&['PATCH','POST'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>{
+    const out=catalogService.packOrderLine(db,sActor.shop.id,m[2],m[3],sActor,b,now)
+    const ord=state.orders.find(x=>x.id===m[2]&&x.shop===sActor.shop.id)
+    if(ord)markOrderReadyIfEligible(ord,now())
+    return out
+   }))
   }
   // SO-01 Shop Owner Dashboard v1 routes
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/overview$/))&&req.method==='GET'){

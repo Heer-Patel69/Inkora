@@ -4,7 +4,7 @@ const path = require('node:path')
 const { recordAudit, emitEvent, withTx } = require('./migrations')
 const planService = require('./plan-service')
 
-const { computeGroupManifest } = require('./print-layout')
+const { computeGroupManifest, formatBundleRef } = require('./print-layout')
 const DAY_MS = 86400000
 const shopNotificationListeners = new Map()
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
@@ -1453,11 +1453,16 @@ function updatePrinterSettings(db, state, shop, printerIndex, payload, actorCtx,
     throw Object.assign(Error('Printer hardware reports duplex unsupported; enable/verify driver duplex capability before turning on duplex.'), { status: 422 })
   }
   const setupSeconds = Number(payload?.setupSeconds ?? cur.setupSeconds)
-  const postJobDelaySeconds = Number(payload?.postJobDelaySeconds ?? cur.postJobDelaySeconds)
+  const rawDelay = payload?.postJobDelaySeconds
+  const postJobDelaySeconds = Number(rawDelay ?? cur.postJobDelaySeconds)
   const bwSidesPerMin = Number(payload?.bwSidesPerMinute ?? cur.bwSidesPerMinute)
   const colorSidesPerMin = Number(payload?.colorSidesPerMinute ?? cur.colorSidesPerMinute)
   check(Number.isInteger(setupSeconds) && setupSeconds >= 0 && setupSeconds <= 120, 'setupSeconds must be 0–120.')
-  check(Number.isInteger(postJobDelaySeconds) && postJobDelaySeconds >= 0 && postJobDelaySeconds <= 120, 'postJobDelaySeconds must be 0–120.')
+  if (rawDelay !== undefined) {
+    check(Number.isInteger(postJobDelaySeconds) && postJobDelaySeconds >= 0 && postJobDelaySeconds <= 60, 'postJobDelaySeconds must be 0–60.')
+  } else {
+    check(Number.isInteger(postJobDelaySeconds) && postJobDelaySeconds >= 0 && postJobDelaySeconds <= 120, 'postJobDelaySeconds invalid.')
+  }
   check(Number.isInteger(bwSidesPerMin) && bwSidesPerMin >= 1 && bwSidesPerMin <= 500, 'bwSidesPerMinute must be 1–500.')
   check(Number.isInteger(colorSidesPerMin) && colorSidesPerMin >= 1 && colorSidesPerMin <= 500, 'colorSidesPerMinute must be 1–500.')
 
@@ -1589,6 +1594,136 @@ function deletePushSubscription(db, shopId, endpoint, nowFn = Date.now) {
   return { ok: true }
 }
 
+function allocateDisplayNumber(db, shopId, nowFn = Date.now) {
+  const t = nowFn()
+  return withTx(db, () => {
+    const row = db.prepare('SELECT next_number FROM shop_display_sequences WHERE shop_id=?').get(shopId)
+    const seq = row ? Number(row.next_number) : 1
+    db.prepare(`
+      INSERT INTO shop_display_sequences(shop_id,next_number,updated_at) VALUES(?,?,?)
+      ON CONFLICT(shop_id) DO UPDATE SET next_number=?, updated_at=?
+    `).run(shopId, seq + 1, t, seq + 1, t)
+    return String(seq).padStart(4, '0')
+  })
+}
+
+function getSortingSettings(db, shopId) {
+  const r = db.prepare('SELECT * FROM shop_sorting_settings WHERE shop_id=?').get(shopId)
+  return {
+    shopId,
+    smartMarkEnabled: r ? !!r.smartmark_enabled : true,
+    styleVersion: r ? Number(r.smartmark_style_version || 1) : 1,
+    sortConfirmRequired: r ? !!r.sort_confirm_required : false,
+    bins: (() => { try { return JSON.parse(r?.bins_json || '[]') } catch { return [] } })(),
+    version: r ? Number(r.version || 1) : 1,
+    extraIdentificationSheetsAllowed: false
+  }
+}
+
+function updateSortingSettings(db, shopId, payload, actorCtx, nowFn = Date.now) {
+  requireOwner(actorCtx)
+  check(!payload?.coverSheet && !payload?.identificationSheet && payload?.mode !== 'identification_sheet', 'Identification cover sheets are removed; zero extra paper is permitted.', 400)
+  const cur = getSortingSettings(db, shopId)
+  if (payload?.expectedVersion !== undefined) {
+    check(Number(payload.expectedVersion) === cur.version, 'Sorting settings modified elsewhere. Reload.', 409)
+  }
+  const enabled = payload?.smartMarkEnabled !== undefined ? !!payload.smartMarkEnabled : cur.smartMarkEnabled
+  const confirmReq = payload?.sortConfirmRequired !== undefined ? !!payload.sortConfirmRequired : cur.sortConfirmRequired
+  const bins = Array.isArray(payload?.bins) ? payload.bins.map(b => String(b).trim().slice(0, 24)).filter(Boolean).slice(0, 50) : cur.bins
+  const nextVer = cur.version + 1
+  const t = nowFn()
+  db.prepare(`
+    INSERT INTO shop_sorting_settings(shop_id,smartmark_enabled,smartmark_style_version,sort_confirm_required,bins_json,updated_at,version)
+    VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT(shop_id) DO UPDATE SET
+      smartmark_enabled=excluded.smartmark_enabled,
+      sort_confirm_required=excluded.sort_confirm_required,
+      bins_json=excluded.bins_json,
+      updated_at=excluded.updated_at,
+      version=excluded.version
+  `).run(shopId, enabled ? 1 : 0, 1, confirmReq ? 1 : 0, JSON.stringify(bins), t, nextVer)
+  recordAudit(db, { role: actorCtx.role, actor: actorCtx.actor, action: 'sorting_settings_update', targetType: 'shop', targetId: shopId, shopId, detail: { enabled, confirmReq, version: nextVer }, createdAt: t })
+  return getSortingSettings(db, shopId)
+}
+
+function createOrderBundles(db, order, nowFn = Date.now) {
+  if (!db || !order || !Array.isArray(order.groups)) return []
+  const t = nowFn()
+  const total = order.groups.length
+  const dn = order.displayNumber || allocateDisplayNumber(db, order.shop, nowFn)
+  order.displayNumber = dn
+  const sortCfg = getSortingSettings(db, order.shop)
+  const consent = !!order.markConsent
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO order_bundles(bundle_id,shop_id,order_id,group_index,group_ref,attempt_no,printer_index,expected_sides,expected_sheets,mark_status,mark_reason,sort_status,bin_id,version,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `)
+  const created = []
+  for (const [idx, g] of order.groups.entries()) {
+    const groupRef = formatBundleRef(dn, idx, total)
+    g.groupRef = groupRef
+    const mf = g.manifest || computeGroupManifest({ ...g, files: (g.files || []).map(f => ({ ...f, pages: Array.isArray(f.pages) ? f.pages : [1] })) })
+    const bid = `bnd_${order.id}_${idx}`
+    const mStatus = (!sortCfg.smartMarkEnabled) ? 'SKIPPED_POLICY' : (g.cleanPrint || !consent) ? 'SKIPPED_CLEAN' : 'PENDING_RENDER'
+    ins.run(bid, order.shop, order.id, idx, groupRef, 1, g.printer ?? null, mf.printedSides || 0, mf.physicalSheetsPlanned || 0, mStatus, '', 'AWAITING_SORT', '', 1, t)
+    created.push({ bundleId: bid, groupRef, groupIndex: idx, expectedSides: mf.printedSides, expectedSheets: mf.physicalSheetsPlanned, markStatus: mStatus })
+  }
+  return created
+}
+
+function listOrderBundles(db, shopId, orderId) {
+  return db.prepare('SELECT * FROM order_bundles WHERE shop_id=? AND order_id=? ORDER BY group_index ASC').all(shopId, orderId).map(r => ({
+    bundleId: r.bundle_id,
+    shopId: r.shop_id,
+    orderId: r.order_id,
+    groupIndex: r.group_index,
+    groupRef: r.group_ref,
+    attemptNo: r.attempt_no,
+    printerIndex: r.printer_index,
+    expectedSides: r.expected_sides,
+    expectedSheets: r.expected_sheets,
+    observedSides: r.observed_sides,
+    observedSheets: r.observed_sheets,
+    markStatus: r.mark_status,
+    markReason: r.mark_reason,
+    sortStatus: r.sort_status,
+    binId: r.bin_id,
+    version: r.version,
+    confirmedBy: r.confirmed_by,
+    confirmedAt: r.confirmed_at
+  }))
+}
+
+function confirmBundleSorted(db, shopId, bundleId, actorCtx, payload, nowFn = Date.now) {
+  const row = db.prepare('SELECT * FROM order_bundles WHERE bundle_id=? AND shop_id=?').get(bundleId, shopId)
+  check(row, 'Bundle not found.', 404)
+  if (payload?.expectedVersion !== undefined) {
+    check(Number(payload.expectedVersion) === Number(row.version), 'Bundle state modified elsewhere. Refresh.', 409)
+  }
+  const t = nowFn()
+  const obsSides = payload?.observedSides !== undefined ? Number(payload.observedSides) : (row.observed_sides ?? row.expected_sides)
+  const obsSheets = payload?.observedSheets !== undefined ? Number(payload.observed_sheets ?? row.expected_sheets) : (row.observed_sheets ?? row.expected_sheets)
+  const nextVer = Number(row.version) + 1
+  db.prepare(`
+    UPDATE order_bundles SET sort_status='SORTED', observed_sides=?, observed_sheets=?, confirmed_by=?, confirmed_at=?, version=?
+    WHERE bundle_id=? AND shop_id=?
+  `).run(obsSides, obsSheets, actorCtx.actor, t, nextVer, bundleId, shopId)
+  recordAudit(db, { role: actorCtx.role, actor: actorCtx.actor, action: 'bundle_confirm_sorted', targetType: 'order_bundle', targetId: bundleId, shopId, detail: { groupRef: row.group_ref, obsSides, obsSheets }, createdAt: t })
+  return listOrderBundles(db, shopId, row.order_id).find(b => b.bundleId === bundleId)
+}
+
+function assignBundleBin(db, shopId, bundleId, actorCtx, binId, nowFn = Date.now) {
+  const row = db.prepare('SELECT * FROM order_bundles WHERE bundle_id=? AND shop_id=?').get(bundleId, shopId)
+  check(row, 'Bundle not found.', 404)
+  const cleanBin = String(binId || '').trim().slice(0, 24)
+  check(cleanBin.length >= 1, 'Bin label is required.')
+  const nextVer = Number(row.version) + 1
+  const t = nowFn()
+  db.prepare('UPDATE order_bundles SET bin_id=?, version=? WHERE bundle_id=? AND shop_id=?').run(cleanBin, nextVer, bundleId, shopId)
+  recordAudit(db, { role: actorCtx.role, actor: actorCtx.actor, action: 'bundle_assign_bin', targetType: 'order_bundle', targetId: bundleId, shopId, detail: { groupRef: row.group_ref, binId: cleanBin }, createdAt: t })
+  return listOrderBundles(db, shopId, row.order_id).find(b => b.bundleId === bundleId)
+}
+
 module.exports = {
   getPortableAgentZip,
   resolveShopActor,
@@ -1635,5 +1770,12 @@ module.exports = {
   listShopNotifications,
   markShopNotificationRead,
   savePushSubscription,
-  deletePushSubscription
+  deletePushSubscription,
+  allocateDisplayNumber,
+  getSortingSettings,
+  updateSortingSettings,
+  createOrderBundles,
+  listOrderBundles,
+  confirmBundleSorted,
+  assignBundleBin
 }
