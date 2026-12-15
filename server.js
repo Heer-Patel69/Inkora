@@ -1,5 +1,6 @@
 const {layout,layoutHash,composeA4}=require('./print-layout')
 const integrations=require('./integrations')
+const apiContract=require('./api-contract')
 const agent=require('./agent-server')
 const commerce=require('./commerce')
 const {runMigrations,recordAudit,recordConsent}=require('./migrations')
@@ -507,9 +508,11 @@ print('</svg>')`,url])
  }
 }
 const server=http.createServer(async(req,res)=>{
- const correlationId=String(req.headers['x-correlation-id']||req.headers['x-request-id']||('cor_'+crypto.randomBytes(6).toString('hex')))
+ const correlationId=apiContract.requestId(req.headers['x-correlation-id']||req.headers['x-request-id'])
  res.setHeader('X-Correlation-Id',correlationId)
- const send=(data,type='application/json')=>{res.setHeader('Content-Type',type);res.end(type==='application/json'?JSON.stringify(data):data)}
+ const versioned=apiContract.isV1(req.url),wrapped=apiContract.wantsEnvelope(req)
+ if(versioned){res.setHeader('X-Inkora-Contract',apiContract.VERSION);res.setHeader('Vary','X-Inkora-Contract')}
+ const send=(data,type='application/json')=>{res.setHeader('Content-Type',type);res.end(type==='application/json'?JSON.stringify(wrapped?apiContract.envelope(data,res.statusCode,correlationId):data):data)}
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https://rsms.me; img-src 'self' blob: data: https://tile.openstreetmap.org; media-src 'self' blob: mediastream:; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  const syncAgentTelemetry=(op,reqBody,out,shopSecret)=>{
