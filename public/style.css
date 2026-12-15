@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-:root{--ink:#12151b;--line:#dfe3e9;--sub:#596372;--blue:#00c4ec;--mint:#ddf8ff;font:16px "Segoe UI",Arial,sans-serif;color:var(--ink)}
-body,h1,h2,h3,p{margin:0}body{background:#fff}
+:root{--ink:#12151b;--line:#dfe3e9;--sub:#596372;--blue:#00c4ec;--mint:#ddf8ff;font:16px "Inter","Segoe UI","Noto Sans Devanagari","Noto Sans Gujarati",Arial,sans-serif;color:var(--ink)}
+body,h1,h2,h3,p{margin:0}body{background:#fff;overflow-x:hidden}
 .wrap{width:min(1160px,90%);margin:auto}
 header{border-bottom:1px solid #ebedf0;background:white}
 .bar,.actions,nav,.row,.identity,.muted,.context,.rates,.rates div,.options,.logo,.back{display:flex;align-items:center}
@@ -1265,3 +1265,44 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
 .quoteBox{background:#f5fbf8;border:1px solid #bfe6d2;border-radius:12px;padding:12px;display:grid;gap:4px;margin:8px 0}
 .refInputRow{align-items:flex-end;gap:8px}
 .refInputRow label{flex:1}
+
+/* UX-01 Responsive Landscape Onboarding Dialog & Mobile Fit */
+dialog:has(.access){width:min(1120px,calc(100vw - 64px));max-width:none;max-height:min(760px,calc(100vh - 48px));padding:0;overflow:hidden;display:flex;flex-direction:column}
+dialog:has(.access)>.row:first-child{margin:0;padding:12px 18px;border-bottom:1px solid var(--line);background:#fff;flex:none}
+dialog:has(.access) .access{display:grid;grid-template-columns:minmax(300px,40%) minmax(0,60%);min-height:0;flex:1;overflow:hidden;border:0;border-radius:0;box-shadow:none;margin:0}
+.access{background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;display:grid;grid-template-columns:minmax(280px,40%) minmax(0,60%);align-items:stretch}
+.access>section{background:linear-gradient(155deg,#e4f9ff 0%,#f7fdff 100%);padding:28px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
+.access>section .brandMini{display:inline-flex;align-items:center;gap:8px;font:700 22px "Inter","Segoe UI",sans-serif;color:var(--ink)}
+.access>section .brandMini img{width:34px;height:34px;object-fit:contain}
+.access>section .artWrap{width:100%;max-width:340px;aspect-ratio:16/10;display:flex;align-items:center;justify-content:center}
+.access>section .art{width:100%;height:100%;object-fit:contain;margin:0}
+.accessForm{padding:24px 28px;overflow-y:auto;max-height:100%;gap:12px}
+.accessForm .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:1023px){
+ dialog:has(.access){width:min(96vw,740px);max-height:calc(100vh - 32px)}
+ dialog:has(.access) .access,.access{grid-template-columns:1fr;overflow-y:auto}
+ .access>section{padding:16px 18px;flex-direction:row;text-align:left;justify-content:flex-start}
+ .access>section .artWrap{display:none}
+ .accessForm{padding:18px;overflow-y:visible}
+ .accessForm .two{grid-template-columns:1fr}
+}
+
+/* NOT-01 Real-Time Corner Notifications & Notification Center */
+.notifTray{position:fixed;top:16px;right:16px;z-index:50;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 24px));pointer-events:none}
+.notifCard{pointer-events:auto;background:#fff;border:1px solid #d5e4ed;border-left:5px solid #00bde7;border-radius:14px;padding:14px 16px;box-shadow:0 12px 30px #0f1b2824;display:grid;gap:6px;animation:slideInRight .2s ease}
+.notifCard.manual{border-left-color:#ff388f}
+.notifCard.warn{border-left-color:#f2bd03}
+.notifCardHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.notifCardMeta{font-size:12.5px;color:#4a5968;line-height:1.45}
+.notifCardActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.notifCardActions .dark,.notifCardActions .outline{min-height:36px;padding:0 12px;font-size:13px}
+.notifBell{position:relative;min-height:44px}
+.notifCount{background:#ff3186;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 6px;margin-left:4px}
+@keyframes slideInRight{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+@media(max-width:760px){
+ .notifTray{top:max(8px,env(safe-area-inset-top));right:8px;left:8px;width:auto}
+ .notifTray .notifCard:nth-child(n+2){display:none}
+}
+.arrangeRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:600px){.arrangeRow{grid-template-columns:1fr}}
+.readWarn{color:#8a5300;background:#fff8e6;border:1px solid #f4d38a;padding:6px 10px;border-radius:8px;font-size:12px}

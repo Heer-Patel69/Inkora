@@ -50,6 +50,17 @@ Device setup|ઉપકરણ સેટઅપ|डिवाइस सेटअप
 Order receipt|ઓર્ડરની રસીદ|ऑर्डर की रसीद
 Print / Save PDF|પ્રિન્ટ / PDF સાચવો|प्रिंट / PDF सहेजें
 Copy link|લિંક કૉપિ કરો|लिंक कॉपी करें
+Send your files|દુકાને પહોંચતા પહેલાં|दुकान पहुँचने से पहले
+before you reach the shop.|ફાઇલો મોકલો.|फ़ाइलें भेजें।
+Find a print shop|પ્રિન્ટની દુકાન શોધો|प्रिंट की दुकान खोजें
+Pages per side|એક બાજુ કેટલાં પેજ|एक तरफ़ कितने पेज
+Repeat the same page|એક જ પેજ વારંવાર મૂકો|एक ही पेज बार-बार लगाएँ
+Copies of the complete layout|આખા લેઆઉટની નકલો|पूरे लेआउट की कॉपियाँ
+Automatic printing|આપમેળે પ્રિન્ટ|अपने आप प्रिंट
+Review required|તપાસ અને મંજૂરી બાકી છે|जाँच और मंज़ूरी बाकी है
+Ready for pickup|લેવા માટે તૈયાર|लेने के लिए तैयार
+Paper sheets|કાગળની શીટ|कागज़ की शीट
+Become a partner|પાર્ટનર બનો|पार्टनर बनें
 Download QR PNG|QR PNG ડાઉનલોડ કરો|QR PNG डाउनलोड करें
 Scan to print|પ્રિન્ટ માટે સ્કૅન કરો|प्रिंट के लिए स्कैन करें
 Upload · Pay · Collect|અપલોડ · ચુકવણી · પિકઅપ|अपलोड · भुगतान · पिकअप

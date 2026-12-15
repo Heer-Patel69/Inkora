@@ -32,9 +32,17 @@ function agentPanel(compact){
 }
 function sheetSvgPreview(g,i){
  const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
+ const arr=l.arrangement==='REPEAT_PAGE'?'REPEAT_PAGE':'ORDER'
  const ct=Number(l.top||0),cr=Number(l.right||0),cb=Number(l.bottom||0),cl=Number(l.left||0)
  const land=g.orientation==='Landscape',vw=land?144:102,vh=land?102:144,pad=Math.max(2,margin*0.42)
- const totalPages=g.files.reduce((a,f)=>a+count(f.range,f.pages),0)||1,pg=Math.max(1,Math.min(totalPages,Number(g.previewPage||1)))
+ const totalSourcePages=(g.files||[]).reduce((a,f)=>a+count(f.range,f.pages),0)||1
+ const repFileIdx=Math.min(Math.max(0,Number(l.repeatFileIndex||0)),Math.max(0,(g.files||[]).length-1))
+ const repFile=(g.files||[])[repFileIdx]
+ const repPageNum=Math.max(1,Math.min(repFile?.pages||1,Number(l.repeatPage||1)))
+ const placements=arr==='REPEAT_PAGE'?Math.max(1,Math.min(9999,Number(l.repeatCount||1))):totalSourcePages
+ const totalSides=Math.max(1,Math.ceil(placements/nup))
+ const curSide=Math.max(1,Math.min(totalSides,Number(g.previewPage||1)))
+ const totalSheets=(g.duplex?Math.ceil(totalSides/2):totalSides)*(g.copies||1)
  const clipWarn=fit==='Fill'||scale>100||[cl,cr,ct,cb].some(n=>n>0)||Math.abs(ox)>15||Math.abs(oy)>15
  let cols=1,rows=1
  if(nup===2){if(order==='stacked'){rows=2}else{cols=2}}
@@ -43,8 +51,9 @@ function sheetSvgPreview(g,i){
  const cellW=(vw-(cols+1)*pad)/cols,cellH=(vh-(rows+1)*pad)/rows,slots=[]
  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)slots.push([pad+c*(cellW+pad),pad+r*(cellH+pad),cellW,cellH])
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
-  const pageNum=pg+idx
-  if(pageNum>totalPages)return ""
+  const slotOrdinal=(curSide-1)*nup+idx+1
+  if(slotOrdinal>placements)return ""
+  const displayPg=arr==='REPEAT_PAGE'?repPageNum:slotOrdinal
   const pw=Math.max(6,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100))
   const ph=Math.max(6,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100))
   const drawW=Math.min(sw,pw),drawH=Math.min(sh,ph)
@@ -53,27 +62,35 @@ function sheetSvgPreview(g,i){
   const fs=nup>=8?7:nup>=4?8.5:10
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="${margin?'#00bee8':'#b8c7d4'}" stroke-width="1" stroke-dasharray="2.5 2"/>`+
    (clipWarn?`<rect x="${Math.max(sx,dx-1)}" y="${Math.max(sy,dy-1)}" width="${Math.min(sw,drawW+2)}" height="${Math.min(sh,drawH+2)}" fill="#ff47961e"/>`:'')+
-   `<rect x="${Math.max(sx,Math.min(sx+sw-drawW,dx))}" y="${Math.max(sy,Math.min(sy+sh-drawH,dy))}" width="${drawW}" height="${drawH}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.2"/><text x="${sx+sw/2}" y="${sy+sh/2+fs*.35}" text-anchor="middle" font-size="${fs}" fill="#054859">P${pageNum}</text>`
+   `<rect x="${Math.max(sx,Math.min(sx+sw-drawW,dx))}" y="${Math.max(sy,Math.min(sy+sh-drawH,dy))}" width="${drawW}" height="${drawH}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.2"/><text x="${sx+sw/2}" y="${sy+sh/2+fs*.35}" text-anchor="middle" font-size="${fs}" fill="#054859">P${displayPg}</text>`
  }).join('')
  const cropZones=(ct?`<rect x="0" y="0" width="${vw}" height="${Math.min(vh*.45,vh*ct/100)}" fill="#ff429733"/>`:'')+
   (cb?`<rect x="0" y="${vh-Math.min(vh*.45,vh*cb/100)}" width="${vw}" height="${Math.min(vh*.45,vh*cb/100)}" fill="#ff429733"/>`:'')+
   (cl?`<rect x="0" y="0" width="${Math.min(vw*.45,vw*cl/100)}" height="${vh}" fill="#ff429733"/>`:'')+
   (cr?`<rect x="${vw-Math.min(vw*.45,vw*cr/100)}" y="0" width="${Math.min(vw*.45,vw*cr/100)}" height="${vh}" fill="#ff429733"/>`:'')
- return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${pg} of ${totalPages}</strong><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',pg<=1?'disabled aria-label="Prev page"':'aria-label="Prev page"')}${btn('previewPageStep:'+i+':1','▶','outline',pg>=totalPages?'disabled aria-label="Next page"':'aria-label="Next page"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Drag sheet or tap arrows · ${g.copies}× copies</small></div></div>`
+ return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${Math.min(placements,(curSide-1)*nup+1)} of ${placements}</strong><small>Side ${curSide} of ${totalSides} · ${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up · ${totalSheets} sheet${totalSheets===1?'':'s'}</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',curSide<=1?'disabled aria-label="Prev side"':'aria-label="Prev side"')}${btn('previewPageStep:'+i+':1','▶','outline',curSide>=totalSides?'disabled aria-label="Next side"':'aria-label="Next side"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Repeat puts one page N× on sheets · Copies (${g.copies}×) duplicates complete sheets</small></div></div>`
 }
 function layoutChoices(g,i){
  if(!data.layoutVersion)return ''
  const v=g.layout||{},fit=v.fit||'Fit',scale=Number(v.scale??100),align=v.align||'center',nup=Number(v.nup||1),order=v.nupOrder||'side_by_side',rot=Number(v.rotation||0),margin=Number(v.margin??5)
+ const arr=v.arrangement==='REPEAT_PAGE'?'REPEAT_PAGE':'ORDER'
+ const repFileIdx=Math.min(Math.max(0,Number(v.repeatFileIndex||0)),Math.max(0,(g.files||[]).length-1))
+ const repFile=(g.files||[])[repFileIdx]
+ const maxRepPg=Math.max(1,Number(repFile?.pages||1)),repPg=Math.max(1,Math.min(maxRepPg,Number(v.repeatPage||1)))
+ const repCount=Math.max(1,Math.min(9999,Number(v.repeatCount||nup)))
  const ct=Number(v.top||0),cr=Number(v.right||0),cb=Number(v.bottom||0),cl=Number(v.left||0)
  const needsAck=fit==='Fill'||scale>100||[ct,cr,cb,cl].some(n=>n>0)||Math.abs(Number(v.offsetX||0))>15||Math.abs(Number(v.offsetY||0))>15
  const cropMax=Math.max(ct,cr,cb,cl)
  const alignDot=(pos,sym,lbl)=>btn('setLayoutProp:'+i+':align:'+pos,sym,'padBtn'+(align===pos?' active':''),'aria-label="Align '+lbl+'"')
+ const arrangeBlock=`<div class="visCard" style="margin-top:8px"><small>${tr('Arrange pages')}</small><div class="segBar miniPair2">${btn('setLayoutProp:'+i+':arrangement:ORDER',tr('Different pages in order'),arr==='ORDER'?'dark':'outline')}${btn('setLayoutProp:'+i+':arrangement:REPEAT_PAGE',tr('Repeat the same page'),arr==='REPEAT_PAGE'?'dark':'outline')}</div>${arr==='REPEAT_PAGE'?`<div class="arrangeRow">${(g.files||[]).length>1?`<label>Source file<select data-layout="repeatFileIndex">${g.files.map((fl,fi)=>`<option value="${fi}" ${fi===repFileIdx?'selected':''}>${esc(fl.name)}</option>`).join('')}</select></label>`:''}<label>Page #<input type="number" min="1" max="${maxRepPg}" value="${repPg}" data-layout="repeatPage"></label><label>${tr('How many of this page?')}<input type="number" min="1" max="9999" value="${repCount}" data-layout="repeatCount"></label>${btn('fillRepeatSide:'+i,'Fill 1 side ('+nup+'×)','outline')}</div>`:''}</div>`
  return `<details class="layoutEdit" ${g.layout?'open':''}><summary>${icon('SlidersHorizontal')} ${tr('Fit, resize & crop')}</summary>
  ${sheetSvgPreview(g,i)}
  <div class="visLayoutGrid">
   <div class="visCard"><small>Fit &amp; zoom</small><div class="segBar fitSeg">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,'<i class="vCue v'+f.split(' ')[0]+'"></i><span>'+(f==='Actual size'?'1:1':tr(f))+'</span>',fit===f?'dark':'outline')).join('')}</div><div class="segBar miniPair">${btn('scaleStep:'+i+':-10','−10%','outline')}<strong class="zoomVal">${scale}%</strong>${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
   <div class="visCard"><small>Pages per sheet (N-up)</small><div class="segBar nupSeg">${[1,2,4,8].map(n=>btn('setLayoutProp:'+i+':nup:'+n,'<i class="vCue vN'+n+'"></i><span>'+n+'</span>',nup===n?'dark':'outline','aria-label="'+n+'-up"')).join('')}</div>${nup===2?`<div class="segBar miniPair2">${btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')}${btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline')}</div>`:`<div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div>`}</div>
  </div>
+ ${arrangeBlock}
+ ${nup===8?`<div class="readWarn">8-up packs 8 small tiles onto each A4 side. Check fine print in <b>Preview A4</b> before payment.</div>`:''}
  ${nup===2?`<div class="visCard" style="margin-top:8px"><small>Rotate</small><div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>`:''}
  <div class="visLayoutGrid" style="margin-top:8px">
   <div class="visCard"><small>Position (${esc(align)})</small><div class="posPad">${alignDot('tl','↖','top left')}${alignDot('top','↑','top')}${alignDot('tr','↗','top right')}${alignDot('left','←','left')}${alignDot('center','●','center')}${alignDot('right','→','right')}${alignDot('bl','↙','bottom left')}${alignDot('bottom','↓','bottom')}${alignDot('br','↘','bottom right')}</div></div>
@@ -104,7 +121,7 @@ function layoutText(g){
  return ' · '+esc(l.fit||'Fit')+' '+esc(l.scale??100)+'% · '+esc(l.nup||1)+'-up · '+esc(l.align||'center')+' · '+esc(l.margin??5)+' mm'+(+l.rotation?' · '+esc(l.rotation)+'°':'')+(crop?' · '+esc(crop):'')
 }
 async function openProof(g,f){
- const r=await fetch('/api/proof',{method:'POST',headers:{'X-InkOra':'1'},body:JSON.stringify({id:f.id,range:f.range,orientation:g.orientation,layout:g.layout})})
+ const r=await fetch('/api/proof',{method:'POST',headers:{'X-InkOra':'1'},body:JSON.stringify({id:f.id,range:f.range,orientation:g.orientation,duplex:!!g.duplex,copies:g.copies||1,layout:g.layout,files:g.files.map(x=>({id:x.id,range:x.range,colors:x.colors}))})})
  if(!r.ok)throw Error((await r.json()).error)
  if(proofUrl)URL.revokeObjectURL(proofUrl)
  proofUrl=URL.createObjectURL(await r.blob())

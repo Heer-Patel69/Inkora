@@ -58,7 +58,10 @@ class Desktop:Form{
  void Go(int n){
  page=n;title.Text=nav[n];actions.Controls.Clear();
  for(int i=0;i<nav.Length;i++){side.Controls[i+1].BackColor=i==n?Brand.Cyan:Color.FromArgb(34,41,53);side.Controls[i+1].ForeColor=i==n?Brand.Ink:Color.White;}
- if(!state.paired&&n==0){actions.Controls.Add(code);Add(actions,"Pair shop",async()=>await RefreshData("pair:"+code.Text.Trim()));}
+ if(n==0||n==5){
+  actions.Controls.Add(code);
+  Add(actions,state.paired?"Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v))return;await RefreshData("pair:"+v);code.Clear();});
+ }
  if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide)Add(actions,"Test print",Test);Add(actions,"Routing",Web);}
  if(n==0&&state.paired||n==3)actions.Controls.Add(period);
  if(n==3)actions.Controls.Add(filter);
@@ -67,6 +70,7 @@ class Desktop:Form{
   var epBox=new TextBox{Width=260,Text=string.IsNullOrEmpty(state.endpoint)?"http://127.0.0.1:4178/":state.endpoint};
   actions.Controls.Add(epBox);
   Add(actions,"Save endpoint",async()=>await RefreshData("endpoint:"+epBox.Text.Trim()));
+  if(state.paired)Add(actions,"Disconnect PC",async()=>await RefreshData("unpair"));
   Add(actions,"Support",()=>{var ep=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4178/":state.endpoint;Process.Start(ep+"help");});
  }
  Add(actions,"Refresh",async()=>await RefreshData());Draw();
@@ -81,7 +85,7 @@ class Desktop:Form{
  state=next;alive=true;
  }catch{alive=false;issue="Service unavailable. Start or repair InkOra on this PC.";}
  try{local=await Task.Run(()=>QueueInfo.Read());}catch{issue+=" Printer discovery failed. Check Print Spooler.";}
- running=false;if(prior!=state.paired){code.Clear();Go(state.paired&&command!="status"?1:0);}else Draw();
+ running=false;if(command.StartsWith("pair:")&&state.error==null)code.Clear();if(prior!=state.paired){code.Clear();Go(state.paired&&command!="status"?1:0);}else Draw();
  }
  void Test(){
  if(wide||grid.CurrentRow==null)return;

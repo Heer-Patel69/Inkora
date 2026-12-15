@@ -1324,6 +1324,82 @@ const MIGRATIONS = [
         WHERE version=1
       `).run()
     }
+  },
+  {
+    version: 13,
+    name: '013_prd_v3_settings_layout_telemetry_notifications',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS shop_settings (
+          shop_id TEXT PRIMARY KEY,
+          version INTEGER NOT NULL DEFAULT 1,
+          automation_mode TEXT NOT NULL DEFAULT 'AUTO',
+          accepting_orders INTEGER NOT NULL DEFAULT 1,
+          hours_json TEXT NOT NULL DEFAULT '',
+          print_defaults_json TEXT NOT NULL DEFAULT '{}',
+          notification_prefs_json TEXT NOT NULL DEFAULT '{}',
+          updated_by TEXT NOT NULL DEFAULT '',
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS printer_settings (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          printer_index INTEGER NOT NULL,
+          display_name TEXT NOT NULL DEFAULT '',
+          enabled INTEGER NOT NULL DEFAULT 1,
+          role TEXT NOT NULL DEFAULT 'Both',
+          allow_color INTEGER NOT NULL DEFAULT 1,
+          allow_duplex INTEGER NOT NULL DEFAULT 0,
+          paper_sizes_json TEXT NOT NULL DEFAULT '["A4"]',
+          default_paper TEXT NOT NULL DEFAULT 'A4',
+          allowed_nup_json TEXT NOT NULL DEFAULT '[1,2,4,8]',
+          setup_seconds INTEGER NOT NULL DEFAULT 5,
+          post_job_delay_seconds INTEGER NOT NULL DEFAULT 10,
+          bw_sides_per_min INTEGER NOT NULL DEFAULT 12,
+          color_sides_per_min INTEGER NOT NULL DEFAULT 6,
+          capabilities_json TEXT NOT NULL DEFAULT '{}',
+          next_eligible_at INTEGER NOT NULL DEFAULT 0,
+          version INTEGER NOT NULL DEFAULT 1,
+          updated_at INTEGER NOT NULL,
+          UNIQUE(shop_id, printer_index)
+        );
+        CREATE INDEX IF NOT EXISTS idx_prn_shop_idx ON printer_settings(shop_id, printer_index);
+
+        CREATE TABLE IF NOT EXISTS shop_notifications (
+          event_id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          seq INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          aggregate_id TEXT NOT NULL DEFAULT '',
+          payload_json TEXT NOT NULL DEFAULT '{}',
+          read_at INTEGER,
+          read_by TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sn_shop_seq ON shop_notifications(shop_id, seq);
+
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          endpoint TEXT NOT NULL,
+          keys_json TEXT NOT NULL DEFAULT '{}',
+          user_agent TEXT NOT NULL DEFAULT '',
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          revoked_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_psub_shop_act ON push_subscriptions(shop_id, active);
+      `)
+      const addCol = sql => { try { db.exec(sql) } catch {} }
+      addCol("ALTER TABLE agent_telemetry_events ADD COLUMN source_epoch TEXT NOT NULL DEFAULT ''")
+      addCol("ALTER TABLE agent_telemetry_events ADD COLUMN confidence TEXT NOT NULL DEFAULT 'ESTIMATED'")
+      addCol('ALTER TABLE agent_telemetry_events ADD COLUMN revision INTEGER NOT NULL DEFAULT 1')
+      addCol("ALTER TABLE agent_telemetry_events ADD COLUMN channel TEXT NOT NULL DEFAULT 'ONLINE_INKORA'")
+      addCol('ALTER TABLE agent_telemetry_events ADD COLUMN bw_sides INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE agent_telemetry_events ADD COLUMN color_sides INTEGER NOT NULL DEFAULT 0')
+    }
   }
 ]
 

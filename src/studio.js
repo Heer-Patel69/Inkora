@@ -4,7 +4,7 @@ function services(s){
  return '<div class="serviceRow">'+toolsList.map(([id,ic,label,note])=>btn('studio:'+id,'<b>'+icon(ic,24)+'</b><span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>',tool===id?'service selected':'service')).join('')+'</div>'
 }
 function welcome(){
- return '<div class="homeActions">'+btn('scan',icon('QrCode')+' Scan shop QR','plain')+link('/orders',icon('Package')+' Track order','plain')+'</div>'
+ return '<div class="homeActions">'+btn('scan',icon('QrCode')+' '+tr('Scan shop QR'),'plain')+link('/orders',icon('Package')+' '+tr('Track order'),'plain')+'</div>'
 }
 function homeBottom(){
  const pubList=data.publishedCatalog?.plans?.filter(p=>p.id!=='daypass')
@@ -36,33 +36,60 @@ function closed(s){
 function requestBody(){
  return {shop:selected.id,coupon:couponText,pickupMinutes,instructions,groups:groups.map(g=>({...g,files:g.files.map(({id,range,colors})=>({id,range,colors}))}))}
 }
+function computeClientManifest(g){
+ const l=g.layout||{},arr=l.arrangement==='REPEAT_PAGE'?'REPEAT_PAGE':'ORDER',nup=Math.max(1,Number(l.nup||1)),copies=Math.max(1,Math.min(999,Number(g.copies||1)))
+ const files=g.files||[]
+ const sourcePages=files.reduce((a,f)=>a+count(f.range,f.pages),0)
+ let placementsPerCopy=0,colorPerCopy=0
+ if(arr==='REPEAT_PAGE'&&files.length){
+  const fIdx=Math.min(Math.max(0,Number(l.repeatFileIndex||0)),files.length-1),rf=files[fIdx]
+  const selCount=count(rf.range,rf.pages)
+  const repPg=Math.max(1,Math.min(rf.pages||1,Number(l.repeatPage||1)))
+  const repN=Math.max(1,Math.min(9999,Number(l.repeatCount||1)))
+  placementsPerCopy=selCount>0?repN:0
+  const isCol=g.mode==='Colour'||(g.mode==='Custom'&&rf.colors&&String(rf.colors).split(',').some(part=>{
+   const [lo,hi]=part.trim().split('-').map(Number);return lo&&repPg>=lo&&repPg<=(hi||lo)
+  }))
+  colorPerCopy=isCol?placementsPerCopy:0
+ }else{
+  placementsPerCopy=sourcePages
+  colorPerCopy=files.reduce((a,f)=>{
+   const p=count(f.range,f.pages),c=g.mode==='Colour'?p:g.mode==='Custom'&&f.colors?count(f.colors,f.pages):0
+   return a+c
+  },0)
+ }
+ const sidesPerCopy=placementsPerCopy>0?Math.ceil(placementsPerCopy/nup):0
+ const sheetsPerCopy=g.duplex?Math.ceil(sidesPerCopy/2):sidesPerCopy
+ return {
+  arrangement:arr,sourcePages,placementsPerCopy,placements:placementsPerCopy*copies,
+  colorPlacements:colorPerCopy*copies,sidesPerCopy,printedSides:sidesPerCopy*copies,
+  physicalSheets:sheetsPerCopy*copies,nup,copies
+ }
+}
 function quote(){
  const countAll=groups.flatMap(g=>g.files).reduce((n,f)=>n+count(f.range,f.pages),0)
  const tier=selected.tiers?.find(t=>t.from<=countAll)
- let total=0,ok=true,bulk=false
+ let total=0,ok=true,bulk=false,totalSource=0,totalPlacements=0,totalSides=0,physicalSheets=0
  const rows=groups.map(g=>{
- const r=g.duplex?selected.duplex:tier||selected
- if(!g.duplex&&tier)bulk=true
- const sum=g.files.reduce((a,f)=>{
- const p=count(f.range,f.pages),c=g.mode==='Colour'?p:g.mode==='Custom'&&f.colors?count(f.colors,f.pages):0
- return a+((p-c)*r.bw+c*r.color)*g.copies
- },0)
- total+=sum;ok&&=!!g.files.length&&sum>0
- return row(esc(g.name)+(g.duplex?' · '+tr('Double-sided'):''),Number.isFinite(sum)&&sum>=0?money(sum):tr('Check pages'))
+  const r=g.duplex?selected.duplex:tier||selected
+  if(!g.duplex&&tier)bulk=true
+  const mf=computeClientManifest(g)
+  totalSource+=mf.sourcePages;totalPlacements+=mf.placements;totalSides+=mf.printedSides;physicalSheets+=mf.physicalSheets
+  const sum=(mf.placements-mf.colorPlacements)*r.bw+mf.colorPlacements*r.color
+  total+=sum;ok&&=!!g.files.length&&sum>0
+  return row(esc(g.name)+(g.duplex?' · '+tr('Double-sided'):'')+(mf.arrangement==='REPEAT_PAGE'?' · '+tr('Repeat')+' ×'+mf.placements:''),Number.isFinite(sum)&&sum>=0?money(sum):tr('Check pages'))
  }).join('')
  const fee=selected.fee||0
  const discount=deal?.subtotal===total?deal.discount:0
- const logicalPages=groups.reduce((n,g)=>n+g.files.reduce((a,f)=>a+count(f.range,f.pages)*g.copies,0),0)
- const physicalSheets=groups.reduce((n,g)=>{
-  const nup=Number(g.layout?.nup||1),sides=Math.ceil(g.files.reduce((a,f)=>a+count(f.range,f.pages),0)/nup)
-  return n+(g.duplex?Math.ceil(sides/2):sides)*(g.copies||1)
- },0)
  const review=step==='summary'
- $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')} · ${logicalPages} ${tr('pages')} → <b>${physicalSheets}</b> sheet${physicalSheets===1?'':'s'}</p>
+ const isManual=selected.automationMode==='MANUAL'
+ const payBtnLabel=review?(isManual?'Send for shop approval':'Reserve & pay'):'Proceed to pickup'
+ $('#quote').innerHTML=`<h2>Print summary</h2><p>A4 · ${money(selected.bw)} ${tr('B&W')} · ${money(selected.color)} ${tr('Colour')}${tr('/page')} · ${totalSource} src → ${totalPlacements} ${tr('placements')} → ${totalSides} ${tr('sides')} · <b>${physicalSheets}</b> sheet${physicalSheets===1?'':'s'}</p>
+ ${isManual?`<div class="saBanner"><strong>Manual approval shop</strong> · Submit for counter review before payment (no charge now).</div>`:''}
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
  ${bulk?status('Bulk rate applied'):''}${rows}${fee?row('Service fee',money(fee)):''}
  ${review?`${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
- ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(review?'Reserve & pay':'Proceed to pickup')+(ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
+ ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?total+fee-discount:0))}${btn(review?'reserve':'checkoutStep:summary',tr(payBtnLabel)+(ok?' · '+money(total+fee-discount):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
  if(deal){deal=null;couponText='';quote();return}

@@ -1,6 +1,5 @@
 const crypto=require('node:crypto')
-const {PDFDocument}=require('pdf-lib')
-const {composeA4}=require('./print-layout')
+const {computeGroupManifest,composeGroupPdf}=require('./print-layout')
 const hash=t=>crypto.createHash('sha256').update(String(t)).digest('hex')
 const token=()=>crypto.randomBytes(32).toString('hex')
 const assert=(v,msg='Agent access denied',status=403)=>{if(!v)throw Object.assign(Error(msg),{status})}
@@ -13,15 +12,25 @@ function status(state,s){
  return {devices:devices(state,s.id).map(d=>({device:d.device,kind:d.kind,seen:d.seen,count:d.count,pc:d.pc,version:d.version,online:online(d),local:d.local})),version:w?.version,device:w?.device,kind:w?.kind,lastSeen:w?.seen,paired:!!w,online:online(w),physical:!!w?.physical,paused:!!w?.paused,count:w?.count||0,
  jobs:issues(state,s.id).map(c=>({id:c.id,index:c.index,stage:c.stage,printer:c.printer,reason:c.reason}))}
 }
-function pair(state,id,secret){
+function pair(state,id,secret,opts={}){
  state.workers??={}
- const shop=state.shops.find(s=>s.id===id),device=token().slice(0,16)
+ const shop=state.shops.find(s=>s.id===id)
+ const existingEntry=opts.replaceDeviceId
+  ? Object.entries(state.workers).find(([k,v])=>k.split('|')[0]===id&&v.device===opts.replaceDeviceId)
+  : (opts.pcName?Object.entries(state.workers).find(([k,v])=>k.split('|')[0]===id&&v.pc&&v.pc===opts.pcName):null)
+ if(existingEntry){
+  const [eKey,ew]=existingEntry
+  ew.key=hash(secret);ew.paused=true;ew.seen=0
+  return {device:ew.device,replaced:true}
+ }
+ const device=token().slice(0,16)
  if(state.workers[id]?.demoOnly)delete state.workers[id]
  if(!(shop.agentCap===null||devices(state,id).length<(shop.agentCap||1))){
   throw Object.assign(Error('Device limit reached. Disconnect a PC first.'),{status:409,code:'DEVICE_LIMIT'})
  }
  if(shop.agentPaused){shop.paused=0;delete shop.agentPaused}
- state.workers[state.workers[id]?id+'|'+device:id]={key:hash(secret),device,seen:0,paused:true,count:0}
+ state.workers[state.workers[id]?id+'|'+device:id]={key:hash(secret),device,pc:opts.pcName||null,seen:0,paused:true,count:0}
+ return {device,replaced:false}
 }
 function extend(state,s,b,action,finish){
  assert(s)
@@ -82,7 +91,7 @@ function dispatch(state,key,b,action,finish,compatible){
  if(issues(state,id).length||pairedShop.printers.some(p=>p.job)){
   throw Object.assign(Error('Finish active print jobs before pairing a new PC.'),{status:409,code:'ACTIVE_JOBS_BUSY'})
  }
- const secret=token();pair(state,id,secret);delete state.pairCodes[id];return {secret,shop:id,shopName:pairedShop.name}
+ const secret=token();const pairRes=pair(state,id,secret,{replaceDeviceId:b.replaceDeviceId,pcName:b.pc||b.pcName});delete state.pairCodes[id];return {secret,shop:id,shopName:pairedShop.name,device:pairRes.device,replaced:pairRes.replaced}
  }
  const [s,w]=auth(state,key)
  if(action==='poll'){
@@ -96,12 +105,13 @@ function dispatch(state,key,b,action,finish,compatible){
  for(const o of jobs){
  for(const [index,g] of o.groups.entries()){
  if(g.done||g.printer!=null)continue
- const printer=s.printers.findIndex((p,i)=>!p.job&&!(p.walkEnd>now)&&compatible(p,g.colour)&&(!w.physical||b.available?.includes(i)))
+ const manifest=Array.isArray(g.manifest?.sideColors)?g.manifest:computeGroupManifest(g)
+ const printer=s.printers.findIndex((p,i)=>!p.job&&!(p.walkEnd>now)&&!(p.nextEligibleAt>now)&&compatible(p,g.colour,g)&&(!w.physical||b.available?.includes(i)))
  if(printer<0)continue
  const ticket=token()
  state.claims[ticket]={key:ticket,device:w.device,id:o.id,index,shop:s.id,printer,stage:'Preparing',until:now+120000,physical:w.physical}
  g.printer=printer;s.printers[printer].job=o.id;o.status='Printing'
- return {...meta,ticket,id:o.id,printer,copies:g.copies,duplex:g.duplex,landscape:g.orientation==='Landscape',colour:g.files.flatMap(f=>{const set=new Set(f.colors);return f.pages.map(p=>set.has(p))})}
+ return {...meta,ticket,id:o.id,printer,copies:manifest.driverCopies,duplex:!!g.duplex,landscape:g.orientation==='Landscape',colour:manifest.sideColors,layoutVersion:2,driverNup:1,counts:{sourcePages:manifest.sourcePages,placements:manifest.placements,printedSides:manifest.printedSides,plannedSheets:manifest.physicalSheetsPlanned}}
  }
  }
  return meta
@@ -115,18 +125,19 @@ function dispatch(state,key,b,action,finish,compatible){
  else if(action==='done'){
  assert(c.stage==='Processing')
  if(c.physical){c.stage='Review';c.reason='Spooler accepted the job. Confirm the physical output before releasing files.'}
- else {finish(c);w.count++}
+ else {
+  const shp=state.shops.find(x=>x.id===c.shop),prn=shp?.printers?.[c.printer]
+  const delaySec=Number(prn?.postJobDelaySeconds??0)
+  if(prn&&delaySec>0)prn.nextEligibleAt=now+delaySec*1000
+  finish(c);w.count++
+ }
  }else assert(false,'Unknown action',404)
  return {}
 }
 async function documentFor(state,key,ticket,read){
  const c=access(state,key,ticket)
  assert(c.stage==='Preparing')
- const g=state.orders.find(o=>o.id===c.id).groups[c.index],out=await PDFDocument.create()
- for(const f of g.files){
- const part=await PDFDocument.load(await composeA4(await read(f.id),f.pages,g.layout,g.orientation==='Landscape'))
- for(const p of await out.copyPages(part,part.getPageIndices()))out.addPage(p)
- }
- return Buffer.from(await out.save())
+ const g=state.orders.find(o=>o.id===c.id).groups[c.index]
+ return composeGroupPdf(read,g)
 }
 module.exports={devices,pair,online,worker,extend,dispatch,expire,status,access,auth,documentFor}

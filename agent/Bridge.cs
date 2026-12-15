@@ -105,9 +105,9 @@ partial class InkAgent{
    if(key!="")SyncSummaryNow().GetAwaiter().GetResult();
    else last.endpoint=host;
   }catch(Exception ex){message=ex.Message;}
- }else if(command.StartsWith("pair:")&&key==""&&System.Text.RegularExpressions.Regex.IsMatch(command,@"^pair:[A-Za-z0-9]{6,32}$")){
+ }else if(command.StartsWith("pair:")&&System.Text.RegularExpressions.Regex.IsMatch(command,@"^pair:[A-Za-z0-9]{6,32}$")){
   try{
-  var result=Call("v1/agents/pair",new{code=command.Substring(5)}).GetAwaiter().GetResult();
+  var result=Call("v1/agents/pair",new{code=command.Substring(5),pc=Environment.MachineName}).GetAwaiter().GetResult();
   var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.LocalMachine);
   File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),encrypted);
   key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
@@ -117,7 +117,7 @@ partial class InkAgent{
  }else if(command=="unpair"&&key!=""){
   key="";last=new Summary{paired=false,endpoint=host};
   try{File.Delete(Path.Combine(machineRoot,"device.dat"));}catch{}
- }else if(command!="status")message="Pairing unavailable. Check code or existing device.";
+ }else if(command!="status")message="Pairing unavailable. Enter a valid 6-32 char pairing code.";
  var state=last;state.monitor=monitorState;state.endpoint=host;state.paired=key!="";output.Write(codec.Serialize(message==null?state:new Summary{error=message,endpoint=host,paired=key!=""}));output.Flush();p.WaitForPipeDrain();
  }
  }

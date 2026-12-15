@@ -1,7 +1,8 @@
 const crypto = require('node:crypto')
 const commerce = require('./commerce')
 const { withTx, recordAudit, emitEvent } = require('./migrations')
-const { layoutHash } = require('./print-layout')
+const { layoutHash, computeGroupManifest } = require('./print-layout')
+const ownerService = require('./owner-service')
 
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
@@ -148,14 +149,17 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
   check([0, 30, 60, 120].includes(snapshot.pickupMinutes), 'Invalid pickup preference.')
 
   const lHash = layoutHash(groups)
-  const logicalPages = groups.reduce((n, g) => n + g.pages, 0)
-  const physicalSheets = groups.reduce((n, g) => {
-    const nup = Number(g.layout?.nup || 1)
-    const perCopyPages = Math.round(g.pages / (g.copies || 1))
-    const sides = Math.ceil(perCopyPages / nup)
-    const sheetsPerCopy = g.duplex ? Math.ceil(sides / 2) : sides
-    return n + sheetsPerCopy * (g.copies || 1)
-  }, 0)
+  let sourcePages = 0, placements = 0, printedSides = 0, physicalSheets = 0, colorSides = 0, bwSides = 0
+  for (const g of groups) {
+    const m = g.manifest || computeGroupManifest(g)
+    sourcePages += m.sourcePages
+    placements += m.placements
+    printedSides += m.printedSides
+    physicalSheets += m.physicalSheetsPlanned
+    colorSides += m.colorSides
+    bwSides += m.bwSides
+  }
+  const logicalPages = placements || groups.reduce((n, g) => n + g.pages, 0)
 
   db.prepare(`
     INSERT INTO order_quotes(id,sid,shop_id,rate_version,payload_json,subtotal_paise,fee_paise,discount_paise,amount_paise,merchant_fee_paise,fee_policy_version,policy_version,status,expires_at,created_at)
@@ -167,8 +171,15 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
     shopId: m.id,
     rateVersion,
     ...breakdown,
+    sourcePages,
+    placements,
     logicalPages,
+    printedSides,
     physicalSheets,
+    colorSides,
+    bwSides,
+    billingUnit: m.billingUnit || 'LOGICAL_PLACEMENT',
+    layoutVersion: 2,
     layoutHash: lHash,
     currency: 'INR',
     policyVersion: '2026-12-14',
@@ -208,6 +219,10 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   const lHash = layoutHash(groups)
   for (const g of groups) for (const f of g.files) state.assets[f.id].order = orderId
 
+  const setRow = db.prepare('SELECT automation_mode FROM shop_settings WHERE shop_id=?').get(m.id)
+  const modeSnapshot = setRow?.automation_mode === 'MANUAL' || m.automationMode === 'MANUAL' ? 'MANUAL' : 'AUTO'
+  const initialStatus = modeSnapshot === 'MANUAL' ? 'PendingReview' : 'Reserved'
+
   const order = {
     id: orderId,
     sid,
@@ -220,25 +235,53 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
     request: payload.request || q.id,
     shop: m.id,
     rateVersion: q.rate_version,
+    modeSnapshot,
     groups,
     pickupMinutes: snap.pickupMinutes,
     instructions: snap.instructions,
     ...breakdown,
     created: t,
-    expires: t + 120000,
+    expires: t + (modeSnapshot === 'MANUAL' ? 10 * 60000 : 120000),
+    reviewExpiresAt: modeSnapshot === 'MANUAL' ? t + 10 * 60000 : null,
     revision: 1,
-    status: 'Reserved'
+    status: initialStatus
   }
   state.orders.push(order)
   emitEvent(db, {
     aggregateType: 'order',
     aggregateId: orderId,
-    eventType: 'order.created',
+    eventType: modeSnapshot === 'MANUAL' ? 'order.review_required' : 'order.created',
     shopId: m.id,
     version: 1,
-    payload: { orderId, source, amountPaise: breakdown.amount, merchantFeePaise: breakdown.merchantFeePaise, merchantPayablePaise: breakdown.merchantPayablePaise },
+    payload: { orderId, source, modeSnapshot, amountPaise: breakdown.amount, merchantFeePaise: breakdown.merchantFeePaise, merchantPayablePaise: breakdown.merchantPayablePaise },
     createdAt: t
   })
+  if (modeSnapshot === 'MANUAL') {
+    const totals = groups.reduce((acc, g) => {
+      const mInf = g.manifest || computeGroupManifest(g)
+      acc.sourcePages += mInf.sourcePages
+      acc.printedSides += mInf.printedSides
+      acc.plannedSheets += mInf.physicalSheetsPlanned
+      acc.bwSides += mInf.bwSides
+      acc.colorSides += mInf.colorSides
+      return acc
+    }, { sourcePages: 0, printedSides: 0, plannedSheets: 0, bwSides: 0, colorSides: 0 })
+    ownerService.emitShopNotification(db, m.id, {
+      eventId: `notif_rev_${orderId}`,
+      type: 'order.review_required',
+      aggregateId: orderId,
+      payload: {
+        orderRef: orderId,
+        source,
+        paymentState: 'NOT_PAID',
+        groupState: 'PENDING_REVIEW',
+        ...totals,
+        amountPaise: breakdown.amount,
+        reviewExpiresAt: order.reviewExpiresAt
+      },
+      nowFn: () => t
+    })
+  }
   db.prepare("UPDATE order_quotes SET status='Used' WHERE id=?").run(q.id)
   if (payload?.waToken) {
     db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=?')
@@ -289,8 +332,9 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
     return { id: o.id, status: o.status, fulfillmentStatus: o.status, trackToken: o.trackToken, paymentStatus: 'Paid', revision: o.revision || 1, deduplicated: true }
   }
 
-  check(o.status === 'Reserved' && o.expires > t, 'Reservation expired. Upload again.')
+  check(['Reserved', 'Approved'].includes(o.status) && o.expires > t, o.status === 'PendingReview' ? 'Waiting for shop owner review approval before payment.' : 'Reservation expired. Upload again.')
   if (o.source === 'WhatsApp') check(payload?.paymentMethod !== 'Cash', 'WhatsApp orders require online payment only; cash payment is not allowed.')
+  if (payload?.testCapture === true) check(isProd === false, 'Test capture is strictly forbidden in production.', 403)
   const m = (state.shops || []).find(x => x.id === o.shop)
   check(m && openFn(m) && o.groups.every(g => m.printers.some(p => compatibleFn(p, g.colour) && !(p.walkEnd > t + 13 * 60000))), 'Shop unavailable. No payment taken.')
 
@@ -356,12 +400,39 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
       payload: { orderId: o.id, status: 'Queued' },
       createdAt: t
     })
+    const nTotals = (o.groups || []).reduce((acc, g) => {
+      const mInf = g.manifest || computeGroupManifest(g)
+      acc.sourcePages += mInf.sourcePages
+      acc.printedSides += mInf.printedSides
+      acc.plannedSheets += mInf.physicalSheetsPlanned
+      acc.bwSides += mInf.bwSides
+      acc.colorSides += mInf.colorSides
+      acc.copies += g.copies || 1
+      acc.duplex = acc.duplex || !!g.duplex
+      return acc
+    }, { sourcePages: 0, printedSides: 0, plannedSheets: 0, bwSides: 0, colorSides: 0, copies: 0, duplex: false })
+    ownerService.emitShopNotification(db, o.shop, {
+      eventId: `notif_pay_${o.id}`,
+      type: 'order.payment_confirmed',
+      aggregateId: o.id,
+      payload: {
+        orderRef: o.id,
+        source: o.source || 'Web',
+        paymentState: payload?.testCapture ? 'CAPTURED_TEST' : 'CAPTURED',
+        groupState: 'QUEUED',
+        ...nTotals,
+        amountPaise: o.amount,
+        test: !!payload?.testCapture
+      },
+      nowFn: () => t
+    })
 
     return {
       id: o.id,
       status: o.status,
       fulfillmentStatus: o.status,
-      paymentStatus: 'Paid',
+      paymentStatus: payload?.testCapture ? 'CAPTURED_TEST' : 'Paid',
+      test: !!payload?.testCapture,
       revision: o.revision,
       code: o.code,
       trackToken: o.trackToken,
@@ -460,6 +531,76 @@ function reportIssueByTrackToken(db, state, token, payload, nowFn = Date.now) {
   return { id, orderId: o.id, kind, status: 'Open' }
 }
 
+function reviewManualOrder(db, state, shop, orderId, payload, actorCtx, cancelFn, nowFn = Date.now) {
+  const t = nowFn()
+  const o = (state.orders || []).find(x => x.id === orderId && x.shop === shop.id)
+  check(o, 'Order not found for this shop.', 404)
+  check(o.status === 'PendingReview', 'Order is not awaiting manual review.', 409)
+  if (payload?.expectedRevision !== undefined) {
+    check(Number(payload.expectedRevision) === (o.revision || 1), 'Order changed in another session. Reload order details.', 409)
+  }
+  const decision = String(payload?.decision || payload?.action || '').toLowerCase()
+  check(['approve', 'reject'].includes(decision), 'Decision must be approve or reject.')
+  if (o.reviewExpiresAt && o.reviewExpiresAt <= t) {
+    cancelFn(o, 'Manual review expired (10 minutes)')
+    throw err('Manual review window expired; customer was not charged.', 409)
+  }
+
+  return withTx(db, () => {
+    if (decision === 'reject') {
+      const reason = String(payload?.reason || 'Declined by shop owner').trim().slice(0, 200)
+      cancelFn(o, reason)
+      o.status = 'Rejected'
+      o.revision = (o.revision || 1) + 1
+      recordAudit(db, {
+        actor: actorCtx.actor, actorRole: actorCtx.role, action: 'order.manual_reject',
+        targetType: 'order', targetId: o.id, reason, after: { status: 'Rejected', revision: o.revision }, createdAt: t
+      })
+      ownerService.emitShopNotification(db, shop.id, {
+        eventId: `notif_rej_${o.id}_${o.revision}`,
+        type: 'order.rejected',
+        aggregateId: o.id,
+        payload: { orderRef: o.id, status: 'Rejected', reason },
+        nowFn: () => t
+      })
+      return { id: o.id, status: 'Rejected', revision: o.revision }
+    }
+
+    o.status = 'Approved'
+    o.revision = (o.revision || 1) + 1
+    o.expires = Math.max(o.expires || 0, t + 15 * 60000)
+    o.approvedAt = t
+    o.approvedBy = actorCtx.actor
+    recordAudit(db, {
+      actor: actorCtx.actor, actorRole: actorCtx.role, action: 'order.manual_approve',
+      targetType: 'order', targetId: o.id, reason: payload?.reason || 'Manual review approved for customer checkout',
+      after: { status: 'Approved', revision: o.revision, checkoutExpiresAt: o.expires }, createdAt: t
+    })
+    ownerService.emitShopNotification(db, shop.id, {
+      eventId: `notif_app_${o.id}_${o.revision}`,
+      type: 'order.approved',
+      aggregateId: o.id,
+      payload: { orderRef: o.id, status: 'Approved', paymentState: 'AWAITING_PAYMENT', amountPaise: o.amount },
+      nowFn: () => t
+    })
+    return { id: o.id, status: 'Approved', revision: o.revision, checkoutExpiresAt: o.expires }
+  })
+}
+
+function dispatchOrderGroup(db, state, shop, orderId, actorCtx, nowFn = Date.now) {
+  const t = nowFn()
+  const o = (state.orders || []).find(x => x.id === orderId && x.shop === shop.id)
+  check(o, 'Order not found.', 404)
+  check(o.paid && ['Queued', 'Printing'].includes(o.status), 'Only paid queued or printing orders can be prioritized.')
+  o.next = true
+  recordAudit(db, {
+    actor: actorCtx.actor, actorRole: actorCtx.role, action: 'order.dispatch_priority',
+    targetType: 'order', targetId: o.id, reason: 'Owner prioritized next scheduler slot (FIFO & cooldown preserved)',
+    after: { status: o.status, next: true }, createdAt: t
+  })
+  return { id: o.id, status: o.status, prioritized: true }
+}
+
 module.exports = {
   getPublicShop,
   createOrUpdateGuestSession,
@@ -468,6 +609,8 @@ module.exports = {
   completeUpload,
   createOrderQuote,
   createOrderFromQuote,
+  reviewManualOrder,
+  dispatchOrderGroup,
   recordOrderPayment,
   getOrderByTrackToken,
   cancelByTrackToken,

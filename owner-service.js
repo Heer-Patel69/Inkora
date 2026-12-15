@@ -4,7 +4,9 @@ const path = require('node:path')
 const { recordAudit, emitEvent, withTx } = require('./migrations')
 const planService = require('./plan-service')
 
+const { computeGroupManifest } = require('./print-layout')
 const DAY_MS = 86400000
+const shopNotificationListeners = new Map()
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
 const hash = v => crypto.createHash('sha256').update(String(v)).digest('hex')
@@ -195,15 +197,19 @@ function getShopOverview(db, state, shop, query, nowFn = Date.now) {
   const refundsPaise = refunded.reduce((a, o) => a + o.amount, 0)
   const netOnlinePaise = grossOnlinePaise - refundsPaise
   const estGatewayFeePaise = Math.round(netOnlinePaise * 0.02)
+  const telEventsWindow = db.prepare('SELECT * FROM agent_telemetry_events WHERE shop_id=? AND observed_at>=? AND observed_at<=?').all(shop.id, from, to)
+  const paperStats = aggregateCanonicalPaper(netOnline, offlineRows, legacyOffline, telEventsWindow)
 
   return {
     shopId: shop.id,
     lifecycle: shopLifecycle(shop, nowFn),
     entitlements: planService.getShopEntitlements(db, state, shop.id, nowFn),
+    settings: getShopSettings(db, shop),
+    paper: paperStats,
     online: {
       orders: paid.length,
       logicalPages,
-      sheets,
+      sheets: paperStats.online.confirmedSheets + paperStats.online.estimatedSheets,
       bwPages,
       colorPages,
       grossReceiptsPaise: grossOnlinePaise,
@@ -215,6 +221,9 @@ function getShopOverview(db, state, shop, query, nowFn = Date.now) {
     },
     offline: {
       detectedEvents: offlineRows.length + legacyOffline.length,
+      confirmedSheets: paperStats.offline.confirmedSheets,
+      estimatedSheets: paperStats.offline.estimatedSheets,
+      unknownJobs: paperStats.offline.unknownJobs,
       paidCashPaise: offlinePaidCash,
       paidUpiPaise: offlinePaidUpi,
       estimatedUnconfirmedPaise: offlineLegacyEst,
@@ -1182,15 +1191,21 @@ function recordAgentTelemetryBatch(db, state, shop, payload, nowFn = Date.now) {
       const category = ['job_completed', 'job_failed', 'spool_started', 'queue_snapshot'].includes(ev?.category) ? ev.category : 'job_completed'
       const pages = Math.max(0, Math.min(50000, Number(ev?.pages || 0)))
       const sheets = Math.max(0, Math.min(50000, Number(ev?.physicalSheets ?? ev?.sheets ?? pages)))
+      const confidence = ['CONFIRMED', 'ESTIMATED', 'UNKNOWN'].includes(ev?.confidence) ? ev.confidence : (sheets > 0 ? 'ESTIMATED' : 'UNKNOWN')
+      const channel = ev?.channel || (source === 'offline' ? 'WALK_IN' : 'ONLINE_INKORA')
+      const sourceEpoch = String(ev?.sourceEpoch || '').slice(0, 60)
+      const revision = Math.max(1, Number(ev?.revision || 1))
+      const bwSides = Math.max(0, Number(ev?.bwSides || 0))
+      const colorSides = Math.max(0, Number(ev?.colorSides || 0))
       db.prepare(`
-        INSERT INTO agent_telemetry_events(event_id,shop_id,pc_name,source,category,printer_name,order_id,pages,physical_sheets,status,observed_at,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+        INSERT INTO agent_telemetry_events(event_id,shop_id,pc_name,source,category,printer_name,order_id,pages,physical_sheets,status,observed_at,created_at,source_epoch,confidence,revision,channel,bw_sides,color_sides)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       `).run(
         eventId, shop.id, String(ev?.pcName || pcName), source, category,
         String(ev?.printerName || '').slice(0, 120),
         String(ev?.orderId || '').slice(0, 80),
         pages, sheets, String(ev?.status || '').slice(0, 40),
-        Number(ev?.observedAt || t), t
+        Number(ev?.observedAt || t), t, sourceEpoch, confidence, revision, channel, bwSides, colorSides
       )
       accepted++
     }
@@ -1231,6 +1246,349 @@ function recordAgentTelemetryBatch(db, state, shop, payload, nowFn = Date.now) {
   }
 }
 
+function aggregateCanonicalPaper(orders, offlineRows, legacyOffline, telEvents) {
+  let onConfirmed = 0, onEstimated = 0, onUnknown = 0
+  for (const o of orders || []) {
+    const doneOrCompleted = ['Printed', 'Collected', 'Ready'].includes(o.status)
+    if (!doneOrCompleted && o.status !== 'Failed' && o.status !== 'Review') continue
+    if (o.status === 'Failed') { onUnknown++; continue }
+    for (const g of o.groups || []) {
+      const m = g.manifest || computeGroupManifest({ ...g, files: (g.files || []).map(f => ({ ...f, pages: Array.isArray(f.pages) ? f.pages : [1] })) })
+      const sh = m.physicalSheetsPlanned || 0
+      if (o.ownerConfirmedPhysical || g.confirmedPhysical) onConfirmed += sh
+      else onEstimated += sh
+    }
+  }
+  for (const ev of telEvents || []) {
+    if (ev.order_id || ev.source !== 'online') continue
+    const sh = Number(ev.physical_sheets ?? ev.pages ?? 0)
+    if (sh <= 0) onUnknown++
+    else if (ev.confidence === 'CONFIRMED') onConfirmed += sh
+    else onEstimated += sh
+  }
+  const telByOffId = new Map()
+  for (const ev of telEvents || []) {
+    if (ev.order_id || ev.source !== 'offline') continue
+    if (!telByOffId.has(ev.event_id)) telByOffId.set(ev.event_id, ev)
+  }
+  let offConfirmed = 0, offEstimated = 0, offUnknown = 0
+  const seenEventIds = new Set()
+  for (const r of offlineRows || []) {
+    if (r.event_id) seenEventIds.add(r.event_id)
+    const tot = (Number(r.pages) || 0) * (Number(r.copies) || 1)
+    if (tot <= 0) { offUnknown++; continue }
+    if (r.status === 'Paid') offConfirmed += tot
+    else offEstimated += tot
+  }
+  for (const [eid, ev] of telByOffId.entries()) {
+    const baseEid = eid.startsWith('tel_') ? eid.slice(4) : eid
+    if (seenEventIds.has(baseEid) || seenEventIds.has(eid)) continue
+    const sh = Number(ev.physical_sheets ?? ev.pages ?? 0)
+    if (sh <= 0) offUnknown++
+    else if (ev.confidence === 'CONFIRMED') offConfirmed += sh
+    else offEstimated += sh
+  }
+  for (const w of legacyOffline || []) {
+    const sh = Number(w.pages || 0)
+    if (sh > 0) offEstimated += sh
+    else offUnknown++
+  }
+  return {
+    online: { confirmedSheets: onConfirmed, estimatedSheets: onEstimated, unknownJobs: onUnknown },
+    offline: { confirmedSheets: offConfirmed, estimatedSheets: offEstimated, unknownJobs: offUnknown },
+    confirmedSheets: onConfirmed + offConfirmed,
+    estimatedSheets: onEstimated + offEstimated,
+    totalKnownSheets: onConfirmed + onEstimated + offConfirmed + offEstimated,
+    includesEstimates: (onEstimated + offEstimated) > 0,
+    unknownJobs: onUnknown + offUnknown
+  }
+}
+
+function getShopSettings(db, shop) {
+  const row = db.prepare('SELECT * FROM shop_settings WHERE shop_id=?').get(shop.id)
+  if (!row) {
+    return {
+      shopId: shop.id,
+      version: 1,
+      automationMode: shop.automationMode === 'MANUAL' ? 'MANUAL' : 'AUTO',
+      acceptingOrders: shop.acceptingOrders !== false,
+      hours: shop.hours || null,
+      notice: shop.notice || '',
+      printDefaults: { paperSize: 'A4', orientation: 'Portrait', mode: 'B&W', duplex: false, nup: 1, copies: 1 },
+      notificationPrefs: { soundEnabled: true, desktopPush: true, orderAlerts: true, faultAlerts: true },
+      updatedAt: null
+    }
+  }
+  let printDefaults = {}, notificationPrefs = {}, hours = shop.hours || null
+  try { printDefaults = JSON.parse(row.print_defaults_json || '{}') } catch {}
+  try { notificationPrefs = JSON.parse(row.notification_prefs_json || '{}') } catch {}
+  try { if (row.hours_json) hours = JSON.parse(row.hours_json) } catch {}
+  return {
+    shopId: shop.id,
+    version: row.version || 1,
+    automationMode: row.automation_mode === 'MANUAL' ? 'MANUAL' : 'AUTO',
+    acceptingOrders: row.accepting_orders !== 0,
+    hours,
+    notice: shop.notice || '',
+    printDefaults: { paperSize: 'A4', orientation: 'Portrait', mode: 'B&W', duplex: false, nup: 1, copies: 1, ...printDefaults },
+    notificationPrefs: { soundEnabled: true, desktopPush: true, orderAlerts: true, faultAlerts: true, ...notificationPrefs },
+    updatedAt: row.updated_at || null
+  }
+}
+
+function updateShopSettings(db, state, shop, payload, actorCtx, nowFn = Date.now) {
+  requireOwner(actorCtx)
+  const t = nowFn()
+  const cur = getShopSettings(db, shop)
+  if (payload?.expectedVersion !== undefined) {
+    check(Number(payload.expectedVersion) === cur.version, 'Settings modified in another tab/device. Reload latest settings.', 409)
+  }
+  const automationMode = payload?.automationMode !== undefined
+    ? (['AUTO', 'MANUAL'].includes(String(payload.automationMode).toUpperCase()) ? String(payload.automationMode).toUpperCase() : check(false, 'automationMode must be AUTO or MANUAL.'))
+    : cur.automationMode
+  const acceptingOrders = payload?.acceptingOrders !== undefined ? !!payload.acceptingOrders : cur.acceptingOrders
+  const printDefaults = { ...cur.printDefaults, ...(payload?.printDefaults || {}) }
+  const notificationPrefs = { ...cur.notificationPrefs, ...(payload?.notificationPrefs || {}) }
+  const hoursJson = payload?.hours ? JSON.stringify(payload.hours) : (cur.hours ? JSON.stringify(cur.hours) : '')
+  const nextVer = cur.version + 1
+
+  return withTx(db, () => {
+    db.prepare(`
+      INSERT INTO shop_settings(shop_id,version,automation_mode,accepting_orders,hours_json,print_defaults_json,notification_prefs_json,updated_by,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(shop_id) DO UPDATE SET
+        version=excluded.version,
+        automation_mode=excluded.automation_mode,
+        accepting_orders=excluded.accepting_orders,
+        hours_json=excluded.hours_json,
+        print_defaults_json=excluded.print_defaults_json,
+        notification_prefs_json=excluded.notification_prefs_json,
+        updated_by=excluded.updated_by,
+        updated_at=excluded.updated_at
+    `).run(shop.id, nextVer, automationMode, acceptingOrders ? 1 : 0, hoursJson, JSON.stringify(printDefaults), JSON.stringify(notificationPrefs), actorCtx.actor, t)
+
+    shop.automationMode = automationMode
+    shop.acceptingOrders = acceptingOrders
+    if (payload?.notice !== undefined) shop.notice = String(payload.notice).slice(0, 150)
+    if (payload?.hours) shop.hours = payload.hours
+
+    recordAudit(db, {
+      actor: actorCtx.actor, actorRole: actorCtx.role, action: 'shop.settings_update',
+      targetType: 'shop', targetId: shop.id, reason: payload?.reason || `Updated shop settings (v${nextVer})`,
+      before: { automationMode: cur.automationMode, acceptingOrders: cur.acceptingOrders, version: cur.version },
+      after: { automationMode, acceptingOrders, version: nextVer }, createdAt: t
+    })
+    emitShopNotification(db, shop.id, {
+      eventId: `evt_set_${shop.id}_${nextVer}`,
+      type: 'settings.updated',
+      aggregateId: shop.id,
+      payload: { version: nextVer, automationMode, acceptingOrders },
+      nowFn: () => t
+    })
+    return getShopSettings(db, shop)
+  })
+}
+
+function getNormalizedPrinters(db, shop) {
+  const rows = db.prepare('SELECT * FROM printer_settings WHERE shop_id=?').all(shop.id)
+  const map = new Map(rows.map(r => [r.printer_index, r]))
+  return (shop.printers || []).map((p, idx) => {
+    const r = map.get(idx)
+    let caps = p.capabilities || {}
+    try { if (r?.capabilities_json) caps = JSON.parse(r.capabilities_json) } catch {}
+    let paperSizes = ['A4']
+    try { if (r?.paper_sizes_json) paperSizes = JSON.parse(r.paper_sizes_json) } catch {}
+    let allowedNup = [1, 2, 4, 8]
+    try { if (r?.allowed_nup_json) allowedNup = JSON.parse(r.allowed_nup_json) } catch {}
+    const allowDuplex = r ? !!r.allow_duplex : (p.allowDuplex !== undefined ? !!p.allowDuplex : !!shop.duplex)
+    return {
+      printerId: r?.id || `${shop.id}_prn_${idx}`,
+      index: idx,
+      version: r?.version || p.version || 1,
+      displayName: r?.display_name || p.name,
+      queueIdentity: p.name,
+      physicalDevice: p.physicalName || 'Unmapped / Local',
+      enabled: r ? !!r.enabled : !!p.active,
+      active: r ? !!r.enabled : !!p.active,
+      role: r?.role || p.role || 'Both',
+      mode: r ? (r.allow_color ? 'Both' : 'B&W') : (p.mode || 'Both'),
+      allowColor: r ? !!r.allow_color : p.mode === 'Both',
+      allowDuplex,
+      paperSizes,
+      defaultPaper: r?.default_paper || 'A4',
+      allowedNup,
+      setupSeconds: Number(r?.setup_seconds ?? p.setupSeconds ?? 5),
+      postJobDelaySeconds: Number(r?.post_job_delay_seconds ?? p.postJobDelaySeconds ?? 10),
+      bwSidesPerMinute: Number(r?.bw_sides_per_min ?? p.bwSidesPerMinute ?? 12),
+      colorSidesPerMinute: Number(r?.color_sides_per_min ?? p.colorSidesPerMinute ?? 6),
+      capabilities: { color: p.mode === 'Both' ? 'SUPPORTED' : 'UNSUPPORTED', autoDuplex: caps.autoDuplex || (shop.duplex ? 'UNKNOWN' : 'UNSUPPORTED'), paperSizes, ...caps },
+      nextEligibleAt: Math.max(Number(r?.next_eligible_at || 0), Number(p.nextEligibleAt || 0)),
+      status: p.job ? 'Printing' : p.walkEnd > Date.now() ? 'Walk-in' : (r ? r.enabled : p.active) ? 'Idle' : 'Disabled'
+    }
+  })
+}
+
+function updatePrinterSettings(db, state, shop, printerIndex, payload, actorCtx, nowFn = Date.now) {
+  requireOwner(actorCtx)
+  const t = nowFn()
+  const idx = Number(printerIndex)
+  const p = shop.printers?.[idx]
+  check(p && Number.isInteger(idx), 'Printer not found.', 404)
+  const list = getNormalizedPrinters(db, shop)
+  const cur = list[idx]
+  if (payload?.expectedVersion !== undefined) {
+    check(Number(payload.expectedVersion) === cur.version, 'Printer settings modified elsewhere. Reload latest.', 409)
+  }
+
+  const displayName = String(payload?.displayName || cur.displayName).trim().slice(0, 60)
+  check(displayName.length >= 2, 'Printer display name is required.')
+  const enabled = payload?.enabled !== undefined ? !!payload.enabled : cur.enabled
+  const role = ['Both', 'Online', 'Walk-in'].includes(payload?.role) ? payload.role : cur.role
+  const allowColor = payload?.allowColor !== undefined ? !!payload.allowColor : cur.allowColor
+  const allowDuplex = payload?.allowDuplex !== undefined ? !!payload.allowDuplex : cur.allowDuplex
+  if (allowDuplex && payload?.capabilities?.autoDuplex === 'UNSUPPORTED') {
+    throw Object.assign(Error('Hardware capabilities report auto-duplex is unsupported on this device.'), { status: 422 })
+  }
+  if (allowDuplex && cur.capabilities?.autoDuplex === 'UNSUPPORTED' && payload?.allowDuplex === true && !payload?.forceDuplexCapabilityOverride) {
+    throw Object.assign(Error('Printer hardware reports duplex unsupported; enable/verify driver duplex capability before turning on duplex.'), { status: 422 })
+  }
+  const setupSeconds = Number(payload?.setupSeconds ?? cur.setupSeconds)
+  const postJobDelaySeconds = Number(payload?.postJobDelaySeconds ?? cur.postJobDelaySeconds)
+  const bwSidesPerMin = Number(payload?.bwSidesPerMinute ?? cur.bwSidesPerMinute)
+  const colorSidesPerMin = Number(payload?.colorSidesPerMinute ?? cur.colorSidesPerMinute)
+  check(Number.isInteger(setupSeconds) && setupSeconds >= 0 && setupSeconds <= 120, 'setupSeconds must be 0–120.')
+  check(Number.isInteger(postJobDelaySeconds) && postJobDelaySeconds >= 0 && postJobDelaySeconds <= 120, 'postJobDelaySeconds must be 0–120.')
+  check(Number.isInteger(bwSidesPerMin) && bwSidesPerMin >= 1 && bwSidesPerMin <= 500, 'bwSidesPerMinute must be 1–500.')
+  check(Number.isInteger(colorSidesPerMin) && colorSidesPerMin >= 1 && colorSidesPerMin <= 500, 'colorSidesPerMinute must be 1–500.')
+
+  const allowedNup = Array.isArray(payload?.allowedNup) ? payload.allowedNup.map(Number).filter(n => [1, 2, 4, 8].includes(n)) : cur.allowedNup
+  check(allowedNup.length > 0, 'Select at least one allowed N-up mode (1, 2, 4, 8).')
+
+  const nextVer = cur.version + 1
+  const rowId = cur.printerId
+
+  return withTx(db, () => {
+    db.prepare(`
+      INSERT INTO printer_settings(
+        id,shop_id,printer_index,display_name,enabled,role,allow_color,allow_duplex,
+        paper_sizes_json,default_paper,allowed_nup_json,setup_seconds,post_job_delay_seconds,
+        bw_sides_per_min,color_sides_per_min,capabilities_json,next_eligible_at,version,updated_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(shop_id, printer_index) DO UPDATE SET
+        display_name=excluded.display_name,
+        enabled=excluded.enabled,
+        role=excluded.role,
+        allow_color=excluded.allow_color,
+        allow_duplex=excluded.allow_duplex,
+        allowed_nup_json=excluded.allowed_nup_json,
+        setup_seconds=excluded.setup_seconds,
+        post_job_delay_seconds=excluded.post_job_delay_seconds,
+        bw_sides_per_min=excluded.bw_sides_per_min,
+        color_sides_per_min=excluded.color_sides_per_min,
+        version=excluded.version,
+        updated_at=excluded.updated_at
+    `).run(
+      rowId, shop.id, idx, displayName, enabled ? 1 : 0, role, allowColor ? 1 : 0, allowDuplex ? 1 : 0,
+      JSON.stringify(cur.paperSizes), cur.defaultPaper, JSON.stringify(allowedNup),
+      setupSeconds, postJobDelaySeconds, bwSidesPerMin, colorSidesPerMin,
+      JSON.stringify(cur.capabilities), cur.nextEligibleAt || 0, nextVer, t
+    )
+
+    p.name = displayName
+    p.active = enabled
+    p.role = role
+    p.mode = allowColor ? 'Both' : 'B&W'
+    p.allowDuplex = allowDuplex
+    p.setupSeconds = setupSeconds
+    p.postJobDelaySeconds = postJobDelaySeconds
+    p.bwSidesPerMinute = bwSidesPerMin
+    p.colorSidesPerMinute = colorSidesPerMin
+    p.version = nextVer
+
+    recordAudit(db, {
+      actor: actorCtx.actor, actorRole: actorCtx.role, action: 'printer.settings_update',
+      targetType: 'printer', targetId: `${shop.id}:${idx}`, reason: payload?.reason || `Updated printer ${idx} settings (v${nextVer})`,
+      before: { enabled: cur.enabled, allowDuplex: cur.allowDuplex, postJobDelaySeconds: cur.postJobDelaySeconds, version: cur.version },
+      after: { enabled, allowDuplex, postJobDelaySeconds, version: nextVer }, createdAt: t
+    })
+    return getNormalizedPrinters(db, shop)[idx]
+  })
+}
+
+function emitShopNotification(db, shopId, { eventId, type, aggregateId = '', payload = {}, nowFn = Date.now }) {
+  const t = nowFn()
+  const eid = String(eventId || ('notif_' + crypto.randomBytes(8).toString('hex')))
+  const existing = db.prepare('SELECT * FROM shop_notifications WHERE event_id=?').get(eid)
+  if (existing) return existing
+  const seq = Number(db.prepare('SELECT COALESCE(MAX(seq),0) AS mx FROM shop_notifications WHERE shop_id=?').get(shopId)?.mx || 0) + 1
+  db.prepare(`
+    INSERT OR IGNORE INTO shop_notifications(event_id,shop_id,seq,type,aggregate_id,payload_json,created_at)
+    VALUES(?,?,?,?,?,?,?)
+  `).run(eid, shopId, seq, String(type || 'order.updated'), String(aggregateId), JSON.stringify(payload), t)
+  const record = { eventId: eid, shopId, seq, type, aggregateId, payload, readAt: null, createdAt: t }
+  const set = shopNotificationListeners.get(shopId)
+  if (set) {
+    for (const fn of set) {
+      try { fn(record) } catch {}
+    }
+  }
+  return record
+}
+
+function subscribeShopNotifications(shopId, fn) {
+  if (!shopNotificationListeners.has(shopId)) shopNotificationListeners.set(shopId, new Set())
+  shopNotificationListeners.get(shopId).add(fn)
+  return () => shopNotificationListeners.get(shopId)?.delete(fn)
+}
+
+function listShopNotifications(db, shopId, afterSeq = 0, limit = 50) {
+  const rows = db.prepare('SELECT * FROM shop_notifications WHERE shop_id=? AND seq>? ORDER BY seq DESC LIMIT ?').all(shopId, Number(afterSeq || 0), Math.min(100, Math.max(1, Number(limit || 50))))
+  const unreadCount = Number(db.prepare('SELECT COUNT(*) AS c FROM shop_notifications WHERE shop_id=? AND read_at IS NULL').get(shopId)?.c || 0)
+  const latestSeq = Number(db.prepare('SELECT COALESCE(MAX(seq),0) AS mx FROM shop_notifications WHERE shop_id=?').get(shopId)?.mx || 0)
+  return {
+    shopId,
+    unreadCount,
+    latestSeq,
+    notifications: rows.map(r => ({
+      eventId: r.event_id,
+      shopId: r.shop_id,
+      seq: r.seq,
+      type: r.type,
+      aggregateId: r.aggregate_id,
+      payload: (() => { try { return JSON.parse(r.payload_json || '{}') } catch { return {} } })(),
+      readAt: r.read_at || null,
+      readBy: r.read_by || '',
+      createdAt: r.created_at
+    }))
+  }
+}
+
+function markShopNotificationRead(db, shopId, eventId, actorCtx, nowFn = Date.now) {
+  const t = nowFn()
+  db.prepare('UPDATE shop_notifications SET read_at=COALESCE(read_at,?), read_by=? WHERE shop_id=? AND event_id=?')
+    .run(t, actorCtx.actor, shopId, eventId)
+  return { ok: true, eventId, readAt: t }
+}
+
+function savePushSubscription(db, shopId, actorCtx, payload, nowFn = Date.now) {
+  requireOwner(actorCtx)
+  const t = nowFn()
+  const endpoint = String(payload?.endpoint || '').trim()
+  check(endpoint.startsWith('https://') || endpoint.startsWith('http://localhost') || endpoint.startsWith('http://127.0.0.1'), 'Push endpoint must use HTTPS.')
+  const id = 'psub_' + crypto.createHash('sha256').update(`${shopId}:${endpoint}`).digest('hex').slice(0, 16)
+  db.prepare(`
+    INSERT INTO push_subscriptions(id,shop_id,actor,endpoint,keys_json,user_agent,active,created_at,revoked_at)
+    VALUES(?,?,?,?,?,?,1,?,NULL)
+    ON CONFLICT(id) DO UPDATE SET active=1, keys_json=excluded.keys_json, revoked_at=NULL
+  `).run(id, shopId, actorCtx.actor, endpoint, JSON.stringify(payload?.keys || {}), String(payload?.userAgent || '').slice(0, 120), t)
+  return { id, active: true }
+}
+
+function deletePushSubscription(db, shopId, endpoint, nowFn = Date.now) {
+  db.prepare('UPDATE push_subscriptions SET active=0, revoked_at=? WHERE shop_id=? AND endpoint=?').run(nowFn(), shopId, String(endpoint || ''))
+  return { ok: true }
+}
+
 module.exports = {
   getPortableAgentZip,
   resolveShopActor,
@@ -1266,5 +1624,16 @@ module.exports = {
   requestWithdrawal,
   listWithdrawals,
   getAgentCountersSnapshot,
-  recordAgentTelemetryBatch
+  recordAgentTelemetryBatch,
+  aggregateCanonicalPaper,
+  getShopSettings,
+  updateShopSettings,
+  getNormalizedPrinters,
+  updatePrinterSettings,
+  emitShopNotification,
+  subscribeShopNotifications,
+  listShopNotifications,
+  markShopNotificationRead,
+  savePushSubscription,
+  deletePushSubscription
 }

@@ -135,7 +135,7 @@ partial class InkAgent:ApplicationContext {
  settings.Copies=(short)j.copies;settings.Collate=true;
  if(settings.CanDuplex)settings.Duplex=j.duplex?(j.landscape?Duplex.Horizontal:Duplex.Vertical):Duplex.Simplex;
  print.PrintController=new StandardPrintController();print.DocumentName="InkOra "+j.id;
- print.DefaultPageSettings.PaperSize=settings.PaperSizes.Cast<PaperSize>().First(p=>p.Kind==PaperKind.A4);
+ print.DefaultPageSettings.PaperSize=settings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p=>p.Kind==PaperKind.A4)??settings.DefaultPageSettings.PaperSize;
  print.DefaultPageSettings.Landscape=j.landscape;print.DefaultPageSettings.Color=j.colour.Any(c=>c);
  int i=0;
  print.PrintPage+=(sender,e)=>{
@@ -199,7 +199,7 @@ partial class InkAgent:ApplicationContext {
  var code=Microsoft.VisualBasic.Interaction.InputBox("Enter the 5-minute code from Device setup","Pair InkOra Agent","",-1,-1);
  if(String.IsNullOrWhiteSpace(code)||busy){pairing=false;return;}
  try{
- var result=await Call("pair",new {code});
+ var result=await Call("pair",new {code,pc=Environment.MachineName});
  File.WriteAllBytes(vault,ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.CurrentUser));
  key=result.secret;simulation=true;connected=null;Status("Paired with "+result.shop);
  }catch{MessageBox.Show("Could not pair. Check the code and local server.");}

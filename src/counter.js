@@ -35,7 +35,7 @@ let orderSearch='',orderStatus='All',orderSource='All',reportDays=30
 function orderExplorer(list){
  const offlineHtml=[...(data.offlineEvents||[]).map(ev=>`<div class="order stack">${row(date(ev.observed_at)+' · '+ev.pages+'p',status('Observed offline'))}<small>${esc(ev.status)} · ${money(ev.paid_paise??ev.proposed_paise)} (manual / observed, not online gateway)</small></div>`),...(data.shop?.offline||[]).map(w=>`<div class="order stack">${row(date(w.time)+' · '+w.pages+'p',status('Observed offline'))}<small>${money(w.amount)} · Walk-in counter job</small></div>`)].join('')||'<p>No offline activity recorded.</p>'
  const bySrc=orderSource==='All'?list:list.filter(o=>(o.source||'Web')===orderSource)
- return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','Queued','Printing','Ready','Collected','Expired','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+(orderSource==='Offline'?offlineHtml:filtered(bySrc))+'</div>')
+ return box('All orders','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two"><input type="search" id="orderSearch" aria-label="Search order ID" placeholder="Search order ID" value="'+esc(orderSearch)+'">'+select('Status',['All','PendingReview','Approved','Queued','Printing','Ready','Collected','Expired','ReviewExpired','Rejected','Refunded','PartiallyRefunded'],orderStatus,'id="orderStatus"')+'</div><div class="stack" id="orderRows">'+(orderSource==='Offline'?offlineHtml:filtered(bySrc))+'</div>')
 }
 function filtered(list){
  return orderList(list.filter(o=>o.id.includes(orderSearch.trim().toUpperCase())&&(orderStatus==='All'||o.status===orderStatus)),true)
@@ -43,7 +43,11 @@ function filtered(list){
 function queuePanel(s,list){
  const active=list.filter(o=>['Printing','Queued'].includes(o.status)).sort((a,b)=>a.paid-b.paid)
  const shown=orderSource==='All'?active:orderSource==='Offline'?[]:active.filter(o=>(o.source||'Web')===orderSource)
- return box('Print queue','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two">'+s.printers.map(p=>'<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>Date.now()?'Walk-in':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+'</small></div>').join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+(orderSource==='Offline'?'<p>Observed walk-in activity only. Only online paid orders enter automated printing.</p>':orderList(shown,true)))
+ const nowMs=Date.now()
+ return box('Print queue','<div class="toggle" style="margin-bottom:10px">'+['All','Web','QR','WhatsApp','Offline'].map(sc=>btn('queueSrc:'+sc,tr(sc),orderSource===sc?'activeView':'')).join('')+'</div><div class="two">'+s.printers.map(p=>{
+  const coolSec=p.nextEligibleAt>nowMs?Math.ceil((p.nextEligibleAt-nowMs)/1000):0
+  return '<div class="order stack">'+row(esc(p.name),status(p.job?'Printing':p.walkEnd>nowMs?'Walk-in':coolSec?'Cooldown '+coolSec+'s':p.active?'Idle':'Offline',p.active))+'<small>'+esc(tr(p.mode==='Both'?'Colour and B&W':p.mode))+' · '+esc(tr(p.role==='Both'?'Online and walk-in':p.role))+(p.job?' · #'+esc(p.job):'')+(p.postJobDelaySeconds?' · '+p.postJobDelaySeconds+'s delay':'')+'</small></div>'
+ }).join('')+'</div><p>Running jobs finish first. Online jobs waiting 13 minutes get the next eligible slot.</p>'+btn('walk','Simulate walk-in job')+(orderSource==='Offline'?'<p>Observed walk-in activity only. Only online paid orders enter automated printing.</p>':orderList(shown,true)))
 }
 function reportRows(s,list){
  const start=Date.now()-reportDays*86400000
@@ -52,7 +56,8 @@ function reportRows(s,list){
 function report(s,list){
  const all=reportRows(s,list)
  const sum=(a,i)=>a.reduce((n,w)=>n+w[i],0),online=sum(all.filter(a=>a[1]!=='Walk-in'),4),offline=sum(all,4)-online,cost=sum(all,5)
- return box('Profit report','<div class="actions">'+[1,7,30,90].map(n=>btn('report:'+n,n+' '+tr(n===1?'day':'days'),reportDays===n?'dark':'outline')).join('')+'</div>'+row('Online sales',money(online))+row('Estimated walk-in revenue',money(offline))+row('Estimated print costs',money(cost))+row('Estimated gross profit',money(online+offline-cost))+'<small>Uses the page costs saved at order time. Excludes rent, fees, payroll and subscription. Walk-in amounts are estimates.</small>'+btn('export',icon('Download')+' Download CSV','dark'))+box('Recent activity',all.slice(0,30).map(w=>row(esc(w[1])+' · '+date(Date.parse(w[0])),money(w[4]))).join('')||'<p>No orders yet.</p>')
+ const pap=data.overview?.paper||{confirmedSheets:0,estimatedSheets:0,totalKnownSheets:0,unknownJobs:0}
+ return box('Profit report & sheet ledger','<div class="actions">'+[1,7,30,90].map(n=>btn('report:'+n,n+' '+tr(n===1?'day':'days'),reportDays===n?'dark':'outline')).join('')+'</div>'+row('Online sales',money(online))+row('Estimated walk-in revenue',money(offline))+row('Estimated print costs',money(cost))+row('Estimated gross profit',money(online+offline-cost))+'<hr>'+row('Confirmed online sheets',pap.confirmedSheets)+row('Estimated walk-in sheets',pap.estimatedSheets)+row('Total known sheets printed',pap.totalKnownSheets)+row('Unknown-page jobs (not counted as 0)',pap.unknownJobs)+'<small>Uses the page costs saved at order time. Excludes rent, fees, payroll and subscription. Walk-in and unknown telemetry are never fabricated as zero sheets.</small>'+btn('export',icon('Download')+' Download CSV','dark'))+box('Recent activity',all.slice(0,30).map(w=>row(esc(w[1])+' · '+date(Date.parse(w[0])),money(w[4]))).join('')||'<p>No orders yet.</p>')
 }
 function download(blob,name){
  const url=URL.createObjectURL(blob),a=document.createElement('a')
@@ -70,7 +75,8 @@ function shopQr(s){
    <strong>${esc(d.ctaText||'Scan to Print')}</strong>
    <p>${esc(d.customSubtitle||'Upload · Pay · Collect')}</p>
    ${d.includeWhatsapp&&d.whatsappConnected?`<div style="margin-top:8px"><div style="background:#fff;padding:8px;border-radius:10px;display:inline-block"><img alt="WhatsApp Ordering QR" width="110" height="110" src="/qr?shop=${esc(s.id)}&wa=1"></div><br><small>WhatsApp Ordering QR</small></div>`:''}
-   <small>Route locked: /s/${esc(s.id)} (${d.version?'v'+d.version:'unsaved draft'}) · Unsaved preview does not alter public QR</small>
+   <small>Route locked: /s/${esc(s.id)} (${d.version?'v'+d.version:'unsaved draft'}) · Unsaved preview does not alter public QR · Canonical origin</small>
+   <small style="display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #d7dfe7">Know a print shop? Earn by referring it. · ${link('/partners','Become a partner','plain')}</small>
   </div>
   <div class="stack">
    <h3>Customize &amp; publish poster</h3>

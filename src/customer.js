@@ -15,7 +15,7 @@ function customerHome(){
  ${toolsList.slice(1).map(([id,ic,label,note])=>btn('studio:'+id,icon(ic,27)+'<span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>','toolTile')).join('')}</section>
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
- <div class="panel row partnerCtaBanner"><div><strong>Know a local print shop? Become an Inkora Partner</strong><br><small>Refer print shops and earn fixed activation rewards + recurring commission without delaying your order.</small></div>${link('/partners','Become an Inkora Partner','outline')}</div>
+ <div class="panel row partnerCtaBanner"><div><strong>Know a print shop? Earn by referring it.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become an Inkora Partner','outline')}</div>
  <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 function pressOption(key,label,active,sub='',img='',atts=''){
@@ -65,11 +65,12 @@ function summaryCards(o){
  const mode=g.mode||(g.colour===g.pages?'Colour':g.colour?'Custom':'B&W')
  const pg=g.pages||g.files.reduce((s,f)=>s+count(f.range,f.pages)*g.copies,0)
  const fileInfo=g.files?.filter(f=>f.name).map(f=>'<small>'+esc(f.name)+' · '+esc(f.range||tr('All'))+(g.mode==='Custom'&&f.colors?' · '+tr('Colour')+' '+esc(f.colors):'')+'</small>').join('')||''
- return '<div class="printReview"><strong>'+esc(g.name)+' · A4</strong><span>'+tr(mode)+' · '+pg+' '+tr('pages')+'</span><span>'+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+'</span><span>'+tr('Copies')+' × '+g.copies+'</span>'+fileInfo+'</div>'
+ const mfText=g.manifest?` · ${g.manifest.printedSides} ${tr('sides')} · ${g.manifest.physicalSheetsPlanned} ${tr('sheets')}${g.manifest.arrangement==='REPEAT_PAGE'?' (Repeat)':''}`:''
+ return '<div class="printReview"><strong>'+esc(g.name)+' · A4</strong><span>'+tr(mode)+' · '+pg+' '+tr('pages')+mfText+'</span><span>'+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+'</span><span>'+tr('Copies')+' × '+g.copies+'</span>'+fileInfo+'</div>'
  }).join('')+orderNote(o)
 }
 function myOrders(){
- const orders=data.orders||[],pending=orders.filter(o=>['Reserved','Queued','Printing','Ready'].includes(o.status))
+ const orders=data.orders||[],pending=orders.filter(o=>['Reserved','PendingReview','Approved','Queued','Printing','Ready'].includes(o.status))
  const ready=orders.filter(o=>o.status==='Ready'),list=orderBucket==='Ready'?ready:orderBucket==='Active'?pending:orders
  const lead=ready[0]||pending[0]||orders[0]
  return `<div class="orderHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>My orders</h1><p>Track orders, check pickup codes and view receipts.</p></div>

@@ -173,7 +173,7 @@ async function reserve(){
 }
 function orderList(list,merchant=false){
  return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${o.id} · ${money(o.amount)}</strong><div class="actions">${o.source?status(o.source,o.source!=='WhatsApp'):''}${status(o.status)}</div></div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}</p>
- ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):'<div class="actions orderCardBtns">'+link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')+link('/s/'+o.shop,icon('RefreshCw',14)+' '+tr('Print again'),'outline')+'</div>'}</div>`).join(''):'<p>No orders yet.</p>'
+ ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='PendingReview'?`<small>Manual review expires ${date(o.reviewExpiresAt||o.expires)}</small><div class="actions">${btn('reviewOrder:'+o.id+':approve:'+(o.revision||1),'Approve for payment','dark')}${btn('reviewOrder:'+o.id+':reject:'+(o.revision||1),'Reject','outline')}</div>`:o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):'<div class="actions orderCardBtns">'+link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')+link('/s/'+o.shop,icon('RefreshCw',14)+' '+tr('Print again'),'outline')+'</div>'}</div>`).join(''):'<p>No orders yet.</p>'
 }
 const tickets=(list,manage=false)=>list.map(t=>`<div class="order stack">${row(t.order?'#'+t.order:'Support',t.status)}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${manage?btn('reply:'+t.id,'Respond'):''}</div>`).join('')
 function orders(id){
@@ -182,19 +182,78 @@ function orders(id){
  if(!data.phone)return main.innerHTML=box('My orders','<p>Sign in with your mobile number to see your print orders.</p>'+btn('customer','Sign in','dark'))
  const o=data.orders.find(x=>x.id===id)
  if(!o)return main.innerHTML=box('My orders',link('/orders','My orders','dark'))
- const s=shop(o.shop),reserved=o.status==='Reserved'
- main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(reserved?'Review your order':tr('Order')+' #'+o.id,`
+ const s=shop(o.shop),canPay=o.status==='Reserved'||o.status==='Approved',pendingRev=o.status==='PendingReview'
+ main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(canPay?'Review your order':tr('Order')+' #'+o.id,`
  ${timeline(o)}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
  ${o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
  ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
  ${adjustments(o)}<hr>${row('Total',money(o.amount))}<div class="actions">${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}${o.trackToken?btn('copyTrack:'+o.trackToken,'Copy tracking link','outline'):''}</div>
- ${reserved?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
- ${reserved||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
+ ${pendingRev?`<p>Waiting for shop owner approval (expires ${date(o.reviewExpiresAt||o.expires)}). You have not been charged yet.</p>`:canPay?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
+ ${canPay||pendingRev||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
  ${btn('ticket:'+id,'Get help with this order')}${tickets(data.tickets.filter(t=>t.order===id))}`)
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
 const ownerOffsets=new Map()
-let shopSubCache=null,ownerKycCache=null,ownerPaymentsCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
+let shopSubCache=null,ownerKycCache=null,ownerPaymentsCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null,notifDrawerOpen=false,toastNotifs=[],lastNotifSeq=0,notifSSE=null,notifShopId=''
+const notifChan=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('inkora_notif_sound'):null
+function playNotifChime(){
+ try{
+  const AudioCtx=globalThis.AudioContext||globalThis.webkitAudioContext
+  if(!AudioCtx)return
+  const ctx=new AudioCtx(),nowT=ctx.currentTime
+  ;[1046.5,1318.5].forEach((freq,k)=>{
+   const osc=ctx.createOscillator(),gain=ctx.createGain()
+   osc.type='sine';osc.frequency.value=freq
+   gain.gain.setValueAtTime(0.001,nowT+k*0.11)
+   gain.gain.exponentialRampToValueAtTime(0.08,nowT+k*0.11+0.02)
+   gain.gain.exponentialRampToValueAtTime(0.0001,nowT+k*0.11+0.25)
+   osc.connect(gain);gain.connect(ctx.destination);osc.start(nowT+k*0.11);osc.stop(nowT+k*0.11+0.26)
+  })
+ }catch{}
+}
+function handleIncomingNotif(ev){
+ if(!ev||!ev.eventId)return
+ const seq=Number(ev.seq||0);if(seq>lastNotifSeq)lastNotifSeq=seq
+ data.notifications=data.notifications||[]
+ if(!data.notifications.some(n=>n.eventId===ev.eventId))data.notifications.unshift(ev)
+ const labelMap={'order.payment_confirmed':'New paid order','order.review_required':'Manual approval needed','order.agent_offline':'Windows Agent offline','order.job_failed':'Print job attention needed','agent.status_changed':'Agent status changed'}
+ const title=labelMap[ev.type]||ev.type||'Shop notification'
+ const msg=(ev.payload?.orderRef?'#'+ev.payload.orderRef+' · ':'')+(ev.payload?.source||ev.payload?.pcName||'')
+ if(!toastNotifs.some(x=>x.eventId===ev.eventId)){
+  const maxC=typeof matchMedia!=='undefined'&&matchMedia('(max-width:767px)').matches?1:3
+  toastNotifs=[{...ev,title,msg},...toastNotifs].slice(0,maxC)
+ }
+ if(data.shopSettings?.notificationSoundEnabled!==false){
+  const dedupKey='inkNotifSnd_'+ev.eventId
+  if(!storeGet(dedupKey)){
+   storeSet(dedupKey,'1')
+   notifChan?.postMessage?.({eventId:ev.eventId})
+   playNotifChime()
+  }
+ }
+ if(data.shopSettings?.notificationBrowserEnabled&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
+  try{new Notification('InkOra · '+title,{body:msg})}catch{}
+ }
+ renderNotifTray()
+}
+notifChan&&(notifChan.onmessage=({data:m})=>{if(m?.eventId)storeSet('inkNotifSnd_'+m.eventId,'1')})
+function renderNotifTray(){
+ let tray=$('#inkNotifTray')
+ if(!tray&&typeof document!=='undefined'){tray=document.createElement('div');tray.id='inkNotifTray';tray.className='notifTray';document.body.append(tray)}
+ if(!tray)return
+ tray.innerHTML=toastNotifs.map(n=>`<div class="notifCard" role="status"><strong>${esc(n.title)}</strong><small>${esc(n.msg||date(n.createdAt||Date.now()))}</small><div class="actions">${n.payload?.orderRef?btn('dismissToastNotif:'+n.eventId+':view','View','dark'):''}${btn('dismissToastNotif:'+n.eventId,'Dismiss','outline')}</div></div>`).join('')
+}
+function startNotifStream(sid){
+ if(window.inkPreview||typeof EventSource==='undefined'||!sid)return
+ if(notifShopId===sid&&notifSSE)return
+ notifSSE?.close?.();notifShopId=sid
+ try{
+  const es=new EventSource('/v1/shops/'+encodeURIComponent(sid)+'/notifications/stream?after='+lastNotifSeq)
+  es.addEventListener('notification',e=>{try{handleIncomingNotif(JSON.parse(e.data))}catch{}})
+  es.onerror=()=>{/* falls back silently to 15s cursor sync */}
+  notifSSE=es
+ }catch{}
+}
 function pushLayoutUndo(g){g.layoutHistory??=[];g.layoutHistory.push(JSON.parse(JSON.stringify(g.layout||{})));if(g.layoutHistory.length>15)g.layoutHistory.shift()}
 function loadShopTabData(t){
  if(window.inkPreview)return
@@ -229,7 +288,9 @@ function renderMerchant(){
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
  const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
- main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions"><span class="roleChip">${esc(tr(data.shopRole||'owner'))}</span>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"></div></div>${ownerBottomNav}${ownerDrawerHtml}`
+ const notifDrawerHtml=notifDrawerOpen?`<button type="button" class="drawerBackdrop" data-act="toggleNotifDrawer" aria-label="Close notifications"></button><aside class="ownerDrawer" aria-label="Notifications"><div class="drawerHead"><div><strong>Notifications</strong><small>${(data.notifications||[]).filter(n=>!n.readAt).length} unread</small></div>${btn('toggleNotifDrawer',icon('X',20),'plain drawerClose','aria-label="Close"')}</div><div class="ownerDrawerList">${(data.notifications||[]).length?(data.notifications||[]).slice(0,25).map(n=>`<div class="order stack">${row(esc(n.type),status(n.readAt?'Read':'New',!n.readAt))}<small>${date(n.createdAt)} ${n.payload?.orderRef?'· #'+esc(n.payload.orderRef):''}</small>${!n.readAt?btn('markNotifRead:'+n.eventId,'Mark read','outline'):''}</div>`).join(''):'<p>No notifications yet.</p>'}</div></aside>`:''
+ startNotifStream(s.id)
+ main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions"><span class="roleChip">${esc(tr(data.shopRole||'owner'))}</span>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"></div></div>${ownerBottomNav}${ownerDrawerHtml}${notifDrawerHtml}`
  const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
  const sum=a=>a.reduce((v,o)=>v+o.amount,0),sales=list.filter(o=>o.status!=='Refunded'),today=o=>new Date(o.paid||o.time).toDateString()===new Date().toDateString()
  const dash=$('#dash')
@@ -262,7 +323,19 @@ function renderMerchant(){
  if(tab==='Device setup')dash.innerHTML+=agentPanel(false)+(!data.agent?deviceSetup():'')+setupPanel(s)
  if(tab==='KYC & payouts')dash.innerHTML+=payoutPanel(s,list)
  if(tab==='Team')dash.innerHTML+=teamPanel(s)
- if(tab==='Printers')dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots===null?"Unlimited":s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))
+ if(tab==='Printers'){
+  const normList=data.printersNormalized||s.printers
+  dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots===null?"Unlimited":s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))+
+  box('Capabilities, duplex hardware & post-job delay',`<p><small>Normalized settings sync across devices using optimistic version locking. Hardware duplex UNSUPPORTED printers cannot enable auto-duplex.</small></p>`+normList.map((p,idx)=>{
+   const cap=p.capabilities||{},unsupDuplex=cap.autoDuplex==='UNSUPPORTED'
+   return `<div class="order stack">${row(esc(p.name||'Printer '+(idx+1)),status('Duplex: '+(cap.autoDuplex||'UNKNOWN'),cap.autoDuplex==='SUPPORTED'))}<form class="stack" data-printer-settings="${idx}">
+    <input type="hidden" name="index" value="${idx}"><input type="hidden" name="expectedVersion" value="${p.version||1}">
+    <div class="two">${field('Post-job delay (0–120 sec)','postJobDelaySeconds',p.postJobDelaySeconds??0,'type="number" min="0" max="120" required')}${field('Speed (PPM)','speedPpm',p.speedPpm??20,'type="number" min="1" max="250"')}</div>
+    <label class="check"><input type="checkbox" name="allowDuplex" ${p.allowDuplex!==false&&!unsupDuplex?'checked':''} ${unsupDuplex?'disabled':''}><span>Allow automatic double-sided printing ${unsupDuplex?'(UNSUPPORTED by hardware)':''}</span></label>
+    <button type="submit" class="outline">Save Printer #${idx+1} Capabilities</button>
+   </form></div>`
+  }).join(''))
+ }
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
  if(tab==='Payments'){
   const op=ownerPaymentsCache?.shopId===s.id?ownerPaymentsCache:null
@@ -294,7 +367,18 @@ function renderMerchant(){
    dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Unactivated'))+(s.until?row('Valid / trial until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+row('WhatsApp monthly quota',ent.waMonthlyQuota?ent.waMonthlyQuota+' msgs/mo':'0 (Excluded)')+trialControls+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
   }
  }
- if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
+ if(tab==='Settings'){
+  const ss=data.shopSettings||{automationMode:'AUTO',acceptingOrders:true,notificationSoundEnabled:true,notificationBrowserEnabled:false,version:1}
+  dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+
+  box('Order automation & notification alerts',form('shopSettingsForm',`<input type="hidden" name="expectedVersion" value="${ss.version||1}">
+   <label>Order approval mode${select('automationMode',['AUTO','MANUAL'],ss.automationMode||'AUTO')}</label>
+   <small>AUTO sends paid orders straight to queue. MANUAL holds orders as PendingReview for 10 min without charging until you approve.</small>
+   <label class="check"><input type="checkbox" name="acceptingOrders" ${ss.acceptingOrders!==false?'checked':''}><span>Accepting online orders</span></label>
+   <label class="check"><input type="checkbox" name="notificationSoundEnabled" ${ss.notificationSoundEnabled!==false?'checked':''}><span>Play Web Audio sound alert on new paid / review orders</span></label>
+   <label class="check"><input type="checkbox" name="notificationBrowserEnabled" ${ss.notificationBrowserEnabled?'checked':''}><span>Show browser desktop notifications</span></label>
+   <div class="actions">${btn('testNotifSound','Test sound','outline')}${btn('enableBrowserNotif','Enable browser notifications','outline')}</div>`,'Save automation settings'))+
+  btn('tab:11','Shop QR code')
+ }
  if(tab==='Support')dash.innerHTML+=box('Support',btn('ticket','Open a ticket')+tickets(data.tickets.filter(t=>t.shop===s.id),true))
  if(tab==='WhatsApp')dash.innerHTML+=whatsappPanel(s)
 }
@@ -377,7 +461,44 @@ async function action(a){
  if(key==='togglePubMenu'){pubMenuOpen=!pubMenuOpen;return shell()}
  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return merchant()}
  if(key==='queueSrc'){orderSource=i;return merchant()}
- if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY','repeatCount','repeatPage','repeatFileIndex'].includes(j)?Number(val):val;groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='fillRepeatSide'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.arrangement='REPEAT_PAGE';groups[i].layout.repeatCount=Math.max(1,Number(groups[i].layout.nup||1));groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='toggleAutomation'&&data.shop){
+  const cur=data.shopSettings||{automationMode:'AUTO',version:1}
+  const nextMode=cur.automationMode==='MANUAL'?'AUTO':'MANUAL'
+  data.shopSettings=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/settings','PUT',{automationMode:nextMode,expectedVersion:cur.version})
+  await sync();merchant();toast('Automatic printing '+(nextMode==='AUTO'?'On (AUTO)':'Off (MANUAL approval)'));return
+ }
+ if(key==='toggleAccepting'&&data.shop){
+  const cur=data.shopSettings||{acceptingOrders:true,version:1}
+  data.shopSettings=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/settings','PUT',{acceptingOrders:cur.acceptingOrders===false,expectedVersion:cur.version})
+  await sync();merchant();toast(data.shopSettings.acceptingOrders?'Shop accepting online orders':'Online orders paused');return
+ }
+ if(key==='reviewOrder'){
+  const [,,dec,rev]=a.split(':')
+  await v1Send('/v1/orders/'+encodeURIComponent(i)+'/review','POST',{decision:dec==='reject'?'REJECT':'APPROVE',expectedRevision:Number(rev||1),reason:dec==='reject'?'Rejected by shop counter':''})
+  await sync();merchant();toast(dec==='reject'?'Order rejected':'Order approved — awaiting customer payment');return
+ }
+ if(key==='toggleNotifDrawer'){notifDrawerOpen=!notifDrawerOpen;return merchant()}
+ if(key==='markNotifRead'&&data.shop){
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/notifications/'+encodeURIComponent(i)+'/read','POST',{})
+  const item=(data.notifications||[]).find(n=>n.eventId===i);if(item)item.readAt=Date.now()
+  return merchant()
+ }
+ if(key==='dismissToastNotif'){
+  const goView=a.split(':')[2]==='view'
+  toastNotifs=toastNotifs.filter(n=>n.eventId!==i);renderNotifTray()
+  if(goView&&data.shop){tab='Orders';merchant()}
+  return
+ }
+ if(key==='testNotifSound'){playNotifChime();toast('Notification sound played');return}
+ if(key==='enableBrowserNotif'){
+  if(typeof Notification==='undefined')return toast('Browser notifications unavailable on this browser.')
+  const p=await Notification.requestPermission()
+  if(p==='granted'&&data.shop){await v1Send('/v1/notifications/subscriptions','POST',{shopId:data.shop.id,endpoint:location.origin+'/push/'+encodeURIComponent(data.shop.id),platform:'web'}).catch(()=>{});toast('Browser notifications enabled')}
+  else toast('Permission: '+p)
+  return
+ }
  if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
  if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
  if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
@@ -567,6 +688,15 @@ async function submit(f){
   waStatusCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/whatsapp/connect','POST',{wabaId:b.wabaId,phoneNumberId:b.phoneNumberId,businessNumber:b.businessNumber})
   await sync();merchant();toast(waStatusCache.connected?'WhatsApp connected':'Onboarding verification pending');return
  }
+ if(key==='shopSettingsForm'&&data.shop){
+  data.shopSettings=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/settings','PUT',{automationMode:b.automationMode,acceptingOrders:!!b.acceptingOrders,notificationSoundEnabled:!!b.notificationSoundEnabled,notificationBrowserEnabled:!!b.notificationBrowserEnabled,expectedVersion:Number(b.expectedVersion||data.shopSettings?.version||1)})
+  await sync();merchant();toast('Automation & notification settings saved');return
+ }
+ if(f?.dataset?.printerSettings!==undefined&&data.shop){
+  const idx=Number(f.dataset.printerSettings)
+  await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/printers/'+idx+'/settings','PATCH',{postJobDelaySeconds:Number(b.postJobDelaySeconds||0),speedPpm:Number(b.speedPpm||20),allowDuplex:!!b.allowDuplex,expectedVersion:Number(b.expectedVersion||1)})
+  await sync();merchant();toast('Printer #'+(idx+1)+' capabilities saved');return
+ }
  if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
  if(key==='partner'){await api(key,{...b,termsAccepted:!!b.termsAccepted});main.innerHTML=box('Application saved','<p>Saved locally for admin review. Once approved by Super Admin, sign in at the Partner Portal.</p><div class="actions">'+link('/partner','Open Partner Portal','dark')+link('/','Find shops','outline')+'</div>');scrollTo(0,0);return}
  ownerFields(key,b,f)
@@ -632,11 +762,12 @@ document.oninput=({target:t})=>{
  if(t.dataset.layout){
  const idx=t.closest('[data-group]').dataset.group,g=groups[idx]
  if(!t.dataset.edited){pushLayoutUndo(g);t.dataset.edited='1'}
- g.layout??={};g.layout[t.dataset.layout]=t.type==='range'?Number(t.value):t.value
+ g.layout??={};g.layout[t.dataset.layout]=(t.type==='range'||t.type==='number'||t.dataset.layout==='repeatFileIndex')?Number(t.value):t.value
  g.layoutAck=false
  if(t.type==='range')t.parentElement.querySelector('output').textContent=t.value+t.dataset.unit
  const preview=t.closest('.layoutEdit')?.querySelector('.sheetPreviewBox')
  if(preview)preview.outerHTML=sheetSvgPreview(g,Number(idx))
+ if(t.dataset.layout==='repeatCount'||t.dataset.layout==='repeatPage'||t.dataset.layout==='repeatFileIndex')quote()
  return
  }
  if(t.id==='orderNote'){instructions=t.value;return}
@@ -716,5 +847,12 @@ setInterval(async()=>{
  try{const prior=JSON.stringify(data);await sync();if(!busy&&!dialog.open&&prior!==JSON.stringify(data))render()}catch{}
  }
 },3000)
+setInterval(async()=>{
+ if(document.hidden||!data?.shop||window.inkPreview)return
+ try{
+  const res=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/notifications?after='+lastNotifSeq).then(r=>r.json())
+  for(const ev of (res.notifications||res.events||[]))handleIncomingNotif(ev)
+ }catch{}
+},15000)
 run(async()=>{await sync();render()})
 

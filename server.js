@@ -1,4 +1,4 @@
-const {layout,layoutHash,composeA4}=require('./print-layout')
+const {layout,layoutHash,computeGroupManifest,composeGroupPdf,composeA4}=require('./print-layout')
 const integrations=require('./integrations')
 const apiContract=require('./api-contract')
 const agent=require('./agent-server')
@@ -88,11 +88,15 @@ function save(){
 }
 const check=(ok,msg='Access denied',code=400)=>{if(!ok)throw Object.assign(new Error(msg),{status:code})}
 const getShop=id=>state.shops.find(s=>s.id===id)
-const compatible=(p,c)=>p.active&&p.role!=='Walk-in'&&(!c||p.mode==='Both')
-const open=s=>(!s.needsDevice||!!agent.worker(state,s.id))&&(!agent.worker(state,s.id)||agent.online(agent.worker(state,s.id)))&&commerce.isOpen(s,now())&&!s.banned&&s.until>now()&&s.paused<=now()&&s.printers.some(p=>compatible(p,false))
+const compatible=(p,c,g=null)=>p.active&&p.role!=='Walk-in'&&(!c||p.mode==='Both')&&(!g?.duplex||(p.allowDuplex!==false&&p.capabilities?.autoDuplex!=='UNSUPPORTED'))&&(!g?.layout?.nup||!Array.isArray(p.allowedNup)||p.allowedNup.includes(Number(g.layout.nup)))
+const open=s=>{
+ const row=db.prepare('SELECT accepting_orders FROM shop_settings WHERE shop_id=?').get(s.id)
+ return (!row||row.accepting_orders!==0)&&s.acceptingOrders!==false&&(!s.needsDevice||!!agent.worker(state,s.id))&&(!agent.worker(state,s.id)||agent.online(agent.worker(state,s.id)))&&commerce.isOpen(s,now())&&!s.banned&&s.until>now()&&s.paused<=now()&&s.printers.some(p=>compatible(p,false))
+}
 const publicShop=({id,name,address,pin,km,bw,color,wait,lat,lon,...rest})=>{
  const s=getShop(id)
- return {...commerce.shopOptions(s),id,name,address,pin,km,bw,color,lat,lon,wait:Math.max(1,wait||1)+Math.ceil(load(id)/minute),online:open(s),colour:s.printers.some(p=>compatible(p,true)),whatsapp:qrWaService.getPublicShopWhatsapp(db,s)}
+ const setRow=db.prepare('SELECT automation_mode FROM shop_settings WHERE shop_id=?').get(id)
+ return {...commerce.shopOptions(s),id,name,address,pin,km,bw,color,lat,lon,wait:Math.max(1,wait||1)+Math.ceil(load(id)/minute),online:open(s),colour:s.printers.some(p=>compatible(p,true)),automationMode:setRow?.automation_mode||s?.automationMode||'AUTO',whatsapp:qrWaService.getPublicShopWhatsapp(db,s)}
 }
 const active=o=>['Reserved','Queued','Printing','Review'].includes(o.status)
 const load=id=>state.orders.filter(o=>o.shop===id&&active(o)).reduce((n,o)=>n+o.groups.filter(g=>!g.done).reduce((m,g)=>m+g.pages*4000,0),0)
@@ -134,6 +138,7 @@ function tick(){
  objects.erase(id);delete state.assets[id]}
  for(const o of state.orders){
  if(o.status==='Reserved'&&o.expires<=t)cancel(o,'Reservation expired')
+ if(o.status==='PendingReview'&&o.reviewExpiresAt&&o.reviewExpiresAt<=t){cancel(o,'Manual review expired (10 minutes)');o.status='ReviewExpired'}
  if(o.status==='Ready'&&o.deadline<=t){o.status='Expired';delete o.code}
  if(o.status==='Queued'&&t-o.paid>=15*minute)cancel(o,'Start deadline missed')
  }
@@ -146,14 +151,19 @@ function tick(){
  if(!order||p.end>t)continue
  const g=order.groups.find(g=>g.printer===i&&!g.done)
  g.done=true;delete p.job;erase({groups:[g]})
+ const delaySec=Number(p.postJobDelaySeconds??0)
+ if(delaySec>0){
+  p.nextEligibleAt=t+delaySec*1000
+  try{db.prepare('UPDATE printer_settings SET next_eligible_at=? WHERE shop_id=? AND printer_index=?').run(p.nextEligibleAt,s.id,i)}catch{}
+ }
  if(order.groups.every(g=>g.done)){order.status='Ready';order.deadline=t+3*day}
  }
- if(p.walkEnd>t||!p.active)continue
- const pending=jobs.filter(o=>o.groups.some(g=>g.printer==null&&compatible(p,g.colour)))
+ if(p.walkEnd>t||!p.active||p.nextEligibleAt>t)continue
+ const pending=jobs.filter(o=>o.groups.some(g=>g.printer==null&&compatible(p,g.colour,g)))
  const o=pending.find(o=>t-o.paid>=13*minute)||pending.find(o=>o.next)||pending[0]
  if(!o||t-o.paid<13000&&!o.next)continue
  if(p.walkEnd+2*minute>t&&t-o.paid<13*minute&&!o.next)continue
- const g=o.groups.find(g=>g.printer==null&&compatible(p,g.colour))
+ const g=o.groups.find(g=>g.printer==null&&compatible(p,g.colour,g))
  g.printer=i;p.job=o.id;p.end=t+Math.max(6000,g.pages*4000);o.status='Printing'
  }
  }
@@ -179,22 +189,29 @@ function range(spec,n){
 function quote(s,groups,sid){
  const seen=new Set()
  check(Array.isArray(groups)&&groups.length,'Add a print group.')
+ const normalizedPrns=ownerService.getNormalizedPrinters(db,s)
  return groups.map((g,i)=>{
  const copies=+g.copies
  check(Number.isInteger(copies)&&copies>0&&copies<=999,'Choose 1 to 999 copies.')
  check(Array.isArray(g.files)&&g.files.length,'Add a file to each group.')
- let size=0, pages=0, colour=0
+ let size=0
  const files=g.files.map(f=>{
  const a=state.assets[f.id]
  check(a&&a.sid===sid&&a.shop===s.id&&!a.order&&!seen.has(f.id),'File unavailable. Please upload again.')
  seen.add(f.id);size+=a.size;check(size<=100000000,'Maximum 100 MB per group.')
  const selected=range(f.range,a.pages),colors=g.mode==='Colour'?selected:g.mode==='Custom'&&f.colors?range(f.colors,a.pages):[]
  const allowed=new Set(selected);check(colors.every(n=>allowed.has(n)),'Colour pages must be within the print range.')
- pages+=selected.length;colour+=colors.length
  return {id:f.id,pages:selected,colors}
  })
- check(s.printers.some(p=>compatible(p,colour)),'No compatible printer. Choose another shop.')
- return {layout:layout(g.layout),orientation:g.orientation==='Landscape'?'Landscape':'Portrait',duplex:!!g.duplex,name:String(g.name||'Group '+(i+1)).slice(0,80),files,copies,pages:pages*copies,colour:colour*copies,amount:((pages-colour)*s.bw+colour*s.color)*copies}
+ const spec=layout(g.layout||{})
+ const orientation=g.orientation==='Landscape'?'Landscape':'Portrait'
+ const duplex=!!g.duplex
+ const manifest=computeGroupManifest({layout:spec,orientation,duplex,copies,files})
+ const colorPlacements=manifest.placementsPerCopy.filter(p=>p.color).length*copies
+ const totalPlacements=manifest.placements
+ const groupCandidate={colour:colorPlacements,duplex,layout:spec}
+ check(normalizedPrns.some(p=>compatible(p,colorPlacements,groupCandidate)),duplex?'No active printer supports double-sided output on this shop.':'No compatible printer. Choose another shop.',duplex?422:400)
+ return {layout:spec,layoutVersion:2,manifest:{sourcePages:manifest.sourcePages,placements:manifest.placements,printedSides:manifest.printedSides,physicalSheetsPlanned:manifest.physicalSheetsPlanned,colorSides:manifest.colorSides,bwSides:manifest.bwSides,arrangement:manifest.arrangement,repeatCount:manifest.repeatCount,repeatFileIndex:manifest.repeatFileIndex,repeatPage:manifest.repeatPage,driverCopies:manifest.driverCopies,driverNup:1,materializeCopies:manifest.materializeCopies,sideColors:manifest.sideColors,billingUnit:'LOGICAL_PLACEMENT'},orientation,duplex,name:String(g.name||'Group '+(i+1)).slice(0,80),files,copies,pages:totalPlacements,colour:colorPlacements,amount:((totalPlacements-colorPlacements)*s.bw+colorPlacements*s.color)}
  })
 }
 async function parseFile(buf){
@@ -293,7 +310,7 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
   const canKyc=adminCtx&&adminCtx.permissions.includes('kyc:read')
   const shopAcc=s?db.prepare('SELECT shop_id,email,owner_name,owner_phone,city,state_name,email_verified,mobile_verified,terms_version,terms_accepted_at FROM shop_accounts WHERE shop_id=?').get(s.id):null
   const pubCat=planService.getPublishedCatalog(db,integrations)
-  return {catalog:state.catalog,publishedCatalog:pubCat,legalDisclosures:legalDisclosures(db),agent:s?agent.status(state,s):undefined,agentCounters:s?ownerService.getAgentCountersSnapshot(db,s,state,now):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,adminPartners:canPartners?adminService.listPartners(db,state,now).partners:undefined,adminPartnerTasks:canPartners?adminService.listPartners(db,state,now).tasks:undefined,adminKycQueue:canKyc?adminService.listKycQueue(db,state,new URLSearchParams()):undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopAccount:shopAcc,onboardingStatus:s?computeShopOnboardingStatus(s):undefined,kyc:s?ownerService.getMerchantKyc(db,s):undefined,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,withdrawalSummary:s&&shopActor.role==='owner'?ownerService.getMerchantWithdrawalSummary(db,state,s,integrations,now):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
+  return {catalog:state.catalog,publishedCatalog:pubCat,legalDisclosures:legalDisclosures(db),agent:s?agent.status(state,s):undefined,agentCounters:s?ownerService.getAgentCountersSnapshot(db,s,state,now):undefined,shopSettings:s?ownerService.getShopSettings(db,s):undefined,printersNormalized:s?ownerService.getNormalizedPrinters(db,s):undefined,notifications:s?ownerService.listShopNotifications(db,s.id,0,30):undefined,overview:s?ownerService.getShopOverview(db,state,s,new URLSearchParams(),now):undefined,layoutVersion:2,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,adminPartners:canPartners?adminService.listPartners(db,state,now).partners:undefined,adminPartnerTasks:canPartners?adminService.listPartners(db,state,now).tasks:undefined,adminKycQueue:canKyc?adminService.listKycQueue(db,state,new URLSearchParams()):undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopAccount:shopAcc,onboardingStatus:s?computeShopOnboardingStatus(s):undefined,kyc:s?ownerService.getMerchantKyc(db,s):undefined,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,withdrawalSummary:s&&shopActor.role==='owner'?ownerService.getMerchantWithdrawalSummary(db,state,s,integrations,now):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
  orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
  queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
  tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.sid===sid).map(({phone,sid,...t})=>t),
@@ -454,7 +471,8 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  if(path==='estimate')return breakdown
  let delay=load(m.id)+m.wait*minute
  for(const g of groups){
- const free=Math.min(...m.printers.filter(p=>compatible(p,g.colour)).map(p=>Math.max(0,(p.walkEnd||0)+2*minute-now())))
+ const normalizedPrns=ownerService.getNormalizedPrinters(db,m)
+ const free=Math.min(...normalizedPrns.filter(p=>compatible(p,g.colour,g)).map(p=>Math.max(0,(p.walkEnd||0)+2*minute-now())))
  check(delay+free<15*minute,'Queue is full. Please choose another shop.')
  delay+=g.pages*4000
  }
@@ -471,23 +489,33 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  }
  const src=b.waToken?'WhatsApp':b.source==='QR'?'QR':'Web',lHash=layoutHash(groups)
  check(!(src==='WhatsApp'&&String(b.paymentMethod||'').toLowerCase()==='cash'),'WhatsApp print orders require online payment only (Cash is disabled).')
- const order={id,sid,source:src,layoutHash:lHash,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+120000,status:'Reserved'}
- state.orders.push(order);return {...clean(order),source:src,layoutHash:lHash,trackToken:order.trackToken,groups:groups.map(({cost,...g})=>g)}
+ const setRow=db.prepare('SELECT automation_mode FROM shop_settings WHERE shop_id=?').get(m.id)
+ const modeSnapshot=setRow?.automation_mode==='MANUAL'||m.automationMode==='MANUAL'?'MANUAL':'AUTO'
+ const isManual=modeSnapshot==='MANUAL'
+ const order={id,sid,source:src,layoutHash:lHash,trackToken:'trk_'+crypto.randomBytes(24).toString('hex'),phone:user.phone,guestName:user.guestName,contact:user.phone?'••••••'+user.phone.slice(-4):'',request:b.request,shop:m.id,rateVersion:m.rateVersion||1,modeSnapshot,revision:1,groups,pickupMinutes,instructions,...breakdown,created:now(),expires:now()+(isManual?10*minute:120000),reviewExpiresAt:isManual?now()+10*minute:null,status:isManual?'PendingReview':'Reserved'}
+ state.orders.push(order)
+ if(isManual){
+  ownerService.emitShopNotification(db,m.id,{eventId:'notif_rev_'+id,type:'order.review_required',aggregateId:id,payload:{orderRef:id,source:src,paymentState:'NOT_CHARGED',groupState:'PENDING_REVIEW',amountPaise:breakdown.amount},nowFn:now})
+ }
+ return {...clean(order),source:src,layoutHash:lHash,trackToken:order.trackToken,modeSnapshot,revision:1,groups:groups.map(({cost,...g})=>g)}
  }
  if(path==='pay'){
  check(own,'Customer only',403)
  if(o.paid)return {...clean(o),groups:o.groups.map(({cost,...g})=>g)}
- if(o.status==='Reserved'){
-  check(o.expires>now(),'Reservation expired. Upload again.')
+ check(o.status!=='PendingReview','Order is awaiting shop owner approval before payment.',409)
+ if(o.status==='Reserved'||o.status==='Approved'){
+  check(!o.expires||o.expires>now(),'Reservation expired. Upload again.')
  }
- check(o.status==='Reserved','Order cannot be paid in current state.')
+ check(['Reserved','Approved'].includes(o.status),'Order cannot be paid in current state.')
  const m=getShop(o.shop)
  kycGateCheck(m,{requireProviderRoute:true,action:'accepting online print payments'})
- check(open(m)&&o.groups.every(g=>m.printers.some(p=>compatible(p,g.colour)&&!(p.walkEnd>now()+13*minute))),'Shop unavailable. No payment taken.')
- o.paid=now();o.status='Queued';o.code=String(crypto.randomInt(1000,10000));audit('Demo payment');return {...clean(o),groups:o.groups.map(({cost,...g})=>g)}
+ check(open(m)&&o.groups.every(g=>m.printers.some(p=>compatible(p,g.colour,g)&&!(p.walkEnd>now()+13*minute))),'Shop unavailable. No payment taken.')
+ o.paid=now();o.status='Queued';o.code=String(crypto.randomInt(1000,10000));audit('Demo payment')
+ ownerService.emitShopNotification(db,o.shop,{eventId:'notif_pay_'+o.id,type:'order.payment_confirmed',aggregateId:o.id,payload:{orderRef:o.id,source:o.source||'Web',paymentState:'CAPTURED_TEST',groupState:'QUEUED',amountPaise:o.amount,test:true},nowFn:now})
+ return {...clean(o),groups:o.groups.map(({cost,...g})=>g)}
  }
  if(path==='cancel'){
- check((own||owner||admin)&&['Reserved','Queued'].includes(o.status),'Cannot cancel after printing starts.')
+ check((own||owner||admin)&&['Reserved','PendingReview','Approved','Queued'].includes(o.status),'Cannot cancel after printing starts.')
  if(!own&&!admin&&o.paid)ownerService.requireOwner(shopActor)
  cancel(o,'Cancelled before printing');audit('Cancel');return {}
  }
@@ -543,7 +571,16 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  const nextActive=b.list.filter(p=>p.active).length
  check(s.slots===null||nextActive<=(s.slots||2),'Your plan has fewer active slots.')
  planService.enforcePrinterLimit(db,state,s,nextActive,now)
- s.printers=b.list.map(p=>({name:String(p.name).slice(0,50),role:p.role,mode:p.mode,active:!!p.active}))
+ s.printers=b.list.map((p,idx)=>{
+  const prev=s.printers?.[idx]||{}
+  return {...prev,name:String(p.name).slice(0,50),role:p.role,mode:p.mode,active:!!p.active}
+ })
+ try{
+  for(const [idx,pr] of s.printers.entries()){
+   db.prepare('UPDATE printer_settings SET display_name=?,role=?,allow_color=?,enabled=?,updated_at=? WHERE shop_id=? AND printer_index=?')
+    .run(pr.name,pr.role,pr.mode==='Both'?1:0,pr.active?1:0,now(),s.id,idx)
+  }
+ }catch{}
  }else if(path==='walk'){
  const p=s.printers[b.index]
  check(p?.active&&p.role!=='Online'&&!p.job&&!(p.walkEnd>now())&&(!b.color||p.mode==='Both'),'Printer busy or incompatible.')
@@ -636,13 +673,15 @@ const server=http.createServer(async(req,res)=>{
  const host=req.headers.host
  const pubOrigin=process.env.INKORA_PUBLIC_ORIGIN||''
  const pubHost=(()=>{try{return pubOrigin?new URL(pubOrigin).host:''}catch{return ''}})()
- const allowedHosts=['127.0.0.1:'+port,'localhost:'+port,pubHost].filter(Boolean)
+ const lanOrigins=String(process.env.INKORA_LAN_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean)
+ const lanHosts=lanOrigins.map(u=>{try{return new URL(u).host}catch{return ''}}).filter(Boolean)
+ const allowedHosts=['127.0.0.1:'+port,'localhost:'+port,pubHost,...lanHosts].filter(Boolean)
  check(allowedHosts.includes(host),'Invalid host header',403)
  const isHttps=Boolean(req.headers['x-forwarded-proto']==='https'||pubOrigin.startsWith('https://'))
  res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer')
  if(isHttps||envMode()==='production')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains')
  const baseOrigin=(isHttps?'https':'http')+'://'+host
- const allowedOrigins=[baseOrigin,'http://'+host,'https://'+host,pubOrigin].filter(Boolean)
+ const allowedOrigins=[baseOrigin,'http://'+host,'https://'+host,pubOrigin,...lanOrigins].filter(Boolean)
  const cookieFlags='; Path=/; HttpOnly; SameSite=Strict'+(isHttps&&envMode()==='production'?'; Secure':'')
  const url=new URL(req.url,baseOrigin), path=url.pathname
  if(path==='/download/InkoraSetup.exe'){
@@ -824,13 +863,20 @@ const server=http.createServer(async(req,res)=>{
  return send(await integrations.installedIPP())
  }
  if(action==='proof'){
- const a=state.assets[b.id]
- check(a&&a.sid===sid&&!a.order&&a.expires>now(),'Draft expired or unavailable.',403)
- const sel=range(b.range,a.pages),spec=layout(b.layout)
- const source=await readPrint(b.id)
- const proof=await composeA4(source,sel.slice(0,spec.nup||1),spec,b.orientation==='Landscape')
- check(state.assets[b.id]===a&&!a.order,'File unavailable.',403)
- return send(proof,'application/pdf')
+ const spec=layout(b.layout)
+ const reqFiles=Array.isArray(b.files)&&b.files.length?b.files:[{id:b.id,range:b.range||''}]
+ for(const f of reqFiles){
+  const a=state.assets[f.id]
+  check(a&&a.sid===sid&&!a.order&&a.expires>now(),'Draft expired or unavailable.',403)
+ }
+ const filesMeta=reqFiles.map(f=>{const a=state.assets[f.id];return {id:f.id,pages:range(f.range,a.pages),colors:[]}})
+ const groupObj={orientation:b.orientation==='Landscape'?'Landscape':'Portrait',duplex:!!b.duplex,copies:1,layout:spec,files:filesMeta}
+ const manifest=computeGroupManifest(groupObj)
+ const fullFirstSideRefs=manifest.placementsPerCopy.slice(0,spec.nup||1)
+ const compactedFiles=fullFirstSideRefs.reduce((acc,r)=>{const last=acc.at(-1);if(last&&last.id===r.fileId)last.pages.push(r.page);else acc.push({id:r.fileId,pages:[r.page],colors:[]});return acc},[])
+ const proofDoc=await composeGroupPdf(id=>readPrint(id),{...groupObj,layout:{...spec,arrangement:'ORDER'},files:compactedFiles})
+ for(const f of reqFiles)check(state.assets[f.id]&&!state.assets[f.id].order,'File unavailable.',403)
+ return send(proofDoc,'application/pdf')
  }
  const apiResult=transact(()=>handle(action,b,state.sessions[sid],sid,buf,pages,rotateSession))
  if(apiResult&&apiResult.__httpError)throw Object.assign(Error(apiResult.__httpError),{status:apiResult.__status||403,code:apiResult.__code||'FORBIDDEN'})
@@ -1363,9 +1409,75 @@ const server=http.createServer(async(req,res)=>{
    planService.enforceFeature(db,state,sActor.shop,'online_queue',now)
    return send(transact(()=>agent.extend(state,sActor.shop,b,'pairAgent',finishClaim)))
   }
+  if((m=path.match(/^\/v1\/orders\/([^/]+)\/review$/))&&req.method==='POST'){
+   const ordObj=state.orders.find(x=>x.id===m[1])
+   check(ordObj,'Order not found.',404)
+   const sActor=ownerService.requireShopActor(db,state,user,ordObj.shop)
+   check(sActor.role==='owner'||sActor.reportsView,'Shop owner or delegated operator required.',403)
+   return send(transact(()=>customerService.reviewManualOrder(db,state,sActor.shop,m[1],b,sActor,cancel,now)))
+  }
+  if((m=path.match(/^\/v1\/orders\/([^/]+)\/dispatch$/))&&req.method==='POST'){
+   const ordObj=state.orders.find(x=>x.id===m[1])
+   check(ordObj,'Order not found.',404)
+   const sActor=ownerService.requireShopActor(db,state,user,ordObj.shop)
+   return send(transact(()=>customerService.dispatchOrderGroup(db,state,sActor.shop,m[1],sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/orders\/([^/]+)\/test-capture$/))&&req.method==='POST'){
+   check(envMode()!=='production','Test payment capture is forbidden in production.',403)
+   return send(transact(()=>{
+    tick()
+    const ordObj=state.orders.find(x=>x.id===m[1])
+    if(ordObj)kycGateCheck(getShop(ordObj.shop),{requireProviderRoute:false,action:'local test order payment'})
+    return customerService.recordOrderPayment(db,state,user,sid,m[1],{...b,testCapture:true},open,compatible,integrations,now)
+   }))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/settings$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.getShopSettings(db,sActor.shop))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/settings$/))&&['PUT','PATCH'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.updateShopSettings(db,state,sActor.shop,b,sActor,now)))
+  }
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/printers$/))&&req.method==='GET'){
    const sActor=ownerService.requireShopActor(db,state,user,m[1])
-   return send(ownerService.getShopPrinters(db,sActor.shop))
+   const base=ownerService.getShopPrinters(db,sActor.shop)
+   return send({...base,normalizedPrinters:ownerService.getNormalizedPrinters(db,sActor.shop)})
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/printers\/(\d+)\/settings$/))&&['PATCH','PUT'].includes(req.method)){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(transact(()=>ownerService.updatePrinterSettings(db,state,sActor.shop,m[2],b,sActor,now)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/notifications$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.listShopNotifications(db,sActor.shop.id,Number(url.searchParams.get('after')||0),Number(url.searchParams.get('limit')||50)))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/notifications\/stream$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   res.statusCode=200
+   res.setHeader('Content-Type','text/event-stream; charset=utf-8')
+   res.setHeader('Cache-Control','no-store, no-transform')
+   res.setHeader('Connection','keep-alive')
+   const snap=ownerService.listShopNotifications(db,sActor.shop.id,Number(url.searchParams.get('after')||0),20)
+   res.write(`event: snapshot\ndata: ${JSON.stringify(snap)}\n\n`)
+   const unsub=ownerService.subscribeShopNotifications(sActor.shop.id,ev=>{
+    try{res.write(`id: ${ev.seq}\nevent: notification\ndata: ${JSON.stringify(ev)}\n\n`)}catch{}
+   })
+   const ka=setInterval(()=>{try{res.write(': ping\n\n')}catch{}},15000)
+   req.on('close',()=>{clearInterval(ka);unsub()})
+   return
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/notifications\/([^/]+)\/read$/))&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(ownerService.markShopNotificationRead(db,sActor.shop.id,m[2],sActor,now))
+  }
+  if(path==='/v1/notifications/subscriptions'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   return send(ownerService.savePushSubscription(db,sActor.shop.id,sActor,b,now))
+  }
+  if(path==='/v1/notifications/subscriptions'&&req.method==='DELETE'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   return send(ownerService.deletePushSubscription(db,sActor.shop.id,b.endpoint,now))
   }
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/printers\/(\d+)\/test-page$/))&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,m[1])
