@@ -642,10 +642,10 @@ header .bar nav a,.bar button,.bar .outline{font-weight:550}
  .ribbon{margin:13px 0;border-radius:16px}.ribbon button{width:28px;min-height:28px}
  .rewards{grid-template-columns:1fr;gap:12px}.earnCalc{padding:18px}.earnCalc output{grid-column:1/-1}
  .inkCopy{padding:9vw 2vw}.inkCopy p{font-size:clamp(28px,7vw,40px)}
- .flowTop{align-items:start;flex-direction:column;gap:10px}.flowTop .eyebrow{display:none}.flowTop .dark{min-height:38px;font-size:13px}
+ .flowTop{align-items:center;text-align:center;flex-direction:column;gap:12px}.flowTop .eyebrow{display:none}.flowTop .dark{min-height:40px;font-size:13.5px}
  .storyPin{height:100svh;padding:3svh 0;gap:12px}.flowSlide{grid-template-columns:1fr;grid-template-rows:54% 46%}
  .flowWindow{height:min(65svh,550px)}.flowArt>div{padding:14px;gap:8px;width:min(80%,300px)}.flowArt>div>small{display:none}
- .flowText{padding:18px;gap:8px}.flowText small{font-size:12px}.flowText p,.guide p{font-size:14px}.flowText h3{font-size:22px}
+ .flowText{padding:18px;gap:8px;align-items:center;text-align:center}.flowText small{font-size:12px}.flowText p,.guide p{font-size:14px}.flowText h3{font-size:22px}
  .inkPath article{width:84%;gap:9px;margin-left:calc(8% - 18px);min-height:235px}
  .inkPath article:nth-of-type(even){margin-right:calc(8% - 18px)}
  .inkPath article b{width:36px;height:36px}.inkPath h3{font-size:20px}
@@ -1123,7 +1123,8 @@ html,body{overflow-x:clip;max-width:100%}
 .visCard{background:#fff;border:1px solid #e1e8ee;border-radius:12px;padding:10px;display:grid;gap:7px;align-content:start}
 .visCard small{font-size:11.5px;font-weight:650;color:#526170;text-transform:uppercase;letter-spacing:.03em}
 .segBar{display:grid;gap:4px;background:#f3f6f9;padding:3px;border-radius:10px}
-.fitSeg,.nupSeg,.marSeg,.cropPresets{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fitSeg,.marSeg,.cropPresets{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nupSeg{grid-template-columns:repeat(4,minmax(0,1fr))}
 .miniPair{grid-template-columns:auto 1fr auto;align-items:center}
 .miniPair2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .rotSeg{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -1138,6 +1139,7 @@ html,body{overflow-x:clip;max-width:100%}
 .vN1:after{content:'';position:absolute;inset:3px;background:currentColor;opacity:.35}
 .vN2:after{content:'';position:absolute;inset:2px;background:linear-gradient(90deg,currentColor 44%,transparent 44%,transparent 56%,currentColor 56%);opacity:.45}
 .vN4:after{content:'';position:absolute;inset:2px;background:conic-gradient(currentColor 0 90deg,transparent 90deg);border:1px solid currentColor;opacity:.45}
+.vN8:after{content:'';position:absolute;inset:1.5px;background:repeating-linear-gradient(0deg,currentColor 0 2px,transparent 2px 3.5px),repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 5.5px);opacity:.48}
 .vM0:after{content:'';position:absolute;inset:1px;border:1px dashed currentColor;opacity:.55}
 .vM5:after{content:'';position:absolute;inset:2.5px;border:1px solid currentColor;opacity:.55}
 .vM12:after{content:'';position:absolute;inset:4px;border:1px solid currentColor;opacity:.65}
@@ -1178,6 +1180,35 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
 .footerWordmark{font-size:clamp(74px,20.5vw,275px);font-weight:850;letter-spacing:-.055em;line-height:.88;text-align:center;user-select:none;pointer-events:none;margin-top:10px;padding:6px 0 4px;white-space:nowrap;background:linear-gradient(105deg,#6f7b87 0%,#00bee8 28%,#ff4297 52%,#f0b800 76%,#6f7b87 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:inkWordmarkFlow 9s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.footerWordmark{animation:none;background:#727e8a;-webkit-background-clip:text;background-clip:text;opacity:.15}}
 @media(max-width:1040px){.footerGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.retentionBar{margin:24px 0 8px;display:grid;gap:12px}
+.retentionBar h3{margin:0;font-size:clamp(18px,2vw,22px);letter-spacing:-.03em}
+.retChips{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.retCard{display:grid;gap:4px;padding:14px 16px;background:linear-gradient(145deg,#ffffff 0%,#f5fbff 100%);border:1px solid #ccebf5;border-radius:16px;text-decoration:none;color:var(--ink);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.retCard:hover{transform:translateY(-2px);border-color:#00bee8;box-shadow:0 10px 24px rgba(0,190,232,.14)}
+.retCard strong{font-size:15.5px;color:#12151b}
+.retCard small{color:#4e5e6e;font-size:12.5px}
+.retTag{justify-self:start;padding:3px 9px;border-radius:999px;background:#e6f8fd;color:#007394;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.retTag.ready{background:#ddf8e8;color:#086c3b}
+.cardfoot{gap:8px}
+.cardfoot .shopbtn{flex:1}
+.saveShopBtn{min-width:42px;min-height:42px;padding:0;border-radius:12px;font-size:16px;flex:none}
+.saveShopBtn.saved,.savedBtn{background:#fff4be!important;border-color:#ebc000!important;color:#7a5300!important}
+.usualPrefBtn{width:100%;justify-content:center;background:#effaff;border-color:#7ce0f9;color:#006884;font-size:13px;min-height:40px;margin-bottom:6px}
+.orderCardBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.orderCardBtns a{flex:1 1 auto;justify-content:center;min-height:40px;font-size:13.5px}
+
+@media(max-width:760px){
+ .hero .copy{text-align:center;display:flex;flex-direction:column;align-items:center}
+ .hero .eyebrow,.hero .quick,.homeActions{justify-content:center;margin-inline:auto}
+ .guide,.steps,.steps article,.inkPath article,.ownerBanner>div:first-child,.joinInk,.pageTitle{text-align:center}
+ .steps article{justify-items:center}
+ .inkPath article{text-align:center}
+ .inkPath article b{margin-inline:auto}
+ .ownerBanner .actions,.joinInk .actions,.voices .actions,.heading{justify-content:center;text-align:center}
+ .voices .row,.retentionBar .row{flex-direction:column;align-items:center;text-align:center;justify-content:center}
+ .joinInk a{margin-inline:auto}
+}
+
 @media(max-width:680px){
  footer{padding:40px 0 18px}
  .footerGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}

@@ -383,6 +383,30 @@ test('CW-UX: visual layout N-up proof, align, layoutHash, and physicalSheets bil
   })
   assert.ok(resOrd.layoutHash && resOrd.layoutHash.length >= 8)
   assert.equal(resOrd.source, 'QR')
+
+  // 8-up support: backend PDF proof (Portrait + Landscape), 9-point align (Fill+top/bottom/tl/br), and quote physicalSheets
+  const up8 = await (await c.raw('/api/upload', { method: 'POST', headers: { 'X-InkOra-Shop': 'campus', 'Content-Type': 'application/pdf' }, body: await samplePdfBytes(8) })).json()
+  assert.equal(up8.pages, 8)
+  const proof8 = await c.raw('/api/proof', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: up8.id, range: '', orientation: 'Portrait', layout: { fit: 'Fill', scale: 100, align: 'bottom', nup: 8, margin: 5 } })
+  })
+  assert.equal(proof8.status, 200)
+  const doc8 = await PDFDocument.load(Buffer.from(await proof8.arrayBuffer()))
+  assert.equal(doc8.getPageCount(), 1)
+  const proof8Land = await c.raw('/api/proof', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: up8.id, range: '', orientation: 'Landscape', layout: { fit: 'Fit', scale: 100, align: 'tr', nup: 8, margin: 0 } })
+  })
+  assert.equal(proof8Land.status, 200)
+  const q8 = await c.v1('/v1/orders/quote', 'POST', {
+    shop: 'campus',
+    groups: [{ name: '8-up Sheet', duplex: false, orientation: 'Portrait', mode: 'B&W', copies: 1, layout: { nup: 8, align: 'top', fit: 'Fill' }, files: [{ id: up8.id, range: '', colors: '' }] }]
+  })
+  assert.equal(q8.logicalPages, 8)
+  assert.equal(q8.physicalSheets, 1)
 })
 
 test('Mobile UI checks: CW-MOB-02 single Scan QR FAB, SO-MOB owner drawer + WA tab, SA-MOB priority chips & one-click Approve in VM', async () => {

@@ -28,23 +28,30 @@ function sheetSvgPreview(g,i){
  const land=g.orientation==='Landscape',vw=land?144:102,vh=land?102:144,pad=Math.max(2,margin*0.42)
  const totalPages=g.files.reduce((a,f)=>a+count(f.range,f.pages),0)||1,pg=Math.max(1,Math.min(totalPages,Number(g.previewPage||1)))
  const clipWarn=fit==='Fill'||scale>100||[cl,cr,ct,cb].some(n=>n>0)||Math.abs(ox)>15||Math.abs(oy)>15
- const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
+ let cols=1,rows=1
+ if(nup===2){if(order==='stacked'){rows=2}else{cols=2}}
+ else if(nup===4){cols=2;rows=2}
+ else if(nup===8){if(land){cols=4;rows=2}else{cols=2;rows=4}}
+ const cellW=(vw-(cols+1)*pad)/cols,cellH=(vh-(rows+1)*pad)/rows,slots=[]
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)slots.push([pad+c*(cellW+pad),pad+r*(cellH+pad),cellW,cellH])
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
   const pageNum=pg+idx
   if(pageNum>totalPages)return ""
-  const pw=Math.min(sw,Math.max(10,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const dx=(['left','tl','bl'].includes(align)?sx:['right','tr','br'].includes(align)?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
-  const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
+  const pw=Math.max(6,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100))
+  const ph=Math.max(6,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100))
+  const drawW=Math.min(sw,pw),drawH=Math.min(sh,ph)
+  const dx=(align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-drawW:sx+(sw-drawW)/2)+ox*sw/200
+  const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-drawH:sy+(sh-drawH)/2)+oy*sh/200
+  const fs=nup>=8?7:nup>=4?8.5:10
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="${margin?'#00bee8':'#b8c7d4'}" stroke-width="1" stroke-dasharray="2.5 2"/>`+
-   (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff47961e"/>`:'')+
-   `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${pageNum}</text>`
+   (clipWarn?`<rect x="${Math.max(sx,dx-1)}" y="${Math.max(sy,dy-1)}" width="${Math.min(sw,drawW+2)}" height="${Math.min(sh,drawH+2)}" fill="#ff47961e"/>`:'')+
+   `<rect x="${Math.max(sx,Math.min(sx+sw-drawW,dx))}" y="${Math.max(sy,Math.min(sy+sh-drawH,dy))}" width="${drawW}" height="${drawH}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.2"/><text x="${sx+sw/2}" y="${sy+sh/2+fs*.35}" text-anchor="middle" font-size="${fs}" fill="#054859">P${pageNum}</text>`
  }).join('')
  const cropZones=(ct?`<rect x="0" y="0" width="${vw}" height="${Math.min(vh*.45,vh*ct/100)}" fill="#ff429733"/>`:'')+
   (cb?`<rect x="0" y="${vh-Math.min(vh*.45,vh*cb/100)}" width="${vw}" height="${Math.min(vh*.45,vh*cb/100)}" fill="#ff429733"/>`:'')+
   (cl?`<rect x="0" y="0" width="${Math.min(vw*.45,vw*cl/100)}" height="${vh}" fill="#ff429733"/>`:'')+
   (cr?`<rect x="${vw-Math.min(vw*.45,vw*cr/100)}" y="0" width="${Math.min(vw*.45,vw*cr/100)}" height="${vh}" fill="#ff429733"/>`:'')
- return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${pg} of ${totalPages}</strong><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',pg<=1?'disabled aria-label="Prev page"':'aria-label="Prev page"')}${btn('previewPageStep:'+i+':1','▶','outline',pg>=totalPages?'disabled aria-label="Next page"':'aria-label="Next page"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Drag sheet or tap arrows · ${g.copies}× copies</small></div></div>`
+ return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${pg} of ${totalPages}</strong><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',pg<=1?'disabled aria-label="Prev page"':'aria-label="Prev page"')}${btn('previewPageStep:'+i+':1','▶','outline',pg>=totalPages?'disabled aria-label="Next page"':'aria-label="Next page"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Drag sheet or tap arrows · ${g.copies}× copies</small></div></div>`
 }
 function layoutChoices(g,i){
  if(!data.layoutVersion)return ''
@@ -57,11 +64,11 @@ function layoutChoices(g,i){
  ${sheetSvgPreview(g,i)}
  <div class="visLayoutGrid">
   <div class="visCard"><small>Fit &amp; zoom</small><div class="segBar fitSeg">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,'<i class="vCue v'+f.split(' ')[0]+'"></i><span>'+(f==='Actual size'?'1:1':tr(f))+'</span>',fit===f?'dark':'outline')).join('')}</div><div class="segBar miniPair">${btn('scaleStep:'+i+':-10','−10%','outline')}<strong class="zoomVal">${scale}%</strong>${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
-  <div class="visCard"><small>Pages &amp; angle</small><div class="segBar nupSeg">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,'<i class="vCue vN'+n+'"></i><span>'+n+'-up</span>',nup===n?'dark':'outline')).join('')}</div>${nup===2?`<div class="segBar miniPair2">${btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')}${btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline')}</div>`:`<div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div>`}</div>
+  <div class="visCard"><small>Pages per sheet (N-up)</small><div class="segBar nupSeg">${[1,2,4,8].map(n=>btn('setLayoutProp:'+i+':nup:'+n,'<i class="vCue vN'+n+'"></i><span>'+n+'</span>',nup===n?'dark':'outline','aria-label="'+n+'-up"')).join('')}</div>${nup===2?`<div class="segBar miniPair2">${btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')}${btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline')}</div>`:`<div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div>`}</div>
  </div>
  ${nup===2?`<div class="visCard" style="margin-top:8px"><small>Rotate</small><div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>`:''}
  <div class="visLayoutGrid" style="margin-top:8px">
-  <div class="visCard"><small>Position (${esc(align)})</small><div class="posPad"><span></span>${alignDot('top','↑','top')}<span></span>${alignDot('left','←','left')}${alignDot('center','●','center')}${alignDot('right','→','right')}<span></span>${alignDot('bottom','↓','bottom')}<span></span></div></div>
+  <div class="visCard"><small>Position (${esc(align)})</small><div class="posPad">${alignDot('tl','↖','top left')}${alignDot('top','↑','top')}${alignDot('tr','↗','top right')}${alignDot('left','←','left')}${alignDot('center','●','center')}${alignDot('right','→','right')}${alignDot('bl','↙','bottom left')}${alignDot('bottom','↓','bottom')}${alignDot('br','↘','bottom right')}</div></div>
   <div class="visCard"><small>Margin cue (${margin} mm)</small><div class="segBar marSeg">${[[0,'0mm'],[5,'5mm'],[12,'12mm']].map(([mm,lbl])=>btn('setLayoutProp:'+i+':margin:'+mm,'<i class="vCue vM'+mm+'"></i><span>'+lbl+'</span>',margin===mm?'dark':'outline')).join('')}</div><small style="margin-top:6px">Edge crop (tap edge)</small><div class="segBar cropPresets">${[[0,'0%'],[5,'5%'],[12,'12%']].map(([pct,lbl])=>btn('cropPreset:'+i+':'+pct,lbl,(ct===pct&&cr===pct&&cb===pct&&cl===pct)?'dark':'outline')).join('')}</div><div class="cropEdges">${[['top','↑',ct],['right','→',cr],['bottom','↓',cb],['left','←',cl]].map(([side,arr,val])=>btn('cropCycle:'+i+':'+side,arr+' '+(val?val+'%':'0%'),val?'cropOn':'outline','aria-label="Crop '+side+'"')).join('')}</div></div>
  </div>
  ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} data-layout-ack="${i}"><span>Confirm: Fill, zoom &gt;100%, pan, or edge crop (${cropMax}% max) may trim edge content.</span></label></div>`:''}

@@ -14,6 +14,11 @@ const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
 const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">InkOra','logo')
 const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
+const storeGet=k=>{try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
+const storeSet=(k,v)=>{try{if(typeof localStorage!=='undefined')localStorage.setItem(k,v)}catch{}}
+const savedShops=()=>{try{const a=JSON.parse(storeGet('inkSavedShops')||'[]');return Array.isArray(a)?a:[]}catch{return []}}
+const savedPrintPref=()=>{try{return JSON.parse(storeGet('inkPrintPref')||'null')}catch{return null}}
+const savePrintPref=g=>{if(!g)return;storeSet('inkPrintPref',JSON.stringify({mode:g.mode||'B&W',duplex:!!g.duplex,orientation:g.orientation||'Portrait',layout:g.layout||null}))}
 const shop=id=>shops.find(s=>s.id===id)
 async function api(action,body={}){
  if(window.inkPreview){if(action==='state'){const copy=structuredClone(window.inkPreview);if(!location.pathname.startsWith('/merchant'))delete copy.shop;return copy}throw Error('Read-only preview. Use the local pilot for this action.')}
@@ -80,6 +85,7 @@ const newGroup=()=>({name:tr('Group')+' '+(groups.length+1),duplex:false,orienta
 function builder(s){
  if(!s)return missing()
  selected=s
+ storeSet('inkLastShopId',s.id)
  const waParam=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('wa')||'':''
  if(draftShop!==s.id){instructions='';pickupMinutes=0;step='options';couponText='';deal=null;tool='';waToken='';waLoadedToken='';groups=[];groups.push(newGroup());draftShop=s.id}
  if(waParam&&waLoadedToken!==waParam&&typeof fetch!=='undefined'){
@@ -144,7 +150,7 @@ async function reserve(){
 }
 function orderList(list,merchant=false){
  return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${o.id} · ${money(o.amount)}</strong><div class="actions">${o.source?status(o.source,o.source!=='WhatsApp'):''}${status(o.status)}</div></div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}</p>
- ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')}</div>`).join(''):'<p>No orders yet.</p>'
+ ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):'<div class="actions orderCardBtns">'+link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')+link('/s/'+o.shop,icon('RefreshCw',14)+' '+tr('Print again'),'outline')+'</div>'}</div>`).join(''):'<p>No orders yet.</p>'
 }
 const tickets=(list,manage=false)=>list.map(t=>`<div class="order stack">${row(t.order?'#'+t.order:'Support',t.status)}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${manage?btn('reply:'+t.id,'Respond'):''}</div>`).join('')
 function orders(id){
@@ -316,12 +322,14 @@ async function action(a){
  if(key==='togglePubMenu'){pubMenuOpen=!pubMenuOpen;return shell()}
  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return merchant()}
  if(key==='queueSrc'){orderSource=i;return merchant()}
- if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;return drawGroups()}
- if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
  if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
  if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
- if(key==='cropPreset'){const pct=Number(j)||0;pushLayoutUndo(groups[i]);groups[i].layout??={};for(const k of ['top','right','bottom','left'])groups[i].layout[k]=pct;groups[i].layoutAck=false;return drawGroups()}
- if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;return drawGroups()}
+ if(key==='cropPreset'){const pct=Number(j)||0;pushLayoutUndo(groups[i]);groups[i].layout??={};for(const k of ['top','right','bottom','left'])groups[i].layout[k]=pct;groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='toggleSaveShop'){const sid=a.split(':')[1],list=savedShops(),on=list.includes(sid),next=on?list.filter(x=>x!==sid):[sid,...list].slice(0,12);storeSet('inkSavedShops',JSON.stringify(next));toast(on?'Removed from saved shops':'Shop saved for quick return');if(path==='/'||path==='/shops')return home();if(selected?.id===sid)return builder(selected);return render()}
+ if(key==='applySavedPref'){const pref=savedPrintPref(),g=groups[i];if(g&&pref){pushLayoutUndo(g);g.mode=(pref.mode==='Colour'||pref.mode==='Custom')&&!selected.colour?'B&W':(pref.mode||'B&W');g.duplex=!!(pref.duplex&&selected.duplex);g.orientation=pref.orientation||'Portrait';if(pref.layout)g.layout={...pref.layout};g.layoutAck=false;toast('Applied your usual setup');return drawGroups()}return}
  if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
  if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
  if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
@@ -443,7 +451,7 @@ async function action(a){
  if(key==='walk')return modal('Simulate a walk-in',form('walk',select('printer',data.shop.printers.map((p,k)=>k+1+' · '+p.name))+select('mode',['B&W','Colour'])+field('Pages','pages',1,'type="number" min="1" required'),'Start demo job'))
  if(['pickup','ticket','reply'].includes(key))return modal(key==='pickup'?'Collect order':'Support',form(key,'<input type="hidden" name="id" value="'+(i||'')+'">'+(key==='pickup'?field('Pickup code','code','','inputmode="numeric" pattern="[0-9]{4}" required'):field('Message',key==='ticket'?'message':'reply')),'Submit'))
  if(key==='cancel'||key==='ban')return modal('Confirm action',btn('confirm:'+i,key==='cancel'?'Confirm cancellation':'Confirm shop status change','dark','data-type="'+key+'"'))
- if(key==='pay'){if(await startCheckout({id:i}))return}
+ if(key==='pay'){if(groups[0])savePrintPref(groups[0]);if(await startCheckout({id:i}))return}
  else if(key==='confirm')await api($('dialog [data-type]').dataset.type,{id:i,value:!data.directory?.find(s=>s.id===i)?.banned})
  else if(key==='pause'||key==='stop')await api('pause',{minutes:+i||0})
  else await api(key,{id:i})

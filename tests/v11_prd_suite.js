@@ -410,9 +410,11 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
   assert.ok(hb.includes('₹1999') && hb.includes('<section class="faqs"><h2>'))
 
   // Check shell footer (.inkFooter + .footerWordmark InkOra) & right slide-over public drawer
-  const els = { header: { innerHTML: '' }, footer: { innerHTML: '' }, main: { innerHTML: '', className: '' }, '#dash': { innerHTML: '', append() {}, replaceChildren() {} } }
+  const memStore = {}
+  const els = { header: { innerHTML: '' }, footer: { innerHTML: '' }, main: { innerHTML: '', className: '' }, '#results': { innerHTML: '' }, '#dash': { innerHTML: '', append() {}, replaceChildren() {} } }
   const domCtx = vm.createContext({
     URL, File, location: { pathname: '/', origin: host }, setInterval() {}, setTimeout() {}, clearTimeout() {}, console,
+    localStorage: { getItem: k => memStore[k] ?? null, setItem: (k, v) => { memStore[k] = String(v) }, removeItem: k => { delete memStore[k] } },
     fetch: (u, o) => fetch(host + u, o),
     document: {
       querySelector: sel => els[sel] || { classList: { add() {}, remove() {} }, innerHTML: '', querySelector() {}, insertAdjacentHTML() {}, prepend() {}, append() {} },
@@ -439,8 +441,17 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
   const agentHtml = vm.runInContext('agentPanel(false)', domCtx)
   assert.ok(agentHtml.includes('pcCard') && agentHtml.includes('COUNTER-1'))
 
-  // Check slider-free visual Fit, resize & crop panel
-  const layHtml = vm.runInContext('layoutChoices({ orientation: "Portrait", copies: 1, layout: { fit: "Fit", scale: 100, nup: 1, margin: 5, align: "center" }, files: [{ id: "f1", name: "a.pdf", pages: 2, range: "" }] }, 0)', domCtx)
+  // Check slider-free visual Fit, resize & crop panel with 1/2/4/8-up + 9-point alignment
+  const layHtml = vm.runInContext('layoutChoices({ orientation: "Portrait", copies: 1, layout: { fit: "Fill", scale: 100, nup: 8, margin: 5, align: "br" }, files: [{ id: "f1", name: "a.pdf", pages: 8, range: "" }] }, 0)', domCtx)
   assert.equal(layHtml.includes('type="range"'), false)
   assert.ok(layHtml.includes('posPad') && layHtml.includes('cropPreset:0:') && layHtml.includes('cropCycle:0:'))
+  assert.ok(layHtml.includes('setLayoutProp:0:nup:8') && layHtml.includes('P8') && layHtml.includes('Align top left') && layHtml.includes('Align bottom right'))
+
+  // Check customer retention features: saved shop bar, save toggle, Usual preset button, Print again on orders
+  vm.runInContext('storeSet("inkSavedShops", JSON.stringify(["campus"])); storeSet("inkLastShopId", "campus"); storeSet("inkPrintPref", JSON.stringify({ mode: "B&W", duplex: false, orientation: "Portrait", layout: { nup: 8, fit: "Fit", align: "center" } })); selected = shops[0]; path = "/"; home()', domCtx)
+  assert.ok(els.main.innerHTML.includes('retentionBar') && els['#results'].innerHTML.includes('saveShopBtn'))
+  const optHtml = vm.runInContext('printOptions({ copies: 1, mode: "B&W", duplex: false, orientation: "Portrait", layout: { nup: 1 } }, 0)', domCtx)
+  assert.ok(optHtml.includes('applySavedPref:0') && optHtml.includes('8-up'))
+  const ordHtml = vm.runInContext('orderList([{ id: "ORD1", amount: 200, shop: "campus", created: Date.now(), status: "Collected", groups: [{ name: "G1", pages: 1, colour: 0 }] }], false)', domCtx)
+  assert.ok(ordHtml.includes('Print again'))
 })

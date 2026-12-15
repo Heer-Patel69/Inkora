@@ -342,12 +342,28 @@ async function startCheckout(body){
 let mapView=false,focusShop='',viewport,resizeMap
 const hasPoint=s=>Number.isFinite(s?.lat)&&Number.isFinite(s?.lon)
 const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&amp;mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">'+icon('Navigation',15)+' OpenStreetMap</a>':''
+function retentionBar(){
+ const favIds=savedShops(),lastId=storeGet('inkLastShopId'),pref=savedPrintPref()
+ const ready=(data.orders||[]).find(o=>o.status==='Ready'||o.status==='Printing'||o.status==='Queued')
+ const cards=[]
+ if(ready)cards.push(link('/orders/'+ready.id,'<span class="retTag ready">'+(ready.status==='Ready'?'Ready pickup':'Active job')+'</span><strong>'+esc(shop(ready.shop)?.name||'Order #'+ready.id)+'</strong><small>'+(ready.code?'Code '+esc(ready.code)+' · ':'')+'Tap to view</small>','retCard'))
+ const seen=new Set()
+ for(const sid of [...favIds,lastId].filter(Boolean)){
+  if(seen.has(sid))continue;seen.add(sid)
+  const s=shops.find(x=>x.id===sid);if(!s)continue
+  const isFav=favIds.includes(sid)
+  cards.push(link('/s/'+s.id,'<span class="retTag">'+(isFav?'★ Saved':'Last visited')+'</span><strong>'+esc(s.name)+'</strong><small>'+(s.online?'Online · ~'+s.wait+' min':'Offline')+(pref?' · '+(pref.mode||'B&W')+' · '+(pref.layout?.nup||1)+'-up':'')+'</small>','retCard'))
+  if(cards.length>=3)break
+ }
+ if(!cards.length)return ''
+ return `<section class="retentionBar"><div class="row"><h3>${tr('Pick up where you left off')}</h3></div><div class="retChips">${cards.join('')}</div></section>`
+}
 function home(){
  main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> InkOra · <span>Local print network</span></div><h1><em>${tr('Print nearby.')}</em><br>${tr('Skip the')} <span>${tr('queue.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
  <p>Upload your files, pay online and collect your prints at a nearby shop.</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">Find shops ${icon('ArrowRight')}</button></form>
  <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
- ${ribbon()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
+ ${ribbon()}${services()}${retentionBar()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
  <div id="results"></div></section>
  ${inkSentence()}${journey()}${stepsPath()}${community()}${homeBottom()}${mobileDock()}`
  cards()
@@ -362,16 +378,17 @@ function distance(s){
  return 12742*Math.asin(Math.min(1,Math.sqrt(Math.sin((geo.latitude-s.lat)*rad/2)**2+Math.cos(geo.latitude*rad)*Math.cos(s.lat*rad)*Math.sin((geo.longitude-s.lon)*rad/2)**2)))
 }
 function shopCard(s){
- const d=distance(s)
+ const d=distance(s),isSaved=savedShops().includes(s.id)
  return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
  <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${d!=null?' · '+Number(d.toFixed(1))+' km':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
  <div class="row">${status(s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
- <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${mapView?externalMap(s):''}</div></article>`
+ <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
  resizeMap?.disconnect()
- const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
+ const favSet=new Set(savedShops())
+ const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(favSet.has(b.id)-favSet.has(a.id))||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
  const points=list.filter(hasPoint)
  if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id
  const map=mapView&&points.length
@@ -1286,8 +1303,9 @@ function mobileDock(){
  return '<div class="dock">'+btn('scan',icon('QrCode',20)+' <span>'+tr('Scan QR')+'</span>','dark scanFab','aria-label="'+tr('Scan shop QR')+'"')+'</div>'
 }
 function storeHeader(s){
+ const isSaved=savedShops().includes(s.id)
  const waBadge=s.whatsapp?.connected&&s.whatsapp?.waUrl?`<a class="badge waBadge" target="_blank" rel="noopener" href="${esc(s.whatsapp.waUrl)}">WhatsApp</a>`:''
- return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('toggleSaveShop:'+s.id,isSaved?'★ '+tr('Saved'):'☆ '+tr('Save'),'outline'+(isSaved?' savedBtn':''),'aria-pressed="'+(isSaved?'true':'false')+'"')}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
 }
 function customerHome(){
  return `<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
@@ -1300,8 +1318,9 @@ function pressOption(key,label,active,sub='',img='',atts=''){
  return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'" '+atts)
 }
 function printOptions(g,i){
- const rate=g.duplex&&selected.duplex||selected
+ const rate=g.duplex&&selected.duplex||selected,pref=savedPrintPref()
  return `<div class="printChoices">
+ ${pref?btn('applySavedPref:'+i,icon('RefreshCw',14)+' '+tr('Use usual')+': '+esc(pref.mode||'B&W')+' · '+(pref.layout?.nup||1)+'-up'+(pref.duplex?' · '+tr('Duplex'):''),'outline usualPrefBtn'):''}
  <div class="pickRow"><div><h3>Paper</h3><div class="paperA4">A4 <small>210 × 297 mm</small></div></div>
  <div><h3>Copies</h3><div class="qty">${btn('amount:'+i+':-1',icon('Minus'),'','aria-label="Fewer copies"')}<input aria-label="Copies" type="number" value="${g.copies}" min="1" max="999" data-prop="copies">${btn('amount:'+i+':1',icon('Plus'),'','aria-label="More copies"')}</div></div></div>
  <h3>Print mode</h3><div class="choices">${['B&W','Colour','Custom'].map((m,k)=>{const dis=!selected.colour&&k>0;return pressOption('modeChoice:'+i+':'+k,m,m===g.mode,dis?tr('B&W printers only'):k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>',dis?'disabled title="'+esc(tr('B&W printers only'))+'"':'')})}</div>
@@ -1327,6 +1346,7 @@ function updateGroup(key,i,j,k){
  f.selection=['All','One page','Range'][k]
  f.range=k==='1'?'1':'';f.colors=''
  }
+ savePrintPref(g)
  drawGroups()
 }
 function orderPreferences(){
@@ -1492,23 +1512,30 @@ function sheetSvgPreview(g,i){
  const land=g.orientation==='Landscape',vw=land?144:102,vh=land?102:144,pad=Math.max(2,margin*0.42)
  const totalPages=g.files.reduce((a,f)=>a+count(f.range,f.pages),0)||1,pg=Math.max(1,Math.min(totalPages,Number(g.previewPage||1)))
  const clipWarn=fit==='Fill'||scale>100||[cl,cr,ct,cb].some(n=>n>0)||Math.abs(ox)>15||Math.abs(oy)>15
- const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
+ let cols=1,rows=1
+ if(nup===2){if(order==='stacked'){rows=2}else{cols=2}}
+ else if(nup===4){cols=2;rows=2}
+ else if(nup===8){if(land){cols=4;rows=2}else{cols=2;rows=4}}
+ const cellW=(vw-(cols+1)*pad)/cols,cellH=(vh-(rows+1)*pad)/rows,slots=[]
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)slots.push([pad+c*(cellW+pad),pad+r*(cellH+pad),cellW,cellH])
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
   const pageNum=pg+idx
   if(pageNum>totalPages)return ""
-  const pw=Math.min(sw,Math.max(10,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
-  const dx=(['left','tl','bl'].includes(align)?sx:['right','tr','br'].includes(align)?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
-  const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
+  const pw=Math.max(6,sw*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100))
+  const ph=Math.max(6,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100))
+  const drawW=Math.min(sw,pw),drawH=Math.min(sh,ph)
+  const dx=(align.includes('l')&&align!=='center'?sx:align.includes('r')&&align!=='center'?sx+sw-drawW:sx+(sw-drawW)/2)+ox*sw/200
+  const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-drawH:sy+(sh-drawH)/2)+oy*sh/200
+  const fs=nup>=8?7:nup>=4?8.5:10
   return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="${margin?'#00bee8':'#b8c7d4'}" stroke-width="1" stroke-dasharray="2.5 2"/>`+
-   (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff47961e"/>`:'')+
-   `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${pageNum}</text>`
+   (clipWarn?`<rect x="${Math.max(sx,dx-1)}" y="${Math.max(sy,dy-1)}" width="${Math.min(sw,drawW+2)}" height="${Math.min(sh,drawH+2)}" fill="#ff47961e"/>`:'')+
+   `<rect x="${Math.max(sx,Math.min(sx+sw-drawW,dx))}" y="${Math.max(sy,Math.min(sy+sh-drawH,dy))}" width="${drawW}" height="${drawH}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.2"/><text x="${sx+sw/2}" y="${sy+sh/2+fs*.35}" text-anchor="middle" font-size="${fs}" fill="#054859">P${pageNum}</text>`
  }).join('')
  const cropZones=(ct?`<rect x="0" y="0" width="${vw}" height="${Math.min(vh*.45,vh*ct/100)}" fill="#ff429733"/>`:'')+
   (cb?`<rect x="0" y="${vh-Math.min(vh*.45,vh*cb/100)}" width="${vw}" height="${Math.min(vh*.45,vh*cb/100)}" fill="#ff429733"/>`:'')+
   (cl?`<rect x="0" y="0" width="${Math.min(vw*.45,vw*cl/100)}" height="${vh}" fill="#ff429733"/>`:'')+
   (cr?`<rect x="${vw-Math.min(vw*.45,vw*cr/100)}" y="0" width="${Math.min(vw*.45,vw*cr/100)}" height="${vh}" fill="#ff429733"/>`:'')
- return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${pg} of ${totalPages}</strong><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',pg<=1?'disabled aria-label="Prev page"':'aria-label="Prev page"')}${btn('previewPageStep:'+i+':1','▶','outline',pg>=totalPages?'disabled aria-label="Next page"':'aria-label="Next page"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Drag sheet or tap arrows · ${g.copies}× copies</small></div></div>`
+ return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${pg} of ${totalPages}</strong><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',pg<=1?'disabled aria-label="Prev page"':'aria-label="Prev page"')}${btn('previewPageStep:'+i+':1','▶','outline',pg>=totalPages?'disabled aria-label="Next page"':'aria-label="Next page"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Drag sheet or tap arrows · ${g.copies}× copies</small></div></div>`
 }
 function layoutChoices(g,i){
  if(!data.layoutVersion)return ''
@@ -1521,11 +1548,11 @@ function layoutChoices(g,i){
  ${sheetSvgPreview(g,i)}
  <div class="visLayoutGrid">
   <div class="visCard"><small>Fit &amp; zoom</small><div class="segBar fitSeg">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,'<i class="vCue v'+f.split(' ')[0]+'"></i><span>'+(f==='Actual size'?'1:1':tr(f))+'</span>',fit===f?'dark':'outline')).join('')}</div><div class="segBar miniPair">${btn('scaleStep:'+i+':-10','−10%','outline')}<strong class="zoomVal">${scale}%</strong>${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
-  <div class="visCard"><small>Pages &amp; angle</small><div class="segBar nupSeg">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,'<i class="vCue vN'+n+'"></i><span>'+n+'-up</span>',nup===n?'dark':'outline')).join('')}</div>${nup===2?`<div class="segBar miniPair2">${btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')}${btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline')}</div>`:`<div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div>`}</div>
+  <div class="visCard"><small>Pages per sheet (N-up)</small><div class="segBar nupSeg">${[1,2,4,8].map(n=>btn('setLayoutProp:'+i+':nup:'+n,'<i class="vCue vN'+n+'"></i><span>'+n+'</span>',nup===n?'dark':'outline','aria-label="'+n+'-up"')).join('')}</div>${nup===2?`<div class="segBar miniPair2">${btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')}${btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline')}</div>`:`<div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div>`}</div>
  </div>
  ${nup===2?`<div class="visCard" style="margin-top:8px"><small>Rotate</small><div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>`:''}
  <div class="visLayoutGrid" style="margin-top:8px">
-  <div class="visCard"><small>Position (${esc(align)})</small><div class="posPad"><span></span>${alignDot('top','↑','top')}<span></span>${alignDot('left','←','left')}${alignDot('center','●','center')}${alignDot('right','→','right')}<span></span>${alignDot('bottom','↓','bottom')}<span></span></div></div>
+  <div class="visCard"><small>Position (${esc(align)})</small><div class="posPad">${alignDot('tl','↖','top left')}${alignDot('top','↑','top')}${alignDot('tr','↗','top right')}${alignDot('left','←','left')}${alignDot('center','●','center')}${alignDot('right','→','right')}${alignDot('bl','↙','bottom left')}${alignDot('bottom','↓','bottom')}${alignDot('br','↘','bottom right')}</div></div>
   <div class="visCard"><small>Margin cue (${margin} mm)</small><div class="segBar marSeg">${[[0,'0mm'],[5,'5mm'],[12,'12mm']].map(([mm,lbl])=>btn('setLayoutProp:'+i+':margin:'+mm,'<i class="vCue vM'+mm+'"></i><span>'+lbl+'</span>',margin===mm?'dark':'outline')).join('')}</div><small style="margin-top:6px">Edge crop (tap edge)</small><div class="segBar cropPresets">${[[0,'0%'],[5,'5%'],[12,'12%']].map(([pct,lbl])=>btn('cropPreset:'+i+':'+pct,lbl,(ct===pct&&cr===pct&&cb===pct&&cl===pct)?'dark':'outline')).join('')}</div><div class="cropEdges">${[['top','↑',ct],['right','→',cr],['bottom','↓',cb],['left','←',cl]].map(([side,arr,val])=>btn('cropCycle:'+i+':'+side,arr+' '+(val?val+'%':'0%'),val?'cropOn':'outline','aria-label="Crop '+side+'"')).join('')}</div></div>
  </div>
  ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} data-layout-ack="${i}"><span>Confirm: Fill, zoom &gt;100%, pan, or edge crop (${cropMax}% max) may trim edge content.</span></label></div>`:''}
@@ -3029,6 +3056,11 @@ const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
 const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">InkOra','logo')
 const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
+const storeGet=k=>{try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
+const storeSet=(k,v)=>{try{if(typeof localStorage!=='undefined')localStorage.setItem(k,v)}catch{}}
+const savedShops=()=>{try{const a=JSON.parse(storeGet('inkSavedShops')||'[]');return Array.isArray(a)?a:[]}catch{return []}}
+const savedPrintPref=()=>{try{return JSON.parse(storeGet('inkPrintPref')||'null')}catch{return null}}
+const savePrintPref=g=>{if(!g)return;storeSet('inkPrintPref',JSON.stringify({mode:g.mode||'B&W',duplex:!!g.duplex,orientation:g.orientation||'Portrait',layout:g.layout||null}))}
 const shop=id=>shops.find(s=>s.id===id)
 async function api(action,body={}){
  if(window.inkPreview){if(action==='state'){const copy=structuredClone(window.inkPreview);if(!location.pathname.startsWith('/merchant'))delete copy.shop;return copy}throw Error('Read-only preview. Use the local pilot for this action.')}
@@ -3095,6 +3127,7 @@ const newGroup=()=>({name:tr('Group')+' '+(groups.length+1),duplex:false,orienta
 function builder(s){
  if(!s)return missing()
  selected=s
+ storeSet('inkLastShopId',s.id)
  const waParam=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('wa')||'':''
  if(draftShop!==s.id){instructions='';pickupMinutes=0;step='options';couponText='';deal=null;tool='';waToken='';waLoadedToken='';groups=[];groups.push(newGroup());draftShop=s.id}
  if(waParam&&waLoadedToken!==waParam&&typeof fetch!=='undefined'){
@@ -3159,7 +3192,7 @@ async function reserve(){
 }
 function orderList(list,merchant=false){
  return list.length?list.map(o=>`<div class="order stack"><div class="row"><strong>#${o.id} · ${money(o.amount)}</strong><div class="actions">${o.source?status(o.source,o.source!=='WhatsApp'):''}${status(o.status)}</div></div><p>${esc(shop(o.shop).name)} · ${date(o.created)} · ${o.groups.reduce((a,g)=>a+g.pages,0)} ${tr("pages")}</p>
- ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')}</div>`).join(''):'<p>No orders yet.</p>'
+ ${merchant?orderNote(o)+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages')+' · '+tr(g.orientation||'Portrait')+layoutText(g)+' · '+tr(g.duplex?'Double-sided':'Single-sided')+' ('+g.colour+' '+tr('Colour')+')',g.done?'Finished':g.printer!=null?'Printer '+(g.printer+1):'')).join('')+(o.status==='Ready'?btn('pickup:'+o.id,'Verify pickup'):o.status==='Queued'?'<small>Start by '+date(o.paid+900000)+'</small><div class="actions">'+btn('next:'+o.id,'Print next')+btn('cancel:'+o.id,'Refund')+'</div>':''):'<div class="actions orderCardBtns">'+link('/orders/'+o.id,'View order '+icon('ChevronRight'),'outline')+link('/s/'+o.shop,icon('RefreshCw',14)+' '+tr('Print again'),'outline')+'</div>'}</div>`).join(''):'<p>No orders yet.</p>'
 }
 const tickets=(list,manage=false)=>list.map(t=>`<div class="order stack">${row(t.order?'#'+t.order:'Support',t.status)}<p>${esc(t.message)}</p>${t.reply?'<strong>'+esc(t.reply)+'</strong>':''}${manage?btn('reply:'+t.id,'Respond'):''}</div>`).join('')
 function orders(id){
@@ -3331,12 +3364,14 @@ async function action(a){
  if(key==='togglePubMenu'){pubMenuOpen=!pubMenuOpen;return shell()}
  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return merchant()}
  if(key==='queueSrc'){orderSource=i;return merchant()}
- if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;return drawGroups()}
- if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='setLayoutProp'){const val=a.split(':')[3];pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout[j]=['nup','rotation','scale','margin','left','right','top','bottom','offsetX','offsetY'].includes(j)?Number(val):val;groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
  if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
  if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
- if(key==='cropPreset'){const pct=Number(j)||0;pushLayoutUndo(groups[i]);groups[i].layout??={};for(const k of ['top','right','bottom','left'])groups[i].layout[k]=pct;groups[i].layoutAck=false;return drawGroups()}
- if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;return drawGroups()}
+ if(key==='cropPreset'){const pct=Number(j)||0;pushLayoutUndo(groups[i]);groups[i].layout??={};for(const k of ['top','right','bottom','left'])groups[i].layout[k]=pct;groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
+ if(key==='toggleSaveShop'){const sid=a.split(':')[1],list=savedShops(),on=list.includes(sid),next=on?list.filter(x=>x!==sid):[sid,...list].slice(0,12);storeSet('inkSavedShops',JSON.stringify(next));toast(on?'Removed from saved shops':'Shop saved for quick return');if(path==='/'||path==='/shops')return home();if(selected?.id===sid)return builder(selected);return render()}
+ if(key==='applySavedPref'){const pref=savedPrintPref(),g=groups[i];if(g&&pref){pushLayoutUndo(g);g.mode=(pref.mode==='Colour'||pref.mode==='Custom')&&!selected.colour?'B&W':(pref.mode||'B&W');g.duplex=!!(pref.duplex&&selected.duplex);g.orientation=pref.orientation||'Portrait';if(pref.layout)g.layout={...pref.layout};g.layoutAck=false;toast('Applied your usual setup');return drawGroups()}return}
  if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
  if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
  if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
@@ -3458,7 +3493,7 @@ async function action(a){
  if(key==='walk')return modal('Simulate a walk-in',form('walk',select('printer',data.shop.printers.map((p,k)=>k+1+' · '+p.name))+select('mode',['B&W','Colour'])+field('Pages','pages',1,'type="number" min="1" required'),'Start demo job'))
  if(['pickup','ticket','reply'].includes(key))return modal(key==='pickup'?'Collect order':'Support',form(key,'<input type="hidden" name="id" value="'+(i||'')+'">'+(key==='pickup'?field('Pickup code','code','','inputmode="numeric" pattern="[0-9]{4}" required'):field('Message',key==='ticket'?'message':'reply')),'Submit'))
  if(key==='cancel'||key==='ban')return modal('Confirm action',btn('confirm:'+i,key==='cancel'?'Confirm cancellation':'Confirm shop status change','dark','data-type="'+key+'"'))
- if(key==='pay'){if(await startCheckout({id:i}))return}
+ if(key==='pay'){if(groups[0])savePrintPref(groups[0]);if(await startCheckout({id:i}))return}
  else if(key==='confirm')await api($('dialog [data-type]').dataset.type,{id:i,value:!data.directory?.find(s=>s.id===i)?.banned})
  else if(key==='pause'||key==='stop')await api('pause',{minutes:+i||0})
  else await api(key,{id:i})

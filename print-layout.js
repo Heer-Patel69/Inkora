@@ -18,7 +18,7 @@ function layout(raw = {}) {
   out.align = raw?.align ?? 'center'
   if (!VALID_ALIGNS.includes(out.align)) throw Object.assign(Error('Invalid alignment setting'), { status: 400 })
   const nup = Number(raw?.nup ?? 1)
-  if (![1, 2, 4].includes(nup)) throw Object.assign(Error('Invalid pages per sheet (1, 2, or 4)'), { status: 400 })
+  if (![1, 2, 4, 8].includes(nup)) throw Object.assign(Error('Invalid pages per sheet (1, 2, 4, or 8)'), { status: 400 })
   out.nup = nup
   out.nupOrder = raw?.nupOrder === 'stacked' ? 'stacked' : 'side_by_side'
   return out
@@ -43,6 +43,29 @@ function alignOffsets(align, boxW, boxH, drawW, drawH) {
   return { dx, dy }
 }
 
+function buildSlots(nup, nupOrder, W, H, m, landscape) {
+  let cols = 1, rows = 1
+  if (nup === 2) {
+    if (nupOrder === 'stacked') { cols = 1; rows = 2 }
+    else { cols = 2; rows = 1 }
+  } else if (nup === 4) {
+    cols = 2; rows = 2
+  } else if (nup === 8) {
+    if (landscape) { cols = 4; rows = 2 }
+    else { cols = 2; rows = 4 }
+  }
+  const sw = (W - (cols + 1) * m) / cols
+  const sh = (H - (rows + 1) * m) / rows
+  const out = []
+  for (let r = 0; r < rows; r++) {
+    const y0 = H - m - (r + 1) * sh - r * m
+    for (let c = 0; c < cols; c++) {
+      out.push({ x0: m + c * (sw + m), y0, sw, sh })
+    }
+  }
+  return out
+}
+
 // One canonical print-ready sheet artifact. Spooler/driver scaling disabled on physical agent.
 async function composeA4(buffer, pages, options, landscape = false) {
   buffer = Buffer.from(buffer)
@@ -52,24 +75,7 @@ async function composeA4(buffer, pages, options, landscape = false) {
   const pdf = buffer.subarray(0, 5).toString() === '%PDF-' ? await PDFDocument.load(buffer, { updateMetadata: false }) : null
   const photo = pdf ? null : await doc.embedPng(await sharp(buffer, { limitInputPixels: 40000000 }).rotate().png().toBuffer())
 
-  const slots = spec.nup === 1
-    ? [{ x0: m, y0: m, sw: W - 2 * m, sh: H - 2 * m }]
-    : spec.nup === 2
-      ? (spec.nupOrder === 'stacked'
-        ? [
-          { x0: m, y0: H / 2 + m / 2, sw: W - 2 * m, sh: H / 2 - 1.5 * m },
-          { x0: m, y0: m, sw: W - 2 * m, sh: H / 2 - 1.5 * m }
-        ]
-        : [
-          { x0: m, y0: m, sw: W / 2 - 1.5 * m, sh: H - 2 * m },
-          { x0: W / 2 + m / 2, y0: m, sw: W / 2 - 1.5 * m, sh: H - 2 * m }
-        ])
-      : [
-        { x0: m, y0: H / 2 + m / 2, sw: W / 2 - 1.5 * m, sh: H / 2 - 1.5 * m },
-        { x0: W / 2 + m / 2, y0: H / 2 + m / 2, sw: W / 2 - 1.5 * m, sh: H / 2 - 1.5 * m },
-        { x0: m, y0: m, sw: W / 2 - 1.5 * m, sh: H / 2 - 1.5 * m },
-        { x0: W / 2 + m / 2, y0: m, sw: W / 2 - 1.5 * m, sh: H / 2 - 1.5 * m }
-      ]
+  const slots = buildSlots(spec.nup, spec.nupOrder, W, H, m, landscape)
 
   for (let start = 0; start < pages.length; start += spec.nup) {
     const sheet = doc.addPage([W, H])
@@ -86,14 +92,14 @@ async function composeA4(buffer, pages, options, landscape = false) {
       const [aw, ah] = angle % 180 ? [ch, cw] : [cw, ch]
       const rx = slot.sw / aw, ry = slot.sh / ah
       const factor = (spec.fit === 'Fit' ? Math.min(rx, ry) : spec.fit === 'Fill' ? Math.max(rx, ry) : 1) * spec.scale / 100
-      const fw = Math.min(aw * factor, slot.sw), fh = Math.min(ah * factor, slot.sh)
-      const { dx, dy } = alignOffsets(spec.align, slot.sw, slot.sh, Math.min(aw * factor, slot.sw), Math.min(ah * factor, slot.sh))
+      const drawW = aw * factor, drawH = ah * factor
+      const { dx, dy } = alignOffsets(spec.align, slot.sw, slot.sh, drawW, drawH)
       const cx = slot.x0 + slot.sw / 2 + dx + (spec.offsetX * slot.sw / 200)
       const cy = slot.y0 + slot.sh / 2 + dy - (spec.offsetY * slot.sh / 200)
       const x = (spec.left * w / 100 + cw / 2) * factor
       const y = (spec.bottom * h / 100 + ch / 2) * factor
       const t = angle * Math.PI / 180
-      sheet.pushOperators(pushGraphicsState(), rectangle(cx - fw / 2, cy - fh / 2, fw, fh), clip(), endPath())
+      sheet.pushOperators(pushGraphicsState(), rectangle(slot.x0, slot.y0, slot.sw, slot.sh), clip(), endPath())
       const opts = { x: cx - x * Math.cos(t) - y * Math.sin(t), y: cy + x * Math.sin(t) - y * Math.cos(t), width: w * factor, height: h * factor, rotate: degrees(-angle) }
       if (src) sheet.drawPage(image, opts)
       else sheet.drawImage(image, opts)

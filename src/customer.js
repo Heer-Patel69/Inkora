@@ -3,8 +3,9 @@ function mobileDock(){
  return '<div class="dock">'+btn('scan',icon('QrCode',20)+' <span>'+tr('Scan QR')+'</span>','dark scanFab','aria-label="'+tr('Scan shop QR')+'"')+'</div>'
 }
 function storeHeader(s){
+ const isSaved=savedShops().includes(s.id)
  const waBadge=s.whatsapp?.connected&&s.whatsapp?.waUrl?`<a class="badge waBadge" target="_blank" rel="noopener" href="${esc(s.whatsapp.waUrl)}">WhatsApp</a>`:''
- return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('toggleSaveShop:'+s.id,isSaved?'★ '+tr('Saved'):'☆ '+tr('Save'),'outline'+(isSaved?' savedBtn':''),'aria-pressed="'+(isSaved?'true':'false')+'"')}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
 }
 function customerHome(){
  return `<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
@@ -17,8 +18,9 @@ function pressOption(key,label,active,sub='',img='',atts=''){
  return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'" '+atts)
 }
 function printOptions(g,i){
- const rate=g.duplex&&selected.duplex||selected
+ const rate=g.duplex&&selected.duplex||selected,pref=savedPrintPref()
  return `<div class="printChoices">
+ ${pref?btn('applySavedPref:'+i,icon('RefreshCw',14)+' '+tr('Use usual')+': '+esc(pref.mode||'B&W')+' · '+(pref.layout?.nup||1)+'-up'+(pref.duplex?' · '+tr('Duplex'):''),'outline usualPrefBtn'):''}
  <div class="pickRow"><div><h3>Paper</h3><div class="paperA4">A4 <small>210 × 297 mm</small></div></div>
  <div><h3>Copies</h3><div class="qty">${btn('amount:'+i+':-1',icon('Minus'),'','aria-label="Fewer copies"')}<input aria-label="Copies" type="number" value="${g.copies}" min="1" max="999" data-prop="copies">${btn('amount:'+i+':1',icon('Plus'),'','aria-label="More copies"')}</div></div></div>
  <h3>Print mode</h3><div class="choices">${['B&W','Colour','Custom'].map((m,k)=>{const dis=!selected.colour&&k>0;return pressOption('modeChoice:'+i+':'+k,m,m===g.mode,dis?tr('B&W printers only'):k===2?tr('Colour pages'):money(k?rate.color:rate.bw)+tr('/page'),'<i class="disc d'+k+'"></i>',dis?'disabled title="'+esc(tr('B&W printers only'))+'"':'')})}</div>
@@ -44,6 +46,7 @@ function updateGroup(key,i,j,k){
  f.selection=['All','One page','Range'][k]
  f.range=k==='1'?'1':'';f.colors=''
  }
+ savePrintPref(g)
  drawGroups()
 }
 function orderPreferences(){

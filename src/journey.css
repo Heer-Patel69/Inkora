@@ -94,10 +94,10 @@ header .bar nav a,.bar button,.bar .outline{font-weight:550}
  .ribbon{margin:13px 0;border-radius:16px}.ribbon button{width:28px;min-height:28px}
  .rewards{grid-template-columns:1fr;gap:12px}.earnCalc{padding:18px}.earnCalc output{grid-column:1/-1}
  .inkCopy{padding:9vw 2vw}.inkCopy p{font-size:clamp(28px,7vw,40px)}
- .flowTop{align-items:start;flex-direction:column;gap:10px}.flowTop .eyebrow{display:none}.flowTop .dark{min-height:38px;font-size:13px}
+ .flowTop{align-items:center;text-align:center;flex-direction:column;gap:12px}.flowTop .eyebrow{display:none}.flowTop .dark{min-height:40px;font-size:13.5px}
  .storyPin{height:100svh;padding:3svh 0;gap:12px}.flowSlide{grid-template-columns:1fr;grid-template-rows:54% 46%}
  .flowWindow{height:min(65svh,550px)}.flowArt>div{padding:14px;gap:8px;width:min(80%,300px)}.flowArt>div>small{display:none}
- .flowText{padding:18px;gap:8px}.flowText small{font-size:12px}.flowText p,.guide p{font-size:14px}.flowText h3{font-size:22px}
+ .flowText{padding:18px;gap:8px;align-items:center;text-align:center}.flowText small{font-size:12px}.flowText p,.guide p{font-size:14px}.flowText h3{font-size:22px}
  .inkPath article{width:84%;gap:9px;margin-left:calc(8% - 18px);min-height:235px}
  .inkPath article:nth-of-type(even){margin-right:calc(8% - 18px)}
  .inkPath article b{width:36px;height:36px}.inkPath h3{font-size:20px}
