@@ -94,8 +94,12 @@ test('Login & Auth PRD acceptance suite (trial, consent, RBAC, session revoke, g
   })
   const oState = await owner.api('state')
   const shopId = oState.shop.id
-  assert.equal(oState.shop.plan, 'Trial')
-  assert.ok(oState.shop.until > clock)
+  assert.equal(oState.shop.plan, 'Unactivated')
+  assert.equal(oState.shop.until, 0)
+  // Plan-selected 30-day free trial starts only after explicit plan + cycle + mandate consent
+  const trialRes = await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'magenta', cycle: 'monthly', mandateConsent: true, mandateReference: 'mand_auth_1' })
+  assert.equal(trialRes.planId, 'magenta')
+  assert.ok(trialRes.expiresAt > clock)
 
   const me = await owner.v1('/v1/auth/me')
   assert.equal(me.shopActor.role, 'owner')
@@ -162,7 +166,7 @@ test('Subscription & Pricing PRD acceptance suite (plans, quotes, webhooks, addo
 
   await admin.api('admin', { secret: 'authprice-super-secret' })
   const plans = await shopC.v1('/v1/plans')
-  assert.deepEqual(plans.plans.map(p => p.id), ['cyan', 'magenta', 'yellow', 'daypass'])
+  assert.deepEqual(plans.plans.map(p => p.id), ['cyan', 'magenta', 'yellow', 'key', 'daypass'])
   assert.equal(plans.billingRules.dayPassCommissionPaise, 0)
   assert.equal(plans.billingRules.yellowExtraDeviceFeePaise, 0)
   assert.equal(plans.plans.some(p => p.prices.some(pr => pr.amountPaise === 29900)), false)
@@ -181,7 +185,7 @@ test('Subscription & Pricing PRD acceptance suite (plans, quotes, webhooks, addo
   // Failed checkout NEVER activates plan
   const qCyan = await shopC.v1('/v1/billing/quotes', 'POST', { planId: 'cyan', cycle: 'monthly' })
   await shopC.v1('/v1/billing/checkout', 'POST', { quoteId: qCyan.id, simulateFail: true }, 402)
-  assert.equal((await shopC.v1(`/v1/shops/${shopId}/subscription`)).plan, 'Trial')
+  assert.equal((await shopC.v1(`/v1/shops/${shopId}/subscription`)).plan, 'Unactivated')
 
   // Provider off mode never fabricates success
   const provRes = await shopC.v1('/v1/billing/checkout', 'POST', { quoteId: qCyan.id, mode: 'provider' })

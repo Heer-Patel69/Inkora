@@ -7,8 +7,13 @@ const FEATURE_REGISTRY = [
   ['analytics_reports', 'Profit & revenue reports', 'Download CSV reports and track margins', 'Analytics'],
   ['remote_management', 'Remote agent monitoring', 'Monitor agent heartbeats and allowlisted commands', 'Operations'],
   ['multi_device', 'Multi-agent routing', 'Route jobs across multiple Windows agents', 'Operations'],
+  ['smart_multi_printer', 'Smart multi-printer allocation', 'Route compatible print groups automatically across printers', 'Operations'],
+  ['push_notifications', 'Web push notifications', 'Notify dashboard on new paid jobs and printer faults', 'Operations'],
   ['automation', 'Queue automation rules', 'Priority overrides and scheduled business hours', 'Operations'],
-  ['team_staff', 'Shop employees', 'Additional staff access within one shop location', 'Team']
+  ['team_staff', 'Shop employees', 'Additional staff access within one shop location', 'Team'],
+  ['whatsapp_ordering', 'Official WhatsApp chat-to-print', 'Direct WhatsApp ordering with monthly outgoing quota', 'WhatsApp'],
+  ['whatsapp_analytics', 'WhatsApp analytics & rush controls', 'Per-channel analytics and exam rush queue controls', 'WhatsApp'],
+  ['priority_support', 'Priority support routing', 'Dedicated priority queue for urgent print shop issues', 'Support']
 ]
 
 const INITIAL_PLANS = [
@@ -25,14 +30,14 @@ const INITIAL_PLANS = [
       gu: 'એક પ્રિન્ટરવાળી દુકાન માટે નિશ્ચિત માસિક પ્લાન.'
     },
     highlights: {
-      en: ['1 PC · 1 printer', 'Unlimited pages & orders', 'Zero print commission'],
-      hi: ['1 विंडोज़ एजेंट', '1 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर'],
-      gu: ['1 વિન્ડોઝ એજન્ટ', '1 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર']
+      en: ['1 PC · 1 printer · 1 employee', 'Unlimited pages & orders', 'Dedicated /s/ link, QR poster & pickup queue', 'Basic offline tracking & reports'],
+      hi: ['1 विंडोज़ एजेंट · 1 प्रिंटर · 1 कर्मचारी', 'असीमित पेज और ऑर्डर', 'दुकान QR पोस्टर और पिकअप कतार', 'बेसिक ऑफ़लाइन व लाभ रिपोर्ट'],
+      gu: ['1 વિન્ડોઝ એજન્ટ · 1 પ્રિન્ટર · 1 કર્મચારી', 'અમર્યાદિત પેજ અને ઓર્ડર', 'દુકાન QR પોસ્ટર અને પિકઅપ કતાર', 'બેઝિક ઓફલાઇન અને નફાનો અહેવાલ']
     },
     excluded: {
-      en: ['Multi-agent routing', 'Shop employees'],
-      hi: ['मल्टी-एजेंट रूटिंग', 'दुकान कर्मचारी'],
-      gu: ['મલ્ટી-એજન્ટ રૂટિંગ', 'દુકાન કર્મચારી']
+      en: ['Smart multi-printer allocation & remote monitoring', 'Web push notifications', 'Official WhatsApp chat-to-print (0 msgs/mo)', 'Exam rush controls & priority support'],
+      hi: ['स्मार्ट मल्टी-प्रिंटर आवंटन व रिमोट निगरानी', 'वेब पुश नोटिफ़िकेशन', 'आधिकारिक व्हाट्सएप ऑर्डरिंग (0 संदेश/माह)', 'प्राथमिकता सहायता'],
+      gu: ['સ્માર્ટ મલ્ટી-પ્રિન્ટર રૂટિંગ અને રિમોટ મોનિટરિંગ', 'વેબ પુશ નોટિફિકેશન', 'અધિકૃત વોટ્સએપ ઓર્ડરિંગ (0 મેસેજ/માસ)', 'પ્રાથમિક સપોર્ટ']
     },
     entitlements: {
       maxAgents: 1,
@@ -43,6 +48,7 @@ const INITIAL_PLANS = [
       unlimitedEmployees: false,
       unlimitedPages: true,
       unlimitedOrders: true,
+      waMonthlyQuota: 0,
       features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports']
     },
     prices: [
@@ -64,14 +70,14 @@ const INITIAL_PLANS = [
       gu: 'એક સાથે કલર અને B&W પ્રિન્ટ કતાર ચલાવો.'
     },
     highlights: {
-      en: ['2 PC · 4 printers', 'Unlimited pages & orders', 'Remote monitoring & reports'],
-      hi: ['2 विंडोज़ एजेंट', '4 सक्रिय प्रिंटर', 'असीमित पेज और ऑर्डर'],
-      gu: ['2 વિન્ડોઝ એજન્ટ', '4 સક્રિય પ્રિન્ટર', 'અમર્યાદિત પેજ અને ઓર્ડર']
+      en: ['2 PCs · 4 printers · 5 employees', 'Unlimited pages & orders', 'Smart multi-printer allocation & remote monitoring', 'Advanced analytics & web push notifications'],
+      hi: ['2 एजेंट · 4 प्रिंटर · 5 कर्मचारी', 'असीमित पेज और ऑर्डर', 'स्मार्ट मल्टी-प्रिंटर और रिमोट निगरानी', 'उन्नत विश्लेषण व वेब पुश नोटिफ़िकेशन'],
+      gu: ['2 એજન્ટ · 4 પ્રિન્ટર · 5 કર્મચારી', 'અમર્યાદિત પેજ અને ઓર્ડર', 'સ્માર્ટ મલ્ટી-પ્રિન્ટર અને રિમોટ મોનિટરિંગ', 'એડવાન્સ રિપોર્ટ અને વેબ પુશ નોટિફિકેશન']
     },
     excluded: {
-      en: ['Unlimited shop devices'],
-      hi: ['असीमित दुकान उपकरण'],
-      gu: ['અમર્યાદિત દુકાન ઉપકરણો']
+      en: ['Unlimited shop devices & staff', 'Official WhatsApp chat-to-print (0 msgs/mo)', 'Exam rush controls & priority support'],
+      hi: ['असीमित उपकरण व कर्मचारी', 'आधिकारिक व्हाट्सएप ऑर्डरिंग (0 संदेश/माह)', 'परीक्षा भीड़ नियंत्रण व प्राथमिकता सहायता'],
+      gu: ['અમર્યાદિત ઉપકરણો અને કર્મચારીઓ', 'અધિકૃત વોટ્સએપ ઓર્ડરિંગ (0 મેસેજ/માસ)', 'પરીક્ષા ભીડ નિયંત્રણ અને પ્રાથમિક સપોર્ટ']
     },
     entitlements: {
       maxAgents: 2,
@@ -82,12 +88,13 @@ const INITIAL_PLANS = [
       unlimitedEmployees: false,
       unlimitedPages: true,
       unlimitedOrders: true,
-      features: FEATURE_REGISTRY.map(([k]) => k)
+      waMonthlyQuota: 0,
+      features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports', 'remote_management', 'multi_device', 'smart_multi_printer', 'push_notifications', 'automation', 'team_staff']
     },
     prices: [
-      { cycle: 'monthly', amountPaise: 39900, visible: true },
-      { cycle: 'yearly', amountPaise: 399000, visible: true },
-      { cycle: 'lifetime', amountPaise: 798000, visible: true }
+      { cycle: 'monthly', amountPaise: 49900, visible: true },
+      { cycle: 'yearly', amountPaise: 499000, visible: true },
+      { cycle: 'lifetime', amountPaise: 998000, visible: true }
     ]
   },
   {
@@ -95,17 +102,57 @@ const INITIAL_PLANS = [
     slug: 'yellow',
     legacyKey: 'Yellow',
     displayOrder: 3,
-    badge: 'Unlimited',
+    badge: 'WhatsApp 1,500',
     name: { en: 'Yellow', hi: 'येलो', gu: 'યેલો' },
     description: {
-      en: 'For high-volume printing at one location',
-      hi: 'एक दुकान के लिए असीमित एजेंट, प्रिंटर, कर्मचारी और ऑर्डर।',
-      gu: 'એક દુકાન માટે અમર્યાદિત એજન્ટ, પ્રિન્ટર, કર્મચારી અને ઓર્ડર.'
+      en: 'High-volume print shop with official WhatsApp ordering',
+      hi: 'एक दुकान के लिए असीमित एजेंट, प्रिंटर और 1,500 व्हाट्सएप संदेश।',
+      gu: 'એક દુકાન માટે અમર્યાદિત એજન્ટ, પ્રિન્ટર અને 1,500 વોટ્સએપ મેસેજ.'
     },
     highlights: {
-      en: ['Unlimited PCs, printers and employees', 'Unlimited pages & orders', 'No extra device fees'],
-      hi: ['असीमित एजेंट और प्रिंटर', 'असीमित कर्मचारी', 'कोई अतिरिक्त डिवाइस शुल्क नहीं'],
-      gu: ['અમર્યાદિત એજન્ટ અને પ્રિન્ટર', 'અમર્યાદિત કર્મચારી', 'વધારાનો ડિવાઇસ ચાર્જ નહીં']
+      en: ['Unlimited PCs, printers & employees', 'Official WhatsApp chat-to-print (1,500 outgoing msgs/mo)', 'No extra PC/printer fees at one location', 'Smart routing, analytics & push alerts'],
+      hi: ['असीमित एजेंट, प्रिंटर और कर्मचारी', 'आधिकारिक व्हाट्सएप ऑर्डर (1,500 संदेश/माह)', 'कोई अतिरिक्त डिवाइस शुल्क नहीं', 'स्मार्ट रूटिंग, रिपोर्ट व पुश अलर्ट'],
+      gu: ['અમર્યાદિત એજન્ટ, પ્રિન્ટર અને કર્મચારી', 'અધિકૃત વોટ્સએપ ઓર્ડર (1,500 મેસેજ/માસ)', 'વધારાનો ડિવાઇસ ચાર્જ નહીં', 'સ્માર્ટ રૂટિંગ, રિપોર્ટ અને પુશ એલર્ટ']
+    },
+    excluded: {
+      en: ['6,000/mo WhatsApp allowance', 'Exam rush controls & priority support'],
+      hi: ['6,000/माह व्हाट्सएप कोटा', 'परीक्षा भीड़ नियंत्रण व प्राथमिकता सहायता'],
+      gu: ['6,000/માસ વોટ્સએપ ક્વોટા', 'પરીક્ષા ભીડ નિયંત્રણ અને પ્રાથમિક સપોર્ટ']
+    },
+    entitlements: {
+      maxAgents: 0,
+      maxPrinters: 0,
+      maxEmployees: 0,
+      unlimitedAgents: true,
+      unlimitedPrinters: true,
+      unlimitedEmployees: true,
+      unlimitedPages: true,
+      unlimitedOrders: true,
+      waMonthlyQuota: 1500,
+      features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports', 'remote_management', 'multi_device', 'smart_multi_printer', 'push_notifications', 'automation', 'team_staff', 'whatsapp_ordering']
+    },
+    prices: [
+      { cycle: 'monthly', amountPaise: 119900, visible: true },
+      { cycle: 'yearly', amountPaise: 1199000, visible: true },
+      { cycle: 'lifetime', amountPaise: 2398000, visible: true }
+    ]
+  },
+  {
+    id: 'key',
+    slug: 'key',
+    legacyKey: 'Key',
+    displayOrder: 4,
+    badge: 'Flagship · 6,000 WA',
+    name: { en: 'Key (Black)', hi: 'की (ब्लैक)', gu: 'કી (બ્લેક)' },
+    description: {
+      en: 'Campus rush flagship with 6,000 WhatsApp messages & priority controls',
+      hi: '6,000 व्हाट्सएप संदेश, परीक्षा भीड़ नियंत्रण व प्राथमिकता सहायता।',
+      gu: '6,000 વોટ્સએપ મેસેજ, પરીક્ષા ભીડ નિયંત્રણ અને પ્રાથમિક સપોર્ટ.'
+    },
+    highlights: {
+      en: ['Unlimited PCs, printers & employees', 'Official WhatsApp chat-to-print (6,000 outgoing msgs/mo)', 'Advanced WhatsApp analytics & exam rush controls', 'Priority support routing'],
+      hi: ['असीमित एजेंट, प्रिंटर और कर्मचारी', 'आधिकारिक व्हाट्सएप ऑर्डर (6,000 संदेश/माह)', 'व्हाट्सएप विश्लेषण व परीक्षा भीड़ नियंत्रण', 'प्राथमिकता सहायता रूटिंग'],
+      gu: ['અમર્યાદિત એજન્ટ, પ્રિન્ટર અને કર્મચારી', 'અધિકૃત વોટ્સએપ ઓર્ડર (6,000 મેસેજ/માસ)', 'વોટ્સએપ એનાલિટિક્સ અને પરીક્ષા ભીડ નિયંત્રણ', 'પ્રાથમિક સપોર્ટ રૂટિંગ']
     },
     excluded: { en: [], hi: [], gu: [] },
     entitlements: {
@@ -117,32 +164,37 @@ const INITIAL_PLANS = [
       unlimitedEmployees: true,
       unlimitedPages: true,
       unlimitedOrders: true,
+      waMonthlyQuota: 6000,
       features: FEATURE_REGISTRY.map(([k]) => k)
     },
     prices: [
-      { cycle: 'monthly', amountPaise: 99900, visible: true },
-      { cycle: 'yearly', amountPaise: 999000, visible: true },
-      { cycle: 'lifetime', amountPaise: 1998000, visible: true }
+      { cycle: 'monthly', amountPaise: 199900, visible: true },
+      { cycle: 'yearly', amountPaise: 1999000, visible: true },
+      { cycle: 'lifetime', amountPaise: 3998000, visible: true }
     ]
   },
   {
     id: 'daypass',
     slug: 'daypass',
     legacyKey: 'DayPass',
-    displayOrder: 4,
+    displayOrder: 5,
     badge: '24h Pass',
     name: { en: 'Day Pass', hi: 'डे पास', gu: 'ડે પાસ' },
     description: {
-      en: 'One-day pass with full features (device cap pending final decision).',
-      hi: 'पूर्ण सुविधाओं वाला एक दिन का पास (डिवाइस सीमा विचाराधीन)।',
-      gu: 'સંપૂર્ણ સુવિધાઓ સાથે એક દિવસનો પાસ (ડિવાઇસ મર્યાદા બાકી).'
+      en: '24-hour full print & queue access (excludes recurring WhatsApp allowance & partner commission).',
+      hi: '24 घंटे की पूर्ण प्रिंट और कतार सुविधा (आवर्ती व्हाट्सएप कोटा व पार्टनर कमीशन शामिल नहीं)।',
+      gu: '24 કલાકની સંપૂર્ણ પ્રિન્ટ અને કતાર સુવિધા (વોટ્સએપ ક્વોટા અને પાર્ટનર કમિશન સામેલ નથી).'
     },
     highlights: {
-      en: ['Full feature access', '24-hour validity', 'Zero partner commission'],
-      hi: ['सभी सुविधाएँ', '24 घंटे वैधता', 'शून्य पार्टनर कमीशन'],
-      gu: ['તમામ સુવિધાઓ', '24 કલાક માન્યતા', 'શૂન્ય પાર્ટનર કમિશન']
+      en: ['24-hour active window', 'Unlimited pages & orders', '1 PC · 2 printers (device cap pending)', 'Zero partner commission'],
+      hi: ['24 घंटे वैधता', 'असीमित पेज और ऑर्डर', '1 PC · 2 प्रिंटर', 'शून्य पार्टनर कमीशन'],
+      gu: ['24 કલાક માન્યતા', 'અમર્યાદિત પેજ અને ઓર્ડર', '1 PC · 2 પ્રિન્ટર', 'શૂન્ય પાર્ટનર કમિશન']
     },
-    excluded: { en: [], hi: [], gu: [] },
+    excluded: {
+      en: ['Recurring WhatsApp outgoing quota (0 msgs)'],
+      hi: ['आवर्ती व्हाट्सएप कोटा (0 संदेश)'],
+      gu: ['વોટ્સએપ મેસેજ ક્વોટા (0 મેસેજ)']
+    },
     entitlements: {
       maxAgents: 1,
       maxPrinters: 2,
@@ -153,7 +205,8 @@ const INITIAL_PLANS = [
       unlimitedPages: true,
       unlimitedOrders: true,
       deviceCapPending: true,
-      features: FEATURE_REGISTRY.map(([k]) => k)
+      waMonthlyQuota: 0,
+      features: FEATURE_REGISTRY.map(([k]) => k).filter(k => !['whatsapp_ordering', 'whatsapp_analytics'].includes(k))
     },
     prices: [
       { cycle: 'day_pass', amountPaise: 2900, visible: true }
@@ -926,6 +979,159 @@ const MIGRATIONS = [
       try { db.exec('ALTER TABLE partners ADD COLUMN approved_at INTEGER') } catch {}
       try { db.exec('ALTER TABLE partners ADD COLUMN approved_by TEXT') } catch {}
     }
+  },
+  {
+    version: 10,
+    name: '010_v1_1_foundation_cmyk_kyc_wa_ledger',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS domain_events (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_id TEXT UNIQUE NOT NULL,
+          aggregate_type TEXT NOT NULL,
+          aggregate_id TEXT NOT NULL,
+          version INTEGER NOT NULL DEFAULT 1,
+          event_type TEXT NOT NULL,
+          shop_id TEXT,
+          payload_json TEXT NOT NULL,
+          occurred_at TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_domain_events_shop ON domain_events(shop_id, seq);
+
+        CREATE TABLE IF NOT EXISTS otp_challenges (
+          sid TEXT PRIMARY KEY,
+          login_norm TEXT NOT NULL,
+          code_hash TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL,
+          cooldown_until INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS merchant_kyc_profiles (
+          shop_id TEXT PRIMARY KEY,
+          entity_type TEXT NOT NULL DEFAULT 'proprietorship',
+          legal_name TEXT NOT NULL DEFAULT '',
+          contact_name TEXT NOT NULL DEFAULT '',
+          pan_masked TEXT NOT NULL DEFAULT '',
+          gstin_masked TEXT NOT NULL DEFAULT '',
+          bank_masked TEXT NOT NULL DEFAULT '',
+          ifsc_masked TEXT NOT NULL DEFAULT '',
+          beneficiary_name TEXT NOT NULL DEFAULT '',
+          provider_account_id TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'NotStarted',
+          required_actions_json TEXT NOT NULL DEFAULT '[]',
+          settlement_ready INTEGER NOT NULL DEFAULT 0,
+          online_payments_ready INTEGER NOT NULL DEFAULT 0,
+          last_checked_at INTEGER,
+          revision INTEGER NOT NULL DEFAULT 1,
+          updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS partner_ledger_entries (
+          id TEXT PRIMARY KEY,
+          partner_id TEXT NOT NULL,
+          shop_id TEXT,
+          commission_policy_version INTEGER NOT NULL DEFAULT 1,
+          source_payment_id TEXT,
+          entry_type TEXT NOT NULL,
+          bucket TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL,
+          release_at INTEGER,
+          withdrawal_id TEXT,
+          note TEXT NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_ple_source_uniq ON partner_ledger_entries(partner_id, source_payment_id, entry_type) WHERE source_payment_id IS NOT NULL;
+
+        CREATE TABLE IF NOT EXISTS whatsapp_conversations (
+          id TEXT PRIMARY KEY,
+          shop_id TEXT NOT NULL,
+          contact_hash TEXT NOT NULL,
+          contact_masked TEXT NOT NULL DEFAULT '',
+          state TEXT NOT NULL DEFAULT 'AwaitingMedia',
+          pending_media_json TEXT NOT NULL DEFAULT '[]',
+          parsed_settings_json TEXT NOT NULL DEFAULT '{}',
+          quote_id TEXT,
+          order_id TEXT,
+          version INTEGER NOT NULL DEFAULT 1,
+          expires_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          UNIQUE(shop_id, contact_hash)
+        );
+
+        CREATE TABLE IF NOT EXISTS whatsapp_monthly_quota (
+          shop_id TEXT NOT NULL,
+          month_key TEXT NOT NULL,
+          plan_id TEXT NOT NULL,
+          allowance_limit INTEGER NOT NULL DEFAULT 0,
+          sent_count INTEGER NOT NULL DEFAULT 0,
+          reserved_count INTEGER NOT NULL DEFAULT 0,
+          failed_count INTEGER NOT NULL DEFAULT 0,
+          billable_count INTEGER NOT NULL DEFAULT 0,
+          free_count INTEGER NOT NULL DEFAULT 0,
+          alert_80_sent INTEGER NOT NULL DEFAULT 0,
+          alert_100_sent INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY(shop_id, month_key)
+        );
+      `)
+      const addCol = sql => { try { db.exec(sql) } catch {} }
+      addCol('ALTER TABLE plan_entitlements ADD COLUMN wa_monthly_quota INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE subscription_entitlement_snapshots ADD COLUMN mandate_status TEXT NOT NULL DEFAULT \'none\'')
+      addCol('ALTER TABLE subscription_entitlement_snapshots ADD COLUMN mandate_id TEXT')
+      addCol('ALTER TABLE subscription_entitlement_snapshots ADD COLUMN next_charge_at INTEGER')
+      addCol('ALTER TABLE subscription_entitlement_snapshots ADD COLUMN is_grandfathered INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE subscription_entitlement_snapshots ADD COLUMN wa_monthly_quota INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE order_quotes ADD COLUMN merchant_fee_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE order_quotes ADD COLUMN fee_policy_version TEXT NOT NULL DEFAULT \'v1.1-fee-4pct-pending\'')
+      addCol('ALTER TABLE payment_attempts ADD COLUMN merchant_fee_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payment_attempts ADD COLUMN merchant_payable_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payment_attempts ADD COLUMN gateway_est_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payment_attempts ADD COLUMN route_est_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE payment_attempts ADD COLUMN provider_payment_id TEXT')
+      addCol('ALTER TABLE payment_attempts ADD COLUMN transfer_id TEXT')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN activation_key_paise INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN online_fee_bps INTEGER NOT NULL DEFAULT 400')
+      addCol('ALTER TABLE commission_rule_versions ADD COLUMN offline_fee_bps INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE whatsapp_outbound_audit ADD COLUMN billable INTEGER NOT NULL DEFAULT 0')
+      addCol('ALTER TABLE whatsapp_outbound_audit ADD COLUMN category TEXT NOT NULL DEFAULT \'service\'')
+      addCol('ALTER TABLE whatsapp_outbound_audit ADD COLUMN month_key TEXT')
+
+      const t = Date.now()
+      const existingPlans = db.prepare('SELECT COUNT(*) AS n FROM plans').get().n
+      if (existingPlans > 0) {
+        // Grandfather existing pre-v1.1 active snapshots
+        db.prepare("UPDATE subscription_entitlement_snapshots SET is_grandfathered=1 WHERE status='active'").run()
+        // Move daypass display order to 5 so Key fits at position 4
+        db.prepare("UPDATE plans SET display_order=5, updated_at=? WHERE id='daypass'").run(t)
+        // Upgrade/insert published catalog to v1.1 4-plan CMYK while keeping historical v1 versions intact
+        for (const row of FEATURE_REGISTRY) {
+          db.prepare('INSERT OR IGNORE INTO feature_registry(key,label,description,category) VALUES(?,?,?,?)').run(...row)
+        }
+        const upsertPlan = db.prepare('INSERT OR IGNORE INTO plans(id,slug,legacy_key,display_order,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+        const insVer = db.prepare('INSERT OR IGNORE INTO plan_versions(id,plan_id,version_number,status,badge,name_json,description_json,highlights_json,excluded_json,trial_days,grace_days,effective_at,published_at,published_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        const insPrice = db.prepare('INSERT OR IGNORE INTO plan_prices(id,plan_version_id,cycle,amount_paise,visible,effective_at) VALUES(?,?,?,?,?,?)')
+        const insEnt = db.prepare('INSERT OR IGNORE INTO plan_entitlements(plan_version_id,max_agents,max_printers,max_employees,unlimited_agents,unlimited_printers,unlimited_employees,unlimited_pages,unlimited_orders,device_cap_pending,wa_monthly_quota,features_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+        for (const p of INITIAL_PLANS) {
+          if (p.id === 'cyan' || p.id === 'daypass') {
+            const pv = db.prepare("SELECT id FROM plan_versions WHERE plan_id=? ORDER BY version_number DESC LIMIT 1").get(p.id)
+            if (pv) db.prepare('UPDATE plan_entitlements SET wa_monthly_quota=? WHERE plan_version_id=?').run(p.entitlements.waMonthlyQuota || 0, pv.id)
+            continue
+          }
+          upsertPlan.run(p.id, p.slug, p.legacyKey, p.displayOrder, 'active', t, t)
+          const hasV2 = db.prepare("SELECT version_number FROM plan_versions WHERE plan_id=? ORDER BY version_number DESC LIMIT 1").get(p.id)
+          const nextNum = p.id === 'key' ? 1 : (hasV2 ? hasV2.version_number + 1 : 2)
+          const vid = `${p.id}_v${nextNum}`
+          insVer.run(vid, p.id, nextNum, 'published', p.badge, JSON.stringify(p.name), JSON.stringify(p.description), JSON.stringify(p.highlights), JSON.stringify(p.excluded), 30, 3, t, t, 'v1_1_migration', t, t)
+          for (const pr of p.prices) insPrice.run(vid + '_' + pr.cycle, vid, pr.cycle, pr.amountPaise, pr.visible ? 1 : 0, t)
+          const e = p.entitlements
+          insEnt.run(vid, e.maxAgents, e.maxPrinters, e.maxEmployees, e.unlimitedAgents ? 1 : 0, e.unlimitedPrinters ? 1 : 0, e.unlimitedEmployees ? 1 : 0, e.unlimitedPages ? 1 : 0, e.unlimitedOrders ? 1 : 0, e.deviceCapPending ? 1 : 0, e.waMonthlyQuota || 0, JSON.stringify(e.features))
+        }
+        db.prepare("UPDATE addon_versions SET exempt_plans_json=? WHERE code IN ('extra_printer','extra_agent')").run(JSON.stringify(['yellow', 'key']))
+      }
+    }
   }
 ]
 
@@ -939,7 +1145,7 @@ function seedCatalog(db, nowFn = Date.now) {
     const insPlan = db.prepare('INSERT INTO plans(id,slug,legacy_key,display_order,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
     const insVer = db.prepare('INSERT INTO plan_versions(id,plan_id,version_number,status,badge,name_json,description_json,highlights_json,excluded_json,trial_days,grace_days,effective_at,published_at,published_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     const insPrice = db.prepare('INSERT INTO plan_prices(id,plan_version_id,cycle,amount_paise,visible,effective_at) VALUES(?,?,?,?,?,?)')
-    const insEnt = db.prepare('INSERT INTO plan_entitlements(plan_version_id,max_agents,max_printers,max_employees,unlimited_agents,unlimited_printers,unlimited_employees,unlimited_pages,unlimited_orders,device_cap_pending,features_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+    const insEnt = db.prepare('INSERT INTO plan_entitlements(plan_version_id,max_agents,max_printers,max_employees,unlimited_agents,unlimited_printers,unlimited_employees,unlimited_pages,unlimited_orders,device_cap_pending,wa_monthly_quota,features_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
 
     for (const p of INITIAL_PLANS) {
       insPlan.run(p.id, p.slug, p.legacyKey, p.displayOrder, 'active', t, t)
@@ -958,6 +1164,7 @@ function seedCatalog(db, nowFn = Date.now) {
         vid, e.maxAgents, e.maxPrinters, e.maxEmployees,
         e.unlimitedAgents ? 1 : 0, e.unlimitedPrinters ? 1 : 0, e.unlimitedEmployees ? 1 : 0,
         e.unlimitedPages ? 1 : 0, e.unlimitedOrders ? 1 : 0, e.deviceCapPending ? 1 : 0,
+        e.waMonthlyQuota || 0,
         JSON.stringify(e.features)
       )
     }
@@ -966,8 +1173,8 @@ function seedCatalog(db, nowFn = Date.now) {
   const addonCount = db.prepare('SELECT COUNT(*) AS n FROM addon_versions').get().n
   if (!addonCount) {
     const insAddon = db.prepare('INSERT INTO addon_versions(id,code,name,cycle,amount_paise,exempt_plans_json,status,effective_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    insAddon.run('addon_extra_printer_v1', 'extra_printer', 'Extra active printer', 'monthly', 14900, JSON.stringify(['yellow']), 'published', t, t)
-    insAddon.run('addon_extra_agent_v1', 'extra_agent', 'Extra Windows Agent', 'monthly', 9900, JSON.stringify(['yellow']), 'published', t, t)
+    insAddon.run('addon_extra_printer_v1', 'extra_printer', 'Extra active printer', 'monthly', 14900, JSON.stringify(['yellow', 'key']), 'published', t, t)
+    insAddon.run('addon_extra_agent_v1', 'extra_agent', 'Extra Windows Agent', 'monthly', 9900, JSON.stringify(['yellow', 'key']), 'published', t, t)
   }
 
   const settingCount = db.prepare('SELECT COUNT(*) AS n FROM platform_settings').get().n
@@ -1056,11 +1263,51 @@ function recordConsent(db, entry) {
     String(entry.role || 'guest'),
     String(entry.actor || 'anonymous'),
     entry.shopId || null,
-    String(entry.policyVersion || 'v1-2026-12-14'),
+    String(entry.policyVersion || 'v2.0-2026-12-15'),
     entry.accepted === false ? 0 : 1,
     entry.createdAt || Date.now()
   )
   return id
 }
 
-module.exports = { runMigrations, recordAudit, recordConsent, withTx, FEATURE_REGISTRY, INITIAL_PLANS }
+function emitEvent(db, ev) {
+  if (!db) return null
+  const t = ev.createdAt || Date.now()
+  const eventId = ev.eventId || ('evt_' + crypto.randomBytes(10).toString('hex'))
+  db.prepare(`
+    INSERT OR IGNORE INTO domain_events(event_id,aggregate_type,aggregate_id,version,event_type,shop_id,payload_json,occurred_at,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?)
+  `).run(
+    eventId,
+    String(ev.aggregateType || 'system'),
+    String(ev.aggregateId || ''),
+    Number(ev.version || 1),
+    String(ev.eventType || 'system.event'),
+    ev.shopId || null,
+    JSON.stringify(ev.payload || {}),
+    new Date(t).toISOString(),
+    t
+  )
+  return eventId
+}
+
+function listDomainEvents(db, { shopId = null, since = 0, limit = 50 } = {}) {
+  const safeSince = Math.max(0, Number(since) || 0)
+  const safeLimit = Math.max(1, Math.min(200, Number(limit) || 50))
+  const rows = shopId
+    ? db.prepare('SELECT * FROM domain_events WHERE shop_id=? AND seq>? ORDER BY seq ASC LIMIT ?').all(shopId, safeSince, safeLimit)
+    : db.prepare('SELECT * FROM domain_events WHERE seq>? ORDER BY seq ASC LIMIT ?').all(safeSince, safeLimit)
+  return rows.map(r => ({
+    seq: r.seq,
+    eventId: r.event_id,
+    aggregateType: r.aggregate_type,
+    aggregateId: r.aggregate_id,
+    version: r.version,
+    type: r.event_type,
+    shopId: r.shop_id,
+    payload: (() => { try { return JSON.parse(r.payload_json) } catch { return {} } })(),
+    occurredAt: r.occurred_at
+  }))
+}
+
+module.exports = { runMigrations, recordAudit, recordConsent, emitEvent, listDomainEvents, withTx, FEATURE_REGISTRY, INITIAL_PLANS }

@@ -21,7 +21,7 @@ function partnerPage() {
   ${portalBanner}
   ${box(tr('Commission & payout rules'), `
    <div class="saKpis">
-    <div class="saKpi"><small>${tr('First paid monthly activation')}</small><strong>Cyan ₹50 · Magenta ₹200 · Yellow ₹400</strong></div>
+    <div class="saKpi"><small>${tr('First paid monthly activation')}</small><strong>Cyan ₹50 · Magenta ₹200 · Yellow ₹400 · Key (pending)</strong></div>
     <div class="saKpi"><small>${tr('Renewal rate (1–10 / 11+ active shops)')}</small><strong>10% / 15%</strong></div>
     <div class="saKpi"><small>${tr('Monthly → Yearly / Lifetime upgrade')}</small><strong>₹200 ${tr('bonus')} + 10%</strong></div>
     <div class="saKpi"><small>${tr('Hold & minimum withdrawal')}</small><strong>7 ${tr('days')} · ₹500</strong></div>
@@ -74,6 +74,7 @@ function partnerPortal() {
     <div class="actions">${status(p.status, p.status === 'Approved')}${status('KYC: ' + p.kycStatus, p.kycStatus === 'Verified')}${btn('partnerLogout', tr('Sign out'), 'outline')}</div>
   </section>
   ${pendingBanner}
+  ${w.negativeAdjustmentPaise>0?`<div class="saBanner"><strong>Withdrawals paused:</strong> Pending negative post-payout adjustment of ${money(w.negativeAdjustmentPaise)} under finance review.</div>`:''}
   <div class="saKpis">
    <div class="saKpi"><small>${tr('Pending (7-day hold)')}</small><strong>${money(w.pendingPaise)}</strong></div>
    <div class="saKpi"><small>${tr('Available to withdraw')}</small><strong>${money(w.availablePaise)}</strong></div>

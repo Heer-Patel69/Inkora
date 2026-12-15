@@ -112,7 +112,7 @@ test('CW-T01 through CW-T10 customer QR ordering, guest session, upload, quote, 
 
   // CW-T06: Duplicate payment idempotency key affects order strictly once
   const pay1 = await c.v1(`/v1/orders/${ord.id}/payment`, 'POST', { idempotencyKey: 'k_ok_1' })
-  assert.equal(pay1.paymentStatus, 'Captured')
+  assert.equal(pay1.paymentStatus, 'Paid')
   assert.equal(pay1.deduplicated, false)
   const pay2 = await c.v1(`/v1/orders/${ord.id}/payment`, 'POST', { idempotencyKey: 'k_ok_1' })
   assert.equal(pay2.deduplicated, true)

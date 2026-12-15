@@ -1,6 +1,6 @@
 const crypto = require('node:crypto')
 const commerce = require('./commerce')
-const { withTx, recordAudit } = require('./migrations')
+const { withTx, recordAudit, emitEvent } = require('./migrations')
 const { layoutHash } = require('./print-layout')
 
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
@@ -75,6 +75,11 @@ function initiateUpload(db, state, sid, payload, openFn, nowFn = Date.now) {
   check(['application/pdf', 'image/jpeg', 'image/png'].includes(mime), 'Unsupported format. Use PDF, JPG or PNG.')
   check(Number.isSafeInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= 100000000, 'File must be between 1 byte and 100 MB.')
 
+  const activeBytes = db.prepare(
+    "SELECT COALESCE(SUM(size_bytes),0) AS s FROM upload_sessions WHERE sid=? AND shop_id=? AND status IN ('Initiated','Completed') AND expires_at>?"
+  ).get(sid, s.id, t).s
+  check(activeBytes + sizeBytes <= 100000000, 'Session upload group limit (100 MB) exceeded. Remove existing uploads or split your order.', 413)
+
   const uploadId = 'upl_' + crypto.randomBytes(10).toString('hex')
   const expiresAt = t + 30 * 60000
   db.prepare(`
@@ -109,6 +114,15 @@ async function completeUpload(db, state, sid, uploadId, buf, parseFileFn, storeF
     WHERE id=?
   `).run(assetId, buf.length, digest, pages, uploadId)
 
+  emitEvent(db, {
+    aggregateType: 'document',
+    aggregateId: assetId,
+    eventType: 'document.validated',
+    shopId: s.id,
+    payload: { uploadId, assetId, pages, sizeBytes: buf.length, sha256: digest },
+    createdAt: t
+  })
+
   return { uploadId, assetId, pages, sizeBytes: buf.length, sha256: digest, expiresAt: t + 30 * 60000 }
 }
 
@@ -120,7 +134,7 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
   check(payload?.policyAccepted !== false, 'Confirm pickup and temporary file policies before continuing.')
 
   const groups = quoteFn(m, payload.groups, sid)
-  const breakdown = commerce.price(m, groups, state.orders, user.phone || 'guest', payload.coupon, t)
+  const breakdown = commerce.price(m, groups, state.orders, user.phone || 'guest', payload.coupon, t, { includeMerchantFee: true })
   const quoteId = 'oqt_' + crypto.randomBytes(10).toString('hex')
   const expiresAt = t + 10 * 60000
   const rateVersion = m.rateVersion || 1
@@ -144,9 +158,9 @@ function createOrderQuote(db, state, user, sid, payload, quoteFn, openFn, nowFn 
   }, 0)
 
   db.prepare(`
-    INSERT INTO order_quotes(id,sid,shop_id,rate_version,payload_json,subtotal_paise,fee_paise,discount_paise,amount_paise,policy_version,status,expires_at,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-  `).run(quoteId, sid, m.id, rateVersion, JSON.stringify(snapshot), breakdown.subtotal, breakdown.fee, breakdown.discount, breakdown.amount, '2026-12-14', 'Open', expiresAt, t)
+    INSERT INTO order_quotes(id,sid,shop_id,rate_version,payload_json,subtotal_paise,fee_paise,discount_paise,amount_paise,merchant_fee_paise,fee_policy_version,policy_version,status,expires_at,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  `).run(quoteId, sid, m.id, rateVersion, JSON.stringify(snapshot), breakdown.subtotal, breakdown.fee, breakdown.discount, breakdown.amount, breakdown.merchantFeePaise, breakdown.feePolicyVersion, '2026-12-14', 'Open', expiresAt, t)
 
   return {
     quoteId,
@@ -177,7 +191,7 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   const snap = JSON.parse(q.payload_json)
   // Re-validate assets & groups from server quote engine (never trust client tampered price/size)
   const groups = quoteFn(m, snap.groups, sid)
-  const breakdown = commerce.price(m, groups, state.orders, user.phone, payload.coupon || '', t)
+  const breakdown = commerce.price(m, groups, state.orders, user.phone, payload.coupon || '', t, { includeMerchantFee: true })
   check(breakdown.amount === q.amount_paise, 'Quote total changed; refresh summary.', 409)
 
   let delay = loadFn(m.id) + (m.wait || 1) * 60000
@@ -212,9 +226,19 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
     ...breakdown,
     created: t,
     expires: t + 120000,
+    revision: 1,
     status: 'Reserved'
   }
   state.orders.push(order)
+  emitEvent(db, {
+    aggregateType: 'order',
+    aggregateId: orderId,
+    eventType: 'order.created',
+    shopId: m.id,
+    version: 1,
+    payload: { orderId, source, amountPaise: breakdown.amount, merchantFeePaise: breakdown.merchantFeePaise, merchantPayablePaise: breakdown.merchantPayablePaise },
+    createdAt: t
+  })
   db.prepare("UPDATE order_quotes SET status='Used' WHERE id=?").run(q.id)
   if (payload?.waToken) {
     db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=?')
@@ -235,10 +259,17 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   }
 }
 
-function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, compatibleFn, nowFn = Date.now) {
+function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, compatibleFn, integrations, nowFn = Date.now) {
+  if (typeof integrations === 'function') { nowFn = integrations; integrations = null }
   const t = nowFn()
   const o = (state.orders || []).find(x => x.id === orderId)
   check(o && o.sid === sid && user.phone, 'Customer order not found.', 403)
+  const isProd = String(process.env.INKORA_ENV || '').toLowerCase() === 'production'
+  check(!(isProd && !integrations?.switches?.razorpay), 'Online checkout requires verified Razorpay payment in production.', 503)
+  if (integrations?.switches?.razorpay) {
+    const kyc = db.prepare('SELECT online_payments_ready, settlement_ready, status FROM merchant_kyc_profiles WHERE shop_id=?').get(o.shop)
+    check(kyc && kyc.online_payments_ready === 1, 'Merchant KYC & Route activation required before accepting online payments.', 403)
+  }
 
   const idemKey = String(payload?.idempotencyKey || `pay:${o.id}`)
   const existingAttempt = db.prepare('SELECT * FROM payment_attempts WHERE idempotency_key=?').get(idemKey)
@@ -246,14 +277,16 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
     return {
       id: o.id,
       status: o.status,
+      fulfillmentStatus: o.status,
       trackToken: o.trackToken,
-      paymentStatus: existingAttempt.status,
+      paymentStatus: existingAttempt.status === 'Captured' ? 'Paid' : existingAttempt.status,
+      revision: o.revision || 1,
       deduplicated: true,
       errorReason: existingAttempt.error_reason || null
     }
   }
   if (o.paid) {
-    return { id: o.id, status: o.status, trackToken: o.trackToken, paymentStatus: 'Captured', deduplicated: true }
+    return { id: o.id, status: o.status, fulfillmentStatus: o.status, trackToken: o.trackToken, paymentStatus: 'Paid', revision: o.revision || 1, deduplicated: true }
   }
 
   check(o.status === 'Reserved' && o.expires > t, 'Reservation expired. Upload again.')
@@ -262,34 +295,81 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
   check(m && openFn(m) && o.groups.every(g => m.printers.some(p => compatibleFn(p, g.colour) && !(p.walkEnd > t + 13 * 60000))), 'Shop unavailable. No payment taken.')
 
   const attemptId = 'pay_' + crypto.randomBytes(8).toString('hex')
+  const merchantFeePaise = o.merchantFeePaise ?? Math.round((o.subtotal || o.amount) * 400 / 10000)
+  const merchantPayablePaise = o.merchantPayablePaise ?? Math.max(0, o.amount - merchantFeePaise)
+  const providerFeeEstPaise = Math.round(o.amount * 0.02 * 1.18)
+  const routeEstPaise = Math.round(merchantPayablePaise * 0.0025 * 1.18)
+
   if (payload?.simulateFailure === true) {
-    db.prepare('INSERT INTO payment_attempts(id,order_id,idempotency_key,provider,amount_paise,status,error_reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(attemptId, o.id, idemKey, 'demo_gateway', o.amount, 'Failed', 'Simulated gateway failure; no charge captured.', t, t)
+    check(!isProd, 'Simulated failure path disabled in production.', 403)
+    db.prepare('INSERT INTO payment_attempts(id,order_id,idempotency_key,provider,amount_paise,merchant_fee_paise,merchant_payable_paise,gateway_est_paise,route_est_paise,status,error_reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(attemptId, o.id, idemKey, 'demo_gateway', o.amount, merchantFeePaise, merchantPayablePaise, providerFeeEstPaise, routeEstPaise, 'Failed', 'Simulated gateway failure; no charge captured.', t, t)
     return {
       id: o.id,
       status: o.status,
+      fulfillmentStatus: o.status,
       trackToken: o.trackToken,
       paymentStatus: 'Failed',
+      revision: o.revision || 1,
       errorReason: 'Simulated gateway failure; retry safely without duplicate charge.'
     }
   }
 
-  o.paid = t
-  o.status = 'Queued'
-  o.code = String(crypto.randomInt(1000, 10000))
-  o.trackToken ||= 'trk_' + crypto.randomBytes(24).toString('hex')
+  return withTx(db, () => {
+    o.paid = t
+    o.status = 'Queued'
+    o.revision = (o.revision || 1) + 1
+    o.code = String(crypto.randomInt(1000, 10000))
+    o.trackToken ||= 'trk_' + crypto.randomBytes(24).toString('hex')
+    o.merchantFeePaise = merchantFeePaise
+    o.merchantPayablePaise = merchantPayablePaise
 
-  db.prepare('INSERT INTO payment_attempts(id,order_id,idempotency_key,provider,amount_paise,status,error_reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    .run(attemptId, o.id, idemKey, 'demo_gateway', o.amount, 'Captured', null, t, t)
+    db.prepare('INSERT INTO payment_attempts(id,order_id,idempotency_key,provider,amount_paise,merchant_fee_paise,merchant_payable_paise,gateway_est_paise,route_est_paise,status,error_reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(attemptId, o.id, idemKey, integrations?.switches?.razorpay ? 'razorpay' : 'demo_gateway', o.amount, merchantFeePaise, merchantPayablePaise, providerFeeEstPaise, routeEstPaise, 'Captured', null, t, t)
 
-  return {
-    id: o.id,
-    status: o.status,
-    code: o.code,
-    trackToken: o.trackToken,
-    paymentStatus: 'Captured',
-    deduplicated: false
-  }
+    db.prepare(`
+      INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    `).run('ldg_' + attemptId + '_gross', 'order_capture', 'credit', o.shop, o.id, null, merchantPayablePaise, 'INR', 'checkout', `order_payable:${o.id}`, 'Net merchant payable after 4% pending online fee', t)
+    if (merchantFeePaise > 0) {
+      db.prepare(`
+        INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run('ldg_' + attemptId + '_fee', 'platform_fee', 'credit', o.shop, o.id, null, merchantFeePaise, 'INR', 'checkout', `platform_fee:${o.id}`, 'InkOra 4% online merchant fee (pending approval)', t)
+    }
+
+    emitEvent(db, {
+      aggregateType: 'payment',
+      aggregateId: o.id,
+      eventType: 'payment.captured',
+      shopId: o.shop,
+      version: o.revision,
+      payload: { orderId: o.id, attemptId, amountPaise: o.amount, merchantFeePaise, merchantPayablePaise },
+      createdAt: t
+    })
+    emitEvent(db, {
+      aggregateType: 'order',
+      aggregateId: o.id,
+      eventType: 'order.queued',
+      shopId: o.shop,
+      version: o.revision,
+      payload: { orderId: o.id, status: 'Queued' },
+      createdAt: t
+    })
+
+    return {
+      id: o.id,
+      status: o.status,
+      fulfillmentStatus: o.status,
+      paymentStatus: 'Paid',
+      revision: o.revision,
+      code: o.code,
+      trackToken: o.trackToken,
+      merchantFeePaise,
+      merchantPayablePaise,
+      deduplicated: false
+    }
+  })
 }
 
 function getOrderByTrackToken(db, state, token) {
@@ -299,6 +379,17 @@ function getOrderByTrackToken(db, state, token) {
   const s = (state.shops || []).find(x => x.id === o.shop)
   const issues = db.prepare('SELECT id,kind,description,status,created_at FROM order_issues WHERE order_id=? ORDER BY created_at DESC').all(o.id)
   const attempts = db.prepare('SELECT id,status,error_reason,created_at FROM payment_attempts WHERE order_id=? ORDER BY created_at DESC').all(o.id)
+  const refunds = db.prepare('SELECT id,amount_paise,provider_status FROM order_refunds WHERE order_id=?').all(o.id)
+  const refundedSum = refunds.reduce((s, r) => s + (r.amount_paise || 0), 0)
+  const paymentStatus = o.status === 'Refunded' || refundedSum >= o.amount
+    ? 'Refunded'
+    : refundedSum > 0 || o.status === 'PartiallyRefunded'
+      ? 'PartiallyRefunded'
+      : o.paid || attempts.some(a => a.status === 'Captured')
+        ? 'Paid'
+        : attempts[0]?.status === 'Failed'
+          ? 'Failed'
+          : 'Pending'
   return {
     id: o.id,
     shopId: o.shop,
@@ -306,11 +397,15 @@ function getOrderByTrackToken(db, state, token) {
     shopAddress: s?.address || '',
     shopPin: s?.pin || '',
     status: o.status,
+    fulfillmentStatus: o.status,
+    paymentStatus,
+    revision: o.revision || 1,
     reason: o.reason || '',
     amount: o.amount,
     subtotal: o.subtotal,
     fee: o.fee || 0,
     discount: o.discount || 0,
+    merchantFeePaise: o.merchantFeePaise || 0,
     rateVersion: o.rateVersion || 1,
     created: o.created,
     paid: o.paid || null,

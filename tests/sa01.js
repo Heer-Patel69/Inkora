@@ -69,10 +69,11 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
 
   const catalog = await shopA.v1('/v1/catalog')
   const ids = catalog.plans.map(p => p.id)
-  assert.deepEqual(ids, ['cyan', 'magenta', 'yellow', 'daypass'])
+  assert.deepEqual(ids, ['cyan', 'magenta', 'yellow', 'key', 'daypass'])
   assert.equal(catalog.plans.find(p => p.id === 'cyan').prices.find(p => p.cycle === 'lifetime').amountPaise, 198000)
-  assert.equal(catalog.plans.find(p => p.id === 'magenta').prices.find(p => p.cycle === 'yearly').amountPaise, 399000)
+  assert.equal(catalog.plans.find(p => p.id === 'magenta').prices.find(p => p.cycle === 'yearly').amountPaise, 499000)
   assert.equal(catalog.plans.find(p => p.id === 'yellow').entitlements.unlimitedPrinters, true)
+  assert.equal(catalog.plans.find(p => p.id === 'key').entitlements.waMonthlyQuota, 6000)
   assert.equal(catalog.plans.find(p => p.id === 'daypass').prices[0].amountPaise, 2900)
   assert.equal(catalog.plans.some(p => p.prices.some(pr => pr.amountPaise === 29900)), false)
 
@@ -155,7 +156,7 @@ test('SA-T01 through SA-T09 acceptance criteria', async () => {
   await loginShop(newOwner, 'auto@example.test', { name: 'Auto Registered Print', address: 'Maninagar', pin: '380008' })
   const shopsList = await superAdmin.v1('/v1/admin/shops?q=Auto%20Registered')
   assert.equal(shopsList.items.length, 1)
-  assert.equal(shopsList.items[0].status, 'Trial')
+  assert.equal(shopsList.items[0].status, 'Unactivated')
   const autoShopId = shopsList.items[0].id
 
   // SA-T03: RBAC Permission Matrix

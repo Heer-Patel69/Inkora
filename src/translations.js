@@ -100,7 +100,11 @@ Stacked|ઉપર-નીચે|ऊपर-नीचे
 Fit|ફિટ|फ़िट
 Fill|ભરો|भरें
 Actual size|અસલ માપ|असली आकार
-Offline|ઑફલાઇન|ऑफ़लाइन`.split('\n')){
+Offline|ઑફલાઇન|ऑफ़लाइन
+Key (Black)|કી (બ્લૅક)|की (ब्लैक)
+Start 30-day free trial|30-દિવસીય મફત ટ્રાયલ શરૂ કરો|30-दिवसीय मुफ़्त ट्रायल शुरू करें
+WhatsApp allowance|WhatsApp સંદેશ મર્યાદા|WhatsApp संदेश सीमा
+Merchant KYC|વેપારી KYC|व्यापारी KYC`.split('\n')){
  const [key,...translations]=line.split('|')
  dictionary.set(key,translations)
 }

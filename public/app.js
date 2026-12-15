@@ -467,65 +467,125 @@ function catalogEditor(){
  const c=data.catalog
  return box('Subscription prices · INR',form('publishCatalog','<input type="hidden" name="version" value="'+c.version+'">'+c.plans.map(p=>'<h3>'+p.name+'</h3>'+['Monthly','Yearly','Lifetime'].map(k=>'<label>'+k+'<input type="number" required min="1" name="'+p.name+k+'" value="'+p[k]/100+'"></label>').join('')).join('')+'<label>Reason<input name="reason" required minlength="4"></label>','Publish prices'))
 }
+const CMYK_CSS={cyan:'cmykCyan',magenta:'cmykMagenta',yellow:'cmykYellow',key:'cmykKey'}
 function plans(dashboard=false){
  const pub=data.publishedCatalog
  const cList=pub?.plans?.length?pub.plans.filter(p=>p.id!=='daypass'):null
  const dp=pub?.plans?.find(p=>p.id==='daypass')
  const cycleKey=cycle.toLowerCase()
+ const rules=data.publishedPlans?.billingRules||{merchantOnlineFeeBps:400,merchantOfflineFeeBps:0,customerFeePaise:0}
+ const feeBadge='0% offline · 4% online fee (pending approval)'
+
+ const renderEntitlementCheck=(ok,label)=>`<div class="featRow ${ok?'ok':'no'}">${icon(ok?'Check':'X',16)}<span>${esc(tr(label))}</span></div>`
+
  const cards=cList
   ? cList.map((p,i)=>{
-   const pr=p.prices.find(x=>x.cycle===cycleKey)||p.prices[0]
+   const pr=p.prices.find(x=>x.cycle===cycleKey)
+   const monthlyPr=p.prices.find(x=>x.cycle==='monthly')
    const name=p.name[lang]||p.name.en
    const desc=p.description[lang]||p.description.en
-   const e=p.entitlements
-   const capText=e.unlimitedPrinters?'Unlimited PCs, printers and employees':`${e.maxAgents} PC · ${e.maxPrinters} printer${e.maxPrinters===1?'':'s'}`
-   const bullets=p.highlights?.[lang]||p.highlights?.en||['Shop link, QR code and A4 posters','Online orders and pickup codes','Profit estimates and CSV exports']
-   return `<article class="tier ${p.id==='magenta'||i===1?'plus':''}"><h3>${esc(name)}</h3>
-   <div class="price">${pr?money(pr.amountPaise):'₹0'}<small>${tr(cycle)}</small></div>
+   const e=p.entitlements||{}
+   const waQuota=Number(e.waMonthlyQuota||0)
+   const waOrders=waQuota?`${Math.floor(waQuota/4)}–${Math.floor(waQuota/3)} est. orders`:'Not included'
+   const capText=e.unlimitedPrinters?'Unlimited PCs · Unlimited printers · Unlimited staff':`${e.maxAgents} PC · ${e.maxPrinters} printer${e.maxPrinters===1?'':'s'} · ${e.maxEmployees||1} employee${(e.maxEmployees||1)===1?'':'s'}`
+   const bullets=p.highlights?.[lang]||p.highlights?.en||[]
+   const excluded=p.excluded?.[lang]||p.excluded?.en||[]
+   const isLife=cycle==='Lifetime'
+   const isSupported=!!pr&&!isLife
+   const monthlyTotal=monthlyPr?monthlyPr.amountPaise:0
+   const savingsNote=cycle==='Yearly'&&pr&&monthlyTotal
+    ? `<small class="saveNote">Billed ${money(pr.amountPaise)}/yr (${money(Math.round(pr.amountPaise/12))}/mo eff.) · Save ${money(monthlyTotal*12-pr.amountPaise)} vs 12 monthly payments</small>`
+    : isLife&&pr&&monthlyTotal
+     ? `<small class="saveNote">One-time software license only (${money(pr.amountPaise)} vs ${money(monthlyTotal*24)} over 24 mo) · Recurring WhatsApp &amp; final scope pending approval</small>`
+     : '<small class="saveNote">Per registered shop location · Cancel any time before first debit</small>'
+   const trialChargeDate=date(Date.now()+30*86400000)
+   const ctaLabel=isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
+   const ctaAttr=!isSupported?'disabled':''
+   return `<article class="tier ${CMYK_CSS[p.id]||''} ${p.id==='yellow'||p.id==='magenta'?'plus':''}">
+   <div class="row"><h3>${esc(name)}</h3>${p.badge?status(p.badge,true):''}</div>
+   <div class="price">${pr?money(pr.amountPaise):'Unavailable'}<small>${pr?' / '+tr(cycle):''}</small></div>
+   ${savingsNote}
    <strong>${esc(capText)}</strong>
    <p>${esc(desc)}</p>
-   <div class="included">${bullets.map(k=>'<div>'+icon('Check',16)+esc(tr(k))+'</div>').join('')}</div>
-   ${cycle==='Lifetime'?'<small>Terms &amp; add-on scope pending final release gate.</small>':''}
-   ${btn('plan:'+p.name.en,cycle==='Lifetime'?'Terms pending':'Choose '+p.name.en,p.id==='magenta'||i===1?'dark':'outline',cycle==='Lifetime'?'disabled':'')}</article>`
+   <div class="waPill"><strong>WhatsApp allowance:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' outgoing msgs/mo ('+waOrders+')':'0 msgs (Excluded — upgrade to Yellow/Key)'}</div>
+   <div class="included">${bullets.map(k=>renderEntitlementCheck(true,k)).join('')}${excluded.map(k=>renderEntitlementCheck(false,k)).join('')}</div>
+   <small>First scheduled renewal after 30 days (${trialChargeDate}): ${pr?money(pr.amountPaise):'—'} · ${feeBadge}</small>
+   ${btn('plan:'+p.name.en,ctaLabel,p.id==='yellow'?'dark':'outline',ctaAttr)}</article>`
   }).join('')
-  : data.catalog.plans.map((p,i)=>`<article class="tier ${i===1?'plus':''}"><h3>${p.name}</h3>
-   <div class="price">${money(p[cycle])}<small>${tr(cycle)}</small></div>
+  : data.catalog.plans.map((p,i)=>{
+   const priceVal=p[cycle]
+   const isLife=cycle==='Lifetime'
+   const ctaAttr=!priceVal||isLife?'disabled':''
+   const waQuota=p.waMonthlyQuota??(p.name==='Key'?6000:p.name==='Yellow'?1500:0)
+   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''} ${p.name==='Yellow'?'plus':''}"><h3>${esc(p.name)}</h3>
+   <div class="price">${priceVal?money(priceVal):'Unavailable'}<small>${priceVal?' / '+tr(cycle):''}</small></div>
    <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
-   <p>${['For a single counter','For a shared shop with multiple counters','For high-volume printing at one location'][i]}</p>
-   <div class="included">${['Shop link, QR code and A4 posters','Online orders and pickup codes','Bulk rates, duplex pricing and coupons','Profit estimates and CSV exports'].map(k=>'<div>'+icon('Check',16)+tr(k)+'</div>').join('')}</div>
-   ${btn('plan:'+p.name,cycle==='Lifetime'?'Terms pending':'Choose '+p.name,i===1?'dark':'outline',cycle==='Lifetime'?'disabled':'')}</article>`).join('')
+   <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' msgs/mo':'0 msgs (Excluded)'}</div>
+   ${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial',p.name==='Yellow'?'dark':'outline',ctaAttr)}</article>`
+  }).join('')
 
  const dpPrice=dp?.prices?.[0]?.amountPaise||data.catalog.pass
+ const matrixGroups=buildComparisonMatrix(cList)
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
- <p>30-day trial on registration · One location · Unlimited paid pages and orders · Catalog v${pub?.catalogVersion||data.catalog.version}</p>
- <div class="grid">${cards}</div>
- <div class="panel row"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'Day Pass')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour full features · Device cap pending final decision · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Try Day Pass ('+money(dpPrice)+')','outline'):link('/login/register','Start 30-day free trial','outline')}</div>
- <p>Extra printer ${money(data.catalog.extraPrinter)}/month. Extra PC ${money(data.catalog.extraAgent)}/month. No add-ons needed on Yellow.</p>
- <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many printers run at the same time?</p></div>
+ <p>30-day plan-selected free trial · One location per subscription · Unlimited paid print pages and orders · Online merchant fee 4% (pending release approval) · Walk-ins 0% · Catalog v${pub?.plans?.[0]?.versionNumber||data.catalog.version}</p>
+ <div class="grid cmyk4">${cards}</div>
+ <div class="panel row"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'Day Pass')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location pass · No WhatsApp allowance · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get Day Pass ('+money(dpPrice)+')','outline'):link('/login/register','Start 30-day free trial','outline')}</div>
+ <p>Extra printer ${money(data.catalog.extraPrinter)}/month · Extra PC ${money(data.catalog.extraAgent)}/month (Cyan &amp; Magenta only; Yellow &amp; Key include unlimited devices at one location).</p>
+ <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many active printers run at the same time?</p></div>
  <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>
  <div id="cost" aria-live="polite">${cost()}</div></section>
- <h2>Included in every plan</h2>
+ ${matrixGroups}
+ <h2>Included architecture &amp; protections</h2>
  <div class="features">${[
- ['QrCode','Your own shop link and QR','Let customers open your shop directly and see your prices.'],
- ['Printer','A shared print queue','Keep walk-ins and online jobs organised without interrupting a running print.'],
- ['ChartColumn','Walk-in analytics','See page counts and estimated revenue. Walk-ins carry zero platform commission.'],
- ['Wallet','Payment records','Review online sales and refunds separately from your subscription.'],
- ['Lock','Private files','Files are deleted after successful printing. Only order records remain.'],
- ['Ticket','Pickup and support','Check pickup codes and answer order issues from your dashboard.']
+ ['QrCode','Your own shop link and QR','Stable shop URL /s/{slug} and branded A4 posters in EN/HI/GU.'],
+ ['Printer','Unified print queue','Walk-in counter jobs and paid Web/QR/WhatsApp jobs in one synchronized queue.'],
+ ['ChartColumn','Zero offline commission','Walk-in prints carry 0% platform commission; track Cash & UPI separately.'],
+ ['Wallet','Merchant settlement & 4% online fee','4% merchant fee on online print subtotal (pending release approval); gateway fees reconciled clearly.'],
+ ['Lock','Private files & short retention','Print documents stay AES-GCM encrypted and delete automatically upon verified print.'],
+ ['Ticket','Pickup PINs & support','4-digit pickup codes, order issues tracking, and itemized GST-ready receipts.']
  ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
- <p class="note">Online orders during trial incur only actual gateway charges. Paid transaction fees are pending confirmation. This demo does not collect money.</p>
+ <p class="note">Software subscription fee applies after selected 30-day trial + mandate consent. Customer pilot fee is ₹0. Online merchant fee 4% is pending final release approval; walk-ins carry ₹0 InkOra fee.</p>
  ${dashboard?'':`<h2>Frequently asked questions</h2>${[
- ['When does my trial begin?','Your 30 days start at registration.'],
- ['Can I replace a printer?','Yes. Finish pending jobs first, then change the printer in Printers. Your plan limits simultaneous active printers.'],
- ['What happens if I renew early?','Remaining days carry over. The demo adds 30 days to your current expiry.'],
- ['What if my shop is busy?','Pause new orders for 15, 30 or 60 minutes, or until you resume. Paid work stays in the queue.']
+ ['When does my 30-day free trial start?','Your 30-day trial starts after you pick a specific CMYK plan and billing cycle (Monthly or Yearly) and authorize your AutoPay mandate — registration alone never starts billing or trial.'],
+ ['How are WhatsApp messages counted on Yellow & Key?','Yellow includes 1,500 and Key includes 6,000 accepted outgoing messages per calendar month (resets monthly even on annual billing). Cyan and Magenta do not include WhatsApp ordering.'],
+ ['What happens to my printers or history if trial/plan expires?','Active paid jobs drain safely, order history and exports remain available for 3 days in grace + read-only history, and ordinary Windows printing outside InkOra never stops.'],
+ ['Is the Lifetime license enabled now?','Lifetime one-time software pricing is published as a proposed schedule (20x monthly, excluding recurring WhatsApp quotas) and remains disabled pending final terms approval.']
  ].map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}`}</section>`
 }
+function buildComparisonMatrix(cList){
+ if(!cList||!cList.length)return ''
+ const groups=[
+  ['Printing',['1/2/Unlimited PCs & printers',(p)=>p.entitlements.unlimitedPrinters?'Unlimited':`${p.entitlements.maxAgents} PC / ${p.entitlements.maxPrinters} printer${p.entitlements.maxPrinters===1?'':'s'}`,'Unlimited print pages & orders',()=>true,'Web & QR ordering queue',()=>true]],
+  ['Management',['Staff accounts',(p)=>p.entitlements.unlimitedEmployees?'Unlimited':`${p.entitlements.maxEmployees||1}`,'Smart multi-printer routing',(p)=>(p.entitlements.features||[]).includes('smart_multi_printer')]],
+  ['Analytics',['Offline analytics & payment ledger',()=>true,'Advanced profit & CSV exports',(p)=>(p.entitlements.features||[]).includes('analytics_reports')]],
+  ['WhatsApp',['Direct WhatsApp chat-to-print',(p)=>Number(p.entitlements.waMonthlyQuota||0)>0,'Included monthly outgoing messages',(p)=>Number(p.entitlements.waMonthlyQuota||0)?Number(p.entitlements.waMonthlyQuota).toLocaleString('en-IN')+'/mo':'0 (Excluded)']],
+  ['Support',['Standard support',()=>true,'Priority support & exam rush controls',(p)=>(p.entitlements.features||[]).includes('priority_support')]],
+  ['Billing',['Online print merchant fee (pending)',()=>'4%','Offline walk-in platform fee',()=>'0%']]
+ ]
+ return `<details class="panel"><summary><strong>Full 4-Plan Comparison Table</strong> (Printing · Management · Analytics · WhatsApp · Support · Billing)</summary><div class="saTableWrap"><table class="saTable"><thead><tr><th>Category / Capability</th>${cList.map(p=>'<th>'+esc(p.name[lang]||p.name.en)+'</th>').join('')}</tr></thead><tbody>
+ ${groups.map(([cat,spec])=>{
+  let rows=''
+  for(let k=0;k<spec.length;k+=2){
+   const label=spec[k],fn=spec[k+1]
+   rows+=`<tr><td><strong>${esc(cat)}</strong> · ${esc(label)}</td>${cList.map(p=>{const v=fn(p);return `<td>${v===true?icon('Check',15)+' Included':v===false?icon('X',15)+' Excluded':esc(v)}</td>`}).join('')}</tr>`
+  }
+  return rows
+ }).join('')}
+ </tbody></table></div></details>`
+}
 function cost(){
- const n=extras,c=data.catalog,p=c.plans[n===1?0:1],amount=p.Monthly+Math.max(0,n-p.printers)*c.extraPrinter
- const best=amount<c.plans[2].Monthly?p:c.plans[2]
- return '<strong>'+best.name+' · '+money(Math.min(amount,c.plans[2].Monthly))+'</strong><small>'+tr('/ month')+'</small>'
+ const n=extras,c=data.catalog
+ const list=(c?.plans||[]).filter(p=>p.Monthly>0)
+ if(!list.length)return '<strong>—</strong>'
+ let best=null,bestAmt=Infinity
+ for(const p of list){
+  const addOnPrinters=p.printers===null?0:Math.max(0,n-p.printers)
+  const addOnAgents=p.agents===null?0:Math.max(0,1-p.agents)
+  const total=p.Monthly+addOnPrinters*(c.extraPrinter||14900)+addOnAgents*(c.extraAgent||9900)
+  if(total<bestAmt){bestAmt=total;best=p}
+ }
+ return '<strong>'+esc(best.name)+' · '+money(bestAmt)+'</strong><small>'+tr('/ month')+'</small>'
 }
 function pitch(){
  main.innerHTML=`<section class="intro row"><div><h1>Bring your print shop online.</h1><p>Accept files, manage your queue and track walk-ins in one place.</p><div class="actions">${btn('register','Register shop '+icon('ArrowRight'),'dark')}${btn('owner','Owner sign in')}${btn('demo','Explore demo shop','plain')}</div></div>
@@ -534,25 +594,30 @@ function pitch(){
 async function choosePlan(id){
  choice=id
  if(!data.shop)return login(true,()=>choosePlan(id),true)
- if(!data.shop.until){
- tab='Overview';go('/merchant')
- return modal('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
- }
  if(id==='Trial')return
  if(id==='DayPass'){
   const q=await v1Send('/v1/billing/quotes','POST',{planId:'daypass',cycle:'day_pass'})
   return modal('Review Day Pass',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="event" value="'+esc(crypto.randomUUID())+'">'+row('Plan','Day Pass · 24 hours')+row('Total',money(q.amountPaise))+'<small>Local simulation only. No money charged. ₹0 partner commission.</small>','Simulate activation'))
  }
- const p=data.catalog.plans.find(x=>x.name===id)
- if(!p||cycle==='Lifetime')return
- const count=cycle==='Monthly'&&p.printers!=null&&id==='Magenta'?Math.max(0,extras-p.printers):0
  const pub=data.publishedCatalog?.plans?.find(x=>x.id===id.toLowerCase())
- if(pub){
-  const q=await v1Send('/v1/billing/quotes','POST',{planId:pub.id,cycle:cycle.toLowerCase(),extraPrinters:count})
-  return modal('Review plan',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="event" value="'+esc(crypto.randomUUID())+'">'+row('Plan',id+' · '+cycle)+row('Extra printers',count)+row('Total',money(q.amountPaise))+'<small>Local simulation only. No charge.</small>','Simulate renewal'))
+ if(cycle==='Lifetime'||!pub)return
+ const selectedCycleKey=cycle.toLowerCase()
+ const pr=pub.prices.find(x=>x.cycle===selectedCycleKey)
+ if(!pr)return toast('Selected billing cycle is unavailable for this plan.')
+ if((!data.shop.until||!data.shop.trialConsumed)&&!data.shop.billing?.length){
+  return modal('Start 30-day free trial · '+esc(pub.name.en),form('planTrialForm',
+   `<input type="hidden" name="planId" value="${esc(pub.id)}"><input type="hidden" name="cycle" value="${esc(selectedCycleKey)}">`+
+   row('Selected plan',esc(pub.name.en)+' · '+esc(cycle))+
+   row('During 30-day trial','₹0 subscription fee · Single shop location')+
+   row('First scheduled charge ('+date(Date.now()+30*86400000)+')',money(pr.amountPaise))+
+   row('WhatsApp monthly quota',pub.entitlements?.waMonthlyQuota?pub.entitlements.waMonthlyQuota+' msgs/mo':'Excluded (0)')+
+   '<label class="check"><input type="checkbox" name="mandateConsent" value="true" required><span>I authorize the '+esc(cycle)+' AutoPay mandate ('+money(pr.amountPaise)+' after 30-day free trial) unless cancelled before charge.</span></label>',
+   'Confirm & Start 30-Day Free Trial'
+  ))
  }
- const fields={plan:id,extra:count,cycle,version:data.catalog.version,event:crypto.randomUUID()}
- modal('Review plan',form('renew',Object.entries(fields).map(([k,v])=>'<input type="hidden" name="'+k+'" value="'+esc(v)+'">').join('')+row('Plan',id+' · '+cycle)+row('Active printers',p.printers===null?'Unlimited':p.printers+count)+row('Total',money(p[cycle]+count*data.catalog.extraPrinter))+'<small>Local simulation only. No charge.</small>','Simulate renewal'))
+ const count=cycle==='Monthly'&&!pub.entitlements?.unlimitedPrinters&&pub.id==='magenta'?Math.max(0,extras-(pub.entitlements?.maxPrinters||4)):0
+ const q=await v1Send('/v1/billing/quotes','POST',{planId:pub.id,cycle:selectedCycleKey,extraPrinters:count})
+ return modal('Review plan',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="event" value="'+esc(crypto.randomUUID())+'">'+row('Plan',id+' · '+cycle)+row('Extra printers',count)+row('Total',money(q.amountPaise))+'<small>Local simulation only. No charge.</small>','Simulate renewal'))
 }
 function dashboardOverview(s,live,sales,list,today,sum){
  const walk=s.offline.filter(today)
@@ -909,7 +974,11 @@ Stacked|ઉપર-નીચે|ऊपर-नीचे
 Fit|ફિટ|फ़िट
 Fill|ભરો|भरें
 Actual size|અસલ માપ|असली आकार
-Offline|ઑફલાઇન|ऑफ़लाइन`.split('\n')){
+Offline|ઑફલાઇન|ऑफ़लाइन
+Key (Black)|કી (બ્લૅક)|की (ब्लैक)
+Start 30-day free trial|30-દિવસીય મફત ટ્રાયલ શરૂ કરો|30-दिवसीय मुफ़्त ट्रायल शुरू करें
+WhatsApp allowance|WhatsApp સંદેશ મર્યાદા|WhatsApp संदेश सीमा
+Merchant KYC|વેપારી KYC|व्यापारी KYC`.split('\n')){
  const [key,...translations]=line.split('|')
  dictionary.set(key,translations)
 }
@@ -1478,12 +1547,31 @@ function financeCards(s,list){
  return '<section class="finance">'+[['Online sales',sum(list.filter(o=>o.paid&&o.status!=='Refunded'))],['Walk-in estimate',sum(s.offline||[])],['Refunds',sum(list.filter(o=>o.status==='Refunded'))]].map(([k,n])=>'<article><small>'+tr(k)+'</small><strong>'+money(n)+'</strong></article>').join('')+'</section>'+btn('tab:15',icon('Wallet')+' KYC & payouts')
 }
 function payoutPanel(s,list){
- const flags=s.readiness||{},isOwner=data.shopRole!=='employee',wList=data.withdrawals||[]
- const items=[['business','Business details ready'],['identity','Identity proof ready'],['bank','Bank account proof ready']]
- return box('Merchant KYC',row('Razorpay Route',status(data.integrations?.kyc?'Ready':'Off',!!data.integrations?.kyc))+'<p>Prepare these items for onboarding. Tick only what you have ready. No identity or bank information is collected here.</p>'+(isOwner?form('readiness',items.map(([k,t])=>'<label class="check"><input type="checkbox" name="'+k+'" '+(flags[k]?'checked':'')+'>'+t+'</label>').join('')+'<small>Local checklist only. Verification has not started.</small>','Save checklist'):'<p>Only the shop owner can edit KYC readiness.</p>'))+
- box('Payouts & withdrawals',row('Bank transfers',status(data.integrations?.payouts?'Enabled':'Off',!!data.integrations?.payouts))+row('Settled',money(0))+row('Pending payout',money(0))+'<p>No unlicensed wallet. Withdrawals require provider settlement approval; failed or unapproved requests never show as paid.</p>'+
- (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="1" step="1" required')+field('Note / reason','reason','Counter settlement','required'),'Request withdrawal'):'')+
- wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise),status(w.status,false))).join('')+
+ const isOwner=data.shopRole!=='employee',k=ownerKycCache?.shopId===s.id?ownerKycCache:(data.overview?.kyc||null)
+ const kStatus=k?.status||'NotStarted'
+ const wList=data.withdrawals||[]
+ return box('Merchant KYC & Razorpay Route Onboarding',
+  `<div class="saKpis">
+   <div class="saKpi"><small>Verification state (rev ${k?.revision||1})</small><strong>${esc(kStatus)}</strong></div>
+   <div class="saKpi"><small>Online payments collection</small><strong>${k?.onlinePaymentsReady?'Enabled':'Disabled (KYC/Route pending)'}</strong></div>
+   <div class="saKpi"><small>Settlement payout capability</small><strong>${k?.settlementReady?'Active':'Suspended / Pending'}</strong></div>
+  </div>
+  ${k?.maskedPan||k?.maskedBankAccount?row('Masked tax & bank on file',`${esc(k.maskedPan||'—')} · ${esc(k.maskedBankAccount||'—')} (${esc(k.ifsc||'—')})`):''}
+  ${k?.providerAccountId?row('Linked Route account ID',esc(k.providerAccountId)):''}
+  ${(k?.requiredActions||[]).length?`<div class="saBanner"><strong>Required actions:</strong> ${k.requiredActions.map(esc).join(', ')}</div>`:''}
+  ${isOwner?form('ownerKycForm',
+   select('entityType',['proprietorship','individual','partnership','company','llp'],k?.entityType||'proprietorship')+
+   field('Legal business / proprietor name','legalName',k?.legalName||s.name,'required minlength="2"')+
+   field('Display business name','businessName',k?.businessName||s.name,'required minlength="2"')+
+   field('Business PAN (optional at draft)','pan','','maxlength="10" placeholder="ABCDE1234F"')+
+   field('Bank account number (changing suspends settlement pending re-check)','bankAccount','','minlength="6" maxlength="24" placeholder="1234567890"')+
+   field('IFSC code','ifsc',k?.ifsc||'','maxlength="11" placeholder="HDFC0001234"')+
+   '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize InkOra to submit merchant details for provider Route onboarding and bank verification.</span></label>',
+   'Save / Submit KYC Profile'
+  ):'<p>Only the verified shop owner can edit KYC or payout bank details.</p>'}`)+
+ box('Settlements & fee schedule',row('Online merchant fee (pending approval)','4% of online print subtotal')+row('Offline walk-in platform fee','0% (Walk-ins belong 100% to shop)')+row('Gateway & Route provider fees','Reconciled separately (est. 2%+GST / 0.25%+GST)')+'<p>Updating bank details suspends settlements until re-verified by the payment provider.</p>'+
+ (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="1" step="1" required')+field('Note / reason','reason','Counter settlement','required'),'Request settlement release'):'')+
+ wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise),status(w.status,w.status==='Completed'))).join('')+
  btn('tab:4','View payments'))
 }
 function deviceSetup(){
@@ -2016,7 +2104,7 @@ function partnerPage() {
   ${portalBanner}
   ${box(tr('Commission & payout rules'), `
    <div class="saKpis">
-    <div class="saKpi"><small>${tr('First paid monthly activation')}</small><strong>Cyan ₹50 · Magenta ₹200 · Yellow ₹400</strong></div>
+    <div class="saKpi"><small>${tr('First paid monthly activation')}</small><strong>Cyan ₹50 · Magenta ₹200 · Yellow ₹400 · Key (pending)</strong></div>
     <div class="saKpi"><small>${tr('Renewal rate (1–10 / 11+ active shops)')}</small><strong>10% / 15%</strong></div>
     <div class="saKpi"><small>${tr('Monthly → Yearly / Lifetime upgrade')}</small><strong>₹200 ${tr('bonus')} + 10%</strong></div>
     <div class="saKpi"><small>${tr('Hold & minimum withdrawal')}</small><strong>7 ${tr('days')} · ₹500</strong></div>
@@ -2069,6 +2157,7 @@ function partnerPortal() {
     <div class="actions">${status(p.status, p.status === 'Approved')}${status('KYC: ' + p.kycStatus, p.kycStatus === 'Verified')}${btn('partnerLogout', tr('Sign out'), 'outline')}</div>
   </section>
   ${pendingBanner}
+  ${w.negativeAdjustmentPaise>0?`<div class="saBanner"><strong>Withdrawals paused:</strong> Pending negative post-payout adjustment of ${money(w.negativeAdjustmentPaise)} under finance review.</div>`:''}
   <div class="saKpis">
    <div class="saKpi"><small>${tr('Pending (7-day hold)')}</small><strong>${money(w.pendingPaise)}</strong></div>
    <div class="saKpi"><small>${tr('Available to withdraw')}</small><strong>${money(w.availablePaise)}</strong></div>
@@ -2534,9 +2623,9 @@ const LEGAL_PAGES = [
     title: { en: 'Payment, Settlement & Chargeback Policy', hi: 'भुगतान, निपटान और चार्जबैक नीति', gu: 'પેમેન્ટ, સેટલમેન્ટ અને ચાર્જબૅક નીતિ' },
     sections: [
       { n: 1, heading: { en: 'Payment facilitation and approved channels', hi: '1. भुगतान सुविधा और स्वीकृत चैनल', gu: '1. પેમેન્ટ સુવિધા અને મંજૂર માધ્યમો' }, body: ['{{LEGAL_ENTITY}} operates Inkora as a technology platform. Online customer payments are processed by the approved payment provider identified at checkout, proposed to be Razorpay, and associated authorized banks/payment networks. The Platform accepts only the methods actually enabled for the transaction. Do not transfer money to an unsolicited personal QR code, account or link represented as an Inkora payment. Inkora is not itself a deposit-taking or payment aggregation institution. Marketplace collections and disbursements operate only through the approved merchant model and provider arrangements.'] },
-      { n: 2, heading: { en: 'Payment amount, currency and receipts', hi: '2. भुगतान राशि, मुद्रा और रसीदें', gu: '2. પેમેન્ટ રકમ, ચલણ અને રસીદો' }, body: ['All domestic prices are in INR. The final checkout displays the seller, service details, itemized applicable charges, taxes, discounts and total before affirmative purchase confirmation. There is no Inkora transaction commission on print orders under the current commercial model. This does not imply that a payment provider or bank charges no fees. No separate customer convenience charge is enabled under this version. The customer receives a payment/order confirmation and an appropriate invoice or receipt identifying the actual supplier; software subscription invoices identify Inkora as supplier. Applicable taxes are separately identified where required.'] },
+      { n: 2, heading: { en: 'Payment amount, currency and receipts', hi: '2. भुगतान राशि, मुद्रा और रसीदें', gu: '2. પેમેન્ટ રકમ, ચલણ અને રસીદો' }, body: ['All domestic prices are in INR. The final checkout displays the seller, service details, itemized applicable charges, taxes, discounts and total before affirmative purchase confirmation. Under the proposed commercial v1.1 schedule (pending release approval), Inkora\'s platform fee on paid online print orders is 4% charged to the Merchant (calculated on the print subtotal); offline walk-in prints carry 0% Inkora commission, and no separate customer convenience charge is enabled in this pilot. Payment provider gateway and bank fees also apply per agreement. The customer receives a payment/order confirmation and an appropriate invoice or receipt identifying the actual supplier; software subscription invoices identify Inkora as supplier. Applicable taxes are separately identified where required.'] },
       { n: 3, heading: { en: 'Authentication and order release', hi: '3. प्रमाणीकरण और ऑर्डर जारी करना', gu: '3. પ્રમાણીકરણ અને ઓર્ડર મુક્તિ' }, body: ['Use the official hosted or approved checkout. Payment instruments and required authentication are handled through the provider. The Platform validates payment authenticity, captured amount, currency and order reference before release for printing. Never disclose payment credentials to a shop, employee, partner or Inkora support. If confirmation is delayed, check the order status before attempting another payment. A pending authorization is not a confirmed capture.'] },
-      { n: 4, heading: { en: 'Fees payable by shops', hi: '4. दुकानों द्वारा देय शुल्क', gu: '4. દુકાનો દ્વારા ચૂકવવાપાત્ર ફી' }, body: ['Participating shops are responsible for the actual applicable gateway charges, GST on those charges and approved marketplace/settlement charges as disclosed in the signed merchant commercial terms and provider agreement. The indicative standard gateway rate previously discussed is 2% plus applicable GST on that fee; actual pricing may vary with the merchant contract, payment method and product. Route and payout charges require separate confirmation. Inkora will display the actual amounts or deductions in the merchant ledger. A provider fee may remain payable after a customer refund. It will not be secretly deducted from an otherwise full consumer refund. Inkora subscription charges are separate from shop print proceeds.'] },
+      { n: 4, heading: { en: 'Fees payable by shops', hi: '4. दुकानों द्वारा देय शुल्क', gu: '4. દુકાનો દ્વારા ચૂકવવાપાત્ર ફી' }, body: ['Participating shops carry the proposed 4% Inkora online print charge (pending final release approval; 0% on offline walk-in jobs) plus actual applicable gateway charges, GST on those charges and approved marketplace/Route charges as disclosed in the signed merchant commercial terms and provider agreement. Indicative unverified baseline estimates are gateway ~2% + applicable GST and Route ~0.25% + applicable GST; actual pricing may vary with the merchant contract, payment method and product. Inkora displays gross online sales, estimated fees and net merchant payable separately in the merchant ledger. A provider fee may remain payable after a customer refund. It will not be secretly deducted from an otherwise full consumer refund. Inkora subscription charges are separate from shop print proceeds.'] },
       { n: 5, heading: { en: 'Linked accounts and onboarding', hi: '5. लिंक्ड खाते और ऑनबोर्डिंग', gu: '5. લિંક્ડ ખાતા અને ઓનબોર્ડિંગ' }, body: ['Where the marketplace settlement product is enabled, each shop must complete the provider\'s required verification, including its lawful business identity and eligible bank beneficiary details. A shop cannot receive marketplace payouts through an unapproved or unrelated account. Verification status may limit the ability to accept online orders or receive settlements. Inkora may assist with the provider\'s onboarding but cannot waive provider or regulatory requirements. A shop may continue its own independent offline business subject to applicable law.'] },
       { n: 6, heading: { en: 'Settlement and reconciliation', hi: '6. निपटान और मिलान', gu: '6. સેટલમેન્ટ અને મેળવણી' }, body: ['Customer print collections are transferred and settled according to the approved payment provider arrangement, after applicable fees, taxes, refunds, reversals and other permitted deductions. The merchant dashboard distinguishes captured payments, transfers, amounts pending settlement, settled funds and disputed or reversed amounts. Estimated settlement dates are not guaranteed credit dates. The actual schedule depends on the applicable provider contract, bank holidays, verification and permitted risk review. Inkora does not promise instant cash withdrawal, interest, a stored-value wallet or unrestricted access to funds held within a regulated payment process. Any withdrawal request feature must use an approved mechanism and display the provider-supported timeline and terms.'] },
       { n: 7, heading: { en: 'Refunds, transfer reversals and adjustments', hi: '7. रिफ़ंड, ट्रांसफ़र रिवर्सल और समायोजन', gu: '7. રિફંડ, ટ્રાન્સફર રિવર્સલ અને ગોઠવણો' }, body: ['Eligible consumer refunds are issued in accordance with the Refund Policy and applicable law. A customer refund, a shop transfer reversal and a partner payout reversal are distinct events. When necessary, the Platform uses approved provider operations and reconciles each resulting ledger entry. If a merchant settlement has already occurred, the business and provider will address recovery under the approved contract; this does not remove the customer\'s entitlement to a valid refund. No refund is initiated twice for the same portion of a payment.'] },
@@ -2577,7 +2666,7 @@ const LEGAL_PAGES = [
       { n: 8, heading: { en: 'Confidentiality and customer information', hi: '8. गोपनीयता और ग्राहक जानकारी', gu: '8. ગુપ્તતા અને ગ્રાહક માહિતી' }, body: ['The Merchant may process customer documents and order data only to fulfil the authorized order, secure the service and comply with necessary legal duties. It shall restrict employee access, protect its computers and output trays, avoid exporting documents to personal devices or messaging apps, and not retain, resell, advertise with or train AI on customer files. Ordinary staff receive masked contact information and need-to-know order data. Any access to full contact details must be separately justified and authorized. The Merchant shall not seek to defeat masking or use referral information to solicit customers without lawful permission.'] },
       { n: 9, heading: { en: 'Deletion, pickup and physical security', hi: '9. विलोपन, पिकअप और भौतिक सुरक्षा', gu: '9. ડિલીટ, પિકઅપ અને ભૌતિક સુરક્ષા' }, body: ['The Merchant shall permit the Inkora Agent to manage only its protected application temporary files under the Data Retention Policy. It shall not maintain independent archival copies of customer documents or disable required cleanup controls. It shall protect ready orders and verify pickup identity, hold prints for the disclosed three-day period and securely dispose of uncollected and spoiled output. It shall notify Inkora promptly if a document is misdelivered, exposed or lost. Any exceptional lawful retention must be documented and limited.'] },
       { n: 10, heading: { en: 'Offline printing and employee controls', hi: '10. ऑफ़लाइन प्रिंटिंग और कर्मचारी नियंत्रण', gu: '10. ઓફલાઇન પ્રિન્ટિંગ અને કર્મચારી નિયંત્રણો' }, body: ['The Merchant authorizes the Agent to collect limited supported operational metadata for online and ordinary offline printing within the configured business device scope. It shall give staff appropriate notice and obtain permissions required by law. Inkora does not provide unrestricted employee surveillance or inspect ordinary offline document contents. The Merchant must distinguish staff-entered cash/UPI receipts, estimated costs and confirmed online payments. It shall assign individual role-based employee access, review activity and restrict pricing, refunds and administrative actions to authorized roles. Staff-entered payment records do not establish a verified bank settlement.'] },
-      { n: 11, heading: { en: 'Commercial terms, fees and taxes', hi: '11. वाणिज्यिक शर्तें, शुल्क और कर', gu: '11. વ્યાપારી શરતો, ફી અને કર' }, body: ['The Merchant agrees to the separately displayed subscription price and authorized add-ons. Inkora\'s print-order transaction commission is zero under the current commercial model. Actual payment-gateway fees, GST on such fees and approved settlement/Route charges are borne by the Merchant as set out in the signed commercial schedule and provider terms. No unapproved percentage or minimum fee may be retroactively applied. The Merchant is responsible for its printing-service invoicing, indirect tax obligations and lawful price display; Inkora issues its own subscription/service invoices. The parties cooperate with lawful withholding, reporting and reconciliation obligations as advised by their tax professionals.'] },
+      { n: 11, heading: { en: 'Commercial terms, fees and taxes', hi: '11. वाणिज्यिक शर्तें, शुल्क और कर', gu: '11. વ્યાપારી શરતો, ફી અને કર' }, body: ['The Merchant agrees to the separately displayed subscription price, authorized add-ons, and the proposed 4% Inkora merchant fee on online print subtotal under the v1.1 commercial terms (pending formal approval; walk-in offline prints remain at 0% platform commission). Actual payment-gateway fees, GST on such fees and approved settlement/Route charges apply as set out in the signed commercial schedule and provider terms. No unapproved percentage or minimum fee may be retroactively applied without notice and consent. The Merchant is responsible for its printing-service invoicing, indirect tax obligations and lawful price display; Inkora issues its own subscription/service invoices. The parties cooperate with lawful withholding, reporting and reconciliation obligations as advised by their tax professionals.'] },
       { n: 12, heading: { en: 'Payment provider, settlement and refunds', hi: '12. भुगतान प्रदाता, निपटान और रिफ़ंड', gu: '12. પેમેન્ટ પ્રદાતા, સેટલમેન્ટ અને રિફંડ' }, body: ['The Merchant shall complete linked-account verification and comply with provider terms before receiving marketplace proceeds. Settlement dates and deductions follow the approved arrangement; Inkora does not guarantee an instant withdrawal or unrestricted wallet balance. The Merchant authorizes provider-supported adjustments for documented refunds, chargebacks, transfer reversals and agreed fees within lawful limits. An eligible consumer refund must not be made contingent on the Merchant\'s permission, new sales or availability of settled funds. Inkora will maintain a reconciled ledger and provide the Merchant a reasonable opportunity to dispute an erroneous adjustment.'] },
       { n: 13, heading: { en: 'Disputes and service remedies', hi: '13. विवाद और सेवा उपचार', gu: '13. વિવાદો અને સેવા ઉપાયો' }, body: ['The Merchant shall cooperate in good faith with customer support, grievance resolution, provider disputes and investigations. It shall supply accurate non-document fulfilment evidence where available and avoid unnecessary collection of sensitive materials. The Merchant shall correct defective work or fund the appropriate refund where responsible, subject to the terms and applicable law. Inkora will distinguish errors attributable to its platform, the Merchant, provider and other parties; no automatic allocation of all losses to the Merchant regardless of fault. A Merchant shall acknowledge consumer grievances within 48 hours and resolve them within one month or any shorter applicable deadline, and provide the necessary complaint record as required.'] },
       { n: 14, heading: { en: 'Prohibited conduct', hi: '14. निषिद्ध आचरण', gu: '14. પ્રતિબંધિત વર્તન' }, body: ['The Merchant shall not facilitate unlawful printing, fraud, counterfeit goods, sham payments, unauthorized refunds, diversion of funds, hidden surcharges, data resale, misuse of the Inkora brand or unlawful discrimination. It shall not falsify printer status, page metrics, referral attribution or proof of fulfilment. It shall comply with the Acceptable Use Policy and the payment provider\'s applicable restrictions. Inkora may restrict affected services and report conduct where required by law.'] },
@@ -2601,16 +2690,17 @@ const LEGAL_PAGES = [
         heading: { en: 'Current published plan schedule', hi: '2. वर्तमान प्रकाशित प्लान अनुसूची', gu: '2. વર્તમાન પ્રકાશિત પ્લાન અનુસૂચિ' },
         body: ['The current plan catalog is set out below. The final checkout shall state whether prices include or exclude applicable taxes and the exact payable amount. Features described as unlimited are not subject to a hidden page or order quota; reasonable technical, security and anti-abuse safeguards apply transparently and do not operate as a disguised paid quota.'],
         table: {
-          headers: ['Plan', 'Monthly', 'Yearly', 'Lifetime offer', 'Agents', 'Printers'],
+          headers: ['Plan', 'Monthly', 'Yearly (10x)', 'Lifetime (proposed)', 'PCs / Printers / Staff', 'WhatsApp Quota/mo'],
           rows: [
-            ['Cyan', '₹99', '₹990', '₹1,980', '1', '1'],
-            ['Magenta', '₹399', '₹3,990', '₹7,980', '2', '4'],
-            ['Yellow', '₹999', '₹9,990', '₹19,980', 'Unlimited', 'Unlimited']
+            ['Cyan', '₹99', '₹990', '₹1,980', '1 / 1 / 1', '0 (Excluded)'],
+            ['Magenta', '₹499', '₹4,990', '₹9,980', '2 / 4 / 5', '0 (Excluded)'],
+            ['Yellow', '₹1,199', '₹11,990', '₹23,980', 'Unlimited', '1,500 msgs'],
+            ['Key (Black)', '₹1,999', '₹19,990', '₹39,980', 'Unlimited', '6,000 msgs + Priority']
           ]
         },
-        after: ['All three plans allow unlimited pages and orders under the current approved catalog. Yellow includes unlimited employee accounts under its current entitlement. Extra printer: ₹149/month; extra agent: ₹99/month, where supported. One-day full-feature pass: ₹29; its exact device limits and expiration time are disclosed before purchase. The displayed plan version, not a later catalog, governs the purchased period. Do not enable the lifetime offer until the lifetime definition, service continuity and discontinuation remedies below are specifically approved.']
+        after: ['All four CMYK plans allow unlimited pages and orders at one registered shop location. Grandfathered pre-v1.1 active paid subscriptions retain their original committed pricing snapshot until renewal/change. Extra printer: ₹149/month; extra agent: ₹99/month on Cyan/Magenta. One-day full-feature pass: ₹29 (excludes recurring WhatsApp allowance). Monthly WhatsApp outgoing message quotas on Yellow (1,500) and Key (6,000) reset monthly even on annual plans. Lifetime offers represent a proposed one-time software license only (excluding perpetual recurring WhatsApp quotas) and stay disabled until lifetime terms are separately approved.']
       },
-      { n: 3, heading: { en: 'Thirty-day trial', hi: '3. 30-दिवसीय ट्रायल', gu: '3. 30-દિવસીય ટ્રાયલ' }, body: ['An eligible new shop may receive a 30-day trial commencing upon the first successful Windows Agent activation and connection, not merely account creation. Trial entitlement includes up to two printers; other limits are displayed before activation. Repeated or fictitious registrations designed to obtain multiple trials may be reviewed based on proportionate evidence. No automatic charge follows a trial unless the Merchant separately and affirmatively authorizes a paid subscription and, where relevant, a recurring payment mandate. A trial does not create an obligation to buy.'] },
+      { n: 3, heading: { en: 'Thirty-day plan-selected trial', hi: '3. 30-दिवसीय प्लान-चयनित ट्रायल', gu: '3. 30-દિવસીય પ્લાન-પસંદગી ટ્રાયલ' }, body: ['Registration alone does not start a free trial. An eligible new shop selects a specific CMYK plan and billing cycle (Monthly or Yearly), reviews the first scheduled charge date and renewal amount, and expressly authorizes an eligible recurring AutoPay mandate before activating the 30-day free trial (₹0 subscription charge during the 30-day period). Trial is limited to one per verified business location; switching plan during trial retains the original 30-day expiry. Trial WhatsApp message allowances (where applicable on Yellow/Key) do not reset until paid billing commences. You may cancel anytime before first charge without penalty.'] },
       { n: 4, heading: { en: 'Purchase and activation', hi: '4. खरीद और सक्रियण', gu: '4. ખરીદી અને સક્રિયકરણ' }, body: ['Before purchase the Merchant receives the plan description, billing interval, device/printer limits, total payable amount, applicable tax treatment, start and end dates or duration, and renewal/cancellation terms. Access is activated after verified payment and any necessary account eligibility checks. The dashboard identifies the purchased plan and period. Inkora will correct a failure to activate a valid purchase promptly or provide the applicable refund or other remedy.'] },
       { n: 5, heading: { en: 'Renewal and automatic debit', hi: '5. नवीनीकरण और ऑटो-डेबिट', gu: '5. રિન્યુઅલ અને ઓટો-ડેબિટ' }, body: ['Monthly and yearly subscriptions may be renewed manually or, if available, through an explicitly authorized payment mandate. The amount, frequency and next renewal date are disclosed. Inkora provides renewal reminders beginning seven days before expiry, subject to available contact channels, and the provider-supported pre-debit notice required by applicable rules. The Merchant may cancel automatic renewal or revoke the mandate through the dashboard and approved provider/bank controls. Cancellation must be reasonably accessible and must not require an unrelated purchase or unnecessary support call. A failed or revoked mandate will not be bypassed.'] },
       { n: 6, heading: { en: 'Failed renewal, grace period and expiry', hi: '6. विफल नवीनीकरण, ग्रेस अवधि और समाप्ति', gu: '6. નિષ્ફળ રિન્યુઅલ, ગ્રેસ સમયગાળો અને સમાપ્તિ' }, body: ['If a renewal fails, the current paid entitlement remains until its scheduled expiration. Following expiry, a three-calendar-day grace period provides restricted access for renewal and review. New online orders are disabled after expiry; previously paid orders are completed or safely resolved under the Refund Policy. Merchant access to relevant records, refunds, settlement reconciliation and support is preserved as necessary. After the grace period, paid features remain disabled until a valid renewal. Inkora does not block ordinary offline Windows printing outside its application. A later renewal starts or extends service according to the period disclosed at the new checkout; no undisclosed backdated charge.'] },
@@ -2629,7 +2719,7 @@ const LEGAL_PAGES = [
     sections: [
       { n: 1, heading: { en: 'Program relationship and eligibility', hi: '1. प्रोग्राम संबंध और पात्रता', gu: '1. પ્રોગ્રામ સંબંધ અને પાત્રતા' }, body: ['The Inkora referral program is offered by {{LEGAL_ENTITY}} to approved individuals or businesses legally competent to contract. Individual partners must be at least 18 years old. Participation is subject to application, verification and acceptance. The partner is an independent referral participant, not an employee, investment agent, franchisee, payment intermediary or authorized representative empowered to contract for Inkora. No income, minimum earnings, customer volume or territory exclusivity is guaranteed.'] },
       { n: 2, heading: { en: 'Referral attribution', hi: '2. रेफ़रल एट्रिब्यूशन', gu: '2. રેફરલ એટ્રિબ્યુશન' }, body: ['A partner receives an approved referral code or link. A merchant may enter an eligible code at registration or before its first qualifying paid subscription as permitted by the program. Referral attribution is recorded once the first qualifying paid purchase occurs and is not freely transferable thereafter. A genuine attribution error may be reviewed with evidence. No self-referrals, fabricated businesses, repeated trial identities, coerced attribution, duplicate claiming or referral hijacking. An existing unrelated paying shop is not automatically treated as a new referral.'] },
-      { n: 3, heading: { en: 'Current qualifying rewards', hi: '3. वर्तमान पात्र पुरस्कार', gu: '3. વર્તમાન પાત્ર પુરસ્કારો' }, body: ['The approved first-paid-monthly-subscription reward is ₹50 for Cyan, ₹200 for Magenta and ₹400 for Yellow. A free trial, failed payment, refunded purchase or ₹29 day pass does not qualify for the first monthly reward. A qualifying recurring renewal earns the applicable rate of 10% when the partner has one to ten active paying referred shops, and 15% when the partner has eleven or more active paying referred shops, calculated on the eligible subscription revenue basis disclosed in the accepted program schedule. A reduction in the active count may reduce the tier for later qualifying events. A lifetime purchase has no recurring renewal commission. The active count and tier are recorded at the qualifying event; later changes do not silently recalculate finalized earnings except for fraud, refund, correction or a documented reversal.'] },
+      { n: 3, heading: { en: 'Current qualifying rewards', hi: '3. वर्तमान पात्र पुरस्कार', gu: '3. વર્તમાન પાત્ર પુરસ્કારો' }, body: ['The approved first-paid-monthly-subscription reward is ₹50 for Cyan (₹99), ₹200 for Magenta (₹499 legacy schedule/pending v1.1 rule update), and ₹400 for Yellow (₹1,199 legacy schedule/pending v1.1 rule update); Key (₹1,999) activation reward is pending formal written commission policy approval and is shown as pending rather than assumed. Historical approved active contracts preserve their snapshot commission schedule. A free trial, failed payment, refunded purchase or ₹29 day pass does not qualify for the first monthly reward. A qualifying recurring renewal earns 10% when the partner has 1–10 active paying referred shops, and 15% when the partner has 11+ active paying referred shops.'] },
       { n: 4, heading: { en: 'Other purchase intervals and upgrades', hi: '4. अन्य अवधि और अपग्रेड पुरस्कार', gu: '4. અન્ય સમયગાળો અને અપગ્રેડ બોનસ' }, body: ['Direct annual or lifetime acquisition rewards and the basis and frequency of any one-time upgrade bonus are governed by an approved written reward schedule. No unapproved direct annual/lifetime reward will be advertised or credited. Where a monthly-to-yearly or lifetime upgrade reward is approved, its exact calculation and any one-time bonus must be disclosed before the applicable referral activity; the earlier proposed 10% upgrade commission plus ₹200 once per shop requires explicit confirmation before activation. Commission applies only to genuine eligible software subscription revenue as defined by that schedule, not to unrelated print sales, tax or shop settlement amounts. No recruitment-only payment or multi-level recruitment scheme is offered.'] },
       { n: 5, heading: { en: 'Pending, available and reversed earnings', hi: '5. लंबित, उपलब्ध और रिवर्स आय', gu: '5. પેન્ડિંગ, ઉપલબ્ધ અને રિવર્સ આવક' }, body: ['An eligible reward is first recorded as pending for a seven-day review period, subject to completed payment, qualifying attribution and any necessary provider reconciliation. Once approved, it becomes available for payout. Refunds, chargebacks, duplicates, fraud or documented errors may reverse the corresponding reward, with a visible ledger entry and explanation. A pending amount is not immediately withdrawable cash. Any recovery of an already paid erroneous reward is handled lawfully with notice and a reasonable opportunity to dispute; do not make undisclosed deductions from unrelated amounts.'] },
       { n: 6, heading: { en: 'Payout and verification', hi: '6. भुगतान और सत्यापन', gu: '6. ચૂકવણી અને ચકાસણી' }, body: ['A partner must complete required identity, tax and beneficiary verification before receiving a payout. Verification may involve the approved payout provider; submit only through authorized channels. A verified partner may request payout when the available eligible balance reaches ₹500. Payouts are processed through the approved provider using the supported bank or UPI beneficiary mechanism and subject to disclosed review, fees if any, bank processing and applicable withholding. The dashboard distinguishes requested, approved, processing, paid, failed and reversed. A provider timeout is not proof of a successful payout; reconcile before retry. No separate payment is required to release earnings. The displayed balance is an accounting record of eligible referral compensation, not a deposit, bank account or transferable stored-value wallet.'] },
@@ -3046,13 +3136,15 @@ function orders(id){
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
 const ownerOffsets=new Map()
-let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
+let shopSubCache=null,ownerKycCache=null,ownerPaymentsCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
 function pushLayoutUndo(g){g.layoutHistory??=[];g.layoutHistory.push(JSON.parse(JSON.stringify(g.layout||{})));if(g.layoutHistory.length>15)g.layoutHistory.shift()}
 function loadShopTabData(t){
  if(window.inkPreview)return
  if(!data?.shop||typeof fetch==='undefined')return
  const id=encodeURIComponent(data.shop.id)
  if(t==='Subscription'&&data.shopRole!=='employee')fetch('/v1/shops/'+id+'/subscription').then(r=>r.json()).then(r=>{shopSubCache=r;if(tab==='Subscription')merchant()}).catch(()=>{})
+ if(t==='KYC & payouts'&&data.shopRole!=='employee')fetch('/v1/owner/kyc?shopId='+id).then(r=>r.json()).then(r=>{ownerKycCache=r;if(tab==='KYC & payouts')merchant()}).catch(()=>{})
+ if(t==='Payments'&&data.shopRole!=='employee')fetch('/v1/owner/payments?shopId='+id).then(r=>r.json()).then(r=>{ownerPaymentsCache=r;if(tab==='Payments')merchant()}).catch(()=>{})
  if(t==='Shop QR code')fetch('/v1/shops/'+id+'/qr-design').then(r=>r.json()).then(r=>{qrDesignCache=r;if(tab==='Shop QR code')merchant()}).catch(()=>{})
  if(t==='WhatsApp')fetch('/v1/shops/'+id+'/whatsapp').then(r=>r.json()).then(r=>{waStatusCache=r;if(tab==='WhatsApp')merchant()}).catch(()=>{})
 }
@@ -3080,7 +3172,7 @@ function renderMerchant(){
  const dash=$('#dash')
  if(lc.inGrace)dash.innerHTML+=`<div class="saBanner"><strong>3-day grace period</strong> · Online orders are paused until renewed (${date(lc.graceEndsAt)}). Login and report exports remain active.${btn('tab:5','Renew plan','dark')}</div>`
  else if(lc.expired)dash.innerHTML+=`<div class="saBanner"><strong>Subscription expired (read-only history)</strong> · Login and exports remain available. Ordinary Windows printing is unaffected.${btn('tab:5','Renew plan','dark')}</div>`
- if(!s.until&&tab==='Overview')dash.innerHTML+=box('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
+ if(!s.until&&tab==='Overview')dash.innerHTML+=box('Select a plan to start your 30-day free trial','<p>Registration does not auto-start billing. Choose Cyan, Magenta, Yellow, or Key and authorize AutoPay consent to start your 30-day free trial.</p><div class="actions">'+btn('tab:5','Select plan & start 30-day trial','dark')+(data.agent?'':btn('connect','Connect demo device','outline'))+'</div>')
  else if(s.until&&s.until-Date.now()<604800000&&s.until>Date.now()&&tab==='Overview')dash.innerHTML+=box('Renewal reminder','Valid until '+date(s.until)+btn('tab:5','View plans'))
  if(tab==='Overview'){
  if(data.agent){
@@ -3101,7 +3193,20 @@ function renderMerchant(){
  if(tab==='Team')dash.innerHTML+=teamPanel(s)
  if(tab==='Printers')dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots===null?"Unlimited":s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
- if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
+ if(tab==='Payments'){
+  const op=ownerPaymentsCache?.shopId===s.id?ownerPaymentsCache:null
+  const grossP=op?op.totals.grossOnlinePaise:sum(list),feeP=op?op.totals.merchantFeePaise:Math.round(grossP*400/10000),refP=op?op.totals.refundedPaise:(sum(list)-sum(sales)),netP=op?op.totals.netMerchantPayablePaise:Math.max(0,grossP-feeP-refP)
+  dash.innerHTML+=financeCards(s,list)+box('Online payments & 4% merchant fee ledger',
+   row('Gross online sales',money(grossP))+
+   row('4% online merchant fee (pending approval)',money(feeP))+
+   row('Refunds processed',money(refP))+
+   row('Estimated provider costs (2%+GST / 0.25%+GST)',op?money(op.totals.estimatedProviderGatewayCostPaise+op.totals.estimatedProviderRouteCostPaise):money(Math.round(grossP*0.0236)))+
+   row('Net merchant payable (est.)',money(netP))+
+   row('Offline walk-in platform fee','0% (Walk-ins belong 100% to shop)')+
+   '<p><small>Gateway/Route costs are non-binding estimates reconciled from provider reports. Online collection stays disabled until Route KYC verification completes.</small></p>'+
+   list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount)+(o.merchantFeePaise?' (Fee '+money(o.merchantFeePaise)+')':''))).join('')
+  )
+ }
  if(tab==='Subscription'){
   if(isEmp){
    dash.innerHTML+=box('Subscription (owner only)','<p>Only the shop owner can purchase, upgrade, add extra devices, or view subscription invoices.</p>')
@@ -3110,10 +3215,12 @@ function renderMerchant(){
    const activeP=s.printers.filter(p=>p.active).length
    const pairedA=data.agent?.devices?.length||0
    const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
-   const addonBox=ent.unlimitedPrinters?'<p><small>Yellow includes unlimited PCs, printers, and employees — no extra device add-ons needed.</small></p>':form('ownerAddonForm',select('code',['extra_printer','extra_agent'],'extra_printer')+field('Quantity','quantity',1,'type="number" min="1" max="20" required')+select('applyMode',['now','next_renewal'],'now')+'<small>Prorated immediately for remaining cycle or scheduled for next renewal (will not activate early).</small>','Apply / Schedule add-on')
+   const addonBox=ent.unlimitedPrinters?'<p><small>Unlimited PCs, printers, and employees included — no extra device add-ons needed.</small></p>':form('ownerAddonForm',select('code',['extra_printer','extra_agent'],'extra_printer')+field('Quantity','quantity',1,'type="number" min="1" max="20" required')+select('applyMode',['now','next_renewal'],'now')+'<small>Prorated immediately for remaining cycle or scheduled for next renewal (will not activate early).</small>','Apply / Schedule add-on')
    const invRows=shopSubCache?.shopId===s.id?(shopSubCache.invoices||[]).map(v=>row(v.id+' · '+v.cycle,money(v.amount_paise)+' ('+v.status+')')).join(''):''
    const pendRows=shopSubCache?.shopId===s.id?[...(shopSubCache.pendingAddons||[]).map(a=>row('Scheduled '+a.code+' ×'+a.quantity,'Next renewal')),...(shopSubCache.pendingChanges||[]).map(c=>row('Scheduled change: '+c.target_plan_id,c.status))].join(''):''
-   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Trial'))+(s.until?row('Valid until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
+   const subEnt=data.entitlements||{}
+   const trialControls=subEnt.cycle==='trial'&&subEnt.mandateStatus!=='cancelled'?row('AutoPay mandate ('+(subEnt.trialSelectedCycle||'monthly')+')',status(subEnt.mandateStatus||'authorized_trial',true))+'<div class="actions">'+btn('cancelTrial','Cancel AutoPay before first debit','outline')+'</div>':''
+   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Unactivated'))+(s.until?row('Valid / trial until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+row('WhatsApp monthly quota',ent.waMonthlyQuota?ent.waMonthlyQuota+' msgs/mo':'0 (Excluded)')+trialControls+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
   }
  }
  if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
@@ -3152,6 +3259,11 @@ async function action(a){
  if(await handlePartnerAction(key,i,j))return
  if(key==='legalSection'){legalActiveSection=i;legalDrawerOpen=false;return render()}
  if(key==='toggleLegalDrawer'){legalDrawerOpen=!legalDrawerOpen;return render()}
+ if(key==='cancelTrial'&&data.shop){
+  await v1Send('/v1/subscriptions/trial/cancel','POST',{reason:'Owner cancelled AutoPay before first debit'})
+  shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
+  await sync();merchant();toast('Trial AutoPay cancelled');return
+ }
  if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:LEGAL_META.version,accepted:true});return toast('Policy acceptance recorded')}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
@@ -3300,13 +3412,22 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;ownerKycCache=null;ownerPaymentsCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
  if(await handleAdminSubmit(key,b,f))return
  if(await handlePartnerSubmit(key,b,f))return
+ if(key==='planTrialForm'){
+  const res=await v1Send('/v1/subscriptions/trial','POST',{planId:b.planId,cycle:b.cycle,mandateConsent:!!b.mandateConsent,mandateReference:'mand_ui_'+Date.now()})
+  dialog.close();await sync();tab='Subscription';go('/merchant');toast('30-day free trial activated for '+res.planId)
+  return
+ }
+ if(key==='ownerKycForm'){
+  ownerKycCache=await v1Send('/v1/owner/kyc','POST',{entityType:b.entityType,legalName:b.legalName,businessName:b.businessName,pan:b.pan,bankAccount:b.bankAccount,ifsc:b.ifsc,consentAccepted:!!b.consentAccepted})
+  await sync();merchant();toast('Merchant KYC profile saved ('+ownerKycCache.status+')');return
+ }
  if(key==='ownerAddonForm'){
   const res=await v1Send('/v1/subscriptions/changes','POST',{action:'add_addon',code:b.code,quantity:+b.quantity,applyMode:b.applyMode})
   shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
@@ -3342,7 +3463,7 @@ async function submit(f){
  if(key==='search'){query=b.q;cards();return $('#near').scrollIntoView({behavior:'smooth'})}
  if(key==='otp'){
  otp=b;const result=await api('otp',b)
- return modal('Verify your details',form('verify','<p>Demo code <strong>'+result.code+'</strong></p>'+field('Six-digit code','code','','inputmode="numeric" pattern="[0-9]{6}" required'),'Verify'))
+ return modal('Verify your details',form('verify',(result.code?'<p>Demo code <strong>'+esc(result.code)+'</strong></p>':'<p>Enter the 6-digit OTP code sent to your verified email/mobile.</p>')+field('Six-digit code','code','','inputmode="numeric" pattern="[0-9]{6}" required'),'Verify'))
  }
  if(key==='verify'){await api(key,{...otp,...b});dialog.close();await sync();if(afterLogin){const next=afterLogin;afterLogin=null;shell();return next()}if(path.startsWith('/login'))return go(otp.login.includes('@')?'/merchant':'/orders');return render()}
  if(key==='settings'){b.bw=Math.round(b.bw*100);b.color=Math.round(b.color*100)}

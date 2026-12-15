@@ -93,12 +93,31 @@ function financeCards(s,list){
  return '<section class="finance">'+[['Online sales',sum(list.filter(o=>o.paid&&o.status!=='Refunded'))],['Walk-in estimate',sum(s.offline||[])],['Refunds',sum(list.filter(o=>o.status==='Refunded'))]].map(([k,n])=>'<article><small>'+tr(k)+'</small><strong>'+money(n)+'</strong></article>').join('')+'</section>'+btn('tab:15',icon('Wallet')+' KYC & payouts')
 }
 function payoutPanel(s,list){
- const flags=s.readiness||{},isOwner=data.shopRole!=='employee',wList=data.withdrawals||[]
- const items=[['business','Business details ready'],['identity','Identity proof ready'],['bank','Bank account proof ready']]
- return box('Merchant KYC',row('Razorpay Route',status(data.integrations?.kyc?'Ready':'Off',!!data.integrations?.kyc))+'<p>Prepare these items for onboarding. Tick only what you have ready. No identity or bank information is collected here.</p>'+(isOwner?form('readiness',items.map(([k,t])=>'<label class="check"><input type="checkbox" name="'+k+'" '+(flags[k]?'checked':'')+'>'+t+'</label>').join('')+'<small>Local checklist only. Verification has not started.</small>','Save checklist'):'<p>Only the shop owner can edit KYC readiness.</p>'))+
- box('Payouts & withdrawals',row('Bank transfers',status(data.integrations?.payouts?'Enabled':'Off',!!data.integrations?.payouts))+row('Settled',money(0))+row('Pending payout',money(0))+'<p>No unlicensed wallet. Withdrawals require provider settlement approval; failed or unapproved requests never show as paid.</p>'+
- (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="1" step="1" required')+field('Note / reason','reason','Counter settlement','required'),'Request withdrawal'):'')+
- wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise),status(w.status,false))).join('')+
+ const isOwner=data.shopRole!=='employee',k=ownerKycCache?.shopId===s.id?ownerKycCache:(data.overview?.kyc||null)
+ const kStatus=k?.status||'NotStarted'
+ const wList=data.withdrawals||[]
+ return box('Merchant KYC & Razorpay Route Onboarding',
+  `<div class="saKpis">
+   <div class="saKpi"><small>Verification state (rev ${k?.revision||1})</small><strong>${esc(kStatus)}</strong></div>
+   <div class="saKpi"><small>Online payments collection</small><strong>${k?.onlinePaymentsReady?'Enabled':'Disabled (KYC/Route pending)'}</strong></div>
+   <div class="saKpi"><small>Settlement payout capability</small><strong>${k?.settlementReady?'Active':'Suspended / Pending'}</strong></div>
+  </div>
+  ${k?.maskedPan||k?.maskedBankAccount?row('Masked tax & bank on file',`${esc(k.maskedPan||'—')} · ${esc(k.maskedBankAccount||'—')} (${esc(k.ifsc||'—')})`):''}
+  ${k?.providerAccountId?row('Linked Route account ID',esc(k.providerAccountId)):''}
+  ${(k?.requiredActions||[]).length?`<div class="saBanner"><strong>Required actions:</strong> ${k.requiredActions.map(esc).join(', ')}</div>`:''}
+  ${isOwner?form('ownerKycForm',
+   select('entityType',['proprietorship','individual','partnership','company','llp'],k?.entityType||'proprietorship')+
+   field('Legal business / proprietor name','legalName',k?.legalName||s.name,'required minlength="2"')+
+   field('Display business name','businessName',k?.businessName||s.name,'required minlength="2"')+
+   field('Business PAN (optional at draft)','pan','','maxlength="10" placeholder="ABCDE1234F"')+
+   field('Bank account number (changing suspends settlement pending re-check)','bankAccount','','minlength="6" maxlength="24" placeholder="1234567890"')+
+   field('IFSC code','ifsc',k?.ifsc||'','maxlength="11" placeholder="HDFC0001234"')+
+   '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize InkOra to submit merchant details for provider Route onboarding and bank verification.</span></label>',
+   'Save / Submit KYC Profile'
+  ):'<p>Only the verified shop owner can edit KYC or payout bank details.</p>'}`)+
+ box('Settlements & fee schedule',row('Online merchant fee (pending approval)','4% of online print subtotal')+row('Offline walk-in platform fee','0% (Walk-ins belong 100% to shop)')+row('Gateway & Route provider fees','Reconciled separately (est. 2%+GST / 0.25%+GST)')+'<p>Updating bank details suspends settlements until re-verified by the payment provider.</p>'+
+ (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="1" step="1" required')+field('Note / reason','reason','Counter settlement','required'),'Request settlement release'):'')+
+ wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise),status(w.status,w.status==='Completed'))).join('')+
  btn('tab:4','View payments'))
 }
 function deviceSetup(){

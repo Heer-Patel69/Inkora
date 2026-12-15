@@ -1,5 +1,5 @@
 const crypto = require('node:crypto')
-const { recordAudit, withTx } = require('./migrations')
+const { recordAudit, emitEvent, withTx } = require('./migrations')
 
 const VALID_CYCLES = ['monthly', 'yearly', 'lifetime', 'day_pass']
 const DAY_MS = 86400000
@@ -49,6 +49,7 @@ function hydrateVersion(db, v) {
       unlimitedPages: !!ent.unlimited_pages,
       unlimitedOrders: !!ent.unlimited_orders,
       deviceCapPending: !!ent.device_cap_pending,
+      waMonthlyQuota: Number(ent.wa_monthly_quota || 0),
       features: parseJson(ent.features_json, [])
     } : null
   }
@@ -102,15 +103,18 @@ function getPublishedCatalog(db) {
 
 function syncLegacyCatalog(db, state) {
   const pub = getPublishedCatalog(db)
-  const bonuses = { cyan: 5000, magenta: 20000, yellow: 40000 }
-  const cmy = ['cyan', 'magenta', 'yellow'].map(id => {
+  const bonuses = { cyan: 5000, magenta: 20000, yellow: 40000, key: 60000 }
+  const cmy = ['cyan', 'magenta', 'yellow', 'key'].map(id => {
     const p = pub.plans.find(x => x.id === id)
     if (!p) return null
     const price = cyc => p.prices.find(x => x.cycle === cyc)?.amountPaise ?? 0
     return {
+      id,
       name: p.name.en,
       agents: p.entitlements.unlimitedAgents ? null : p.entitlements.maxAgents,
       printers: p.entitlements.unlimitedPrinters ? null : p.entitlements.maxPrinters,
+      employees: p.entitlements.unlimitedEmployees ? null : p.entitlements.maxEmployees,
+      waMonthlyQuota: p.entitlements.waMonthlyQuota || 0,
       Monthly: price('monthly'),
       Yearly: price('yearly'),
       Lifetime: price('lifetime'),
@@ -206,6 +210,8 @@ function validateEntitlements(db, ent, existingCommitted) {
     check(unlimitedPages && unlimitedOrders, 'Unlimited pages and orders must be preserved in committed plans.')
   }
   const features = validateFeatureKeys(db, ent.features || [])
+  const waMonthlyQuota = Number(ent.waMonthlyQuota ?? 0)
+  check(Number.isInteger(waMonthlyQuota) && waMonthlyQuota >= 0 && waMonthlyQuota <= 100000, 'Invalid waMonthlyQuota.')
   return {
     maxAgents,
     maxPrinters,
@@ -216,6 +222,7 @@ function validateEntitlements(db, ent, existingCommitted) {
     unlimitedPages,
     unlimitedOrders,
     deviceCapPending: !!ent.deviceCapPending,
+    waMonthlyQuota,
     features
   }
 }
@@ -269,12 +276,13 @@ function writeVersionData(db, versionId, payload, nowMs, existingCommitted) {
     INSERT OR REPLACE INTO plan_entitlements(
       plan_version_id,max_agents,max_printers,max_employees,
       unlimited_agents,unlimited_printers,unlimited_employees,
-      unlimited_pages,unlimited_orders,device_cap_pending,features_json
-    ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+      unlimited_pages,unlimited_orders,device_cap_pending,wa_monthly_quota,features_json
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     versionId, ent.maxAgents, ent.maxPrinters, ent.maxEmployees,
     ent.unlimitedAgents ? 1 : 0, ent.unlimitedPrinters ? 1 : 0, ent.unlimitedEmployees ? 1 : 0,
     ent.unlimitedPages ? 1 : 0, ent.unlimitedOrders ? 1 : 0, ent.deviceCapPending ? 1 : 0,
+    ent.waMonthlyQuota || 0,
     JSON.stringify(ent.features)
   )
 }
@@ -506,6 +514,7 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
       planId: snap.plan_id,
       planVersionId: snap.plan_version_id,
       cycle: snap.cycle,
+      amountPaise: snap.amount_paise,
       active: activeWindow && !s.banned,
       inGrace: !activeWindow && t <= snap.expires_at + 3 * DAY_MS,
       expired: !activeWindow && t > snap.expires_at + 3 * DAY_MS,
@@ -513,8 +522,16 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
       expiresAt: snap.expires_at,
       extraPrinters: snap.extra_printers,
       extraAgents: snap.extra_agents,
+      mandateStatus: snap.mandate_status || 'none',
+      mandateId: snap.mandate_id || null,
+      nextChargeAt: snap.next_charge_at || null,
+      isGrandfathered: !!snap.is_grandfathered,
+      trialConsumed: !!s.trialConsumed || snap.cycle === 'trial',
+      trialSelectedPlanId: s.trialSelectedPlanId || snap.plan_id,
+      trialSelectedCycle: s.trialSelectedCycle || snap.cycle,
       entitlements: {
         ...ent,
+        waMonthlyQuota: Number(ent.waMonthlyQuota || 0),
         effectiveMaxPrinters: ent.unlimitedPrinters ? null : (ent.maxPrinters || 0) + (snap.extra_printers || 0),
         effectiveMaxAgents: ent.unlimitedAgents ? null : (ent.maxAgents || 0) + (snap.extra_agents || 0)
       }
@@ -528,6 +545,9 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
       planId: 'trial',
       planVersionId: null,
       cycle: 'trial',
+      trialInitialized: !!s.until,
+      trialConsumed: !!s.trialConsumed,
+      mandateStatus: 'none',
       active: !!s.until && s.until > t && !s.banned,
       inGrace,
       expired,
@@ -545,6 +565,7 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
         unlimitedPages: true,
         unlimitedOrders: true,
         deviceCapPending: true,
+        waMonthlyQuota: 0,
         features: ['online_queue', 'walkin_tracking', 'coupons_tiers', 'analytics_reports'],
         effectiveMaxPrinters: maxPrinters,
         effectiveMaxAgents: s.agentCap === null ? null : (s.agentCap ?? 1)
@@ -580,6 +601,7 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
     extraAgents: 0,
     entitlements: {
       ...ent,
+      waMonthlyQuota: Number(ent.waMonthlyQuota || 0),
       effectiveMaxPrinters: ent.unlimitedPrinters ? null : Math.max(ent.maxPrinters, s.slots || ent.maxPrinters),
       effectiveMaxAgents: ent.unlimitedAgents ? null : (s.agentCap ?? ent.maxAgents)
     }
@@ -649,18 +671,24 @@ function validateQuoteForCheckout(db, quoteId, shopId, nowFn = Date.now) {
   return q
 }
 
-function createSubscriptionSnapshot(db, { shopId, planId, planVersionId, cycle, amountPaise, extraPrinters = 0, extraAgents = 0, entitlements, startsAt, expiresAt, providerRef = null }) {
+function createSubscriptionSnapshot(db, {
+  shopId, planId, planVersionId, cycle, amountPaise,
+  extraPrinters = 0, extraAgents = 0, entitlements, startsAt, expiresAt, providerRef = null,
+  mandateStatus = 'none', mandateId = null, nextChargeAt = null, isGrandfathered = 0
+}) {
   const id = 'snap_' + crypto.randomBytes(10).toString('hex')
   db.prepare("UPDATE subscription_entitlement_snapshots SET status='superseded' WHERE shop_id=? AND status='active'").run(shopId)
   db.prepare(`
     INSERT INTO subscription_entitlement_snapshots(
       id,shop_id,plan_id,plan_version_id,cycle,amount_paise,
-      extra_printers,extra_agents,entitlements_json,status,starts_at,expires_at,provider_ref,created_at
-    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      extra_printers,extra_agents,entitlements_json,status,starts_at,expires_at,provider_ref,
+      mandate_status,mandate_id,next_charge_at,is_grandfathered,created_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     id, shopId, planId, planVersionId, cycle, amountPaise,
     extraPrinters, extraAgents, JSON.stringify(entitlements), 'active',
-    startsAt, expiresAt, providerRef, startsAt
+    startsAt, expiresAt, providerRef,
+    mandateStatus, mandateId, nextChargeAt, isGrandfathered ? 1 : 0, startsAt
   )
   return id
 }
@@ -799,11 +827,18 @@ function getPublishedPlans(db) {
     graceDays: 3,
     billingRules: {
       oneLocationPerSubscription: true,
-      noPlatformCommissionOnPrintGmv: true,
+      merchantOnlineFeeBps: 400,
+      merchantOnlineFeePendingApproval: true,
+      merchantOfflineFeeBps: 0,
+      customerFeePaise: 0,
+      noPlatformCommissionOnPrintGmv: false,
+      offlinePlatformCommissionZero: true,
       dayPassCommissionPaise: 0,
       yellowExtraDeviceFeePaise: 0,
+      waAllowances: { cyan: 0, magenta: 0, yellow: 1500, key: 6000 },
       annualMultiplier: 10,
       lifetimeMultiplier: 20,
+      lifetimePurchaseDisabled: true,
       lifetimeTermsPending: true
     }
   }
@@ -856,7 +891,6 @@ function recordSubEvent(db, shopId, eventType, idemKey, payload, t) {
 function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrations, partnerService, agentHelper, nowFn = Date.now) {
   const t = nowFn()
   check(shop, 'Shop not found.', 404)
-  check(shop.until, 'Trial not initialized.')
   const quoteId = String(payload?.quoteId || '').trim()
   check(quoteId, 'quoteId is required for checkout.')
 
@@ -906,11 +940,11 @@ function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrati
     const isUpgradeFromMonthly = !isFirstPaid && prevCycle === 'monthly' && ['yearly', 'lifetime'].includes(q.cycle)
     const dur = q.cycle === 'day_pass' ? DAY_MS : q.cycle === 'yearly' ? 365 * DAY_MS : q.cycle === 'lifetime' ? 36500 * DAY_MS : 30 * DAY_MS
 
-    const nextExpiresAt = q.cycle === 'day_pass'
+      const nextExpiresAt = q.cycle === 'day_pass'
       ? t + DAY_MS
       : q.cycle === 'lifetime'
         ? t + dur
-        : Math.max(t, shop.until) + dur
+        : Math.max(t, shop.until || 0) + dur
 
     shop.slots = slots
     shop.agentCap = agentCap
@@ -937,7 +971,10 @@ function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrati
       entitlements: ver.entitlements,
       startsAt: t,
       expiresAt: nextExpiresAt,
-      providerRef: providerPayId
+      providerRef: providerPayId,
+      mandateStatus: ['monthly', 'yearly'].includes(q.cycle) ? (payload?.mandateStatus || 'authorized') : 'none',
+      mandateId: payload?.mandateId || null,
+      nextChargeAt: ['monthly', 'yearly'].includes(q.cycle) ? nextExpiresAt : null
     })
 
     const payId = 'pay_' + crypto.randomBytes(8).toString('hex')
@@ -963,6 +1000,15 @@ function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrati
         nowFn: () => t
       })
     }
+
+    emitEvent(db, {
+      aggregateType: 'subscription',
+      aggregateId: shop.id,
+      eventType: 'subscription.changed',
+      shopId: shop.id,
+      payload: { action: 'checkout_activated', planId: q.plan_id, cycle: q.cycle, snapshotId: snapId, expiresAt: nextExpiresAt },
+      createdAt: t
+    })
 
     if (actorCtx) {
       recordAudit(db, {
@@ -1180,6 +1226,137 @@ function reconcileWebhookPayment(db, state, ev, partnerService, agentHelper, now
   return null
 }
 
+function startPlanSelectedTrial(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
+  const t = nowFn()
+  check(shop, 'Shop not found.', 404)
+  const planId = resolveShopPlanId(db, payload?.planId || payload?.plan)
+  check(planId && ['cyan', 'magenta', 'yellow', 'key'].includes(planId), 'Select Cyan, Magenta, Yellow, or Key plan for free trial.')
+  const ver = getLatestPublishedVersion(db, planId)
+  check(ver, 'Selected plan version is not published.', 404)
+
+  const cycle = String(payload?.cycle || 'monthly').toLowerCase()
+  check(['monthly', 'yearly'].includes(cycle), 'Free trial AutoPay mandate applies to monthly or yearly billing only.')
+  const cyclePrice = ver.prices.find(p => p.cycle === cycle && p.visible)
+  check(cyclePrice, `Selected billing cycle "${cycle}" is not available for ${ver.name.en}.`)
+  check(payload?.mandateConsent === true, 'Explicit AutoPay mandate and billing terms consent is required before starting a 30-day trial.')
+
+  const isProd = String(process.env.INKORA_ENV || '').toLowerCase() === 'production'
+  if (isProd && !integrations?.switches?.razorpay) {
+    throw err('Subscription mandate provider unavailable in production.', 503)
+  }
+
+  const activeSnap = db.prepare("SELECT * FROM subscription_entitlement_snapshots WHERE shop_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").get(shop.id)
+  const priorSnaps = db.prepare('SELECT COUNT(*) AS n FROM subscription_entitlement_snapshots WHERE shop_id=?').get(shop.id).n
+  const hasPaidHistory = (shop.billing || []).some(b => Number(b.amount || 0) > 0)
+
+  const switchDuringTrial = activeSnap && activeSnap.cycle === 'trial' && !hasPaidHistory && activeSnap.expires_at > t
+  if (!switchDuringTrial && (shop.trialConsumed || priorSnaps > 0 || hasPaidHistory)) {
+    throw err('30-day free trial has already been used for this shop location.', 409)
+  }
+
+  const trialDays = Number(ver.trialDays || 30)
+  const trialExpiresAt = switchDuringTrial ? activeSnap.expires_at : t + trialDays * DAY_MS
+  const mandateId = String(payload?.mandateReference || ('mand_trial_' + crypto.randomBytes(6).toString('hex')))
+  const providerSubId = 'sub_trial_' + crypto.randomBytes(8).toString('hex')
+  const mandateStatus = 'authorized_trial'
+
+  return withTx(db, () => {
+    shop.plan = ver.name.en
+    shop.slots = ver.entitlements.unlimitedPrinters ? null : ver.entitlements.maxPrinters
+    shop.agentCap = ver.entitlements.unlimitedAgents ? null : ver.entitlements.maxAgents
+    shop.until = trialExpiresAt
+    shop.trialConsumed = true
+    shop.trialStartedAt = switchDuringTrial ? (shop.trialStartedAt || t) : t
+    shop.trialSelectedPlanId = ver.planId
+    shop.trialSelectedCycle = cycle
+
+    const snapId = createSubscriptionSnapshot(db, {
+      shopId: shop.id,
+      planId: ver.planId,
+      planVersionId: ver.id,
+      cycle: 'trial',
+      amountPaise: cyclePrice.amountPaise,
+      extraPrinters: 0,
+      extraAgents: 0,
+      entitlements: ver.entitlements,
+      startsAt: switchDuringTrial ? activeSnap.starts_at : t,
+      expiresAt: trialExpiresAt,
+      providerRef: providerSubId,
+      mandateStatus,
+      mandateId,
+      nextChargeAt: trialExpiresAt
+    })
+
+    recordSubEvent(db, shop.id, switchDuringTrial ? 'trial_plan_switched' : 'trial_started', 'trial:' + snapId, {
+      planId: ver.planId, cycle, renewalAmountPaise: cyclePrice.amountPaise, expiresAt: trialExpiresAt, mandateId
+    }, t)
+    emitEvent(db, {
+      aggregateType: 'subscription',
+      aggregateId: shop.id,
+      eventType: 'subscription.changed',
+      shopId: shop.id,
+      payload: { action: switchDuringTrial ? 'trial_switched' : 'trial_started', planId: ver.planId, cycle, expiresAt: trialExpiresAt, mandateStatus },
+      createdAt: t
+    })
+    recordAudit(db, {
+      actor: actorCtx?.actor || shop.email,
+      actorRole: actorCtx?.role || 'owner',
+      action: switchDuringTrial ? 'subscription.trial_switch' : 'subscription.trial_start',
+      targetType: 'shop',
+      targetId: shop.id,
+      reason: `Selected ${ver.name.en} (${cycle}) 30-day free trial`,
+      requestId: actorCtx?.requestId,
+      after: { snapId, planId: ver.planId, cycle, expiresAt: trialExpiresAt, renewalAmountPaise: cyclePrice.amountPaise, mandateStatus },
+      createdAt: t
+    })
+
+    return {
+      snapshotId: snapId,
+      planId: ver.planId,
+      selectedCycle: cycle,
+      renewalAmountPaise: cyclePrice.amountPaise,
+      trialDaysRemaining: Math.max(0, Math.ceil((trialExpiresAt - t) / DAY_MS)),
+      expiresAt: trialExpiresAt,
+      nextChargeAt: trialExpiresAt,
+      mandateStatus,
+      mandateId,
+      entitlements: getShopEntitlements(db, state, shop.id, () => t)
+    }
+  })
+}
+
+function cancelSubscriptionTrial(db, state, shop, payload, actorCtx, nowFn = Date.now) {
+  const t = nowFn()
+  check(shop, 'Shop not found.', 404)
+  const activeSnap = db.prepare("SELECT * FROM subscription_entitlement_snapshots WHERE shop_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").get(shop.id)
+  check(activeSnap && activeSnap.cycle === 'trial', 'No active trial mandate found to cancel.')
+
+  return withTx(db, () => {
+    db.prepare("UPDATE subscription_entitlement_snapshots SET mandate_status='cancelled', next_charge_at=NULL WHERE id=?").run(activeSnap.id)
+    recordSubEvent(db, shop.id, 'trial_cancelled', 'cancel:' + activeSnap.id, { snapshotId: activeSnap.id, reason: payload?.reason || 'Owner cancelled before first debit' }, t)
+    emitEvent(db, {
+      aggregateType: 'subscription',
+      aggregateId: shop.id,
+      eventType: 'subscription.changed',
+      shopId: shop.id,
+      payload: { action: 'trial_cancelled', planId: activeSnap.plan_id, mandateStatus: 'cancelled' },
+      createdAt: t
+    })
+    recordAudit(db, {
+      actor: actorCtx?.actor || shop.email,
+      actorRole: actorCtx?.role || 'owner',
+      action: 'subscription.trial_cancel',
+      targetType: 'shop',
+      targetId: shop.id,
+      reason: String(payload?.reason || 'Cancelled trial before first charge'),
+      requestId: actorCtx?.requestId,
+      after: { snapshotId: activeSnap.id, mandateStatus: 'cancelled' },
+      createdAt: t
+    })
+    return { cancelled: true, mandateStatus: 'cancelled', nextChargeAt: null, entitlements: getShopEntitlements(db, state, shop.id, () => t) }
+  })
+}
+
 module.exports = {
   getPublishedCatalog,
   getPublishedPlans,
@@ -1198,6 +1375,8 @@ module.exports = {
   createBillingQuote,
   validateQuoteForCheckout,
   createSubscriptionSnapshot,
+  startPlanSelectedTrial,
+  cancelSubscriptionTrial,
   checkoutSubscriptionQuote,
   submitOwnerSubscriptionChange,
   reconcileWebhookPayment,

@@ -160,7 +160,7 @@ test('Partner Program PRD acceptance tests (tiering, holds, KYC, withdrawals, lo
 
   dash = await partner.v1('/v1/partner/dashboard')
   const ren11a = dash.recentEvents.find(e => e.source_payment_id === 'ren_11_a')
-  assert.equal(ren11a.amount_paise, 5985)
+  assert.equal(ren11a.amount_paise, 7485)
   assert.equal(ren11a.tier_bps_snapshot, 1500)
   assert.equal(dash.recentEvents.filter(e => e.source_payment_id === 'ren_11_a').length, 1)
 
@@ -171,7 +171,7 @@ test('Partner Program PRD acceptance tests (tiering, holds, KYC, withdrawals, lo
   assert.equal(dash.tier.activePayingShops, 10)
   assert.equal(dash.tier.currentRenewalRatePct, 10)
   const ren11b = dash.recentEvents.find(e => e.source_payment_id === 'ren_11_b')
-  assert.equal(ren11b.amount_paise, 3990)
+  assert.equal(ren11b.amount_paise, 4990)
   assert.equal(ren11b.tier_bps_snapshot, 1000)
   assert.equal(dash.recentEvents.find(e => e.source_payment_id === 'ren_11_a').tier_bps_snapshot, 1500)
 
@@ -187,7 +187,7 @@ test('Partner Program PRD acceptance tests (tiering, holds, KYC, withdrawals, lo
   await s11.api('renew', { plan: 'Magenta', cycle: 'Yearly', extra: 0, event: 'upg_11_y1' })
   dash = await partner.v1('/v1/partner/dashboard')
   assert.equal(dash.recentEvents.find(e => e.source_payment_id === 'upg_11_y1' && e.event_type === 'upgrade_bonus').amount_paise, 20000)
-  assert.equal(dash.recentEvents.find(e => e.source_payment_id === 'upg_11_y1' && e.event_type === 'upgrade_commission').amount_paise, 39900)
+  assert.equal(dash.recentEvents.find(e => e.source_payment_id === 'upg_11_y1' && e.event_type === 'upgrade_commission').amount_paise, 49900)
 
   // 6. Refund webhook reverses ren_11_b commission cleanly
   await outsider.v1('/v1/webhooks/razorpay', 'POST', {
@@ -198,7 +198,7 @@ test('Partner Program PRD acceptance tests (tiering, holds, KYC, withdrawals, lo
   })
   dash = await partner.v1('/v1/partner/dashboard')
   assert.equal(dash.recentEvents.find(e => e.source_payment_id === 'ren_11_b').status, 'Reversed')
-  assert.equal(dash.wallet.reversedPaise, 3990)
+  assert.equal(dash.wallet.reversedPaise, 4990)
 
   // 7. Referral locked after first paid sub; Super Admin override creates audit record
   await s11.v1('/v1/referrals/validate', 'POST', { code: p2Approved.code, bindShop: true }, 409)
@@ -309,7 +309,7 @@ test('Partner Program PRD acceptance tests (tiering, holds, KYC, withdrawals, lo
     reason: 'Post-settlement chargeback'
   })
   dash = await partner.v1('/v1/partner/dashboard')
-  assert.equal(dash.wallet.availablePaise, beforeRevAvail - 5985)
+  assert.equal(dash.wallet.availablePaise, beforeRevAvail - 7485)
 })
 
 test('Partner portal & public /partners UI render in VM across EN/HI/GU', async () => {

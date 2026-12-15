@@ -34,7 +34,7 @@ class Desktop:Form{
  parent.Controls.Add(b);
  }
  void Open(){Show();WindowState=FormWindowState.Normal;Activate();}
- void Web(){Process.Start("http://localhost:4178/merchant");}
+ void Web(){var baseEp=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4178/":state.endpoint;Process.Start(baseEp+"merchant");}
  Desktop(){
  Text="InkOra  •  Print manager";Icon=Brand.Logo;Font=new Font("Segoe UI",10);BackColor=Color.White;
  AutoScaleMode=AutoScaleMode.Dpi;Size=new Size(1100,680);MinimumSize=new Size(800,520);StartPosition=FormStartPosition.CenterScreen;
@@ -63,7 +63,12 @@ class Desktop:Form{
  if(n==0&&state.paired||n==3)actions.Controls.Add(period);
  if(n==3)actions.Controls.Add(filter);
  if(n==4||n==5)Add(actions,"Owner controls",Web);
- if(n==5)Add(actions,"Support",()=>Process.Start("http://localhost:4178/help"));
+ if(n==5){
+  var epBox=new TextBox{Width=260,Text=string.IsNullOrEmpty(state.endpoint)?"http://127.0.0.1:4178/":state.endpoint};
+  actions.Controls.Add(epBox);
+  Add(actions,"Save endpoint",async()=>await RefreshData("endpoint:"+epBox.Text.Trim()));
+  Add(actions,"Support",()=>{var ep=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4178/":state.endpoint;Process.Start(ep+"help");});
+ }
  Add(actions,"Refresh",async()=>await RefreshData());Draw();
  }
  async Task RefreshData(string command="status"){

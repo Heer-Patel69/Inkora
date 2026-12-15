@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 class Summary{
- public string shop,cap,error,sync,monitor;
+ public string shop,cap,error,sync,monitor,endpoint,reasonCode;
  public string[][] printers,pcs,jobs,faults;
  public bool paired,stale;
 }
@@ -43,19 +43,39 @@ partial class InkAgent{
  internal const string PipeName="InkOraPilot.Status.v1";
  static volatile Summary last=new Summary();
  static readonly JavaScriptSerializer codec=new JavaScriptSerializer();
+ static async Task SyncSummaryNow(){
+ if(key=="")return;
+ QueueInfo[] queues;try{queues=QueueInfo.Read();}catch{queues=new QueueInfo[0];}
+ var local=queues.Where(q=>!q.Virtual).Select(q=>new{q.name,q.status}).ToArray();
+ var bytes=await Request("v1/agents/shop-summary",new{pc=Environment.MachineName,local}).ConfigureAwait(false);
+ var snap=codec.Deserialize<Summary>(Encoding.UTF8.GetString(bytes));
+ snap.sync=DateTime.Now.ToString("g");snap.paired=true;snap.stale=false;snap.error=null;snap.reasonCode="";snap.endpoint=host;
+ last=snap;
+ }
  static void StartBridge(){
  Task.Run(async delegate{
+ int backoff=10000;
  while(!stopping){
  try{
  if(key!=""){
- QueueInfo[] queues;try{queues=QueueInfo.Read();}catch{queues=new QueueInfo[0];}
- var local=queues.Where(q=>!q.Virtual).Select(q=>new{q.name,q.status}).ToArray();
- var bytes=await Request("v1/agents/shop-summary",new{pc=Environment.MachineName,local});
- var snap=new JavaScriptSerializer().Deserialize<Summary>(Encoding.UTF8.GetString(bytes));
- snap.sync=DateTime.Now.ToString("g");snap.paired=true;last=snap;
+ await SyncSummaryNow();
+ backoff=10000;
  }
- }catch{last.stale=true;last.error="Sync unavailable. Check server, printer service or pairing.";}
- await Task.Delay(10000);
+ }catch(AgentApiException aex){
+ last.stale=true;last.endpoint=host;last.reasonCode=aex.Code;
+ if(aex.StatusCode==401||aex.Code=="TOKEN_REVOKED"){
+  key="";last.paired=false;last.error="Device disconnected or token revoked. Enter a fresh pairing code from Device setup.";
+  try{File.Delete(Path.Combine(machineRoot,"device.dat"));}catch{}
+ }else{
+  last.error="Sync error ("+(string.IsNullOrEmpty(aex.Code)?("HTTP "+aex.StatusCode):aex.Code)+"): "+aex.Message;
+ }
+ backoff=Math.Min(30000,backoff*2);
+ }catch{
+ last.stale=true;last.endpoint=host;last.reasonCode="BACKEND_UNREACHABLE";
+ last.error="Sync unavailable: backend unreachable at "+host;
+ backoff=Math.Min(30000,backoff*2);
+ }
+ await Task.Delay(backoff+new Random().Next(250,900));
  }
  });
  Task.Run(delegate{
@@ -71,15 +91,26 @@ partial class InkAgent{
  var input=new BinaryReader(p);var output=new BinaryWriter(p);
  var command=input.ReadString();
  string message=null;
- if(command.StartsWith("pair:")&&key==""&&System.Text.RegularExpressions.Regex.IsMatch(command,@"^pair:[A-Za-z0-9]{6,32}$")){
- try{
- var result=Call("v1/agents/pair",new{code=command.Substring(5)}).GetAwaiter().GetResult();
- var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.LocalMachine);
- File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),encrypted);
- key=result.secret;last=new Summary{paired=true,shop=result.shop};
- }catch{message="Check your five-minute code, plan limit and backend connection.";}
+ if(command.StartsWith("endpoint:")){
+  try{
+   SaveEndpoint(command.Substring(9));
+   if(key!="")SyncSummaryNow().GetAwaiter().GetResult();
+   else last.endpoint=host;
+  }catch(Exception ex){message=ex.Message;}
+ }else if(command.StartsWith("pair:")&&key==""&&System.Text.RegularExpressions.Regex.IsMatch(command,@"^pair:[A-Za-z0-9]{6,32}$")){
+  try{
+  var result=Call("v1/agents/pair",new{code=command.Substring(5)}).GetAwaiter().GetResult();
+  var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.LocalMachine);
+  File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),encrypted);
+  key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
+  try{SyncSummaryNow().GetAwaiter().GetResult();}catch{}
+  }catch(AgentApiException aex){message=string.IsNullOrEmpty(aex.Message)?"Pairing rejected ("+aex.Code+")":aex.Message+" ("+aex.Code+")";}
+  catch{message="Backend unreachable at "+host+". Check server and retry.";}
+ }else if(command=="unpair"&&key!=""){
+  key="";last=new Summary{paired=false,endpoint=host};
+  try{File.Delete(Path.Combine(machineRoot,"device.dat"));}catch{}
  }else if(command!="status")message="Pairing unavailable. Check code or existing device.";
- var state=last;state.monitor=monitorState;state.paired=key!="";output.Write(codec.Serialize(message==null?state:new Summary{error=message,paired=key!=""}));output.Flush();p.WaitForPipeDrain();
+ var state=last;state.monitor=monitorState;state.endpoint=host;state.paired=key!="";output.Write(codec.Serialize(message==null?state:new Summary{error=message,endpoint=host,paired=key!=""}));output.Flush();p.WaitForPipeDrain();
  }
  }
  }catch{System.Threading.Thread.Sleep(250);}

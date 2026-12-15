@@ -148,13 +148,15 @@ function orders(id){
 }
 const tabs=['Overview','Orders','Printers','Offline analytics','Payments','Subscription','Settings','Support','Print queue','Printers & pricing','Business hours','Shop QR code','Coupons','Profit report','Device setup','KYC & payouts','Team','WhatsApp']
 const ownerOffsets=new Map()
-let shopSubCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
+let shopSubCache=null,ownerKycCache=null,ownerPaymentsCache=null,pubMenuOpen=false,ownerMenuOpen=false,qrDesignCache=null,qrDraft=null,qrPhotoDraft=null,waStatusCache=null,waToken='',waLoadedToken='',camStream=null
 function pushLayoutUndo(g){g.layoutHistory??=[];g.layoutHistory.push(JSON.parse(JSON.stringify(g.layout||{})));if(g.layoutHistory.length>15)g.layoutHistory.shift()}
 function loadShopTabData(t){
  if(window.inkPreview)return
  if(!data?.shop||typeof fetch==='undefined')return
  const id=encodeURIComponent(data.shop.id)
  if(t==='Subscription'&&data.shopRole!=='employee')fetch('/v1/shops/'+id+'/subscription').then(r=>r.json()).then(r=>{shopSubCache=r;if(tab==='Subscription')merchant()}).catch(()=>{})
+ if(t==='KYC & payouts'&&data.shopRole!=='employee')fetch('/v1/owner/kyc?shopId='+id).then(r=>r.json()).then(r=>{ownerKycCache=r;if(tab==='KYC & payouts')merchant()}).catch(()=>{})
+ if(t==='Payments'&&data.shopRole!=='employee')fetch('/v1/owner/payments?shopId='+id).then(r=>r.json()).then(r=>{ownerPaymentsCache=r;if(tab==='Payments')merchant()}).catch(()=>{})
  if(t==='Shop QR code')fetch('/v1/shops/'+id+'/qr-design').then(r=>r.json()).then(r=>{qrDesignCache=r;if(tab==='Shop QR code')merchant()}).catch(()=>{})
  if(t==='WhatsApp')fetch('/v1/shops/'+id+'/whatsapp').then(r=>r.json()).then(r=>{waStatusCache=r;if(tab==='WhatsApp')merchant()}).catch(()=>{})
 }
@@ -182,7 +184,7 @@ function renderMerchant(){
  const dash=$('#dash')
  if(lc.inGrace)dash.innerHTML+=`<div class="saBanner"><strong>3-day grace period</strong> · Online orders are paused until renewed (${date(lc.graceEndsAt)}). Login and report exports remain active.${btn('tab:5','Renew plan','dark')}</div>`
  else if(lc.expired)dash.innerHTML+=`<div class="saBanner"><strong>Subscription expired (read-only history)</strong> · Login and exports remain available. Ordinary Windows printing is unaffected.${btn('tab:5','Renew plan','dark')}</div>`
- if(!s.until&&tab==='Overview')dash.innerHTML+=box('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))
+ if(!s.until&&tab==='Overview')dash.innerHTML+=box('Select a plan to start your 30-day free trial','<p>Registration does not auto-start billing. Choose Cyan, Magenta, Yellow, or Key and authorize AutoPay consent to start your 30-day free trial.</p><div class="actions">'+btn('tab:5','Select plan & start 30-day trial','dark')+(data.agent?'':btn('connect','Connect demo device','outline'))+'</div>')
  else if(s.until&&s.until-Date.now()<604800000&&s.until>Date.now()&&tab==='Overview')dash.innerHTML+=box('Renewal reminder','Valid until '+date(s.until)+btn('tab:5','View plans'))
  if(tab==='Overview'){
  if(data.agent){
@@ -203,7 +205,20 @@ function renderMerchant(){
  if(tab==='Team')dash.innerHTML+=teamPanel(s)
  if(tab==='Printers')dash.innerHTML+=box('Printer settings',form('printers',`<div class="capacity">${tr("Active printers")} <strong id="slotCount">${s.printers.filter(p=>p.active).length} / ${s.slots===null?"Unlimited":s.slots||2}</strong></div><small id="slotWarning" role="alert" hidden>Deactivate another printer or change your plan.</small><div id="devices" class="stack">${s.printers.map(device).join('')}</div>${btn('device','Add printer')}`,'Save printers'))
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
- if(tab==='Payments')dash.innerHTML+=financeCards(s,list)+box('Online payments',row('Gross sales',money(sum(list)))+row('Refunds',money(sum(list)-sum(sales)))+row('Net before charges',money(sum(sales)))+'<p>Gateway fees and payouts are not connected.</p>'+list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount))).join(''))
+ if(tab==='Payments'){
+  const op=ownerPaymentsCache?.shopId===s.id?ownerPaymentsCache:null
+  const grossP=op?op.totals.grossOnlinePaise:sum(list),feeP=op?op.totals.merchantFeePaise:Math.round(grossP*400/10000),refP=op?op.totals.refundedPaise:(sum(list)-sum(sales)),netP=op?op.totals.netMerchantPayablePaise:Math.max(0,grossP-feeP-refP)
+  dash.innerHTML+=financeCards(s,list)+box('Online payments & 4% merchant fee ledger',
+   row('Gross online sales',money(grossP))+
+   row('4% online merchant fee (pending approval)',money(feeP))+
+   row('Refunds processed',money(refP))+
+   row('Estimated provider costs (2%+GST / 0.25%+GST)',op?money(op.totals.estimatedProviderGatewayCostPaise+op.totals.estimatedProviderRouteCostPaise):money(Math.round(grossP*0.0236)))+
+   row('Net merchant payable (est.)',money(netP))+
+   row('Offline walk-in platform fee','0% (Walk-ins belong 100% to shop)')+
+   '<p><small>Gateway/Route costs are non-binding estimates reconciled from provider reports. Online collection stays disabled until Route KYC verification completes.</small></p>'+
+   list.map(o=>row('#'+o.id+' · '+o.status,money(o.amount)+(o.merchantFeePaise?' (Fee '+money(o.merchantFeePaise)+')':''))).join('')
+  )
+ }
  if(tab==='Subscription'){
   if(isEmp){
    dash.innerHTML+=box('Subscription (owner only)','<p>Only the shop owner can purchase, upgrade, add extra devices, or view subscription invoices.</p>')
@@ -212,10 +227,12 @@ function renderMerchant(){
    const activeP=s.printers.filter(p=>p.active).length
    const pairedA=data.agent?.devices?.length||0
    const refStatus=s.referrer?row('Referred by partner',esc(s.referrer))+(s.billing?.length?'<small>Referral attribution locked after first paid subscription.</small>':''):(!s.billing?.length?form('bindReferral',field('Partner referral code (optional)','code','','maxlength="12" placeholder="ABCDE12345"'),'Apply referral code'):'<small>Referral window closed after first paid subscription.</small>')
-   const addonBox=ent.unlimitedPrinters?'<p><small>Yellow includes unlimited PCs, printers, and employees — no extra device add-ons needed.</small></p>':form('ownerAddonForm',select('code',['extra_printer','extra_agent'],'extra_printer')+field('Quantity','quantity',1,'type="number" min="1" max="20" required')+select('applyMode',['now','next_renewal'],'now')+'<small>Prorated immediately for remaining cycle or scheduled for next renewal (will not activate early).</small>','Apply / Schedule add-on')
+   const addonBox=ent.unlimitedPrinters?'<p><small>Unlimited PCs, printers, and employees included — no extra device add-ons needed.</small></p>':form('ownerAddonForm',select('code',['extra_printer','extra_agent'],'extra_printer')+field('Quantity','quantity',1,'type="number" min="1" max="20" required')+select('applyMode',['now','next_renewal'],'now')+'<small>Prorated immediately for remaining cycle or scheduled for next renewal (will not activate early).</small>','Apply / Schedule add-on')
    const invRows=shopSubCache?.shopId===s.id?(shopSubCache.invoices||[]).map(v=>row(v.id+' · '+v.cycle,money(v.amount_paise)+' ('+v.status+')')).join(''):''
    const pendRows=shopSubCache?.shopId===s.id?[...(shopSubCache.pendingAddons||[]).map(a=>row('Scheduled '+a.code+' ×'+a.quantity,'Next renewal')),...(shopSubCache.pendingChanges||[]).map(c=>row('Scheduled change: '+c.target_plan_id,c.status))].join(''):''
-   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Trial'))+(s.until?row('Valid until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
+   const subEnt=data.entitlements||{}
+   const trialControls=subEnt.cycle==='trial'&&subEnt.mandateStatus!=='cancelled'?row('AutoPay mandate ('+(subEnt.trialSelectedCycle||'monthly')+')',status(subEnt.mandateStatus||'authorized_trial',true))+'<div class="actions">'+btn('cancelTrial','Cancel AutoPay before first debit','outline')+'</div>':''
+   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Unactivated'))+(s.until?row('Valid / trial until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+row('WhatsApp monthly quota',ent.waMonthlyQuota?ent.waMonthlyQuota+' msgs/mo':'0 (Excluded)')+trialControls+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
   }
  }
  if(tab==='Settings')dash.innerHTML+=box('Shop details',form('settings',field('Shop name','name',s.name)+field('Address','address',s.address)+field('PIN code','pin',s.pin)+field('Latitude','lat',s.lat,'type="number" step="any" min="-85" max="85"')+field('Longitude','lon',s.lon,'type="number" step="any" min="-180" max="180"')+btn('coords','Use my current location')+field('B&W per page (₹)','bw',s.bw/100,'type="number" step=".01" required')+field('Colour per page (₹)','color',s.color/100,'type="number" step=".01" required'),'Save changes'))+btn('tab:11','Shop QR code')
@@ -254,6 +271,11 @@ async function action(a){
  if(await handlePartnerAction(key,i,j))return
  if(key==='legalSection'){legalActiveSection=i;legalDrawerOpen=false;return render()}
  if(key==='toggleLegalDrawer'){legalDrawerOpen=!legalDrawerOpen;return render()}
+ if(key==='cancelTrial'&&data.shop){
+  await v1Send('/v1/subscriptions/trial/cancel','POST',{reason:'Owner cancelled AutoPay before first debit'})
+  shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
+  await sync();merchant();toast('Trial AutoPay cancelled');return
+ }
  if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:LEGAL_META.version,accepted:true});return toast('Policy acceptance recorded')}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
@@ -402,13 +424,22 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;ownerKycCache=null;ownerPaymentsCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
  const b=Object.fromEntries(new FormData(f)),key=f.id
  if(await handleAdminSubmit(key,b,f))return
  if(await handlePartnerSubmit(key,b,f))return
+ if(key==='planTrialForm'){
+  const res=await v1Send('/v1/subscriptions/trial','POST',{planId:b.planId,cycle:b.cycle,mandateConsent:!!b.mandateConsent,mandateReference:'mand_ui_'+Date.now()})
+  dialog.close();await sync();tab='Subscription';go('/merchant');toast('30-day free trial activated for '+res.planId)
+  return
+ }
+ if(key==='ownerKycForm'){
+  ownerKycCache=await v1Send('/v1/owner/kyc','POST',{entityType:b.entityType,legalName:b.legalName,businessName:b.businessName,pan:b.pan,bankAccount:b.bankAccount,ifsc:b.ifsc,consentAccepted:!!b.consentAccepted})
+  await sync();merchant();toast('Merchant KYC profile saved ('+ownerKycCache.status+')');return
+ }
  if(key==='ownerAddonForm'){
   const res=await v1Send('/v1/subscriptions/changes','POST',{action:'add_addon',code:b.code,quantity:+b.quantity,applyMode:b.applyMode})
   shopSubCache=await fetch('/v1/shops/'+encodeURIComponent(data.shop.id)+'/subscription').then(r=>r.json()).catch(()=>null)
@@ -444,7 +475,7 @@ async function submit(f){
  if(key==='search'){query=b.q;cards();return $('#near').scrollIntoView({behavior:'smooth'})}
  if(key==='otp'){
  otp=b;const result=await api('otp',b)
- return modal('Verify your details',form('verify','<p>Demo code <strong>'+result.code+'</strong></p>'+field('Six-digit code','code','','inputmode="numeric" pattern="[0-9]{6}" required'),'Verify'))
+ return modal('Verify your details',form('verify',(result.code?'<p>Demo code <strong>'+esc(result.code)+'</strong></p>':'<p>Enter the 6-digit OTP code sent to your verified email/mobile.</p>')+field('Six-digit code','code','','inputmode="numeric" pattern="[0-9]{6}" required'),'Verify'))
  }
  if(key==='verify'){await api(key,{...otp,...b});dialog.close();await sync();if(afterLogin){const next=afterLogin;afterLogin=null;shell();return next()}if(path.startsWith('/login'))return go(otp.login.includes('@')?'/merchant':'/orders');return render()}
  if(key==='settings'){b.bw=Math.round(b.bw*100);b.color=Math.round(b.color*100)}

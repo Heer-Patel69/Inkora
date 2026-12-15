@@ -56,7 +56,8 @@ partial class InkAgent{
  var codec=new JavaScriptSerializer();
  var events=rows.Select(b=>codec.DeserializeObject(Encoding.UTF8.GetString(Convert.FromBase64String(b)))).ToArray();
  var result=codec.Deserialize<Ack>(Encoding.UTF8.GetString(await Request("v1/agents/offline-events/batch",new{events})));
- foreach(string id in result.accepted.Concat(result.duplicate))if(System.Text.RegularExpressions.Regex.IsMatch(id,"^[A-F0-9]{64}$"))Sql("DELETE FROM outbox WHERE id='"+id+"'");
+ var doneIds=(result!=null&&result.accepted!=null?result.accepted:new string[0]).Concat(result!=null&&result.duplicate!=null?result.duplicate:new string[0]);
+ foreach(string id in doneIds)if(System.Text.RegularExpressions.Regex.IsMatch(id,"^[A-Fa-f0-9]{64}$"))Sql("DELETE FROM outbox WHERE id='"+id.ToUpperInvariant()+"'");
  }
  monitorState+=" • Pending "+Read("SELECT count(*) FROM outbox")[0];
  }catch{monitorState+=" • Pending sync";}

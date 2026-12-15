@@ -149,6 +149,7 @@ test('SO-T01 through SO-T08 acceptance criteria', async () => {
   // SO-T06 & SO-T07: Expired shop owner still reads reports, customer checkout blocked
   const expShop = makeClient()
   await loginShop(expShop, 'exp@example.test', { name: 'Exp Print', address: 'Vastrapur', pin: '380015' })
+  await expShop.v1('/v1/subscriptions/trial', 'POST', { planId: 'yellow', cycle: 'monthly', mandateConsent: true, mandateReference: 'mand_exp_1' })
   const expId = (await expShop.api('state')).shop.id
   clock += 35 * 86400000 // Past 30-day trial + 3-day grace
   const ovExp = await expShop.v1(`/v1/shops/${expId}/overview`)

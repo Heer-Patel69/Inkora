@@ -1,5 +1,5 @@
 const crypto = require('node:crypto')
-const { recordAudit, withTx } = require('./migrations')
+const { recordAudit, emitEvent, withTx } = require('./migrations')
 
 const DAY_MS = 86400000
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
@@ -12,6 +12,7 @@ function getActiveRule(db) {
     activation_cyan_paise: 5000,
     activation_magenta_paise: 20000,
     activation_yellow_paise: 40000,
+    activation_key_paise: 0,
     tier1_bps: 1000,
     tier2_bps: 1500,
     tier2_min_shops: 11,
@@ -19,6 +20,15 @@ function getActiveRule(db) {
     min_withdraw_paise: 50000,
     upgrade_bonus_paise: 20000
   }
+}
+
+function appendPartnerLedger(db, { partnerId, bucket, entryType, deltaPaise, sourceId = null, payoutRequestId = null, shopId = null, ruleVersion = 1, note = '', createdAt }) {
+  const id = 'ple_' + crypto.randomBytes(8).toString('hex')
+  db.prepare(`
+    INSERT OR IGNORE INTO partner_ledger_entries(id,partner_id,shop_id,commission_policy_version,source_payment_id,entry_type,bucket,amount_paise,release_at,withdrawal_id,note,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+  `).run(id, partnerId, shopId, ruleVersion, sourceId, entryType, bucket, Number(deltaPaise), null, payoutRequestId, String(note || '').slice(0, 240), createdAt)
+  return id
 }
 
 function syncLegacyPartners(db, state) {
@@ -209,6 +219,8 @@ function releaseMatureCommissions(db, nowFn = Date.now) {
     let released = 0
     for (const c of mature) {
       db.prepare("UPDATE commission_events SET status='Available' WHERE id=? AND status='Pending'").run(c.id)
+      appendPartnerLedger(db, { partnerId: c.partner_id, bucket: 'held', entryType: 'release_hold_debit', deltaPaise: -c.amount_paise, sourceId: c.id, shopId: c.shop_id, ruleVersion: c.rule_version, note: 'Hold matured after hold window', createdAt: t })
+      appendPartnerLedger(db, { partnerId: c.partner_id, bucket: 'available', entryType: 'release_hold_credit', deltaPaise: c.amount_paise, sourceId: c.id, shopId: c.shop_id, ruleVersion: c.rule_version, note: 'Unlocked available balance', createdAt: t })
       released++
     }
     return released
@@ -239,6 +251,8 @@ function computePartnerWallet(db, partnerId, nowFn = Date.now) {
   reservedPaise = Math.max(0, reservedPaise)
   const availablePaise = Math.max(0, grossAvailableCredit - reservedPaise - paidPaise)
 
+  const ledgerEntries = db.prepare('SELECT * FROM partner_ledger_entries WHERE partner_id=? ORDER BY created_at DESC LIMIT 100').all(partnerId)
+
   return {
     pendingPaise,
     availablePaise,
@@ -247,7 +261,23 @@ function computePartnerWallet(db, partnerId, nowFn = Date.now) {
     reversedPaise,
     negativeAdjustmentPaise: Math.max(0, reservedPaise + paidPaise - grossAvailableCredit),
     events,
-    entries
+    entries,
+    ledgerEntries
+  }
+}
+
+function getPartnerWalletSummary(db, partnerId, nowFn = Date.now) {
+  const w = computePartnerWallet(db, partnerId, nowFn)
+  return {
+    partnerId,
+    availablePaise: w.availablePaise,
+    pendingPaise: w.pendingPaise,
+    reservedPaise: w.reservedPaise,
+    paidPaise: w.paidPaise,
+    reversedPaise: w.reversedPaise,
+    negativeAdjustmentPaise: w.negativeAdjustmentPaise,
+    withdrawable: w.negativeAdjustmentPaise === 0,
+    ledgerEntries: w.ledgerEntries
   }
 }
 
@@ -262,7 +292,7 @@ function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId
   if (!shop.referrer) return null
   const partner = (state.partners || []).find(p => p.id === shop.referrer && p.status === 'Approved')
   if (!partner) return null
-  if (cycle === 'day_pass' || planId === 'daypass') return null // ₹29 day pass yields zero commission
+  if (cycle === 'trial' || cycle === 'day_pass' || planId === 'daypass' || amountPaise <= 0) return null // Free trial & ₹29 day pass yield zero commission
 
   const rule = getActiveRule(db)
   const activeCount = countActivePayingReferredShops(db, state, partner.id, nowFn)
@@ -291,6 +321,8 @@ function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId
         INSERT INTO wallet_entries(id,partner_id,kind,direction,amount_paise,commission_event_id,payout_request_id,note,created_at)
         VALUES(?,?,?,?,?,?,?,?,?)
       `).run('wlt_' + crypto.randomBytes(8).toString('hex'), partner.id, 'commission_credit', 'credit', commPaise, eid, null, `${eventType} for ${shop.id}`, t)
+      appendPartnerLedger(db, { partnerId: partner.id, bucket: 'held', entryType: eventType, deltaPaise: commPaise, sourceId: eid, shopId: shop.id, ruleVersion: rule.version, note: `${eventType} for ${shop.id}`, createdAt: t })
+      emitEvent(db, { aggregateType: 'partner_ledger', aggregateId: eid, eventType: 'partner.commission', shopId: shop.id, payload: { partnerId: partner.id, eventType, amountPaise: commPaise, status: 'Pending' }, createdAt: t })
 
       partner.ledger ??= []
       partner.ledger.push({
@@ -304,7 +336,13 @@ function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId
     }
 
     if (isFirstPaid && cycle === 'monthly') {
-      const actAmt = planId === 'cyan' ? rule.activation_cyan_paise : planId === 'yellow' ? rule.activation_yellow_paise : rule.activation_magenta_paise
+      const actAmt = planId === 'cyan'
+        ? rule.activation_cyan_paise
+        : planId === 'yellow'
+          ? rule.activation_yellow_paise
+          : planId === 'key'
+            ? Number(rule.activation_key_paise || 0)
+            : rule.activation_magenta_paise
       addEvent('activation', actAmt, 0)
     } else if (isUpgradeFromMonthly && ['yearly', 'lifetime'].includes(cycle)) {
       const alreadyBonused = db.prepare("SELECT 1 FROM commission_events WHERE shop_id=? AND event_type='upgrade_bonus' AND status!='Reversed'").get(shop.id)
@@ -331,7 +369,11 @@ function reverseCommissionForPayment(db, state, sourcePaymentId, reason, nowFn =
           INSERT INTO wallet_entries(id,partner_id,kind,direction,amount_paise,commission_event_id,payout_request_id,note,created_at)
           VALUES(?,?,?,?,?,?,?,?,?)
         `).run('wlt_' + crypto.randomBytes(8).toString('hex'), ev.partner_id, 'commission_reversal_debit', 'debit', ev.amount_paise, ev.id, null, `Reversed: ${reason}`, t)
+        appendPartnerLedger(db, { partnerId: ev.partner_id, bucket: 'available', entryType: 'reversal_debit', deltaPaise: -ev.amount_paise, sourceId: ev.id, shopId: ev.shop_id, ruleVersion: ev.rule_version, note: `Reversed: ${reason}`, createdAt: t })
+      } else {
+        appendPartnerLedger(db, { partnerId: ev.partner_id, bucket: 'held', entryType: 'reversal_hold_cancel', deltaPaise: -ev.amount_paise, sourceId: ev.id, shopId: ev.shop_id, ruleVersion: ev.rule_version, note: `Reversed while held: ${reason}`, createdAt: t })
       }
+      appendPartnerLedger(db, { partnerId: ev.partner_id, bucket: 'reversed', entryType: 'reversed', deltaPaise: ev.amount_paise, sourceId: ev.id, shopId: ev.shop_id, ruleVersion: ev.rule_version, note: `Reversed: ${reason}`, createdAt: t })
       const p = (state.partners || []).find(x => x.id === ev.partner_id)
       if (p) {
         p.ledger ??= []
@@ -452,16 +494,27 @@ function requestPartnerWithdrawal(db, state, partner, payload, integrations, now
 
   return withTx(db, () => {
     const wallet = computePartnerWallet(db, partner.id, nowFn)
+    check(wallet.negativeAdjustmentPaise === 0, 'Account has a pending negative adjustment under finance review. Withdrawals temporarily paused.', 409)
     check(wallet.availablePaise >= amountPaise, 'Insufficient available balance after pending hold and reservations.', 409)
+
+    const idemKey = payload?.idempotencyKey ? String(payload.idempotencyKey).trim() : null
+    if (idemKey) {
+      const existingByIdem = db.prepare('SELECT id, amount_paise, status, mode FROM payout_requests WHERE partner_id=? AND reason LIKE ?').get(partner.id, `%[${idemKey}]%`)
+      if (existingByIdem) return { id: existingByIdem.id, amountPaise: existingByIdem.amount_paise, status: existingByIdem.status, mode: existingByIdem.mode, paid: false, deduplicated: true }
+    }
 
     const reqId = 'pout_' + crypto.randomBytes(8).toString('hex')
     const mode = partner.payout_mode === 'auto' ? 'auto' : 'manual'
     const status = mode === 'auto' && integrations.switches.payouts ? 'Processing' : mode === 'auto' ? 'PendingProvider' : 'PendingApproval'
+    const reasonText = idemKey ? `Partner withdrawal request [${idemKey}]` : 'Partner withdrawal request'
 
     db.prepare('INSERT INTO payout_requests(id,partner_id,beneficiary_id,amount_paise,mode,status,reason,approved_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(reqId, partner.id, ben.id, amountPaise, mode, status, 'Partner withdrawal request', null, t, t)
+      .run(reqId, partner.id, ben.id, amountPaise, mode, status, reasonText, null, t, t)
     db.prepare('INSERT INTO wallet_entries(id,partner_id,kind,direction,amount_paise,commission_event_id,payout_request_id,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run('wlt_' + crypto.randomBytes(8).toString('hex'), partner.id, 'payout_reserve', 'debit', amountPaise, null, reqId, `Reserved for payout ${reqId}`, t)
+    appendPartnerLedger(db, { partnerId: partner.id, bucket: 'available', entryType: 'payout_reserve_debit', deltaPaise: -amountPaise, payoutRequestId: reqId, note: `Reserved for payout ${reqId}`, createdAt: t })
+    appendPartnerLedger(db, { partnerId: partner.id, bucket: 'reserved', entryType: 'payout_reserve_credit', deltaPaise: amountPaise, payoutRequestId: reqId, note: `Reserved for payout ${reqId}`, createdAt: t })
+    emitEvent(db, { aggregateType: 'payout', aggregateId: reqId, eventType: 'payout.changed', payload: { partnerId: partner.id, payoutId: reqId, amountPaise, status }, createdAt: t })
     recordAudit(db, {
       actor: partner.email, actorRole: 'partner', action: 'partner.withdrawal_request',
       targetType: 'payout_request', targetId: reqId, reason: `Withdrawal ${mode}`,
@@ -486,6 +539,9 @@ function approvePartnerPayout(db, payoutId, payload, ctx, integrations, nowFn = 
         .run(ctx.actor, reason, t, pr.id)
       db.prepare('INSERT INTO wallet_entries(id,partner_id,kind,direction,amount_paise,commission_event_id,payout_request_id,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
         .run('wlt_' + crypto.randomBytes(8).toString('hex'), pr.partner_id, 'payout_release', 'credit', pr.amount_paise, null, pr.id, `Released reservation on rejected payout ${pr.id}`, t)
+      appendPartnerLedger(db, { partnerId: pr.partner_id, bucket: 'reserved', entryType: 'payout_reject_release_debit', deltaPaise: -pr.amount_paise, payoutRequestId: pr.id, note: reason, createdAt: t })
+      appendPartnerLedger(db, { partnerId: pr.partner_id, bucket: 'available', entryType: 'payout_reject_release_credit', deltaPaise: pr.amount_paise, payoutRequestId: pr.id, note: reason, createdAt: t })
+      emitEvent(db, { aggregateType: 'payout', aggregateId: pr.id, eventType: 'payout.changed', payload: { partnerId: pr.partner_id, payoutId: pr.id, status: 'Rejected' }, createdAt: t })
       recordAudit(db, {
         actor: ctx.actor, actorRole: ctx.role, action: 'finance.reject_partner_payout',
         targetType: 'payout_request', targetId: pr.id, reason, requestId: ctx.requestId,
@@ -558,10 +614,16 @@ function processPayoutWebhook(db, rawBody, signature, secret, nowFn = Date.now) 
         .run('wlt_' + crypto.randomBytes(8).toString('hex'), pr.partner_id, 'payout_release', 'credit', pr.amount_paise, null, pr.id, `Release reserve for settled payout ${pr.id}`, t)
       db.prepare('INSERT INTO wallet_entries(id,partner_id,kind,direction,amount_paise,commission_event_id,payout_request_id,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
         .run('wlt_' + crypto.randomBytes(8).toString('hex'), pr.partner_id, 'payout_paid', 'debit', pr.amount_paise, null, pr.id, `Settled payout ${pr.id}`, t)
+      appendPartnerLedger(db, { partnerId: pr.partner_id, bucket: 'reserved', entryType: 'payout_settled_debit', deltaPaise: -pr.amount_paise, payoutRequestId: pr.id, note: `Settled ${pr.id}`, createdAt: t })
+      appendPartnerLedger(db, { partnerId: pr.partner_id, bucket: 'paid', entryType: 'payout_settled_credit', deltaPaise: pr.amount_paise, payoutRequestId: pr.id, note: `Settled ${pr.id}`, createdAt: t })
+      emitEvent(db, { aggregateType: 'payout', aggregateId: pr.id, eventType: 'payout.changed', payload: { partnerId: pr.partner_id, payoutId: pr.id, status: 'Paid' }, createdAt: t })
     } else if (ev.status === 'failed' && !['Paid', 'Failed'].includes(pr.status)) {
       db.prepare("UPDATE payout_requests SET status='Failed', reason=?, updated_at=? WHERE id=?").run(String(ev.reason || 'Provider payout failed'), t, pr.id)
       db.prepare('INSERT INTO wallet_entries(id,partner_id,kind,direction,amount_paise,commission_event_id,payout_request_id,note,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
         .run('wlt_' + crypto.randomBytes(8).toString('hex'), pr.partner_id, 'payout_release', 'credit', pr.amount_paise, null, pr.id, `Released reservation after failed payout ${pr.id}`, t)
+      appendPartnerLedger(db, { partnerId: pr.partner_id, bucket: 'reserved', entryType: 'payout_fail_release_debit', deltaPaise: -pr.amount_paise, payoutRequestId: pr.id, note: String(ev.reason || 'Failed'), createdAt: t })
+      appendPartnerLedger(db, { partnerId: pr.partner_id, bucket: 'available', entryType: 'payout_fail_release_credit', deltaPaise: pr.amount_paise, payoutRequestId: pr.id, note: String(ev.reason || 'Failed'), createdAt: t })
+      emitEvent(db, { aggregateType: 'payout', aggregateId: pr.id, eventType: 'payout.changed', payload: { partnerId: pr.partner_id, payoutId: pr.id, status: 'Failed' }, createdAt: t })
     }
     return { deduplicated: false, payoutId: pr.id, status: db.prepare('SELECT status FROM payout_requests WHERE id=?').get(pr.id).status }
   })
@@ -578,6 +640,7 @@ module.exports = {
   validateAndBindReferral,
   releaseMatureCommissions,
   computePartnerWallet,
+  getPartnerWalletSummary,
   recordSubscriptionCommission,
   reverseCommissionForPayment,
   getPartnerDashboard,

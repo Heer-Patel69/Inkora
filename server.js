@@ -3,7 +3,7 @@ const integrations=require('./integrations')
 const apiContract=require('./api-contract')
 const agent=require('./agent-server')
 const commerce=require('./commerce')
-const {runMigrations,recordAudit,recordConsent}=require('./migrations')
+const {runMigrations,recordAudit,recordConsent,emitEvent,listDomainEvents}=require('./migrations')
 const planService=require('./plan-service')
 const adminService=require('./admin-service')
 const ownerService=require('./owner-service')
@@ -15,7 +15,12 @@ const {DatabaseSync}=require('node:sqlite')
 const {storage,r2}=require('./storage')
 if(!process.env.NODE_TEST_CONTEXT&&fs.existsSync('.env'))process.loadEnvFile('.env')
 const driver=process.env.NODE_TEST_CONTEXT?'local':process.env.INKORA_STORAGE||'local'
-if(!['local','r2'].includes(driver))throw Error('Invalid INKORA_STORAGE')
+const envMode=()=>String(process.env.INKORA_ENV||(process.env.NODE_ENV==='production'?'production':'development')).toLowerCase()
+if(envMode()==='production'){
+ const adm=String(process.env.INKORA_ADMIN||'')
+ if(adm.length<16||['test-only','dev-only','admin'].includes(adm))throw Error('Production mode requires strong INKORA_ADMIN (>=16 chars).')
+ if(!process.env.INKORA_PUBLIC_ORIGIN)throw Error('Production mode requires INKORA_PUBLIC_ORIGIN.')
+}
 const {PDFDocument}=require('pdf-lib'), sharp=require('sharp'), lucide=require('lucide')
 const port=Number(process.env.PORT||4175), dir=process.env.INKORA_DATA||'./local-data'
 fs.mkdirSync(dir,{recursive:true})
@@ -48,7 +53,9 @@ function legalDisclosures(db){
   grievanceOfficer:s.grievanceOfficer||'Appointed Grievance Officer (details pending publication)',
   privacyEmail:process.env.INKORA_PRIVACY_EMAIL||s.privacyEmail||'',
   gatewayBaseline:s.gatewayBaselineNote||'2% + applicable GST (unverified baseline estimate)',
-  platformPrintCommission:'₹0 (printing fees belong 100% to shop)',
+  platformPrintCommission:'0% offline fee; 4% online merchant fee (pending release approval); 0% customer fee',
+  merchantOnlineFeeBps:400,
+  merchantOnlineFeePendingApproval:true,
   voluntaryRefundFeeDeductionEnabled:false,
   sixPercentPenaltyApproved:false
  }
@@ -64,10 +71,11 @@ let state=JSON.parse(db.prepare('SELECT body FROM state').get()?.body||'null')||
  shop('city','City Stationery','Naranpura, Ahmedabad','380013',4.1,150,600,6,23.058,72.554),
  shop('hub','Print Hub','Navrangpura, Ahmedabad','380009',5,200,800,null,23.036,72.561)],
  orders:[],assets:{},tickets:[],audit:[],sessions:{},devices:{}}
-state.catalog??={version:1,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
+state.catalog??={version:2,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
  {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000,Lifetime:198000,bonus:5000},
- {name:'Magenta',agents:2,printers:4,Monthly:39900,Yearly:399000,Lifetime:798000,bonus:20000},
- {name:'Yellow',agents:null,printers:null,Monthly:99900,Yearly:999000,Lifetime:1998000,bonus:40000}
+ {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000,Lifetime:998000,bonus:20000},
+ {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000,Lifetime:2398000,bonus:40000},
+ {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000,Lifetime:3998000,bonus:60000}
 ]}
 let saved
 function save(){
@@ -208,7 +216,10 @@ function creditPartner(s,kind,amount){
  if(kind==='Activation'&&p.ledger.some(entry=>entry.kind===kind&&entry.shop===s.id))return
  p.ledger.push({shop:s.id,kind,amount,time:now(),availableAt:now()+7*day})
 }
-function handle(path,b,user,sid,buf,pages){
+function hashOtpCode(salt,code){
+ return crypto.createHmac('sha256',String(salt)).update(String(code)).digest('hex')
+}
+function handle(path,b,user,sid,buf,pages,rotateFn){
  const shopActor=ownerService.resolveShopActor(db,state,user),s=shopActor?.shop
  const adminCtx=adminService.resolveAdminContext(db,user),admin=!!adminCtx
  const partnerCtx=partnerService.resolvePartnerContext(db,state,user)
@@ -240,7 +251,9 @@ function handle(path,b,user,sid,buf,pages){
  return partnerService.applyPartnerApplication(db,state,b,now)
  }
  if(path==='partnerLogin'){
- return partnerService.partnerLogin(db,state,user,b,now)
+ const out=partnerService.partnerLogin(db,state,user,b,now)
+ if(rotateFn)rotateFn()
+ return out
  }
  if(path==='partnerLogout'){
  return partnerService.partnerLogout(db,user,now)
@@ -268,12 +281,33 @@ function handle(path,b,user,sid,buf,pages){
  if(path==='otp'){
  const login=String(b.login).trim().toLowerCase()
  check(/^[6-9]\d{9}$/.test(login)||/^[\w.+-]+@[\w.-]+\.\w+$/.test(login),'Enter a valid Indian mobile number or email.')
+ const prev=db.prepare('SELECT * FROM otp_challenges WHERE sid=?').get(sid)
+ if((envMode()==='production'||b.enforceCooldown===true)&&prev&&prev.cooldown_until>now()){
+  throw Object.assign(Error('Please wait 30 seconds before requesting another OTP.'),{status:429,code:'OTP_COOLDOWN'})
+ }
  const code=String(crypto.randomInt(100000,1000000))
- challenges.set(sid,{login,code,until:now()+300000});return {code}
+ const salt=crypto.randomBytes(8).toString('hex')
+ const digest=hashOtpCode(salt,code)
+ const packedHash=salt+':'+digest
+ db.prepare('INSERT OR REPLACE INTO otp_challenges(sid,login_norm,code_hash,attempts,expires_at,cooldown_until,created_at) VALUES(?,?,?,?,?,?,?)')
+  .run(sid,login,packedHash,0,now()+300000,now()+30000,now())
+ challenges.set(sid,{login,codeHash:digest,salt,attempts:0,maxAttempts:5,until:now()+300000})
+ if(envMode()==='production')return {ok:true,sent:true,delivery:'out_of_band'}
+ return {code,sent:true}
  }
  if(path==='verify'){
  const c=challenges.get(sid)
- check(c&&c.code===b.code&&c.until>now(),'Incorrect or expired demo code.')
+ const row=db.prepare('SELECT * FROM otp_challenges WHERE sid=?').get(sid)
+ check(c&&row&&c.until>now()&&(row.attempts||0)<5,'Incorrect or expired OTP code.',403)
+ const candidate=hashOtpCode(c.salt,String(b.code||''))
+ if(candidate.length!==c.codeHash.length||!crypto.timingSafeEqual(Buffer.from(candidate,'hex'),Buffer.from(c.codeHash,'hex'))){
+  const nextAtt=(row.attempts||0)+1
+  const locked=nextAtt>=5
+  c.attempts=nextAtt
+  db.prepare('UPDATE otp_challenges SET attempts=? WHERE sid=?').run(nextAtt,sid)
+  if(locked)challenges.delete(sid)
+  return {__httpError:locked?'Too many incorrect OTP attempts. Request a new code.':'Incorrect or expired OTP code.',__status:locked?429:403,__code:locked?'OTP_LOCKED':'OTP_INVALID'}
+ }
  if(c.login.includes('@')){
  let m=state.shops.find(x=>x.owner===c.login)
  if(!m){
@@ -281,6 +315,7 @@ function handle(path,b,user,sid,buf,pages){
  check(b.termsAccepted!==false,'Accept Terms & Privacy to register.')
  const slug=String(b.name).toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,32)+'-'+uid().slice(0,4)
  m=shop(slug,String(b.name).slice(0,60),String(b.address).slice(0,100),b.pin,null,200,1000,null,null,null,c.login)
+ m.plan='Unactivated';m.until=0;m.trialConsumed=false
  const ref=String(b.partnerCode||'').trim().toUpperCase()
  if(ref){
  partnerService.syncLegacyPartners(db,state)
@@ -289,15 +324,21 @@ function handle(path,b,user,sid,buf,pages){
  m.referrer=partner.id
  db.prepare('INSERT OR IGNORE INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at) VALUES(?,?,0,NULL,?,?)').run(m.id,partner.id,'registration',now())
  }
- m.until=now()+30*day;m.needsDevice=true;state.shops.push(m)
+ m.needsDevice=true;state.shops.push(m)
  recordConsent(db,{role:'owner',actor:c.login,shopId:m.id,policyVersion:b.policyVersion||'v2.0-2026-12-15',createdAt:now()})
+ if(b.selectedPlanId&&b.selectedCycle&&b.mandateConsent===true){
+  planService.startPlanSelectedTrial(db,state,m,{planId:b.selectedPlanId,cycle:b.selectedCycle,mandateConsent:true,mandateReference:b.mandateReference},{actor:c.login,role:'owner'},integrations,now)
+ }
  }
  user.shop=m.id;delete user.employeeId
  }else{
  user.phone=c.login
  if(b.termsAccepted)recordConsent(db,{role:'customer',actor:'guest:'+sid,policyVersion:'v2.0-2026-12-15',createdAt:now()})
  }
- challenges.delete(sid);return {}
+ db.prepare('DELETE FROM otp_challenges WHERE sid=?').run(sid)
+ challenges.delete(sid)
+ if(rotateFn)rotateFn()
+ return {}
  }
  if(path==='acceptInvite'){
  const empRes=ownerService.acceptEmployeeInvite(db,state,user,b,now)
@@ -310,9 +351,9 @@ function handle(path,b,user,sid,buf,pages){
   delete state.sessions[sid];return {}
  }
  if(path==='admin'){
- check(process.env.INKORA_ADMIN&&b.secret===process.env.INKORA_ADMIN,'Invalid admin key.',403);user.admin=true;return {}
+ check(process.env.INKORA_ADMIN&&b.secret===process.env.INKORA_ADMIN,'Invalid admin key.',403);user.admin=true;if(rotateFn)rotateFn();return {}
  }
- if(path==='staffLogin')return adminService.staffLogin(db,user,b)
+ if(path==='staffLogin'){const out=adminService.staffLogin(db,user,b);if(rotateFn)rotateFn();return out}
  if(path==='publishCatalog'){
  adminService.requireAdmin(adminCtx,'plans:write')
  check(+b.version===state.catalog.version&&String(b.reason||'').trim().length>=4,'Check version and reason')
@@ -424,7 +465,7 @@ function handle(path,b,user,sid,buf,pages){
  if(path==='connect'){
  ownerService.requireOwner(shopActor)
  check((!s.until||s.needsDevice)&&!state.devices[user.device],'Trial already activated for this browser or shop.')
- state.devices[user.device]=s.id;s.until||=now()+30*day;s.wait=1;s.needsDevice=false
+ state.devices[user.device]=s.id;s.wait=1;s.needsDevice=false
 
  }else if(path==='pause'){
  check([0,15,30,60,-1].includes(b.minutes));s.paused=b.minutes===-1?Number.MAX_SAFE_INTEGER:b.minutes?now()+b.minutes*minute:0
@@ -458,7 +499,6 @@ function handle(path,b,user,sid,buf,pages){
  check(owner&&o.status==='Queued');o.next=true
  }else if(path==='renew'){
  ownerService.requireOwner(shopActor)
- check(s.until,'Trial not initialized.')
  if(b.quoteId){
   if(b.event&&s.billing.some(x=>x.event===b.event))return {}
   const chk=planService.checkoutSubscriptionQuote(db,state,s,b,shopActor,integrations,partnerService,agent,now)
@@ -466,7 +506,7 @@ function handle(path,b,user,sid,buf,pages){
  }else{
   const name=({Basic:'Cyan',Plus:'Magenta'})[b.plan]||b.plan,p=state.catalog.plans.find(x=>x.name===name)
   const cycle=b.cycle||'Monthly'
-  check(s.until&&p&&['Monthly','Yearly'].includes(cycle)&&Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra<100000,'Invalid subscription')
+  check(p&&['Monthly','Yearly'].includes(cycle)&&Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra<100000,'Invalid subscription')
   check(!b.version||+b.version===state.catalog.version,'Refresh the price quote.',409)
   if(b.event&&s.billing.some(x=>x.event===b.event))return {}
   check(!b.extra||cycle==='Monthly'&&p.printers!==null,'No extra printers on this plan')
@@ -477,7 +517,7 @@ function handle(path,b,user,sid,buf,pages){
   const prevCycle=String(s.billing.at(-1)?.cycle||'').toLowerCase()
   const cycleLower=cycle.toLowerCase()
   const isUpgradeFromMonthly=!isFirstPaid&&prevCycle==='monthly'&&['yearly','lifetime'].includes(cycleLower)
-  s.slots=slots;s.agentCap=p.agents;s.plan=name;s.until=Math.max(now(),s.until)+(cycle==='Monthly'?30:365)*day
+  s.slots=slots;s.agentCap=p.agents;s.plan=name;s.until=Math.max(now(),s.until||0)+(cycle==='Monthly'?30:365)*day
   const amount=p[cycle]+state.catalog.extraPrinter*b.extra
   const payEvent=b.event||uid()
   s.billing.push({time:now(),amount,cycle,event:payEvent,snapshot:{...p,version:state.catalog.version,extra:b.extra}})
@@ -538,8 +578,17 @@ const server=http.createServer(async(req,res)=>{
  }
  try{
  const host=req.headers.host
- check(['127.0.0.1:'+port,'localhost:'+port].includes(host),'Local preview only',403)
- const url=new URL(req.url,'http://'+host), path=url.pathname
+ const pubOrigin=process.env.INKORA_PUBLIC_ORIGIN||''
+ const pubHost=(()=>{try{return pubOrigin?new URL(pubOrigin).host:''}catch{return ''}})()
+ const allowedHosts=['127.0.0.1:'+port,'localhost:'+port,pubHost].filter(Boolean)
+ check(allowedHosts.includes(host),'Invalid host header',403)
+ const isHttps=Boolean(req.headers['x-forwarded-proto']==='https'||pubOrigin.startsWith('https://'))
+ res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer')
+ if(isHttps||envMode()==='production')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains')
+ const baseOrigin=(isHttps?'https':'http')+'://'+host
+ const allowedOrigins=[baseOrigin,'http://'+host,'https://'+host,pubOrigin].filter(Boolean)
+ const cookieFlags='; Path=/; HttpOnly; SameSite=Strict'+(isHttps&&envMode()==='production'?'; Secure':'')
+ const url=new URL(req.url,baseOrigin), path=url.pathname
  if(path==='/download/InkoraSetup.exe'){
  res.setHeader('Content-Disposition','attachment; filename="InkoraSetup.exe"')
  return send(fs.readFileSync('agent/InkOraSetup.exe'),'application/octet-stream')
@@ -564,13 +613,17 @@ const server=http.createServer(async(req,res)=>{
   const signature=crypto.createHmac('sha256',secret).update(JSON.stringify(payload)).digest('hex')
   return send({...payload,signature})
  }
- if(path.startsWith('/v1/agents/')){
-  check(req.method==='POST'&&!req.headers.origin&&req.headers['x-inkora']==='agent','Agent only',403)
+ if(path.startsWith('/v1/agents/')||path.startsWith('/v1/devices/')){
+  check(['POST','GET'].includes(req.method)&&!req.headers.origin&&req.headers['x-inkora']==='agent','Agent only',403)
   const chunks=[];let size=0
-  for await(const chunk of req){size+=chunk.length;check(size<=65536,'Too large',413);chunks.push(chunk)}
-  const b=JSON.parse(Buffer.concat(chunks).toString()||'{}'),secret=req.headers.authorization?.replace(/^Bearer /,''),sub=path.slice(11)
+  if(req.method==='POST'){
+   for await(const chunk of req){size+=chunk.length;check(size<=65536,'Too large',413);chunks.push(chunk)}
+  }
+  const b=req.method==='POST'?JSON.parse(Buffer.concat(chunks).toString()||'{}'):Object.fromEntries(url.searchParams.entries())
+  const secret=req.headers.authorization?.replace(/^Bearer /,''),sub=path.startsWith('/v1/agents/')?path.slice(11):path.slice(12)
   transact(tick)
   if(sub==='pair'){
+   check(req.method==='POST','POST required',405)
    const tries=(attempts.get('pair-local')||[]).filter(t=>t>now()-minute)
    check(tries.length<12,'Wait one minute before retrying.',429);attempts.set('pair-local',[...tries,now()])
    const out=transact(()=>agent.dispatch(state,secret,b,'pair',finishClaim,compatible))
@@ -579,15 +632,17 @@ const server=http.createServer(async(req,res)=>{
 
   if(sub==='shop-summary'){
    const [s,w]=agent.auth(state,secret)
+   w.seen=now()
    if(typeof b.pc==='string')w.pc=b.pc.slice(0,64)
    if(Array.isArray(b.local))w.local=b.local.slice(0,40).map(x=>({name:String(x.name).slice(0,100),status:String(x.status).slice(0,50)}))
+   syncAgentTelemetry('shop-summary',b,{},secret)
    const pcs=agent.devices(state,s.id).map(d=>[d.device,d.pc||'Unknown',d.device===w.device?'This PC':'Remote',agent.online(d)?'Online':'Offline',d.seen?new Date(d.seen).toISOString():'Never',d.version||'Unknown',String(d.local?.length??'?')])
    const printers=s.printers.map(p=>[p.name,p.active?'Enabled':'Disabled',p.job?'Busy':'Unknown'])
    const jobs=state.orders.filter(o=>o.shop===s.id&&o.paid).flatMap(o=>o.groups.map((g,i)=>[o.id,o.source||'Online',g.done?'Completed':o.status,String(g.pages??'?'),String(g.copies),new Date(o.paid).toISOString(),o.status==='Refunded'?'Refunded':'Paid',s.printers[g.printer]?.name||'Unassigned',String(g.colour??'?')]))
    for(const e of db.prepare('SELECT * FROM offline_events WHERE shop_id=? ORDER BY observed_at DESC LIMIT 500').all(s.id))jobs.push([e.id,'Offline',e.status,String(e.pages),String(e.copies),new Date(e.observed_at).toISOString(),e.status==='Detected'?'Unrecorded':'Manual',e.printer_id||'Unknown',e.color===1?String(e.pages):e.color===0?'0':'?'])
    const faults=agent.status(state,s).jobs.filter(j=>j.stage==='Review').map(j=>[j.id,s.printers[j.printer]?.name||'Unknown','Check output before retry','Unknown'])
    for(const d of agent.devices(state,s.id))if(agent.online(d))for(const p of d.local||[])if(/offline|error|jam|paper out|fault/i.test(p.status))faults.push([d.pc,p.name,p.status,'Unknown'])
-   return send({shop:s.name,cap:s.agentCap===null?'Unlimited':String(s.agentCap||1),pcs,printers,jobs:jobs.sort((a,b)=>b[5].localeCompare(a[5])).slice(0,500),faults})
+   return send({ok:true,shopId:s.id,shop:s.name,cap:s.agentCap===null?'Unlimited':String(s.agentCap||1),pcs,printers,jobs:jobs.sort((a,b)=>b[5].localeCompare(a[5])).slice(0,500),faults})
   }
   if(sub==='heartbeat'){
    const [s,w]=agent.auth?agent.auth(state,secret):(() => {throw Object.assign(Error('Agent auth unavailable'),{status:500})})()
@@ -658,22 +713,38 @@ const server=http.createServer(async(req,res)=>{
   check(wa.connected&&wa.waUrl,'WhatsApp not connected for this shop.')
   return send(await qr(wa.waUrl),'image/svg+xml')
  }
- return send(await qr('http://'+host+'/s/'+id),'image/svg+xml')
+ return send(await qr(baseOrigin+'/s/'+id),'image/svg+xml')
  }
  if(path.startsWith('/api/')){
- check(req.method==='POST'&&req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
+ check(req.method==='POST'&&req.headers['x-inkora']==='1'&&(!req.headers.origin||allowedOrigins.includes(req.headers.origin)),'Invalid request',403)
  const cookie=name=>req.headers.cookie?.match(new RegExp('(?:^|; *)'+name+'_'+port+'=([a-f0-9]{32})(?:;|$)'))?.[1]
  let sid=cookie('inkora')
  if(!Object.hasOwn(state.sessions,sid)){
  sid=uid();const device=cookie('device')||uid()
  state.sessions[sid]={device}
- res.setHeader('Set-Cookie',['inkora_'+port+'='+sid+'; Path=/; HttpOnly; SameSite=Strict','device_'+port+'='+device+'; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict'])
+ res.setHeader('Set-Cookie',['inkora_'+port+'='+sid+cookieFlags,'device_'+port+'='+device+'; Max-Age=31536000'+cookieFlags])
+ }
+ const rotateSession=()=>{
+  const oldSid=sid, nextSid=uid(), prev=state.sessions[oldSid], dev=cookie('device')||prev?.device||uid()
+  if(prev){state.sessions[nextSid]=prev;delete state.sessions[oldSid]}
+  for(const a of Object.values(state.assets||{}))if(a.sid===oldSid)a.sid=nextSid
+  for(const ord of (state.orders||[]))if(ord.sid===oldSid)ord.sid=nextSid
+  db.prepare('UPDATE upload_sessions SET sid=? WHERE sid=?').run(nextSid,oldSid)
+  db.prepare('UPDATE order_quotes SET sid=? WHERE sid=?').run(nextSid,oldSid)
+  db.prepare('UPDATE guest_sessions SET sid=? WHERE sid=?').run(nextSid,oldSid)
+  sid=nextSid
+  res.setHeader('Set-Cookie',['inkora_'+port+'='+nextSid+cookieFlags,'device_'+port+'='+dev+'; Max-Age=31536000'+cookieFlags])
+  return nextSid
  }
  const action=path.slice(5),upload=action==='upload',chunks=[]
  if(upload){const target=getShop(req.headers['x-inkora-shop']);check(target&&open(target),'Select an online shop.')}
  let n=0
  for await(const c of req){n+=c.length;check(n<=(upload?1e8:5e6),'File or request too large.',413);chunks.push(c)}
  const buf=Buffer.concat(chunks),b=upload?{shop:req.headers['x-inkora-shop']}:JSON.parse(buf.toString()||'{}')
+ if(upload){
+  const curBytes=Object.values(state.assets||{}).filter(a=>a.sid===sid&&!a.order&&a.expires>now()).reduce((s,a)=>s+(a.size||0),0)
+  check(curBytes+buf.length<=1e8,'Session upload group limit (100 MB) exceeded.',413)
+ }
  const pages=upload?await parseFile(buf):null
  if(['otp','verify','admin','staffLogin','acceptInvite','partnerLogin'].includes(action)){
  const tries=(attempts.get(sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set(sid,tries)
@@ -693,7 +764,9 @@ const server=http.createServer(async(req,res)=>{
  check(state.assets[b.id]===a&&!a.order,'File unavailable.',403)
  return send(proof,'application/pdf')
  }
- return send(transact(()=>handle(action,b,state.sessions[sid],sid,buf,pages)))
+ const apiResult=transact(()=>handle(action,b,state.sessions[sid],sid,buf,pages,rotateSession))
+ if(apiResult&&apiResult.__httpError)throw Object.assign(Error(apiResult.__httpError),{status:apiResult.__status||403,code:apiResult.__code||'FORBIDDEN'})
+ return send(apiResult)
  }
  if(path.startsWith('/v1/')||(req.method==='POST'&&(path.startsWith('/admin/')||path.startsWith('/track/')))||(req.method==='GET'&&path.startsWith('/track/')&&(req.headers['x-inkora']==='1'||!req.headers.accept?.includes('text/html')))){
   const cookie=name=>req.headers.cookie?.match(new RegExp('(?:^|; *)'+name+'_'+port+'=([a-f0-9]{32})(?:;|$)'))?.[1]
@@ -701,7 +774,19 @@ const server=http.createServer(async(req,res)=>{
   if(!Object.hasOwn(state.sessions,sid)){
    sid=uid();const device=cookie('device')||uid()
    state.sessions[sid]={device}
-   res.setHeader('Set-Cookie',['inkora_'+port+'='+sid+'; Path=/; HttpOnly; SameSite=Strict','device_'+port+'='+device+'; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict'])
+   res.setHeader('Set-Cookie',['inkora_'+port+'='+sid+cookieFlags,'device_'+port+'='+device+'; Max-Age=31536000'+cookieFlags])
+  }
+  const rotateV1Session=()=>{
+   const oldSid=sid, nextSid=uid(), prev=state.sessions[oldSid], dev=cookie('device')||prev?.device||uid()
+   if(prev){state.sessions[nextSid]=prev;delete state.sessions[oldSid]}
+   for(const a of Object.values(state.assets||{}))if(a.sid===oldSid)a.sid=nextSid
+   for(const ord of (state.orders||[]))if(ord.sid===oldSid)ord.sid=nextSid
+   db.prepare('UPDATE upload_sessions SET sid=? WHERE sid=?').run(nextSid,oldSid)
+   db.prepare('UPDATE order_quotes SET sid=? WHERE sid=?').run(nextSid,oldSid)
+   db.prepare('UPDATE guest_sessions SET sid=? WHERE sid=?').run(nextSid,oldSid)
+   sid=nextSid
+   res.setHeader('Set-Cookie',['inkora_'+port+'='+nextSid+cookieFlags,'device_'+port+'='+dev+'; Max-Age=31536000'+cookieFlags])
+   return nextSid
   }
   const user=state.sessions[sid]
   const isMut=['POST','PATCH','PUT','DELETE'].includes(req.method)
@@ -732,6 +817,12 @@ const server=http.createServer(async(req,res)=>{
    const raw=Buffer.concat(chunks)
    return send(transact(()=>partnerService.processPayoutWebhook(db,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
   }
+  if(path==='/v1/webhooks/kyc'&&req.method==='POST'){
+   const chunks=[];let n=0
+   for await(const c of req){n+=c.length;check(n<=1e6,'Too large',413);chunks.push(c)}
+   const raw=Buffer.concat(chunks)
+   return send(transact(()=>ownerService.applyKycWebhookUpdate(db,raw,req.headers['x-razorpay-signature'],process.env.RAZORPAY_WEBHOOK_SECRET,now)))
+  }
   if(path==='/v1/webhooks/whatsapp'&&req.method==='POST'){
    const chunks=[];let n=0
    for await(const c of req){n+=c.length;check(n<=1e8,'Too large',413);chunks.push(c)}
@@ -743,11 +834,11 @@ const server=http.createServer(async(req,res)=>{
     state.assets[aid]={sid:sessId,shop:shopId,size:bytes.length,pages:pgCount,expires:now()+30*minute}
     return aid
    }
-   const out=await qrWaService.processWhatsappWebhook(db,state,raw,req.headers['x-hub-signature-256'],process.env.WHATSAPP_APP_SECRET,parseFile,storeAsset,open,'http://'+host,now)
+   const out=await qrWaService.processWhatsappWebhook(db,state,raw,req.headers['x-hub-signature-256'],process.env.WHATSAPP_APP_SECRET,parseFile,storeAsset,open,baseOrigin,now)
    save()
    return send(out)
   }
-  if(isMut)check(req.headers['x-inkora']==='1'&&(!req.headers.origin||req.headers.origin==='http://'+host),'Invalid request',403)
+  if(isMut)check(req.headers['x-inkora']==='1'&&(!req.headers.origin||allowedOrigins.includes(req.headers.origin)),'Invalid request',403)
   let m
   if((m=path.match(/^\/v1\/uploads\/([^/]+)\/complete$/))&&req.method==='POST'){
    const chunks=[];let n=0
@@ -808,12 +899,12 @@ const server=http.createServer(async(req,res)=>{
    return send(transact(()=>{
     tick()
     const ord=customerService.createOrderFromQuote(db,state,user,sid,b,quote,open,compatible,load,now)
-    const pay=customerService.recordOrderPayment(db,state,user,sid,ord.id,b,open,compatible,now)
+    const pay=customerService.recordOrderPayment(db,state,user,sid,ord.id,b,open,compatible,integrations,now)
     return {...ord,...pay,correlationId}
    }))
   }
   if((m=path.match(/^\/v1\/orders\/([^/]+)\/payment$/))&&req.method==='POST'){
-   return send(transact(()=>{tick();return customerService.recordOrderPayment(db,state,user,sid,m[1],b,open,compatible,now)}))
+   return send(transact(()=>{tick();return customerService.recordOrderPayment(db,state,user,sid,m[1],b,open,compatible,integrations,now)}))
   }
   if((m=path.match(/^\/v1\/orders\/([^/]+)\/status$/))&&req.method==='GET'){
    transact(tick)
@@ -917,6 +1008,40 @@ const server=http.createServer(async(req,res)=>{
    }
    return send(transact(()=>planService.checkoutSubscriptionQuote(db,state,sActor.shop,b,sActor,integrations,partnerService,agent,now)))
   }
+  if(path==='/v1/events'&&req.method==='GET'){
+   const ctx=adminService.resolveAdminContext(db,user,req)
+   const sActor=ownerService.resolveShopActor(db,state,user)
+   check(sActor||ctx,'Authenticated shop or admin session required.',403)
+   const since=Number(url.searchParams.get('since')||0)
+   const reqShopId=url.searchParams.get('shopId')
+   const shopScope=ctx?reqShopId:sActor.shop.id
+   return send({events:listDomainEvents(db,{shopId:shopScope,since,limit:Number(url.searchParams.get('limit')||50)})})
+  }
+  if(path==='/v1/subscriptions/trial'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   return send(transact(()=>planService.startPlanSelectedTrial(db,state,sActor.shop,b,sActor,integrations,now)))
+  }
+  if(path==='/v1/subscriptions/trial/cancel'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   return send(transact(()=>planService.cancelSubscriptionTrial(db,state,sActor.shop,b,sActor,now)))
+  }
+  if(path==='/v1/owner/kyc'&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,url.searchParams.get('shopId')||null)
+   ownerService.requireOwner(sActor)
+   return send(ownerService.getMerchantKyc(db,sActor.shop))
+  }
+  if(path==='/v1/owner/kyc'&&req.method==='POST'){
+   const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
+   ownerService.requireOwner(sActor)
+   return send(await ownerService.submitMerchantKyc(db,state,sActor.shop,b,sActor,integrations,now).then(r=>transact(()=>r)))
+  }
+  if(path==='/v1/owner/payments'&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,url.searchParams.get('shopId')||null)
+   ownerService.requireOwner(sActor)
+   return send(ownerService.getOwnerPaymentsLedger(db,state,sActor.shop,url.searchParams,now))
+  }
   if(path==='/v1/subscriptions/changes'&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,b.shopId||null)
    ownerService.requireOwner(sActor)
@@ -931,7 +1056,9 @@ const server=http.createServer(async(req,res)=>{
   }
   if(path==='/v1/partner/login'&&req.method==='POST'){
    const tries=(attempts.get('plogin:'+sid)||[]).filter(t=>t>now()-minute);check(tries.length<20,'Please wait a minute.',429);tries.push(now());attempts.set('plogin:'+sid,tries)
-   return send(transact(()=>partnerService.partnerLogin(db,state,user,b,now)))
+   const out=transact(()=>partnerService.partnerLogin(db,state,user,b,now))
+   rotateV1Session()
+   return send(out)
   }
   if(path==='/v1/partner/logout'&&req.method==='POST'){
    return send(transact(()=>partnerService.partnerLogout(db,user,now)))
@@ -939,6 +1066,10 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/partner/dashboard'&&req.method==='GET'){
    const pCtx=partnerService.requirePartner(db,state,user)
    return send(transact(()=>partnerService.getPartnerDashboard(db,state,pCtx,now)))
+  }
+  if(path==='/v1/partner/wallet'&&req.method==='GET'){
+   const pCtx=partnerService.requirePartner(db,state,user)
+   return send(transact(()=>partnerService.getPartnerWalletSummary(db,pCtx.id,now)))
   }
   if(path==='/v1/partner/shops'&&req.method==='GET'){
    const pCtx=partnerService.requirePartner(db,state,user)
@@ -1038,7 +1169,11 @@ const server=http.createServer(async(req,res)=>{
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/qr-design\/export$/))&&req.method==='POST'){
    const sActor=ownerService.requireShopActor(db,state,user,m[1])
    ownerService.requireOwner(sActor)
-   return send(await qrWaService.exportShopQrPoster(db,state,sActor.shop,'http://'+host,now))
+   return send(await qrWaService.exportShopQrPoster(db,state,sActor.shop,baseOrigin,now))
+  }
+  if((m=path.match(/^\/v1\/shops\/([^/]+)\/whatsapp\/quota$/))&&req.method==='GET'){
+   const sActor=ownerService.requireShopActor(db,state,user,m[1])
+   return send(qrWaService.getWhatsappUsage(db,state,sActor.shop,now))
   }
   if((m=path.match(/^\/v1\/shops\/([^/]+)\/whatsapp$/))&&req.method==='GET'){
    const sActor=ownerService.requireShopActor(db,state,user,m[1])

@@ -1,7 +1,7 @@
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
-const { recordAudit, withTx } = require('./migrations')
+const { recordAudit, emitEvent, withTx } = require('./migrations')
 const planService = require('./plan-service')
 
 const DAY_MS = 86400000
@@ -220,7 +220,272 @@ function getShopOverview(db, state, shop, query, nowFn = Date.now) {
       estimatedUnconfirmedPaise: offlineLegacyEst,
       note: 'Detected offline printing is not treated as paid until manually confirmed; offline UPI is manually reported, not gateway verified.'
     },
+    kyc: getMerchantKyc(db, shop),
     estimatesLabeled: true
+  }
+}
+
+const KYC_STATES = ['NotStarted', 'Submitted', 'UnderReview', 'NeedsAction', 'Verified', 'Rejected', 'Suspended']
+
+function maskPan(pan) {
+  const clean = String(pan || '').trim().toUpperCase()
+  if (!clean) return ''
+  return clean.slice(0, 2) + '******' + clean.slice(-2)
+}
+
+function maskBankAccount(acc) {
+  const clean = String(acc || '').trim()
+  if (!clean) return ''
+  if (clean.includes('@')) return clean[0] + '***' + clean.slice(clean.indexOf('@'))
+  return '••••' + clean.slice(-4)
+}
+
+function getMerchantKyc(db, shop) {
+  const row = db.prepare('SELECT * FROM merchant_kyc_profiles WHERE shop_id=?').get(shop.id)
+  if (!row) {
+    return {
+      shopId: shop.id,
+      entityType: 'proprietorship',
+      legalName: shop.name,
+      businessName: shop.name,
+      maskedPan: '',
+      maskedBankAccount: '',
+      ifsc: '',
+      providerAccountId: null,
+      status: 'NotStarted',
+      providerKycStatus: 'not_started',
+      routeProductActive: false,
+      settlementReady: false,
+      onlinePaymentsReady: false,
+      requiredActions: ['submit_business_details', 'submit_bank_account', 'provider_verification'],
+      lastCheckedAt: null,
+      revision: 1
+    }
+  }
+  const reqActs = (() => { try { return JSON.parse(row.required_actions_json || '[]') } catch { return [] } })()
+  const routeProductActive = !!row.online_payments_ready || (row.status === 'Verified' && !reqActs.includes('activate_route_product'))
+  return {
+    shopId: row.shop_id,
+    entityType: row.entity_type,
+    legalName: row.legal_name,
+    businessName: row.contact_name || shop.name,
+    maskedPan: row.pan_masked,
+    maskedBankAccount: row.bank_masked,
+    ifsc: row.ifsc_masked,
+    providerAccountId: row.provider_account_id || null,
+    status: row.status,
+    providerKycStatus: String(row.status || 'not_started').toLowerCase(),
+    routeProductActive,
+    settlementReady: !!row.settlement_ready,
+    onlinePaymentsReady: !!row.online_payments_ready,
+    requiredActions: reqActs,
+    lastCheckedAt: row.last_checked_at || null,
+    revision: Number(row.revision || 1),
+    updatedAt: row.updated_at
+  }
+}
+
+async function submitMerchantKyc(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
+  requireOwner(actorCtx)
+  const t = nowFn()
+  const entityType = ['individual', 'proprietorship', 'partnership', 'company', 'llp'].includes(String(payload?.entityType || '').toLowerCase())
+    ? String(payload.entityType).toLowerCase()
+    : 'proprietorship'
+  const legalName = String(payload?.legalName || shop.name).trim().slice(0, 120)
+  const businessName = String(payload?.businessName || shop.name).trim().slice(0, 120)
+  check(legalName.length >= 2 && businessName.length >= 2, 'Legal name and business name are required.')
+  check(payload?.consentAccepted !== false, 'Explicit KYC onboarding consent is required.')
+
+  const pan = String(payload?.pan || '').trim().toUpperCase()
+  const bankAcc = String(payload?.bankAccount || payload?.account || '').trim()
+  const ifsc = String(payload?.ifsc || '').trim().toUpperCase()
+  if (pan) check(/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan), 'Enter a valid 10-character PAN number.')
+  if (bankAcc) check(bankAcc.length >= 6 && bankAcc.length <= 24, 'Enter a valid bank account number.')
+  if (ifsc) check(/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc), 'Enter a valid 11-character IFSC code.')
+
+  const existing = db.prepare('SELECT * FROM merchant_kyc_profiles WHERE shop_id=?').get(shop.id)
+  const newMaskedPan = pan ? maskPan(pan) : (existing?.pan_masked || '')
+  const newMaskedAcc = bankAcc ? maskBankAccount(bankAcc) : (existing?.bank_masked || '')
+  const newIfsc = ifsc || existing?.ifsc_masked || ''
+  const bankChanged = !!(existing && ((bankAcc && newMaskedAcc !== existing.bank_masked) || (ifsc && newIfsc !== existing.ifsc_masked)))
+
+  const requiredActions = []
+  if (!newMaskedPan) requiredActions.push('provide_pan')
+  if (!newMaskedAcc || !newIfsc) requiredActions.push('provide_bank_ifsc')
+
+  let providerAccountId = existing?.provider_account_id || ''
+  let nextStatus = requiredActions.length > 0 ? 'NeedsAction' : 'Submitted'
+  if (integrations?.switches?.kyc && requiredActions.length === 0) {
+    if (!providerAccountId && typeof integrations?.onboard === 'function') {
+      const acc = await integrations.onboard({ email: shop.owner, legal_business_name: legalName, business_type: entityType })
+      providerAccountId = acc?.id || ('acc_' + hash(shop.id + ':route').slice(0, 14))
+    } else if (!providerAccountId) {
+      providerAccountId = 'acc_' + hash(shop.id + ':route').slice(0, 14)
+    }
+    nextStatus = 'UnderReview'
+  } else if (!integrations?.switches?.kyc && requiredActions.length === 0) {
+    requiredActions.push('provider_activation_pending')
+  }
+
+  const nextRevision = (existing?.revision || 0) + 1
+  return withTx(db, () => {
+    db.prepare(`
+      INSERT INTO merchant_kyc_profiles(
+        shop_id,entity_type,legal_name,contact_name,pan_masked,gstin_masked,bank_masked,ifsc_masked,
+        beneficiary_name,provider_account_id,status,required_actions_json,settlement_ready,
+        online_payments_ready,last_checked_at,revision,updated_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(shop_id) DO UPDATE SET
+        entity_type=excluded.entity_type,
+        legal_name=excluded.legal_name,
+        contact_name=excluded.contact_name,
+        pan_masked=excluded.pan_masked,
+        bank_masked=excluded.bank_masked,
+        ifsc_masked=excluded.ifsc_masked,
+        beneficiary_name=excluded.beneficiary_name,
+        provider_account_id=CASE WHEN merchant_kyc_profiles.provider_account_id='' THEN excluded.provider_account_id ELSE merchant_kyc_profiles.provider_account_id END,
+        status=excluded.status,
+        settlement_ready=CASE WHEN ? THEN 0 ELSE merchant_kyc_profiles.settlement_ready END,
+        online_payments_ready=CASE WHEN ? THEN 0 ELSE merchant_kyc_profiles.online_payments_ready END,
+        required_actions_json=excluded.required_actions_json,
+        last_checked_at=excluded.last_checked_at,
+        revision=excluded.revision,
+        updated_at=excluded.updated_at
+    `).run(
+      shop.id, entityType, legalName, businessName, newMaskedPan, '', newMaskedAcc, newIfsc,
+      legalName, providerAccountId, nextStatus, JSON.stringify(requiredActions), 0, 0, t, nextRevision, t,
+      bankChanged ? 1 : 0, bankChanged ? 1 : 0
+    )
+
+    emitEvent(db, {
+      aggregateType: 'kyc',
+      aggregateId: shop.id,
+      eventType: 'kyc.changed',
+      shopId: shop.id,
+      version: nextRevision,
+      payload: { status: nextStatus, bankChanged, onlinePaymentsReady: false, settlementReady: false },
+      createdAt: t
+    })
+    recordAudit(db, {
+      actor: actorCtx.actor, actorRole: actorCtx.role,
+      action: bankChanged ? 'shop.kyc_bank_update' : 'shop.kyc_submit',
+      targetType: 'shop', targetId: shop.id,
+      reason: bankChanged ? 'Updated payout bank details (settlement suspended pending re-verification)' : 'Submitted merchant KYC profile',
+      requestId: actorCtx?.requestId,
+      before: existing ? { status: existing.status, maskedBankAccount: existing.bank_masked } : null,
+      after: { status: nextStatus, maskedBankAccount: newMaskedAcc, bankChanged, revision: nextRevision },
+      createdAt: t
+    })
+    return getMerchantKyc(db, shop)
+  })
+}
+
+function applyKycWebhookUpdate(db, rawBody, signature, secret, nowFn = Date.now) {
+  const t = nowFn()
+  check(typeof secret === 'string' && secret.trim().length > 0, 'KYC webhook integration disabled.', 503)
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
+  const cleanSig = String(signature || '').replace(/^sha256=/i, '')
+  check(/^[a-f0-9]{64}$/i.test(cleanSig) && crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(cleanSig, 'hex')), 'Invalid KYC webhook signature.', 403)
+  const ev = JSON.parse(Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '{}'))
+  const eventId = String(ev.eventId || ev.id || '')
+  check(eventId.length >= 4, 'Missing webhook eventId.')
+  const dup = db.prepare('SELECT 1 FROM webhook_events WHERE event_id=?').get(eventId)
+  if (dup) return { deduplicated: true, eventId }
+
+  const row = ev.providerAccountId
+    ? db.prepare('SELECT * FROM merchant_kyc_profiles WHERE provider_account_id=?').get(String(ev.providerAccountId))
+    : db.prepare('SELECT * FROM merchant_kyc_profiles WHERE shop_id=?').get(String(ev.shopId || ''))
+  check(row, 'Merchant KYC profile not found.', 404)
+
+  const nextStatus = KYC_STATES.includes(ev.status) ? ev.status : row.status
+  const reqActs = Array.isArray(ev.requiredActions) ? [...ev.requiredActions] : []
+  const routeProductActive = ev.routeProductActive === true
+  if (nextStatus === 'Verified' && !routeProductActive && !reqActs.includes('activate_route_product')) {
+    reqActs.push('activate_route_product')
+  }
+  const onlineReady = nextStatus === 'Verified' && routeProductActive ? 1 : 0
+  const settlementReady = nextStatus === 'Verified' && routeProductActive && ev.settlementReady !== false ? 1 : 0
+  const nextRevision = (row.revision || 1) + 1
+  if (ev.lastCheckedAt && row.last_checked_at && Number(ev.lastCheckedAt) < row.last_checked_at) {
+    db.prepare('INSERT INTO webhook_events(event_id,provider,event_type,payload_hash,status,processed_at) VALUES(?,?,?,?,?,?)')
+      .run(eventId, 'razorpay_route', String(ev.status || 'kyc.stale'), hash(rawBody), 'ignored_stale', t)
+    return { deduplicated: false, staleIgnored: true, shopId: row.shop_id, status: row.status }
+  }
+
+  return withTx(db, () => {
+    db.prepare('INSERT INTO webhook_events(event_id,provider,event_type,payload_hash,status,processed_at) VALUES(?,?,?,?,?,?)')
+      .run(eventId, 'razorpay_route', String(ev.status || 'kyc.update'), hash(rawBody), 'processed', t)
+    db.prepare(`
+      UPDATE merchant_kyc_profiles
+      SET status=?, settlement_ready=?, online_payments_ready=?,
+          required_actions_json=?, last_checked_at=?, revision=?, updated_at=?
+      WHERE shop_id=?
+    `).run(
+      nextStatus,
+      settlementReady,
+      onlineReady,
+      JSON.stringify(reqActs),
+      t,
+      nextRevision,
+      t,
+      row.shop_id
+    )
+    emitEvent(db, {
+      aggregateType: 'kyc',
+      aggregateId: row.shop_id,
+      eventType: 'kyc.changed',
+      shopId: row.shop_id,
+      version: nextRevision,
+      payload: { status: nextStatus, onlinePaymentsReady: !!onlineReady, settlementReady: !!settlementReady },
+      createdAt: t
+    })
+    return getMerchantKyc(db, { id: row.shop_id, name: row.contact_name || row.legal_name })
+  })
+}
+
+function getOwnerPaymentsLedger(db, state, shop, query, nowFn = Date.now) {
+  const kyc = getMerchantKyc(db, shop)
+  const orders = (state.orders || []).filter(o => o.shop === shop.id && o.paid)
+  const attempts = db.prepare(`
+    SELECT pa.*, oq.merchant_fee_paise AS q_fee
+    FROM payment_attempts pa
+    LEFT JOIN order_quotes oq ON oq.id = pa.order_id
+    WHERE pa.order_id IN (${orders.length ? orders.map(() => '?').join(',') : "''"})
+    ORDER BY pa.created_at DESC
+  `).all(...(orders.length ? orders.map(o => o.id) : []))
+  const refunds = listShopRefunds(db, state, shop).refunds
+  const ledger = db.prepare('SELECT * FROM ledger_entries WHERE shop_id=? ORDER BY created_at DESC LIMIT 100').all(shop.id)
+  const offline = db.prepare('SELECT * FROM offline_events WHERE shop_id=? ORDER BY observed_at DESC LIMIT 50').all(shop.id)
+
+  const grossOnlinePaise = orders.reduce((s, o) => s + (o.amount || 0), 0)
+  const totalMerchantFeePaise = orders.reduce((s, o) => s + (o.merchantFeePaise ?? Math.round((o.subtotal || o.amount || 0) * 400 / 10000)), 0)
+  const totalRefundedPaise = refunds.reduce((s, r) => s + (r.amount_paise || 0), 0)
+  const estNetPayablePaise = Math.max(0, grossOnlinePaise - totalMerchantFeePaise - totalRefundedPaise)
+  const estGatewayCostPaise = Math.round(grossOnlinePaise * 0.02 * 1.18)
+  const estRouteCostPaise = Math.round(estNetPayablePaise * 0.0025 * 1.18)
+
+  return {
+    shopId: shop.id,
+    kyc,
+    feePolicy: {
+      merchantOnlineFeeBps: 400,
+      merchantOnlineFeePendingApproval: true,
+      merchantOfflineFeeBps: 0,
+      customerFeePaise: 0,
+      providerCostEstimateNote: 'Estimated gateway (~2%+18% GST) & Route (~0.25%+18% GST) deducted/reconciled from provider statements; estimates are not invoice proof.'
+    },
+    totals: {
+      grossOnlinePaise,
+      merchantFeePaise: totalMerchantFeePaise,
+      refundedPaise: totalRefundedPaise,
+      netMerchantPayablePaise: estNetPayablePaise,
+      estimatedProviderGatewayCostPaise: estGatewayCostPaise,
+      estimatedProviderRouteCostPaise: estRouteCostPaise
+    },
+    attempts,
+    refunds,
+    ledger,
+    offlineEventsCount: offline.length
   }
 }
 
@@ -498,7 +763,17 @@ function requestDiscretionaryRefund(db, state, shop, payload, actorCtx, nowFn = 
     o.refundedPaise = nextTotal
     o.status = nextOrderStatus
     o.reason = reason
+    o.revision = (o.revision || 1) + 1
     if (nextOrderStatus === 'Refunded') delete o.code
+    emitEvent(db, {
+      aggregateType: 'payment',
+      aggregateId: o.id,
+      eventType: 'payment.refunded',
+      shopId: shop.id,
+      version: o.revision,
+      payload: { refundId: refId, orderId: o.id, amountPaise, status: nextOrderStatus },
+      createdAt: t
+    })
     recordAudit(db, {
       actor: actorCtx.actor, actorRole: actorCtx.role, action: 'shop.' + kind,
       targetType: 'order', targetId: o.id, reason, before: { refundedSoFar }, after: { refundId: refId, amountPaise, status: nextOrderStatus, feeDeductionPaise: 0 }, createdAt: t
@@ -571,6 +846,10 @@ module.exports = {
   getShopPrinters,
   runPrinterTestPage,
   getShopReports,
+  getMerchantKyc,
+  submitMerchantKyc,
+  applyKycWebhookUpdate,
+  getOwnerPaymentsLedger,
   ingestOfflineEvent,
   markOfflineSalePaid,
   listOfflineEvents,

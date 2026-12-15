@@ -989,3 +989,12 @@ dialog.qrScanner{max-height:94dvh;width:min(94vw,510px);overflow:auto}.finder{po
  .legalSidebar{display:none;position:static;max-height:none}
  .legalShell.open .legalSidebar{display:flex}
 }
+.grid.cmyk4{grid-template-columns:repeat(auto-fit,minmax(235px,1fr))}
+.cmykCyan{border-top:5px solid #00bee8}
+.cmykMagenta{border-top:5px solid #ff4297}
+.cmykYellow{border-top:5px solid #ffda19}
+.cmykKey{border-top:5px solid #12151b}
+.waPill{background:#f3f7fa;border:1px solid #d9e4ee;border-radius:10px;padding:7px 10px;font-size:13px}
+.saveNote{display:block;color:var(--sub);margin:4px 0 8px}
+.featRow{display:flex;align-items:flex-start;gap:7px;font-size:13px;line-height:1.35}
+.featRow.no{opacity:.72}

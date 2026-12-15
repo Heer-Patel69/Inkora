@@ -4,7 +4,7 @@ const {composeA4}=require('./print-layout')
 const hash=t=>crypto.createHash('sha256').update(String(t)).digest('hex')
 const token=()=>crypto.randomBytes(32).toString('hex')
 const assert=(v,msg='Agent access denied',status=403)=>{if(!v)throw Object.assign(Error(msg),{status})}
-const online=w=>!!w&&Date.now()-w.seen<30000&&!w.paused
+const online=w=>!!w&&Date.now()-w.seen<45000&&!w.paused
 const devices=(state,id)=>Object.entries(state.workers||{}).filter(([k])=>k.split('|')[0]===id).map(([,w])=>w)
 const worker=(state,id)=>{const all=devices(state,id);return all.find(online)||all[0]}
 const issues=(state,id)=>Object.values(state.claims||{}).filter(c=>c.shop===id)
@@ -17,7 +17,9 @@ function pair(state,id,secret){
  state.workers??={}
  const shop=state.shops.find(s=>s.id===id),device=token().slice(0,16)
  if(state.workers[id]?.demoOnly)delete state.workers[id]
- assert(shop.agentCap===null||devices(state,id).length<(shop.agentCap||1),'Device limit reached. Disconnect a PC first.',409)
+ if(!(shop.agentCap===null||devices(state,id).length<(shop.agentCap||1))){
+  throw Object.assign(Error('Device limit reached. Disconnect a PC first.'),{status:409,code:'DEVICE_LIMIT'})
+ }
  if(shop.agentPaused){shop.paused=0;delete shop.agentPaused}
  state.workers[state.workers[id]?id+'|'+device:id]={key:hash(secret),device,seen:0,paused:true,count:0}
 }
@@ -56,9 +58,10 @@ function expire(state){
 }
 function auth(state,key){
  const entry=Object.entries(state.workers||{}).find(([,w])=>w.key===hash(key))
- assert(entry)
+ if(!entry)throw Object.assign(Error('Agent token missing or revoked.'),{status:403,code:'TOKEN_REVOKED'})
  const shop=state.shops.find(s=>s.id===entry[0].split("|")[0])
- assert(shop&&!shop.banned)
+ if(!shop)throw Object.assign(Error('Shop not found for agent.'),{status:403,code:'SHOP_NOT_FOUND'})
+ if(shop.banned)throw Object.assign(Error('Shop account suspended.'),{status:403,code:'SHOP_SUSPENDED'})
  return [shop,entry[1]]
 }
 function access(state,key,ticket){
@@ -69,9 +72,17 @@ function access(state,key,ticket){
 function dispatch(state,key,b,action,finish,compatible){
  const now=Date.now()
  if(action==='pair'){
- const id=Object.keys(state.pairCodes||{}).find(id=>state.pairCodes[id].digest===hash(String(b.code).trim().toUpperCase())&&state.pairCodes[id].expires>now)
- assert(id&&!issues(state,id).length&&!state.shops.find(s=>s.id===id).printers.some(p=>p.job))
- const secret=token();pair(state,id,secret);delete state.pairCodes[id];return {secret,shop:id}
+ const codeNorm=String(b.code||'').trim().toUpperCase()
+ if(!codeNorm)throw Object.assign(Error('Pairing code required.'),{status:400,code:'PAIR_INVALID'})
+ const matchEntry=Object.entries(state.pairCodes||{}).find(([,v])=>v.digest===hash(codeNorm))
+ if(!matchEntry)throw Object.assign(Error('Invalid or already used pairing code.'),{status:403,code:'PAIR_USED'})
+ const [id,pcMeta]=matchEntry
+ if(pcMeta.expires<=now){delete state.pairCodes[id];throw Object.assign(Error('Pairing code expired (5 min limit). Generate a new code in Owner Dashboard.'),{status:403,code:'PAIR_EXPIRED'})}
+ const pairedShop=state.shops.find(s=>s.id===id)
+ if(issues(state,id).length||pairedShop.printers.some(p=>p.job)){
+  throw Object.assign(Error('Finish active print jobs before pairing a new PC.'),{status:409,code:'ACTIVE_JOBS_BUSY'})
+ }
+ const secret=token();pair(state,id,secret);delete state.pairCodes[id];return {secret,shop:id,shopName:pairedShop.name}
  }
  const [s,w]=auth(state,key)
  if(action==='poll'){

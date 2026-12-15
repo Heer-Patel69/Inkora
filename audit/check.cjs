@@ -44,7 +44,7 @@ async function audit(){
  run("lang='en'")
  check('F02',render('/s/campus').includes('Campus Prints'),'Stable /s/campus alias resolves to Campus Prints')
  const plans=render('/plans')
- check('F03',['Cyan','Magenta','Yellow','Lifetime'].every(x=>plans.includes(x)),'Plan cards include the three CMY names and lifetime option')
+ check('F03',['Cyan','Magenta','Yellow','Key','Lifetime'].every(x=>plans.includes(x)),'Plan cards include all four CMYK names and lifetime option')
  check('F04',!render('/shop/hub').includes('data-upload='),'Offline shop hides upload UI')
  render('/shop/campus')
  run("groups[0].files=[{name:'demo.pdf',size:456,pages:3,range:'',colors:''}];drawGroups();updateGroup('amount',0,'1');updateGroup('rotatePage',0,'1');updateGroup('modeChoice',0,'1');step='summary';drawGroups()")
@@ -65,7 +65,7 @@ async function audit(){
  check('B03',q&&!q.phone&&!q.code&&!q.sid,'Owner queue omits full phone, pickup code and session ID')
  check('B04',(await other('admin',{secret:'invalid-test-key'})).http===403,'Invalid admin key denied')
  await login(newOwner,'audit@example.test',{name:'QA Shop',pin:'380001',address:'Test city'})
- check('B05',(await newOwner()).shop.until>time,'Trial is active immediately after registration')
+ check('B05',(await newOwner()).shop.until===0,'Registration alone leaves shop Unactivated until plan-selected trial + mandate')
  const code=await owner('pairAgent')
  const key=(await agent('pair',code,'')).secret
  if(!key)throw Error('Fixture pairing failed')
@@ -86,7 +86,7 @@ async function audit(){
  const offline=await owner()
  check('A04',!offline.agent.online&&offline.agent.jobs[0]?.stage==='Review','Lost lease goes to review and device becomes stale')
  check('A05',!(await agent('poll',{},key)).ticket,'Reconnection never automatically reprints an uncertain group')
- time+=31000
+ time+=46000
  const stale=await buyer('upload',bytes)
  check('B06',stale.http>=400,'Campus upload rejected when agent stale. HTTP '+stale.http)
  time+=1800001;await buyer()

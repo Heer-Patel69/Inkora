@@ -2,7 +2,9 @@ const crypto = require('node:crypto')
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib')
 const sharp = require('sharp')
 const QRCode = require('qrcode')
-const { recordAudit, withTx } = require('./migrations')
+const commerce = require('./commerce')
+const planService = require('./plan-service')
+const { recordAudit, emitEvent, withTx } = require('./migrations')
 
 const err = (msg, status = 400) => Object.assign(new Error(msg), { status })
 const check = (ok, msg, status = 400) => { if (!ok) throw err(msg, status) }
@@ -15,14 +17,187 @@ function sanitizeHexColor(v, fallback) {
   return /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback
 }
 
+function monthKeyUtc(t = Date.now()) {
+  return new Date(t).toISOString().slice(0, 7)
+}
+
+const LOW_QUOTA_COMPLETION_RESERVE = 10
+
+function getWhatsappPlanAllowance(db, state, shop, nowFn = Date.now) {
+  const ent = planService.getShopEntitlements(db, state, shop.id, nowFn)
+  if (['cyan', 'magenta', 'daypass'].includes(ent.planId)) {
+    return { eligible: false, planId: ent.planId, allowance: 0 }
+  }
+  if (ent.planId === 'key') return { eligible: true, planId: 'key', allowance: ent.entitlements?.waMonthlyQuota || 6000 }
+  if (ent.planId === 'yellow') return { eligible: true, planId: 'yellow', allowance: ent.entitlements?.waMonthlyQuota || 1500 }
+  if (ent.planId === 'trial') {
+    const quota = Number(ent.entitlements?.waMonthlyQuota || 0)
+    // Legacy unactivated demo shop without selected Cyan/Magenta plan gets 1500 sandbox allowance
+    const eff = ent.source === 'trial_or_unactivated' ? 1500 : quota
+    return { eligible: eff > 0, planId: ent.planId, allowance: eff }
+  }
+  const quota = Number(ent.entitlements?.waMonthlyQuota || 0)
+  return { eligible: quota > 0, planId: ent.planId, allowance: quota }
+}
+
+function getWhatsappUsage(db, state, shop, nowFn = Date.now) {
+  const t = nowFn()
+  const monthKey = monthKeyUtc(t)
+  const planInfo = getWhatsappPlanAllowance(db, state, shop, nowFn)
+  const conn = db.prepare('SELECT status FROM whatsapp_connections WHERE shop_id=?').get(shop.id)
+  const row = db.prepare('SELECT * FROM whatsapp_monthly_quota WHERE shop_id=? AND month_key=?').get(shop.id, monthKey)
+  const usedCount = row?.sent_count || 0
+  const freeOutboundCount = row?.free_count || 0
+  const billableOutboundCount = row?.billable_count || 0
+  const failedCount = row?.failed_count || db.prepare("SELECT COUNT(*) AS n FROM whatsapp_outbound_audit WHERE shop_id=? AND status='Failed'").get(shop.id).n
+  const allowance = planInfo.allowance
+  const remaining = Math.max(0, allowance - usedCount)
+  const activeWaOrders = (state.orders || []).filter(o => o.shop === shop.id && o.source === 'WhatsApp' && ['Queued', 'Printing', 'Ready'].includes(o.status)).length
+  const reservedCompletion = activeWaOrders > 0 ? Math.min(remaining, Math.max(2, activeWaOrders * 2), LOW_QUOTA_COMPLETION_RESERVE) : 0
+  const canAcceptNewOrders = planInfo.eligible && remaining > Math.max(1, reservedCompletion)
+  const nextMonthStart = new Date(Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth() + 1, 1)).toISOString()
+
+  return {
+    shopId: shop.id,
+    planId: planInfo.planId,
+    eligible: planInfo.eligible,
+    connected: conn?.status === 'Connected',
+    monthKey,
+    allowance,
+    usedCount,
+    reservedCompletion,
+    remaining,
+    freeOutboundCount,
+    billableOutboundCount,
+    failedCount,
+    alert80Triggered: !!(row?.alert_80_sent || (allowance > 0 && usedCount >= Math.floor(allowance * 0.8))),
+    alert100Triggered: !!(row?.alert_100_sent || (allowance > 0 && usedCount >= allowance)),
+    canAcceptNewOrders,
+    resetDate: nextMonthStart,
+    billingNote: 'Official Meta WhatsApp Business Cloud API only. Monthly message allowance resets UTC month boundary even on annual plans.'
+  }
+}
+
+function reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId, recipientMasked = 'customer', msgType = 'reply', isBillable = false, completionCritical = false } = {}, nowFn = Date.now) {
+  const t = nowFn()
+  const monthKey = monthKeyUtc(t)
+  const planInfo = getWhatsappPlanAllowance(db, state, shop, nowFn)
+  check(planInfo.eligible, 'WhatsApp integration is available on Yellow and Key plans only.', 403)
+
+  return withTx(db, () => {
+    const auditId = logicalMsgId ? ('waout_' + hash(logicalMsgId).slice(0, 16)) : ('waout_' + crypto.randomBytes(8).toString('hex'))
+    if (logicalMsgId) {
+      const existing = db.prepare('SELECT id FROM whatsapp_outbound_audit WHERE id=?').get(auditId)
+      if (existing) return { allowed: true, deduplicated: true, auditId: existing.id }
+    }
+
+    db.prepare(`
+      INSERT OR IGNORE INTO whatsapp_monthly_quota(shop_id,month_key,plan_id,allowance_limit,sent_count,reserved_count,failed_count,billable_count,free_count,alert_80_sent,alert_100_sent,updated_at)
+      VALUES(?,?,?,?,0,0,0,0,0,0,0,?)
+    `).run(shop.id, monthKey, planInfo.planId, planInfo.allowance, t)
+
+    const row = db.prepare('SELECT * FROM whatsapp_monthly_quota WHERE shop_id=? AND month_key=?').get(shop.id, monthKey)
+    const remaining = Math.max(0, planInfo.allowance - row.sent_count)
+    const reserveFloor = completionCritical ? 0 : LOW_QUOTA_COMPLETION_RESERVE
+    if (remaining <= 0 || (!completionCritical && remaining <= reserveFloor && (state.orders || []).some(o => o.shop === shop.id && o.source === 'WhatsApp' && ['Queued', 'Printing'].includes(o.status)))) {
+      return { allowed: false, code: 'QUOTA_EXHAUSTED', remaining, allowance: planInfo.allowance }
+    }
+
+    const nextUsed = row.sent_count + 1
+    const alert80 = (!row.alert_80_sent && nextUsed >= Math.floor(planInfo.allowance * 0.8)) ? 1 : row.alert_80_sent
+    const alert100 = (!row.alert_100_sent && nextUsed >= planInfo.allowance) ? 1 : row.alert_100_sent
+    db.prepare(`
+      UPDATE whatsapp_monthly_quota
+      SET plan_id=?, allowance_limit=?, sent_count=?, free_count=free_count+?, billable_count=billable_count+?, alert_80_sent=?, alert_100_sent=?, updated_at=?
+      WHERE shop_id=? AND month_key=?
+    `).run(planInfo.planId, planInfo.allowance, nextUsed, isBillable ? 0 : 1, isBillable ? 1 : 0, alert80, alert100, t, shop.id, monthKey)
+
+    db.prepare(`
+      INSERT INTO whatsapp_outbound_audit(id,shop_id,recipient_masked,msg_type,status,error_reason,cost_note,billable,category,month_key,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)
+    `).run(auditId, shop.id, recipientMasked, msgType, 'Accepted', '', isBillable ? 'billable_template' : 'free_service_window', isBillable ? 1 : 0, isBillable ? 'utility' : 'service', monthKey, t)
+
+    if ((alert80 && !row.alert_80_sent) || (alert100 && !row.alert_100_sent)) {
+      emitEvent(db, {
+        aggregateType: 'whatsapp_quota',
+        aggregateId: shop.id + ':' + monthKey,
+        eventType: 'whatsapp.quota',
+        shopId: shop.id,
+        payload: { monthKey, usedCount: nextUsed, allowance: planInfo.allowance, threshold: alert100 && !row.alert_100_sent ? 100 : 80 },
+        createdAt: t
+      })
+    }
+    return { allowed: true, deduplicated: false, auditId, usedCount: nextUsed, remaining: Math.max(0, planInfo.allowance - nextUsed) }
+  })
+}
+
+function reconcileWhatsappOutboundStatus(db, auditId, nextStatus, errorReason = '', nowFn = Date.now) {
+  const t = nowFn()
+  return withTx(db, () => {
+    const row = db.prepare('SELECT * FROM whatsapp_outbound_audit WHERE id=?').get(auditId)
+    if (!row) return null
+    if (['Rejected', 'FailedBeforeAccept'].includes(nextStatus) && row.status !== 'Rejected') {
+      db.prepare("UPDATE whatsapp_outbound_audit SET status=?, error_reason=? WHERE id=?").run(nextStatus, String(errorReason || 'Provider rejected'), auditId)
+      if (row.month_key) {
+        db.prepare('UPDATE whatsapp_monthly_quota SET sent_count=MAX(0, sent_count-1), failed_count=failed_count+1, updated_at=? WHERE shop_id=? AND month_key=?').run(t, row.shop_id, row.month_key)
+      }
+      return { released: true, status: nextStatus }
+    }
+    db.prepare('UPDATE whatsapp_outbound_audit SET status=?, error_reason=? WHERE id=?').run(nextStatus, String(errorReason || ''), auditId)
+    return { released: false, status: nextStatus }
+  })
+}
+
+function parseWhatsappSettings(rawText) {
+  const txt = String(rawText || '').trim().toLowerCase()
+  if (!txt) return { ok: false, reason: 'Empty message' }
+
+  const wantsColor = /\b(colou?r|rangin|रंगीन|કલર)\b/i.test(txt) || /(रंगीन|કલર)/.test(txt)
+  const wantsBw = /\b(b&w|bw|black|mono|kala|काला|બ્લેક)\b/i.test(txt) || /(काला|બ્લેક)/.test(txt)
+  if (wantsColor && wantsBw) return { ok: false, reason: 'Ambiguous color mode: specify either B&W or Color.' }
+
+  const wantsDuplex = /\b(duplex|double|2[- ]?side|both)\b/i.test(txt) || /(दोनों तरफ|ડબલ)/.test(txt)
+  const wantsSingle = /\b(single|simplex|1[- ]?side|one[- ]?side)\b/i.test(txt) || /(एक तरफ|સિંગલ)/.test(txt)
+  if (wantsDuplex && wantsSingle) return { ok: false, reason: 'Ambiguous siding: specify either single-sided or duplex.' }
+
+  let copies = 1
+  const copyMatch = txt.match(/(?:copies?|copy|x|\*|प्रति|કોપી)\s*[:=]?\s*(\d{1,3})|(\d{1,3})\s*(?:copies?|copy|प्रति|કોપી)/i)
+  if (copyMatch) {
+    copies = Number(copyMatch[1] || copyMatch[2])
+    if (!Number.isInteger(copies) || copies < 1 || copies > 500) {
+      return { ok: false, reason: 'Invalid copies count (choose 1 to 500).' }
+    }
+  }
+
+  const size = /\ba3\b/i.test(txt) ? 'A3' : /\bletter\b/i.test(txt) ? 'Letter' : /\blegal\b/i.test(txt) ? 'Legal' : 'A4'
+  const quality = /\b(high|hd|best)\b/i.test(txt) ? 'High' : 'Standard'
+
+  if (!wantsColor && !wantsBw) {
+    return { ok: false, reason: 'Specify Color or B&W (e.g., "B&W, 2 copies, duplex, standard").' }
+  }
+
+  return {
+    ok: true,
+    mode: wantsColor ? 'Color' : 'B&W',
+    colour: wantsColor,
+    copies,
+    duplex: wantsDuplex,
+    size,
+    quality
+  }
+}
+
 function getShopWhatsappStatus(db, state, shop) {
   const row = db.prepare('SELECT * FROM whatsapp_connections WHERE shop_id=?').get(shop.id)
   const inbound = db.prepare('SELECT id,provider_message_id,msg_type,status,upload_group_id,created_at FROM whatsapp_inbound_events WHERE shop_id=? ORDER BY created_at DESC LIMIT 20').all(shop.id)
-  const outbound = db.prepare('SELECT id,recipient_masked,msg_type,status,error_reason,cost_note,created_at FROM whatsapp_outbound_audit WHERE shop_id=? ORDER BY created_at DESC LIMIT 20').all(shop.id)
+  const outbound = db.prepare('SELECT id,recipient_masked,msg_type,status,error_reason,cost_note,category,created_at FROM whatsapp_outbound_audit WHERE shop_id=? ORDER BY created_at DESC LIMIT 20').all(shop.id)
   const connected = row?.status === 'Connected'
   const cleanNum = String(row?.business_number || '').replace(/[^\d]/g, '')
+  const usage = getWhatsappUsage(db, state, shop)
   return {
     shopId: shop.id,
+    eligible: usage.eligible,
+    planId: usage.planId,
     connected,
     status: row?.status || 'Disconnected',
     wabaId: row?.waba_id || '',
@@ -31,9 +206,10 @@ function getShopWhatsappStatus(db, state, shop) {
     waUrl: connected && cleanNum ? `https://wa.me/${cleanNum}` : null,
     lastVerifiedAt: row?.last_verified_at || null,
     errorReason: row?.error_reason || '',
+    usage,
     inboundEvents: inbound,
     outboundAudit: outbound,
-    billingNote: 'Official Meta WhatsApp Business Cloud API only. Conversation fees per provider tariff; no assumed free quota.'
+    billingNote: 'Official Meta WhatsApp Business Cloud API only. Monthly allowance resets monthly; free & billable accepted messages counted toward quota.'
   }
 }
 
@@ -193,6 +369,8 @@ async function exportShopQrPoster(db, state, shop, baseHost, nowFn = Date.now) {
 
 function connectShopWhatsapp(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
   const t = nowFn()
+  const planInfo = getWhatsappPlanAllowance(db, state, shop, nowFn)
+  check(planInfo.eligible, 'Direct WhatsApp ordering requires Yellow or Key plan.', 403)
   const wabaId = String(payload?.wabaId || '').trim()
   const phoneNumberId = String(payload?.phoneNumberId || '').trim()
   const businessNumber = String(payload?.businessNumber || '').trim()
@@ -267,10 +445,14 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
   check(conn, 'No active connected shop for receiving WhatsApp number.', 404)
   const shop = (state.shops || []).find(s => s.id === conn.shop_id)
   check(shop, 'Shop not found.', 404)
+  const planInfo = getWhatsappPlanAllowance(db, state, shop, () => t)
+  check(planInfo.eligible, 'WhatsApp ordering is disabled on this shop plan (requires Yellow or Key).', 403)
 
+  const customerPhone = String(ev.from || 'customer').replace(/[^\d+]/g, '').slice(-15) || 'customer'
   const maskedFrom = ev.from ? '••••••' + String(ev.from).slice(-4) : 'customer'
-  const msgType = ev.mediaBase64 ? 'media' : 'greeting'
+  const msgType = ev.mediaBase64 ? 'media' : 'text'
   const inId = 'wain_' + crypto.randomBytes(8).toString('hex')
+  const convId = 'wac_' + hash(shop.id + ':' + customerPhone).slice(0, 16)
 
   if (!openFn(shop)) {
     db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
@@ -280,17 +462,103 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
     return { deduplicated: false, accepted: false, shopId: shop.id, reason: 'Shop is offline or unavailable for new paid orders.' }
   }
 
+  const contactHash = hash(shop.id + ':' + customerPhone)
+  let conv = db.prepare('SELECT * FROM whatsapp_conversations WHERE id=? AND expires_at>?').get(convId, t)
+
   if (!ev.mediaBase64) {
+    if (conv && conv.state === 'AwaitingSettings' && ev.text) {
+      const parsed = parseWhatsappSettings(ev.text)
+      if (!parsed.ok) {
+        const resQ = reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId: 'clarify:' + msgId, recipientMasked: maskedFrom, msgType: 'clarify_settings' }, () => t)
+        if (!resQ.allowed) return { deduplicated: false, accepted: false, shopId: shop.id, code: 'QUOTA_EXHAUSTED', reason: 'Monthly WhatsApp quota exhausted; use web checkout.' }
+        db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
+          .run(inId, msgId, shop.id, null, 'text', 'SettingsAmbiguous', t)
+        return {
+          deduplicated: false,
+          shopId: shop.id,
+          conversationId: convId,
+          conversationState: 'AwaitingSettings',
+          replyType: 'clarify_settings',
+          replyText: `${parsed.reason} Example: "B&W, 2 copies, duplex, A4, standard"`
+        }
+      }
+
+      if (parsed.duplex && !shop.duplex) {
+        const resQ = reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId: 'clarify_duplex:' + msgId, recipientMasked: maskedFrom, msgType: 'clarify_settings' }, () => t)
+        if (!resQ.allowed) return { deduplicated: false, accepted: false, shopId: shop.id, code: 'QUOTA_EXHAUSTED', reason: 'Monthly WhatsApp quota exhausted; use web checkout.' }
+        db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
+          .run(inId, msgId, shop.id, null, 'text', 'DuplexUnavailable', t)
+        return {
+          deduplicated: false,
+          shopId: shop.id,
+          conversationId: convId,
+          conversationState: 'AwaitingSettings',
+          replyType: 'clarify_settings',
+          replyText: 'Double-sided printing is unavailable at this shop. Reply with Single-sided (e.g., "B&W, 2 copies, single").'
+        }
+      }
+
+      const files = JSON.parse(conv.pending_media_json || '[]')
+      const resolvedGroups = files.map(f => ({
+        name: f.name || 'WhatsApp-Document.pdf',
+        pages: (f.pages || 1) * parsed.copies,
+        colour: parsed.colour ? (f.pages || 1) * parsed.copies : 0,
+        copies: parsed.copies,
+        duplex: parsed.duplex
+      }))
+      const breakdown = commerce.price(shop, resolvedGroups, state.orders || [], customerPhone, '', t, { includeMerchantFee: true })
+      const quoteId = 'oqt_' + crypto.randomBytes(10).toString('hex')
+      db.prepare(`
+        INSERT INTO order_quotes(id,sid,shop_id,rate_version,payload_json,subtotal_paise,fee_paise,discount_paise,amount_paise,merchant_fee_paise,fee_policy_version,policy_version,status,expires_at,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run(quoteId, 'wa_' + customerPhone, shop.id, shop.rateVersion || 1, JSON.stringify({ groups: resolvedGroups, settings: parsed }), breakdown.subtotal, breakdown.fee, breakdown.discount, breakdown.amount, breakdown.merchantFeePaise, breakdown.feePolicyVersion, '2026-12-14', 'Open', conv.expires_at, t)
+
+      const resQ = reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId: 'quote:' + msgId, recipientMasked: maskedFrom, msgType: 'quote_ready' }, () => t)
+      if (!resQ.allowed) return { deduplicated: false, accepted: false, shopId: shop.id, code: 'QUOTA_EXHAUSTED', reason: 'Monthly WhatsApp quota exhausted; use web checkout.' }
+
+      db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
+        .run(inId, msgId, shop.id, files[0]?.id || null, 'text', 'QuoteReady', t)
+      db.prepare('UPDATE whatsapp_conversations SET state=?, parsed_settings_json=?, quote_id=?, version=version+1, updated_at=? WHERE id=?')
+        .run('AwaitingPayment', JSON.stringify(parsed), quoteId, t, convId)
+
+      return {
+        deduplicated: false,
+        shopId: shop.id,
+        conversationId: convId,
+        conversationState: 'AwaitingPayment',
+        parsedSettings: parsed,
+        quoteId,
+        amountPaise: breakdown.amount,
+        checkoutUrl: `${baseHost}/s/${shop.id}?quote=${quoteId}`,
+        replyType: 'quote_payment_link',
+        outboundCount: (conv.version || 1) + 1,
+        replyText: `${parsed.mode}, ${parsed.copies}x, ${parsed.duplex ? 'Duplex' : 'Single'}, ${parsed.size} — Total ₹${(breakdown.amount / 100).toFixed(2)}. Pay online: ${baseHost}/s/${shop.id}?quote=${quoteId}`
+      }
+    }
+
+    const resQ = reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId: 'prompt:' + msgId, recipientMasked: maskedFrom, msgType: 'document_prompt' }, () => t)
+    if (!resQ.allowed) return { deduplicated: false, accepted: false, shopId: shop.id, code: 'QUOTA_EXHAUSTED', reason: 'Monthly WhatsApp quota exhausted; use web checkout.' }
+
     db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
       .run(inId, msgId, shop.id, null, 'greeting', 'PromptedDocument', t)
-    db.prepare('INSERT INTO whatsapp_outbound_audit(id,shop_id,recipient_masked,msg_type,status,error_reason,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'document_prompt', 'NotSent', '', t)
+    db.prepare(`
+      INSERT INTO whatsapp_conversations(id,shop_id,contact_hash,contact_masked,state,pending_media_json,parsed_settings_json,version,expires_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(shop_id,contact_hash) DO UPDATE SET state='AwaitingMedia', expires_at=excluded.expires_at, updated_at=excluded.updated_at
+    `).run(convId, shop.id, contactHash, maskedFrom, 'AwaitingMedia', '[]', '{}', 1, t + 30 * 60000, t)
     return {
       deduplicated: false,
       shopId: shop.id,
+      conversationId: convId,
+      conversationState: 'AwaitingMedia',
       replyType: 'prompt_document',
-      replyText: `Welcome to ${shop.name}. Send your PDF, JPG, or PNG file (max 100 MB) to get your checkout link. Online payment only.`
+      replyText: `Welcome to ${shop.name}. Send your PDF, JPG, or PNG file (max 100 MB) to start printing. Online payment only.`
     }
+  }
+
+  const resQ = reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId: 'media_ack:' + msgId, recipientMasked: maskedFrom, msgType: 'ask_settings' }, () => t)
+  if (!resQ.allowed) {
+    return { deduplicated: false, accepted: false, shopId: shop.id, code: 'QUOTA_EXHAUSTED', reason: 'Monthly WhatsApp quota exhausted; web checkout remains open.' }
   }
 
   const mime = String(ev.mime || 'application/pdf').toLowerCase()
@@ -299,24 +567,32 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
   check(buf.length > 0 && buf.length <= 100000000, 'File must be between 1 byte and 100 MB.')
 
   const pages = await parseFileFn(buf)
-  const replay=db.prepare('SELECT shop_id FROM whatsapp_inbound_events WHERE provider_message_id=?').get(msgId)
-  if(replay)return {deduplicated:true,providerMessageId:msgId,shopId:replay.shop_id}
-  check(openFn(shop),'Shop unavailable.',409)
+  const replay = db.prepare('SELECT shop_id FROM whatsapp_inbound_events WHERE provider_message_id=?').get(msgId)
+  if (replay) return { deduplicated: true, providerMessageId: msgId, shopId: replay.shop_id }
+  check(openFn(shop), 'Shop unavailable.', 409)
   const fakeSid = 'wa_intake_' + crypto.randomBytes(8).toString('hex')
   const assetId = storeAssetFn(buf, shop.id, fakeSid, pages)
   const rawToken = 'wchk_' + crypto.randomBytes(24).toString('hex')
   const expiresAt = t + 30 * 60000
+  const fileMeta = [{ id: assetId, name: String(ev.filename || 'WhatsApp-Document.pdf').slice(0, 80), pages, size: buf.length }]
 
   db.prepare('INSERT INTO whatsapp_inbound_events(id,provider_message_id,shop_id,upload_group_id,msg_type,status,created_at) VALUES(?,?,?,?,?,?,?)')
     .run(inId, msgId, shop.id, assetId, 'media', 'CheckoutIssued', t)
   db.prepare('INSERT INTO whatsapp_checkout_tokens(token_hash,shop_id,upload_id,asset_ids_json,expires_at,used_at,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run(hash(rawToken), shop.id, assetId, JSON.stringify([{ id: assetId, name: String(ev.filename || 'WhatsApp-Document.pdf').slice(0, 80), pages, size: buf.length }]), expiresAt, null, t)
-  db.prepare('INSERT INTO whatsapp_outbound_audit(id,shop_id,recipient_masked,msg_type,status,error_reason,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run('waout_' + crypto.randomBytes(8).toString('hex'), shop.id, maskedFrom, 'checkout_link', 'NotSent', '', t)
+    .run(hash(rawToken), shop.id, assetId, JSON.stringify(fileMeta), expiresAt, null, t)
+  db.prepare(`
+    INSERT INTO whatsapp_conversations(id,shop_id,contact_hash,contact_masked,state,pending_media_json,parsed_settings_json,version,expires_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(shop_id,contact_hash) DO UPDATE SET state='AwaitingSettings', pending_media_json=excluded.pending_media_json, version=whatsapp_conversations.version+1, expires_at=excluded.expires_at, updated_at=excluded.updated_at
+  `).run(convId, shop.id, contactHash, maskedFrom, 'AwaitingSettings', JSON.stringify(fileMeta), '{}', 1, expiresAt, t)
 
   return {
     deduplicated: false,
     shopId: shop.id,
+    conversationId: convId,
+    conversationState: 'AwaitingSettings',
+    replyType: 'ask_settings',
+    replyText: `Received ${pages} page(s). Reply in one message with: B&W/Color, Copies, Single/Duplex, A4, Standard/High (e.g., "B&W, 2 copies, duplex, standard").`,
     assetId,
     pages,
     checkoutToken: rawToken,
@@ -361,6 +637,10 @@ module.exports = {
   exportShopQrPoster,
   getShopWhatsappStatus,
   getPublicShopWhatsapp,
+  getWhatsappUsage,
+  reserveWhatsappOutboundQuota,
+  reconcileWhatsappOutboundStatus,
+  parseWhatsappSettings,
   connectShopWhatsapp,
   disconnectShopWhatsapp,
   processWhatsappWebhook,

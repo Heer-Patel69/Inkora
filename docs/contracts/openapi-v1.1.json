@@ -1,0 +1,44 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InkOra Canonical Backend Contract",
+    "version": "1.1.0",
+    "x-inkora-contract": "inkora-v1.1"
+  },
+  "servers": [
+    { "url": "http://localhost:4178", "description": "Local pilot server" }
+  ],
+  "paths": {
+    "/v1/catalog": { "get": { "summary": "Published plan & add-on catalog" } },
+    "/v1/plans": { "get": { "summary": "Published CMYK 4-plan catalog & billing rules" } },
+    "/v1/subscriptions/trial": { "post": { "summary": "Start plan-selected 30-day free trial with AutoPay consent" } },
+    "/v1/subscriptions/trial/cancel": { "post": { "summary": "Cancel trial mandate before first renewal charge" } },
+    "/v1/billing/quotes": { "post": { "summary": "Create versioned subscription quote" } },
+    "/v1/billing/checkout": { "post": { "summary": "Checkout subscription quote" } },
+    "/v1/subscriptions/changes": { "post": { "summary": "Owner add-on or downgrade request" } },
+    "/v1/owner/kyc": {
+      "get": { "summary": "Get merchant KYC and Route readiness status" },
+      "post": { "summary": "Submit or update merchant KYC & payout bank details" }
+    },
+    "/v1/owner/payments": { "get": { "summary": "Owner online payment ledger, 4% merchant fee & net payable summary" } },
+    "/v1/partner/apply": { "post": { "summary": "Partner application" } },
+    "/v1/partner/dashboard": { "get": { "summary": "Partner dashboard & referred shop summary" } },
+    "/v1/partner/wallet": { "get": { "summary": "Partner append-only ledger buckets" } },
+    "/v1/partner/withdrawals": { "post": { "summary": "Atomic partner withdrawal reservation" } },
+    "/v1/shops/{id}/whatsapp/quota": { "get": { "summary": "Monthly WhatsApp allowance & alert counters" } },
+    "/v1/agents/pair": { "post": { "summary": "Pair Windows Agent with 5-minute code" } },
+    "/v1/agents/shop-summary": {
+      "get": { "summary": "Fetch agent shop summary (diagnostic & queue view)" },
+      "post": { "summary": "Sync PC printers and fetch shop summary" }
+    },
+    "/v1/agents/heartbeat": { "post": { "summary": "Agent heartbeat" } },
+    "/v1/agents/jobs/claim": { "post": { "summary": "Claim next print job" } },
+    "/v1/agents/jobs/{id}/events": { "post": { "summary": "Report spooling/printing/done/fail events" } },
+    "/v1/agents/offline-events/batch": { "post": { "summary": "Upload deduplicated offline printer events" } },
+    "/v1/events": { "get": { "summary": "Poll monotonic sequenced domain events (?since=seq)" } },
+    "/v1/webhooks/razorpay": { "post": { "summary": "Razorpay signed webhook handler" } },
+    "/v1/webhooks/kyc": { "post": { "summary": "Razorpay Route KYC signed webhook handler" } },
+    "/v1/webhooks/payouts": { "post": { "summary": "RazorpayX signed payout webhook handler" } },
+    "/v1/webhooks/whatsapp": { "post": { "summary": "Official Meta WhatsApp Cloud signed webhook handler" } }
+  }
+}

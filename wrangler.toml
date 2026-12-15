@@ -1,0 +1,16 @@
+name = "inkora-edge-proxy"
+main = "ops/cloudflare-worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+CONTRACT_VERSION = "inkora-v1.1"
+R2_BUCKET_NAME = "inkora-print-assets-prod"
+ORIGIN_PUBLIC_URL = "https://inkora.example"
+
+# Secrets (set via wrangler secret put, NEVER commit):
+# - INKORA_ADMIN
+# - RAZORPAY_KEY_ID
+# - RAZORPAY_KEY_SECRET
+# - RAZORPAY_WEBHOOK_SECRET
+# - WHATSAPP_APP_SECRET
+# - CF_ACCESS_TEAM_DOMAIN (recommended zero-trust gate for /admin and /v1/admin/*)

@@ -11,17 +11,48 @@ using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using System.Net.Http;
 using System.Net.Http.Headers;
-class Job {
- public string ticket,id,shop,secret;
+ class Job {
+ public string ticket,id,shop,secret,error,code;
  public bool duplex,landscape,physical;
  public int printer,copies;
  public bool[] colour;
  public string[] printers;
 }
+class AgentApiException:Exception {
+ public int StatusCode;
+ public string Code;
+ public AgentApiException(int status,string code,string msg):base(msg){StatusCode=status;Code=code??"";}
+}
 partial class InkAgent:ApplicationContext {
  static readonly string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent");
  static string vault=Path.Combine(root,"pair.dat");
- static string host="http://127.0.0.1:4178/";
+ static string host=LoadEndpoint();
+ static string LoadEndpoint(){
+  try{
+   var env=Environment.GetEnvironmentVariable("INKORA_ENDPOINT");
+   var candidates=new[]{
+    env,
+    File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"InkOraPilot","endpoint.txt"))?File.ReadAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"InkOraPilot","endpoint.txt")):null,
+    File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent","endpoint.txt"))?File.ReadAllText(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent","endpoint.txt")):null
+   };
+   foreach(var c in candidates){
+    if(string.IsNullOrWhiteSpace(c))continue;
+    Uri u;
+    if(Uri.TryCreate(c.Trim(),UriKind.Absolute,out u)&&(u.Scheme=="https"||(u.Scheme=="http"&&(u.Host=="127.0.0.1"||u.Host=="localhost")))){
+     return u.ToString().TrimEnd('/')+"/";
+    }
+   }
+  }catch{}
+  return "http://127.0.0.1:4178/";
+ }
+ static void SaveEndpoint(string raw){
+  Uri u;
+  if(!Uri.TryCreate((raw??"").Trim(),UriKind.Absolute,out u)||!(u.Scheme=="https"||(u.Scheme=="http"&&(u.Host=="127.0.0.1"||u.Host=="localhost"))))throw new ArgumentException("Endpoint must use HTTPS (or http://localhost / http://127.0.0.1 for local preview).");
+  var normalized=u.ToString().TrimEnd('/')+"/";
+  try{Directory.CreateDirectory(machineRoot);File.WriteAllText(Path.Combine(machineRoot,"endpoint.txt"),normalized);}catch{}
+  try{Directory.CreateDirectory(root);File.WriteAllText(Path.Combine(root,"endpoint.txt"),normalized);}catch{}
+  host=normalized;
+ }
  static HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(85),MaxResponseContentBufferSize=160000000};
  static string key="";
  static bool simulation=true;
@@ -69,8 +100,12 @@ partial class InkAgent:ApplicationContext {
  if(key!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
  req.Content=new StringContent(new JavaScriptSerializer().Serialize(body),Encoding.UTF8,"application/json");
  using(var res=await http.SendAsync(req).ConfigureAwait(false)){
- res.EnsureSuccessStatusCode();
  var payload=await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+ if(!res.IsSuccessStatusCode){
+  string code="",msg="HTTP "+(int)res.StatusCode;
+  try{var errObj=new JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(payload));if(errObj!=null){code=errObj.code??"";if(!string.IsNullOrEmpty(errObj.error))msg=errObj.error;}}catch{}
+  throw new AgentApiException((int)res.StatusCode,code,msg);
+ }
  if(op=="document"){
  if(payload.Length<5||Encoding.ASCII.GetString(payload,0,5)!="%PDF-"||res.Content.Headers.ContentType.MediaType!="application/pdf")throw new InvalidDataException();
  using(var sha=SHA256.Create()){
@@ -143,6 +178,7 @@ partial class InkAgent:ApplicationContext {
  if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
+ if(key!=""){try{await Request("v1/agents/heartbeat",new{paused,physical=!simulation,version="0.4.1",kind=asService?"Service":"Tray"});}catch(AgentApiException aex){if(aex.StatusCode==401||aex.Code=="TOKEN_REVOKED"){key="";Status("Device unpaired or revoked");}}catch{}}
  var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.1",kind=asService?"Service":"Tray"});
  connected=j;
  wait=4500+new Random().Next(1001);
@@ -152,7 +188,8 @@ partial class InkAgent:ApplicationContext {
  try{await Work(j);}finally{busy=false;if(pairButton!=null)pairButton.Enabled=true;}
  wait=150;
  }else Status(paused?"Paused":j.physical==simulation?"Mode mismatch - check setup":j.shop+" | "+(simulation?"Demo":"Print")+" | "+total+" done");
- }catch{Status("Check server, pairing or job review");wait=Math.Min(30000,wait*2);}
+ }catch(AgentApiException aex){Status(aex.Code=="TOKEN_REVOKED"?"Device unpaired — re-pair":"Error: "+aex.Message);wait=Math.Min(30000,wait*2);}
+ catch{Status("Server unreachable ("+host+")");wait=Math.Min(30000,wait*2);}
  await Task.Delay(wait);
  }
  }
@@ -182,14 +219,14 @@ partial class InkAgent:ApplicationContext {
  }
  var menu=new ContextMenuStrip();
  info=new ToolStripMenuItem("Starting InkOra"){Enabled=false};menu.Items.Add(info);
- menu.Items.Add("Open dashboard",null,(s,e)=>System.Diagnostics.Process.Start("http://localhost:4178/merchant"));
+ menu.Items.Add("Open dashboard",null,(s,e)=>System.Diagnostics.Process.Start(host+"merchant"));
  pairButton=new ToolStripMenuItem("Pair shop",null,Pair);menu.Items.Add(pairButton);
  var pause=new ToolStripMenuItem("Pause");pause.Click+=(s,e)=>{paused=!paused;pause.Text=paused?"Resume":"Pause";};menu.Items.Add(pause);
  menu.Items.Add("Installed printers",null,(s,e)=>MessageBox.Show(String.Join(Environment.NewLine,PrinterSettings.InstalledPrinters.Cast<string>()),"Windows printers"));
  menu.Items.Add("Map printers",null,(s,e)=>MapPrinters());
  menu.Items.Add("Exit",null,(s,e)=>{if(busy){MessageBox.Show("Wait until the current group finishes.");return;}stopping=true;icon.Visible=false;icon.Dispose();ExitThread();});
  icon=new NotifyIcon{Icon=SystemIcons.Application,Visible=true,Text="InkOra Agent",ContextMenuStrip=menu};
- icon.DoubleClick+=(s,e)=>System.Diagnostics.Process.Start("http://localhost:4178/merchant");
+ icon.DoubleClick+=(s,e)=>System.Diagnostics.Process.Start(host+"merchant");
  var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=async(s,e)=>{t.Stop();await Loop();};t.Start();
  }
  [STAThread] static int Main(string[] args){

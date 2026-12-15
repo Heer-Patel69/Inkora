@@ -67,12 +67,11 @@ test('reservation expires without a charge and removes assets',async()=>{
 })
 test('merchant onboarding, first connect and renewal',async()=>{
  await login(other,'new@example.test',{name:'New',address:'Ahmedabad',pin:'380009'})
- assert.equal((await other()).shop.until,clock+30*86400000)
+ assert.equal((await other()).shop.until,0)
  await other('connect');await other('connect',{},400)
- const until=(await other()).shop.until
  await other('renew',{plan:'Basic',extra:0},400)
  await other('renew',{plan:'Plus',extra:1})
- assert.equal((await other()).shop.until,until+30*86400000)
+ assert.equal((await other()).shop.until,clock+30*86400000)
 })
 test('walk-in idle window and late start',async()=>{
  await m('walk',{index:0,pages:2})
@@ -149,6 +148,6 @@ test('reviews require pickup and partner contacts stay private',async()=>{
  await newShop('renew',{plan:'Plus',extra:0})
  await newShop('renew',{plan:'Plus',extra:1})
  const entries=(await admin()).partners[0].ledger
- assert.deepEqual(entries.map(e=>e.amount),[20000,5480])
+ assert.deepEqual(entries.map(e=>e.amount),[20000,6480])
  assert.equal((await anon()).shops.at(-1).referrer,undefined)
 })

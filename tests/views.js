@@ -18,8 +18,8 @@ test('render public views and each dashboard tab against local API',async()=>{
  assert.ok(get('main').innerHTML.length>60,url)
  }
  assert.ok(get('#results').innerHTML.includes('Campus Prints'))
- assert.equal(run("extras=5; cost().includes('548')"),true)
- assert.equal(run("extras=6; cost().includes('697')"),true)
+ assert.equal(run("extras=5; cost().includes('648')"),true)
+ assert.equal(run("extras=6; cost().includes('797')"),true)
  assert.equal(run("extras=1; cost().includes('99')"),true)
  assert.equal(run("lang='hi';tr('Find shops') !=='Find shops'"),true)
  assert.equal(run("lang='gu';tr('Subscription') !=='Subscription'"),true)

@@ -43,7 +43,7 @@ function modify(s,path,b){
  }else return false
  return true
 }
-function price(s,groups,orders,phone,input,time){
+function price(s,groups,orders,phone,input,time,options={}){
  const count=groups.reduce((n,g)=>n+g.pages/g.copies,0)
  const tier=s.tiers?.find(t=>t.from<=count)
  for(const g of groups){
@@ -65,7 +65,11 @@ function price(s,groups,orders,phone,input,time){
  }
  const amount=subtotal+fee-discount
  valid(amount>=1&&Number.isSafeInteger(amount),'Discount must leave a positive payable amount.')
- return {subtotal,fee,coupon,discount,amount}
+ const isOffline=options?.channel==='offline'||options?.channel==='walkin'
+ const merchantFeeBps=isOffline?0:400
+ const merchantFeePaise=isOffline?0:Math.round(subtotal*merchantFeeBps/10000)
+ const merchantPayablePaise=Math.max(0,amount-merchantFeePaise)
+ return {subtotal,fee,coupon,discount,amount,...(options?.includeMerchantFee?{merchantFeeBps,merchantFeePaise,merchantPayablePaise,feePolicyVersion:'v1.1-pending',merchantFeePendingApproval:true}:{})}
 }
 module.exports={isOpen,shopOptions,modify,price}
 
