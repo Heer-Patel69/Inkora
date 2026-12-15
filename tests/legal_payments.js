@@ -94,7 +94,7 @@ test('Payment, partial refund, timeout refund, reconciliation & webhook controls
   const pRes = await (await fetch(host + '/agent/pair', { method: 'POST', headers: { 'x-inkora': 'agent', 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pairC.code }) })).json()
   await fetch(host + '/agent/poll', { method: 'POST', headers: { 'x-inkora': 'agent', 'Authorization': 'Bearer ' + pRes.secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: false }) })
 
-  // 15-minute no-start timeout records eligible_auto refund with 0 fee deduction
+  // Elapsed queue time alone must never trigger a refund
   const pdf4 = await PDFDocument.create()
   for (let i = 0; i < 4; i++) pdf4.addPage()
   const pdfBytes = await pdf4.save()
@@ -108,10 +108,7 @@ test('Payment, partial refund, timeout refund, reconciliation & webhook controls
   const empRefundsAfterTimeout = await emp.v1('/v1/shops/campus/refunds')
   assert.equal(empRefundsAfterTimeout.readOnly, true)
   const autoRow = empRefundsAfterTimeout.refunds.find(r => r.order_id === ordTimeout.id)
-  assert.ok(autoRow)
-  assert.equal(autoRow.kind, 'eligible_auto')
-  assert.equal(autoRow.amount_paise, 3200)
-  assert.equal(autoRow.fee_deduction_paise, 0)
+  assert.equal(autoRow,undefined)
 
   // Refresh agent lease so campus stays online for next order
   await fetch(host + '/agent/poll', { method: 'POST', headers: { 'x-inkora': 'agent', 'Authorization': 'Bearer ' + pRes.secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: false }) })
@@ -164,7 +161,9 @@ test('Payment, partial refund, timeout refund, reconciliation & webhook controls
   const fin = await admin.v1('/v1/admin/finance')
   assert.equal(fin.separation.voluntaryFeeDeductionEnabled, false)
   assert.equal(fin.separation.sixPercentPenaltyApproved, false)
-  assert.ok(fin.orderRefunds.length >= 3)
+  assert.ok(fin.orderRefunds.some(r=>r.id===r1.refundId))
+  assert.ok(fin.orderRefunds.some(r=>r.id===r2.refundId))
+  assert.ok(!fin.orderRefunds.some(r=>r.order_id===ordTimeout.id))
 
   const recOk = await admin.v1('/v1/admin/finance/reconcile', 'POST', { reason: 'Nightly clean batch' })
   assert.equal(recOk.discrepancyPaise, 0)

@@ -1,7 +1,7 @@
 // Export only a newly seeded demo database, never the operator's local data.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'inkora-preview-'))
-Object.assign(process.env,{INKORA_DATA:temp,PORT:'4876',NODE_TEST_CONTEXT:'preview'})
+Object.assign(process.env,{INKORA_DATA:temp,PORT:'4876',NODE_TEST_CONTEXT:'preview',INKORA_V2:'1'})
 const {server,db}=require('./server')
 server.once('listening',async()=>{
  try{
@@ -14,10 +14,8 @@ server.once('listening',async()=>{
  return r.json()
  }
  const demo=await api('state')
- const login='campus@demo.local'
- await api('verify',{login,code:(await api('otp',{login})).code})
- const owner=await api('state')
- for(const k of ['shop','agent','shopRole','entitlements'])demo[k]=owner[k]
+ demo.shop=JSON.parse(db.prepare('SELECT body FROM state').get().body).shops.find(s=>s.id==='campus')
+ demo.shopRole='owner';demo.agent={paired:false,devices:[],jobs:[],online:false};demo.entitlements={entitlements:{}}
  if(!demo.shop||demo.admin||demo.orders.length||demo.queue.length)throw Error('Unexpected fixture')
  fs.mkdirSync('preview',{recursive:true})
  for(const file of ['jsqr.js','jsqr-license.txt','logo.svg','press.svg','printer.webp','style.css','app.js'])fs.copyFileSync('public/'+file,'preview/'+file)

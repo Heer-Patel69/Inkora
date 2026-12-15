@@ -78,7 +78,7 @@ function helpPage(){
  ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
  ['How do I collect my prints?','After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.'],
  ['What if the shop is closed?','Choose an online shop or check its opening hours. Your files never move between shops automatically.'],
- ['Pickup, cancellation & privacy','Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.'],
+ ['Pickup, cancellation & privacy','Cancel before printing begins. Queue times are estimates. Contact support if an order is delayed. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.'],
  ['How long are files kept?','Files are deleted after successful printing. Only order records remain.'],
  ['When does my trial begin?','Your 30 days start at registration.']]
  return `<section class="supportHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>How can we help?</h1><input type="search" id="helpSearch" aria-label="Search help" placeholder="Search help"></div>

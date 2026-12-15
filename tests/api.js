@@ -84,7 +84,7 @@ test('walk-in idle window and late start',async()=>{
  clock+=10000;await c()
  const a=await c('upload',file)
  const r=await c('reserve',{shop:'campus',request:'d',groups:[{copies:1,files:[a]}]})
- await c('pay',{id:r.id});clock+=901000;assert.equal((await c()).orders[0].status,'Refunded')
+ await c('pay',{id:r.id});clock+=901000;assert.notEqual((await c()).orders[0].status,'Refunded')
 })
 
 test('volume, duplex, service fee and coupon totals come from the server',async()=>{

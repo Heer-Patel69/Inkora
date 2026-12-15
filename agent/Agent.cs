@@ -143,7 +143,7 @@ partial class InkAgent:ApplicationContext {
  if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
- var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.1",kind=asService?"Service":"Tray"});
+ var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.2",kind=asService?"Service":"Tray"});
  connected=j;
  wait=4500+new Random().Next(1001);
  if(j.ticket!=null){

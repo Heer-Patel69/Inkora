@@ -96,8 +96,8 @@ function payoutPanel(s,list){
  const flags=s.readiness||{},isOwner=data.shopRole!=='employee',wList=data.withdrawals||[]
  const items=[['business','Business details ready'],['identity','Identity proof ready'],['bank','Bank account proof ready']]
  return box('Merchant KYC',row('Razorpay Route',status(data.integrations?.kyc?'Ready':'Off',!!data.integrations?.kyc))+'<p>Prepare these items for onboarding. Tick only what you have ready. No identity or bank information is collected here.</p>'+(isOwner?form('readiness',items.map(([k,t])=>'<label class="check"><input type="checkbox" name="'+k+'" '+(flags[k]?'checked':'')+'>'+t+'</label>').join('')+'<small>Local checklist only. Verification has not started.</small>','Save checklist'):'<p>Only the shop owner can edit KYC readiness.</p>'))+
- box('Payouts & withdrawals',row('Bank transfers',status(data.integrations?.payouts?'Enabled':'Off',!!data.integrations?.payouts))+row('Settled',money(0))+row('Pending payout',money(0))+'<p>No unlicensed wallet. Withdrawals require provider settlement approval; failed or unapproved requests never show as paid.</p>'+
- (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="1" step="1" required')+field('Note / reason','reason','Counter settlement','required'),'Request withdrawal'):'')+
+ box('Payouts & withdrawals',row('Bank transfers',status(data.integrations?.payouts?'Enabled':'Off',!!data.integrations?.payouts))+row('Available after end of day',money(data.settled||0))+row('Pending payout',money(0))+'<p>No unlicensed wallet. Withdrawals require provider settlement approval; failed or unapproved requests never show as paid.</p>'+
+ (isOwner?form('reqWithdraw',field('Withdrawal amount (₹)','rupees','100','type="number" min="0.01" step="0.01" required')+field('Note / reason','reason','Counter settlement','required'),'Request withdrawal'):'')+
  wList.map(w=>row(date(w.created_at)+' · '+money(w.amount_paise),status(w.status,false))).join('')+
  btn('tab:4','View payments'))
 }

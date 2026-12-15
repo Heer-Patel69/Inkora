@@ -60,12 +60,11 @@ function applyPartnerApplication(db, state, payload, nowFn = Date.now) {
 
   let existing = (state.partners || []).find(p => p.email.toLowerCase() === email)
   if (existing && existing.status !== 'Declined') {
-    if (passcode) db.prepare('UPDATE partners SET access_hash=?, updated_at=? WHERE id=?').run(hash(passcode), t, existing.id)
     return { id: existing.id, status: existing.status, duplicate: true }
   }
 
   const id = existing ? existing.id : crypto.randomBytes(16).toString('hex')
-  const accessHash = passcode ? hash(passcode) : ''
+  const accessHash = process.env.INKORA_V2==='1'?'':passcode ? hash(passcode) : ''
   return withTx(db, () => {
     state.partners ??= []
     if (existing) {
@@ -143,7 +142,8 @@ function partnerLogin(db, state, user, payload, nowFn = Date.now) {
   const passcode = String(payload?.passcode || '')
   check(email && passcode, 'Email and passcode required.')
   const p = db.prepare('SELECT * FROM partners WHERE email=?').get(email)
-  check(p && p.access_hash && p.access_hash === hash(passcode), 'Invalid partner credentials.', 403)
+  const profile=p&&require('./onboarding').profile(db,'partner',p.id)
+  check(profile?require('./onboarding').matches(passcode,profile.pass):p&&p.access_hash&&p.access_hash===hash(passcode), 'Invalid partner credentials.', 403)
   check(p.status !== 'Suspended', 'Partner account is suspended.', 403)
   const sid = 'ps_' + crypto.randomBytes(12).toString('hex')
   db.prepare('INSERT INTO partner_sessions(id,partner_id,created_at) VALUES(?,?,?)').run(sid, p.id, t)
@@ -256,7 +256,7 @@ function countActivePayingReferredShops(db, state, partnerId, nowFn = Date.now) 
   return (state.shops || []).filter(s => s.referrer === partnerId && !s.banned && s.until > t && (s.billing || []).length > 0).length
 }
 
-function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId, cycle, amountPaise, isFirstPaid, isUpgradeFromMonthly, nowFn = Date.now }) {
+function recordSubscriptionCommission(db, state, shop, { version, verifiedCapture, sourcePaymentId, planId, cycle, amountPaise, isFirstPaid, isUpgradeFromMonthly, nowFn = Date.now }) {
   const t = nowFn()
   syncLegacyPartners(db, state)
   if (!shop.referrer) return null
@@ -303,6 +303,17 @@ function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId
       created.push({ id: eid, eventType, amountPaise: commPaise, tierBps: bps })
     }
 
+    if(process.env.INKORA_V2==='1'){
+      const trial=db.prepare('SELECT * FROM activation WHERE shop=?').get(shop.id)
+      const terms=require('./onboarding').terms(db,version)
+      if(!verifiedCapture||!isFirstPaid||!trial||trial.expiry>t||!['monthly','yearly'].includes(cycle)||!terms?.[cycle])return created
+      if(db.prepare('SELECT 1 FROM referral_rank WHERE shop=? OR payment=?').get(shop.id,sourcePaymentId))return created
+      const ordinal=db.prepare('SELECT COALESCE(max(ordinal),0)+1 n FROM referral_rank WHERE partner=?').get(partner.id).n
+      const rate=ordinal<=10?1000:1500
+      db.prepare('INSERT INTO referral_rank VALUES(?,?,?,?,?)').run(shop.id,partner.id,ordinal,rate,sourcePaymentId)
+      addEvent('activation',terms[cycle],rate)
+      return created
+    }
     if (isFirstPaid && cycle === 'monthly') {
       const actAmt = planId === 'cyan' ? rule.activation_cyan_paise : planId === 'yellow' ? rule.activation_yellow_paise : rule.activation_magenta_paise
       addEvent('activation', actAmt, 0)
@@ -398,13 +409,15 @@ function getPartnerDashboard(db, state, partner, nowFn = Date.now) {
 function getPartnerShops(db, state, partner) {
   const t = Date.now()
   return (state.shops || []).filter(s => s.referrer === partner.id).map(s => {
-    const status = s.banned ? 'Suspended' : !s.until ? 'Unactivated' : s.until <= t ? 'Expired' : s.plan === 'Trial' ? 'Trial' : 'Active'
+    const rank=db.prepare('SELECT ordinal,rate FROM referral_rank WHERE shop=? AND partner=?').get(s.id,partner.id)
+    const k=require('./onboarding').status(db,'owner',s.id)
+    const status = k ? s.banned?'Suspended':k.status!=='Verified'?'KYC '+k.status:!s.until?'Registered':s.until<=t?(s.plan==='Trial'?'Trial Expired':'Expired'):s.plan==='Trial'?'Trial Active':'Paid Active' :s.banned ? 'Suspended' : !s.until ? 'Unactivated' : s.until <= t ? 'Expired' : s.plan === 'Trial' ? 'Trial' : 'Active'
     return {
       id: s.id,
       name: s.name,
       address: s.address,
       pin: s.pin,
-      businessContact: s.owner,
+      ordinal:rank?.ordinal,rate:rank?.rate,businessContact: s.owner,
       plan: s.plan,
       status,
       renewalDate: s.until || null,

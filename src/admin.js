@@ -198,7 +198,7 @@ function saPlansHtml(p){
   <h3>Editing ${esc(selected.id)} (${draftVer.status==='draft'?'Draft v'+draftVer.versionNumber:'From Live v'+draftVer.versionNumber})</h3>
   ${form('saSaveDraft','<input type="hidden" name="planId" value="'+esc(selected.id)+'">'+
   '<div class="saSplit">'+field('Name (EN)','nameEn',draftVer.name?.en||'')+field('Name (HI)','nameHi',draftVer.name?.hi||'','')+field('Name (GU)','nameGu',draftVer.name?.gu||'','')+field('Badge','badge',draftVer.badge||'','')+'</div>'+
-  field('Description (EN)','descEn',draftVer.description?.en||'')+
+  (data.v2?field('First monthly reward (paise)','rewardM',draftVer.commercial?.monthly??0)+field('First annual reward (paise)','rewardY',draftVer.commercial?.yearly??0)+field('Monthly outbound messages','allowance',draftVer.commercial?.messages??0):'')+field('Description (EN)','descEn',draftVer.description?.en||'')+
   '<div class="saSplit">'+field('Monthly (paise)','pMonthly',priceMap.monthly??'','')+field('Yearly (paise)','pYearly',priceMap.yearly??'','')+field('Lifetime (paise)','pLifetime',priceMap.lifetime??'','')+field('Day Pass (paise)','pDay',priceMap.day_pass??'','')+'</div>'+
   '<div class="saSplit">'+field('Max agents','maxAgents',ent.maxAgents??1,'type="number" min="0"')+field('Max printers','maxPrinters',ent.maxPrinters??1,'type="number" min="0"')+field('Max employees','maxEmployees',ent.maxEmployees??1,'type="number" min="0"')+'</div>'+
   '<div class="saChecks"><label><input type="checkbox" name="unlimitedAgents" '+(ent.unlimitedAgents?'checked':'')+'>Unlimited agents</label><label><input type="checkbox" name="unlimitedPrinters" '+(ent.unlimitedPrinters?'checked':'')+'>Unlimited printers</label><label><input type="checkbox" name="unlimitedEmployees" '+(ent.unlimitedEmployees?'checked':'')+'>Unlimited employees</label></div>'+
@@ -268,9 +268,9 @@ function saFinanceHtml(p){
 function saPartnersHtml(p){
  const counts={Pending:0,Approved:0,Declined:0,Suspended:0}
  for(const pt of p.partners)if(counts[pt.status]!==undefined)counts[pt.status]++
- return box('Partners & referral attribution',`<div class="actions" style="margin-bottom:10px">${status('Pending: '+counts.Pending,counts.Pending===0)}${status('Approved: '+counts.Approved,true)}${status('Declined: '+counts.Declined,false)}</div>
+ return (data.v2?adminOps():'')+box('Partners & referral attribution',`<div class="actions" style="margin-bottom:10px">${status('Pending: '+counts.Pending,counts.Pending===0)}${status('Approved: '+counts.Approved,true)}${status('Declined: '+counts.Declined,false)}</div>
  <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Partner</th><th>KYC & Mode</th><th>Status & Code</th><th>Tier & Shops</th><th>Wallet (Pending / Avail / Paid)</th><th>Actions</th></tr></thead><tbody>
- ${p.partners.map(pt=>`<tr><td data-label="Partner"><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)} · ${esc(pt.maskedEmail)}</small></td>
+ ${p.partners.map(pt=>`<tr><td data-label="Partner">${esc(pt.id)}<br><strong>${esc(pt.name)}</strong><br><small>${esc(pt.city)} · ${esc(pt.maskedEmail)}</small></td>
  <td data-label="KYC & Mode"><small>KYC: ${esc(pt.kycStatus)}</small><br><small>${esc(pt.payoutMode)}</small></td>
  <td data-label="Status & Code">${esc(pt.status)} ${pt.code?'· <b>'+esc(pt.code)+'</b>':''}</td>
  <td data-label="Tier & Shops">${pt.tierRatePct}% · ${pt.activePayingShops} active / ${pt.referredShops.length} total</td>
@@ -319,7 +319,7 @@ function downloadAgentPage(){
  const a=data.agent
  const isOwner=s&&data.shopRole!=='employee'
  return `<section class="panel stack">
-  <div class="eyebrow"><i></i> InkOra · Windows Agent (0.4.1 pilot)</div>
+  <div class="eyebrow"><i></i> InkOra · Windows Agent (0.4.2 pilot)</div>
   <h1>Download InkOra Desktop Agent</h1>
   <p>Connect your Windows 10/11 x64 shop PC to accept online print queues automatically. Works as a background Windows Service with a desktop window and tray.</p>
   <div class="dlCards">
@@ -478,7 +478,7 @@ async function handleAdminSubmit(key,b,f){
   if(b.pDay!=='')prices.push({cycle:'day_pass',amountPaise:+b.pDay,visible:true})
   const features=[...f.querySelectorAll('input[type=checkbox][name^="feat_"]:checked')].map(el=>el.name.slice(5))
   await v1Send('/v1/admin/plans/'+encodeURIComponent(b.planId)+'/draft','PATCH',{
-   badge:b.badge,name:{en:b.nameEn,hi:b.nameHi,gu:b.nameGu},description:{en:b.descEn},prices,
+   commercial:data.v2?{monthly:+b.rewardM,yearly:+b.rewardY,messages:+b.allowance}:undefined,badge:b.badge,name:{en:b.nameEn,hi:b.nameHi,gu:b.nameGu},description:{en:b.descEn},prices,
    entitlements:{maxAgents:+b.maxAgents,maxPrinters:+b.maxPrinters,maxEmployees:+b.maxEmployees,unlimitedAgents:!!b.unlimitedAgents,unlimitedPrinters:!!b.unlimitedPrinters,unlimitedEmployees:!!b.unlimitedEmployees,unlimitedPages:true,unlimitedOrders:true,features},
    reason:b.reason
   })

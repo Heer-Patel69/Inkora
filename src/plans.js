@@ -1,14 +1,14 @@
 let cycle='Monthly',choice='Trial',extras=2,period=7
 function catalogEditor(){
  const c=data.catalog
- return box('Subscription prices · INR',form('publishCatalog','<input type="hidden" name="version" value="'+c.version+'">'+c.plans.map(p=>'<h3>'+p.name+'</h3>'+['Monthly','Yearly','Lifetime'].map(k=>'<label>'+k+'<input type="number" required min="1" name="'+p.name+k+'" value="'+p[k]/100+'"></label>').join('')).join('')+'<label>Reason<input name="reason" required minlength="4"></label>','Publish prices'))
+ return box('Subscription prices · INR',form('publishCatalog','<input type="hidden" name="version" value="'+c.version+'">'+c.plans.map(p=>'<h3>'+p.name+'</h3>'+(data.v2?['Monthly','Yearly']:['Monthly','Yearly','Lifetime']).map(k=>'<label>'+k+'<input type="number" required min="1" name="'+p.name+k+'" value="'+p[k]/100+'"></label>').join('')).join('')+'<label>Reason<input name="reason" required minlength="4"></label>','Publish prices'))
 }
 function plans(dashboard=false){
  const pub=data.publishedCatalog
  const cList=pub?.plans?.length?pub.plans.filter(p=>p.id!=='daypass'):null
  const dp=pub?.plans?.find(p=>p.id==='daypass')
  const cycleKey=cycle.toLowerCase()
- const cards=cList
+ const cards=data.v2?planCards(cList):cList
   ? cList.map((p,i)=>{
    const pr=p.prices.find(x=>x.cycle===cycleKey)||p.prices[0]
    const name=p.name[lang]||p.name.en
@@ -33,9 +33,9 @@ function plans(dashboard=false){
 
  const dpPrice=dp?.prices?.[0]?.amountPaise||data.catalog.pass
  return `<section class="plans">
- <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
- <p>30-day trial on registration · One location · Unlimited paid pages and orders · Catalog v${pub?.catalogVersion||data.catalog.version}</p>
- <div class="grid">${cards}</div>
+ <div class="row"><h2>Choose your plan</h2><div class="toggle">${(data.v2?['Monthly','Yearly']:['Monthly','Yearly','Lifetime']).map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
+ <p>30-day trial after activation · One location · Unlimited paid pages and orders · Catalog v${pub?.catalogVersion||data.catalog.version}</p>
+ <p>Outgoing messages are sent by the business. Monthly allowances reset each month. Order estimates are illustrative. WhatsApp is not active yet.</p><div class="grid ${data.v2?'commercialGrid':''}">${cards}</div>
  <div class="panel row"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'Day Pass')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour full features · Device cap pending final decision · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Try Day Pass ('+money(dpPrice)+')','outline'):link('/login/register','Start 30-day free trial','outline')}</div>
  <p>Extra printer ${money(data.catalog.extraPrinter)}/month. Extra PC ${money(data.catalog.extraAgent)}/month. No add-ons needed on Yellow.</p>
  <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many printers run at the same time?</p></div>
@@ -52,7 +52,7 @@ function plans(dashboard=false){
  ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
  <p class="note">Online orders during trial incur only actual gateway charges. Paid transaction fees are pending confirmation. This demo does not collect money.</p>
  ${dashboard?'':`<h2>Frequently asked questions</h2>${[
- ['When does my trial begin?','Your 30 days start at registration.'],
+ ['When does my trial begin?','Verify your account and activate a plan to start your 30 days.'],
  ['Can I replace a printer?','Yes. Finish pending jobs first, then change the printer in Printers. Your plan limits simultaneous active printers.'],
  ['What happens if I renew early?','Remaining days carry over. The demo adds 30 days to your current expiry.'],
  ['What if my shop is busy?','Pause new orders for 15, 30 or 60 minutes, or until you resume. Paid work stays in the queue.']
@@ -70,6 +70,7 @@ function pitch(){
 async function choosePlan(id){
  choice=id
  if(!data.shop)return login(true,()=>choosePlan(id),true)
+ if(data.v2&&!data.shop.until){tab='Overview';return go('/merchant')}
  if(!data.shop.until){
  tab='Overview';go('/merchant')
  return modal('Connect your first printer','<p>Start your 30-day trial with a simulated Windows connection.</p>'+btn('connect','Connect demo device','dark'))

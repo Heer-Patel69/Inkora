@@ -82,16 +82,15 @@ function dispatch(state,key,b,action,finish,compatible){
  if(w.paused||s.until<=now||!!b.physical!==w.physical||b.busy)return meta
  state.claims??={}
  const jobs=state.orders.filter(o=>o.shop===s.id&&o.paid&&['Queued','Printing'].includes(o.status)&&(o.next||now-o.paid>=13000)).sort((a,b)=>Number(!!b.next)-Number(!!a.next)||a.paid-b.paid)
- for(const o of jobs){
- for(const [index,g] of o.groups.entries()){
- if(g.done||g.printer!=null)continue
+ const candidates=jobs.flatMap(o=>o.groups.map((g,index)=>({o,g,index}))).sort((a,b)=>(a.g.readyAt||a.o.paid)-(b.g.readyAt||b.o.paid))
+ for(const {o,index,g} of candidates){
+ if(g.waiting||g.expired||g.done||g.printer!=null)continue
  const printer=s.printers.findIndex((p,i)=>!p.job&&!(p.walkEnd>now)&&compatible(p,g.colour)&&(!w.physical||b.available?.includes(i)))
  if(printer<0)continue
  const ticket=token()
  state.claims[ticket]={key:ticket,device:w.device,id:o.id,index,shop:s.id,printer,stage:'Preparing',until:now+120000,physical:w.physical}
  g.printer=printer;s.printers[printer].job=o.id;o.status='Printing'
  return {...meta,ticket,id:o.id,printer,copies:g.copies,duplex:g.duplex,landscape:g.orientation==='Landscape',colour:g.files.flatMap(f=>{const set=new Set(f.colors);return f.pages.map(p=>set.has(p))})}
- }
  }
  return meta
  }

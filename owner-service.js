@@ -528,7 +528,7 @@ function requestWithdrawal(db, state, shop, payload, actorCtx, integrations, now
   requireOwner(actorCtx)
   const t = nowFn()
   const amountPaise = Number(payload?.amountPaise)
-  check(Number.isSafeInteger(amountPaise) && amountPaise >= 100, 'Enter withdrawal amount in paise.')
+  check(Number.isSafeInteger(amountPaise) && amountPaise > 0, 'Enter withdrawal amount in paise.')
   const reason = String(payload?.reason || 'Owner withdrawal request').trim()
   const id = 'wdr_' + crypto.randomBytes(8).toString('hex')
   const failedOrOff = !integrations.switches.payouts || payload?.simulateProviderFailure === true

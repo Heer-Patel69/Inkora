@@ -17,9 +17,9 @@ function partnerPage() {
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
     : `<div class="panel row"><div><strong>${tr('Already an InkOra partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
 
-  return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · ${tr('Partner Program')}</div><h1>Help local print shops go online.</h1><p>Your role is setup only. Help each new shop configure its rates, printer and QR code.</p><div class="actions">${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a></div></div><img src="/press.svg" alt=""></section>
+  return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · ${tr('Partner Program')}</div><h1>Become an InkOra Partner</h1><p>Refer Shops. Earn Rewards. Provide Local Support.</p><div class="actions">${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a></div></div><img src="/press.svg" alt=""></section>
   ${portalBanner}
-  ${box(tr('Commission & payout rules'), `
+  ${data.v2?rewards():box(tr('Commission & payout rules'), `
    <div class="saKpis">
     <div class="saKpi"><small>${tr('First paid monthly activation')}</small><strong>Cyan ₹50 · Magenta ₹200 · Yellow ₹400</strong></div>
     <div class="saKpi"><small>${tr('Renewal rate (1–10 / 11+ active shops)')}</small><strong>10% / 15%</strong></div>
@@ -28,7 +28,7 @@ function partnerPage() {
    </div>
    <p><small>${tr('₹29 Day pass earns ₹0 commission. Customer data, uploaded files, and shop printing revenue remain strictly private.')}</small></p>
   `)}
-  ${benefits()}${journey(true)}
+  ${data.v2?'':benefits()+journey(true)}
   <div id="partnerApply" class="partnerApply">${box('Partner application', form('partner',
     `<p>${tr('Apply to receive a referral code once Super Admin approves your account. Pending partners cannot generate active referrals.')}</p>` +
     field('Your name', 'name', '', 'required minlength="2" maxlength="65"') +
@@ -36,8 +36,8 @@ function partnerPage() {
     field('Email address', 'email', '', 'required type="email" maxlength="120"') +
     field('City', 'city', '', 'required minlength="2" maxlength="70"') +
     field(tr('Campus / Organization (optional)'), 'college', '', 'maxlength="80"') +
-    field(tr('Portal passcode (min 6 chars)'), 'passcode', '', 'type="password" required minlength="6" autocomplete="new-password"') +
-    `<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required> ${tr('I agree to InkOra Partner Program rules (no self-referrals, 7-day hold, KYC required for payouts).')}</label>`,
+    field('Optional referral code','partnerCode','','maxlength="40"')+field('Password · 10 characters minimum', 'passcode', '', 'type="password" required minlength="10" autocomplete="new-password"') +
+    `<label class="check"><input type="checkbox" name="termsAccepted" value="true" required> ${tr('I agree to InkOra Partner Program rules (no self-referrals, 7-day hold, KYC required for payouts).')}</label>`,
     'Submit application'
   ))}</div>`
 }
@@ -73,6 +73,7 @@ function partnerPortal() {
     <div><div class="eyebrow"><i></i> ${tr('Partner Portal')}</div><h1>${esc(p.name)}</h1><small>${esc(p.city)} · ${esc(p.email)}</small></div>
     <div class="actions">${status(p.status, p.status === 'Approved')}${status('KYC: ' + p.kycStatus, p.kycStatus === 'Verified')}${btn('partnerLogout', tr('Sign out'), 'outline')}</div>
   </section>
+  ${data.v2?application('partner')+serviceTasks()+rewards():''}
   ${pendingBanner}
   <div class="saKpis">
    <div class="saKpi"><small>${tr('Pending (7-day hold)')}</small><strong>${money(w.pendingPaise)}</strong></div>
@@ -88,7 +89,7 @@ function partnerPortal() {
       ${p.code ? `<small>${esc(refUrl)}</small><div class="actions">${btn('copyRefCode:' + p.code, tr('Copy code'), 'outline')}${btn('copyRefLink:' + refUrl, tr('Copy invite link'), 'outline')}</div>` : ''}
      </div></div>
     </div>
-    <div class="stack">
+    <div class="stack" ${data.v2?'hidden':''}>
      ${row(tr('Active paying referred shops'), `${t.activePayingShops} · ${tr('Current renewal rate')}: ${t.currentRenewalRatePct}%`)}
      <progress max="${t.nextTierThreshold}" value="${Math.min(t.activePayingShops, t.nextTierThreshold)}"></progress>
      <small>${t.activePayingShops >= t.nextTierThreshold
@@ -101,7 +102,7 @@ function partnerPortal() {
   ${box(`${tr('My referred shops')} (${shopsList.length})`, `
    <p><small>${tr('Referred shop business contact only. Customer personal data, uploaded files, and shop printing revenue remain strictly private.')}</small></p>
    <div class="saTableWrap"><table class="saTable"><thead><tr><th>${tr('Shop')}</th><th>${tr('Plan')}</th><th>${tr('Status')}</th><th>${tr('Renewal / Expiry')}</th><th>${tr('Business contact')}</th></tr></thead><tbody>
-   ${shopsList.map(s => `<tr><td><strong>${esc(s.name)}</strong><br><small>${esc(s.address)} · ${esc(s.pin)}</small></td><td>${esc(s.plan)}</td><td>${status(s.status, s.status === 'Active')}</td><td>${s.renewalDate ? date(s.renewalDate) : '-'}</td><td><a href="mailto:${esc(s.businessContact)}">${esc(s.businessContact)}</a></td></tr>`).join('') || `<tr><td colspan="5">${tr('No referred shops bound yet.')}</td></tr>`}
+   ${shopsList.map(s => `<tr><td><strong>${esc(s.name)}</strong> ${s.ordinal?'#'+s.ordinal+' · '+s.rate/100+'%':''}<br><small>${esc(s.address)} · ${esc(s.pin)}</small></td><td>${esc(s.plan)}</td><td>${status(s.status, s.status === 'Active')}</td><td>${s.renewalDate ? date(s.renewalDate) : '-'}</td><td><a href="mailto:${esc(s.businessContact)}">${esc(s.businessContact)}</a></td></tr>`).join('') || `<tr><td colspan="5">${tr('No referred shops bound yet.')}</td></tr>`}
    </tbody></table></div>
   `)}
   <div class="saSplit">
@@ -109,7 +110,7 @@ function partnerPortal() {
     <p>${row(tr('KYC Status'), status(p.kycStatus, p.kycStatus === 'Verified'))}${row(tr('Payout mode'), esc(p.payoutMode))}</p>
     ${kycNotice}
     ${(d.beneficiaries || []).map(b => row(`${esc(b.kind)} · ${esc(b.masked_account)}`, status(b.verified ? tr('Verified') : tr('Pending verification'), !!b.verified))).join('')}
-    ${form('partnerKyc',
+    ${data.v2?'':form('partnerKyc',
       field(tr('PAN number (optional)'), 'pan', '', 'maxlength="10" placeholder="ABCDE1234F"') +
       select('kind', ['UPI', 'Bank'], 'UPI') +
       field(tr('UPI ID or Bank account number'), 'account', '', 'required minlength="4" placeholder="name@upi or account number"'),
