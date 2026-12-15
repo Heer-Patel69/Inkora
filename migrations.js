@@ -1132,6 +1132,20 @@ const MIGRATIONS = [
         db.prepare("UPDATE addon_versions SET exempt_plans_json=? WHERE code IN ('extra_printer','extra_agent')").run(JSON.stringify(['yellow', 'key']))
       }
     }
+  },
+  {
+    version: 11,
+    name: '011_refresh_cyan_cmyk_highlights',
+    up(db) {
+      const cyanPlan = INITIAL_PLANS.find(p => p.id === 'cyan')
+      if (!cyanPlan) return
+      const t = Date.now()
+      const pv = db.prepare("SELECT id FROM plan_versions WHERE plan_id='cyan' ORDER BY version_number DESC LIMIT 1").get()
+      if (pv) {
+        db.prepare('UPDATE plan_versions SET badge=?, description_json=?, highlights_json=?, excluded_json=?, updated_at=? WHERE id=?')
+          .run(cyanPlan.badge, JSON.stringify(cyanPlan.description), JSON.stringify(cyanPlan.highlights), JSON.stringify(cyanPlan.excluded), t, pv.id)
+      }
+    }
   }
 ]
 

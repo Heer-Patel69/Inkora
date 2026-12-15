@@ -1,7 +1,7 @@
 .printReview small{grid-column:1/-1;padding:6px 0;background:white;font-size:13px;color:var(--mute)}
 @media(max-width:720px){
- .editor:not(:has(#orderNote)) #quote>.dark{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:16px;right:16px;z-index:10;box-shadow:0 0 0 10px white,0 -8px 32px #16293824}
- body:has(.editor) footer{padding-bottom:100px}
+ .editor:not(:has(#orderNote)) #quote>.dark{position:static;width:100%;box-shadow:none}
+ body:has(.editor) footer{padding-bottom:32px}
  .editor #quote{padding:16px}
  .printReview>*{padding:12px;font-size:14px}
 }
@@ -54,11 +54,7 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 #settings>button,#settings>label:nth-child(2){grid-column:1/-1}
 #dash #settings button,#printers>.dark{justify-self:start;align-self:start;min-width:200px}
  @media(max-width:990px){
-  .mobileNav{display:grid;gap:10px;margin-bottom:8px}
-  #ownerTab{display:none}
-  .ownerMenuBtn{justify-content:space-between;width:100%}
-  .ownerDrawer{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:14px}
-  .ownerDrawer button{white-space:normal;word-break:break-word;text-align:center;min-height:40px;font-size:13px;padding:7px 11px;flex:1 1 auto}
+  body:has(.ownerBottomNav) main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   main .dashboard{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px}
  main .dashboard aside{display:none}
  #dash{padding-right:0}
@@ -68,7 +64,7 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .supportTile{padding:17px;gap:10px;font-size:15px}.supportTile svg:first-child{width:40px;height:40px;padding:8px}
  .orderBento{grid-template-columns:1fr 1fr}.leadOrder{grid-column:1/-1}.orderStat{flex-direction:row;align-items:center;justify-content:start;font-size:17px;padding:22px}.orderStat strong{font-size:24px}
  .editor .split{grid-template-columns:1fr}.editor #quote{position:relative;top:0}
- .helpTopics{grid-template-columns:1fr;gap:22px}
+ .helpTopics{display:flex;flex-direction:column;gap:16px}
 }
 @media(max-width:760px){
  html,body{overflow-x:clip}
@@ -77,8 +73,8 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .supportTile,.trackLink,.orderStat,.leadOrder,.toolTile{border-radius:18px}
  .helpTopics details,.plans>details{padding:18px}
  .shophero{grid-template-columns:1fr;gap:14px;padding:20px;border-radius:20px}
- .shophero>div+div{display:flex;gap:8px;justify-content:space-between}
- .shophero .badge,.shophero .maplink{font-size:13px;padding:8px 12px}
+ .shophero>div+div{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+ .shophero .badge,.shophero .maplink,.shophero button{font-size:13px;padding:8px 13px;white-space:nowrap;flex-shrink:0}
  .shophero h1{font-size:28px}.shophero p{font-size:14px}.shopNotes{margin:10px 0}
  .toolsGrid,.orderBento{gap:10px}.leadingUpload{min-height:200px;padding:24px;grid-template-columns:1.45fr 1fr}
  .leadingUpload img{height:auto;width:130%}.leadingUpload b{margin-top:4px;font-size:14px;padding:12px 15px}
@@ -90,7 +86,7 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .editor .panel{padding:16px}.pickRow{grid-template-columns:1fr}.pickRow:first-child{grid-template-columns:1fr 1fr;gap:10px}
  .paperA4{flex-direction:column;gap:1px}.paperA4 small{font-size:12px}.qty button{min-width:36px}
  .editor .file{padding:12px}.file .row{flex-wrap:wrap}.editor .optionCard{font-size:13px;padding-inline:3px}
- .optionCard small{font-size:11px}.editor #quote>.dark{position:sticky;bottom:10px;z-index:2;box-shadow:0 0 0 6px white}
+ .optionCard small{font-size:11px}.editor #quote>.dark{position:static;width:100%;box-shadow:none}
  .orderBento{margin:20px 0}.leadOrder{min-height:190px}.orderStat{padding:18px 14px;font-size:15px;gap:9px;flex-wrap:wrap}
  .orderTop h2{font-size:22px}.orderTop .toggle{width:100%;justify-content:space-around}
  .dashboard form>.dark,#printers>.dark{width:100%}#dash .panel>form{gap:14px}
@@ -99,15 +95,14 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .bar{flex-wrap:wrap;gap:8px}
  .bar .actions{gap:6px;flex-wrap:nowrap}
  .bar .actions a[href="/merchant"]{display:none}
- .mobMenuBtn,.mobDrawer,.mobShopLink{display:inline-flex}
- .mobDrawer{display:flex}
+ .mobMenuBtn,.mobShopLink{display:inline-flex}
  .mobShopLink{padding:6px 10px;font-size:12px;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- body:has(.dock) nav{display:none}
- body:has(.dock) .bar{padding:10px 0}
- body:has(.dock) footer{padding-bottom:calc(95px + env(safe-area-inset-bottom))}
- .dock{position:fixed;bottom:0;left:0;right:0;z-index:12;display:flex;justify-content:center;align-items:center;pointer-events:none;padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:transparent;box-shadow:none}
- .dock .scanFab{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;width:auto;padding:12px 22px;background:var(--ink);color:white;border-radius:999px;box-shadow:0 8px 26px #0f1f3338;border:2px solid #9ef0ff;font-weight:650;font-size:14px}
- body:has(.editor) .dock,body:has(dialog[open]) .dock{display:none}
+ header nav,.bar .actions a[href="/merchant"]{display:none}
+ .bar{padding:10px 0}
+ body:has(.dock) footer{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+ .dock{position:fixed;bottom:0;left:0;right:0;z-index:35;display:flex;justify-content:center;align-items:center;pointer-events:none;padding:8px 16px calc(12px + env(safe-area-inset-bottom));background:transparent;box-shadow:none}
+ .dock .scanFab{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;width:auto;padding:12px 22px;background:var(--ink);color:white;border-radius:999px;box-shadow:0 8px 26px #0f1f3338;border:2px solid #9ef0ff;font-weight:650;font-size:14px;white-space:nowrap}
+ body:has(.editor) .dock,body:has(dialog[open]) .dock,body:has(.mobDrawer) .dock,body:has(.ownerDrawer) .dock{display:none}
  .plans .features>div{padding:18px}
 }
 @media(max-width:400px){

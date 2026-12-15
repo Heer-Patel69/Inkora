@@ -31,14 +31,12 @@ main:has(.shopShell,.orderHub,.supportHub,>.plans){max-width:1440px}
 .recent{margin:36px 0 16px}.recent a{font-weight:600;font-size:14px}
 .trackLink{padding:20px}.trackLink svg:first-child{background:#ffe4f0}.trackLink svg:last-child,.supportTile svg:last-child{margin-left:auto;flex:none}
 .disclaimer{margin-top:22px;color:#5c6978}
-.dock,.mobMenuBtn,.mobDrawer,.mobShopLink,.mobileNav{display:none}
+.dock,.mobMenuBtn,.mobShopLink,.mobileNav{display:none}
 .waBadge{background:#e7faf0!important;color:#075e54!important;border:1px solid #9be0be}
 .sheetPreviewBox{display:flex;align-items:center;gap:14px;padding:12px;background:#fff;border:1px solid #d8e3eb;border-radius:12px;margin:12px 0;flex-wrap:wrap}
 .tileGroup{margin:10px 0}
 .tileGroup .actions{flex-wrap:wrap;gap:6px;margin-top:6px}
-.mobDrawer{flex-direction:column;gap:6px;padding:12px 16px 16px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 24px #0f1f3312}
-.mobDrawer a{display:block;padding:10px 12px;border-radius:10px;font-weight:580}
-.mobDrawer a.on{background:#eafaff;color:#007493}
+.mobMenuBtn,.mobShopLink{flex:none}
 .editor .split{grid-template-columns:minmax(0,1.65fr) minmax(308px,1fr);align-items:start}
 .editor .panel,.dashboard .panel,.orderHistory .order{padding:clamp(18px,2.2vw,32px);border:1px solid #e0e6ec;box-shadow:0 4px 12px #20354d04;background:white;border-radius:22px}
 .editor .drop{min-height:100px;padding:15px;font-size:13px;gap:4px;border-width:1px}
@@ -77,12 +75,11 @@ main:has(.shopShell,.orderHub,.supportHub,>.plans){max-width:1440px}
 #helpSearch{display:block;max-width:640px;border:0;border-radius:30px;padding:0 24px;min-height:57px;margin-top:28px;box-shadow:0 5px 16px #092f5720}
 .supportLinks{grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 56px}
 .supportTile{font-size:17px}.supportTile:first-child svg:first-child{background:#d9f8ff}.supportTile:nth-child(2) svg:first-child{background:#ffe5f2}.supportTile:last-child svg:first-child{background:#fff3ba}
-.helpTopics{grid-template-columns:1fr 1.6fr;gap:7%}.helpTopics h2{font-size:clamp(32px,3vw,46px)}
+.helpTopics{display:flex;flex-direction:column;gap:18px;width:100%;margin-top:24px}.helpTopics h2{font-size:clamp(28px,3vw,44px);margin:0}
 .helpTopics details,.plans>details{background:#fff;border:1px solid #e1e7ec;margin:0 0 12px;border-radius:16px;padding:20px 24px}
 .helpTopics details p,.plans details p{margin-top:12px;max-width:78ch}
 main>.plans>.row:first-child h2{font-size:clamp(34px,3.6vw,58px);letter-spacing:-.055em}
 .plans .tier{border-radius:24px;background:white;gap:15px;padding:clamp(22px,2.2vw,36px)}
-.plans .tier.plus{background:linear-gradient(165deg,#d3f7ff,#f0fbff 52%,white)}
 .tier .price{font-size:clamp(40px,3.6vw,58px);letter-spacing:-.055em;font-weight:630}
 .tier .planNote{font-size:14px;line-height:1.55}.tier>button{border-radius:14px;min-height:50px}
 .plans .calc{background:#151b27;color:white;border-radius:22px;padding:clamp(20px,2.6vw,40px);margin:24px 0 56px}.plans .calc p,.calc small{color:#d8e5f1}.calc .stepper{color:var(--ink);background:white}.calc #cost strong{color:#87ebff;font-size:25px}

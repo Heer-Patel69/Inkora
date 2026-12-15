@@ -501,7 +501,7 @@ function plans(dashboard=false){
    const trialChargeDate=date(Date.now()+30*86400000)
    const ctaLabel=isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
    const ctaAttr=!isSupported?'disabled':''
-   return `<article class="tier ${CMYK_CSS[p.id]||''} ${p.id==='yellow'||p.id==='magenta'?'plus':''}">
+   return `<article class="tier ${CMYK_CSS[p.id]||''}">
    <div class="row"><h3>${esc(name)}</h3>${p.badge?status(p.badge,true):''}</div>
    <div class="price">${pr?money(pr.amountPaise):'Unavailable'}<small>${pr?' / '+tr(cycle):''}</small></div>
    ${savingsNote}
@@ -510,18 +510,18 @@ function plans(dashboard=false){
    <div class="waPill"><strong>WhatsApp allowance:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' outgoing msgs/mo ('+waOrders+')':'0 msgs (Excluded — upgrade to Yellow/Key)'}</div>
    <div class="included">${bullets.map(k=>renderEntitlementCheck(true,k)).join('')}${excluded.map(k=>renderEntitlementCheck(false,k)).join('')}</div>
    <small>First scheduled renewal after 30 days (${trialChargeDate}): ${pr?money(pr.amountPaise):'—'} · ${feeBadge}</small>
-   ${btn('plan:'+p.name.en,ctaLabel,p.id==='yellow'?'dark':'outline',ctaAttr)}</article>`
+   ${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}</article>`
   }).join('')
   : data.catalog.plans.map((p,i)=>{
    const priceVal=p[cycle]
    const isLife=cycle==='Lifetime'
    const ctaAttr=!priceVal||isLife?'disabled':''
    const waQuota=p.waMonthlyQuota??(p.name==='Key'?6000:p.name==='Yellow'?1500:0)
-   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''} ${p.name==='Yellow'?'plus':''}"><h3>${esc(p.name)}</h3>
+   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''}"><h3>${esc(p.name)}</h3>
    <div class="price">${priceVal?money(priceVal):'Unavailable'}<small>${priceVal?' / '+tr(cycle):''}</small></div>
    <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
    <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' msgs/mo':'0 msgs (Excluded)'}</div>
-   ${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial',p.name==='Yellow'?'dark':'outline',ctaAttr)}</article>`
+   ${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial','outline tierCta',ctaAttr)}</article>`
   }).join('')
 
  const dpPrice=dp?.prices?.[0]?.amountPaise||data.catalog.pass
@@ -546,12 +546,12 @@ function plans(dashboard=false){
  ['Ticket','Pickup PINs & support','4-digit pickup codes, order issues tracking, and itemized GST-ready receipts.']
  ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
  <p class="note">Software subscription fee applies after selected 30-day trial + mandate consent. Customer pilot fee is ₹0. Online merchant fee 4% is pending final release approval; walk-ins carry ₹0 InkOra fee.</p>
- ${dashboard?'':`<h2>Frequently asked questions</h2>${[
+ ${dashboard?'':`<section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
  ['When does my 30-day free trial start?','Your 30-day trial starts after you pick a specific CMYK plan and billing cycle (Monthly or Yearly) and authorize your AutoPay mandate — registration alone never starts billing or trial.'],
  ['How are WhatsApp messages counted on Yellow & Key?','Yellow includes 1,500 and Key includes 6,000 accepted outgoing messages per calendar month (resets monthly even on annual billing). Cyan and Magenta do not include WhatsApp ordering.'],
  ['What happens to my printers or history if trial/plan expires?','Active paid jobs drain safely, order history and exports remain available for 3 days in grace + read-only history, and ordinary Windows printing outside InkOra never stops.'],
  ['Is the Lifetime license enabled now?','Lifetime one-time software pricing is published as a proposed schedule (20x monthly, excluding recurring WhatsApp quotas) and remains disabled pending final terms approval.']
- ].map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}`}</section>`
+ ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</div></section>`}</section>`
 }
 function buildComparisonMatrix(cList){
  if(!cList||!cList.length)return ''
@@ -761,15 +761,24 @@ function welcome(){
  return '<div class="homeActions">'+btn('scan',icon('QrCode')+' Scan shop QR','plain')+link('/orders',icon('Package')+' Track order','plain')+'</div>'
 }
 function homeBottom(){
+ const pubList=data.publishedCatalog?.plans?.filter(p=>p.id!=='daypass')
+ const miniList=pubList?.length
+  ? pubList.map(p=>{
+     const m=p.prices.find(x=>x.cycle==='monthly')?.amountPaise||0
+     const e=p.entitlements||{}
+     const note=e.unlimitedPrinters?(e.waMonthlyQuota?'Unlimited · '+(e.waMonthlyQuota/1000)+'k WA':'Unlimited printers'):(e.maxPrinters+' '+(e.maxPrinters===1?'printer':'printers'))
+     return {id:p.id,name:p.name[lang]||p.name.en,monthly:m,note}
+    })
+  : data.catalog.plans.map(p=>({id:p.name.toLowerCase(),name:p.name,monthly:p.Monthly,note:p.printers===null?'Unlimited printers':(p.printers+' '+(p.printers===1?'printer':'printers'))}))
  return `<section class="ownerBanner"><div><strong>INKORA FOR SHOPS</strong><h2>Give your counter an online queue.</h2><p>Set rates, share a shop QR and manage pickup from one dashboard.</p><div class="actions">${link('/merchant','Register shop '+icon('ArrowRight'),'dark')}${link('/plans','Compare plans','outline')}</div></div>
- <div class="miniPlans">${data.catalog.plans.map(p=>link('/plans','<strong>'+p.name+'</strong><b>'+money(p.Monthly)+'</b><small>'+(p.printers??'Unlimited')+' printers</small>')).join('')}</div></section>
- <section class="faqs"><h2>Frequently asked questions</h2>${[
+ <div class="miniPlans">${miniList.map(p=>link('/plans','<strong>'+esc(p.name)+'</strong><b>'+money(p.monthly)+'</b><small>'+esc(p.note)+'</small>','miniCard mini_'+esc(p.id))).join('')}</div></section>
+ <section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
  ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
  ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
  ['How do I collect my prints?','Track your order and share the pickup code at the counter.'],
  ['What if the shop is closed?','Choose an online shop or check its opening hours. Your files never move between shops automatically.'],
  ['How long are files kept?','Files are deleted after successful printing. Only order records remain.']
- ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</section>`
+ ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</div></section>`
 }
 function locationDetails(s){
  if(!s.hours&&!s.notice)return ''
@@ -3037,10 +3046,27 @@ function refreshShops(){
  window.scrollBy({top:$('#near').getBoundingClientRect().top-y,behavior:'instant'})
 }
 function shell(){
- const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' '+tr('Shop'),'outline mobShopLink'):link('/#near',icon('Store',15)+' '+tr('Shop'),'outline mobShopLink')
+ const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink'):link('/#near',icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
- $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<div id="pubDrawer" class="mobDrawer wrap">${drawerLinks}${link('/merchant','Shop owner dashboard')}${link('/partner','Partner Portal')}${link('/legal','Legal & privacy')}</div>`:'')
- $('footer').innerHTML=`<div class="wrap stack"><div class="row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/partner','Partner Portal')}${link('/download','Download Agent')}${link('/help','How it works')}${link('/admin','Admin')}</div></div><div class="footerLegalLinks">${link('/terms','Terms')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/shipping-delivery','Fulfilment & Pickup')}${link('/payment-policy','Payments')}${link('/acceptable-use','Acceptable Use')}${link('/shop-agreement','Shop Agreement')}${link('/subscription-policy','Subscriptions')}${link('/partner-agreement','Partner Terms')}${link('/data-retention','Data Retention')}${link('/about','About')}${link('/contact','Contact')}${link('/grievance','Grievance')}${link('/cookie-policy','Cookies')}${link('/legal','All Policies (v2.0)')}</div></div>`
+ $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>InkOra</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr('Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}</div></aside>`:'')
+ $('footer').innerHTML=`<div class="wrap inkFooter">
+  <div class="footerTop">
+   <div class="footerBrandInfo">
+    <div class="footerBrandTitle"><span class="cmykDots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>InkOra</strong></div>
+    <p>Online print queue, live Windows agent sync, and transparent GST billing built for local print shops across India.</p>
+   </div>
+   <div class="footerQuickActions">${link('/merchant',icon('Store',16)+' Shop owner','outline')}${link('/download',icon('Download',16)+' Download Agent','outline')}${link('/admin',icon('Shield',16)+' Admin','outline')}</div>
+  </div>
+  <div class="footerGrid">
+   <div class="footerCol"><h4>Explore</h4>${link('/','Find shops')}${link('/orders','My orders')}${link('/plans','Plans & pricing')}${link('/help','How it works')}${link('/contact','Contact')}</div>
+   <div class="footerCol"><h4>For Shops</h4>${link('/merchant','Shop owner dashboard')}${link('/download','Download Agent')}${link('/shop-agreement','Shop Agreement')}${link('/subscription-policy','Subscriptions')}</div>
+   <div class="footerCol"><h4>Partners &amp; Admin</h4>${link('/partners','Partner Program')}${link('/partner','Partner Portal')}${link('/partner-agreement','Partner Terms')}${link('/about','About')}${link('/admin','Admin')}</div>
+   <div class="footerCol"><h4>Customer Legal</h4>${link('/terms','Terms')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/shipping-delivery','Fulfilment & Pickup')}${link('/payment-policy','Payments')}</div>
+   <div class="footerCol"><h4>Trust &amp; Policies</h4>${link('/acceptable-use','Acceptable Use')}${link('/data-retention','Data Retention')}${link('/grievance','Grievance')}${link('/cookie-policy','Cookies')}${link('/legal','All Policies (v2.0)')}</div>
+  </div>
+  <div class="footerMeta"><small>InkOra · Local demo · Sample shops and simulated payments</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
+  <div class="footerWordmark" aria-hidden="true">InkOra</div>
+ </div>`
  main.className='wrap'
 }
 function storefront(i){
@@ -3166,7 +3192,12 @@ function renderMerchant(){
  const s=data.shop
  if(!s)return pitch()
  const isEmp=data.shopRole==='employee',lc=data.lifecycle||{}
- main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions">${isEmp?status('Employee',false):''}${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><div class="mobileNav">${btn('toggleOwnerMenu',icon('Menu',17)+' '+tr(tab),'outline ownerMenuBtn','aria-expanded="'+ownerMenuOpen+'"')}${ownerMenuOpen?`<div class="ownerDrawer">${tabs.map((t,i)=>btn('tab:'+i,tr(t),tab===t?'dark':'outline')).join('')}</div>`:''}${select("Navigation",tabs,tab,'id="ownerTab" aria-label="Dashboard tab"')}</div><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail'][i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"><small>Shop demo · Simulated devices and payments · Role: ${esc(data.shopRole||'owner')}</small></div></div>`
+ const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail']
+ const ownerQuick=[[0,'Overview','LayoutDashboard'],[1,'Orders','ShoppingBag'],[8,'Queue','ClipboardList'],[2,'Printers','Printer']]
+ const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
+ const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
+ const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
+ main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions">${isEmp?status('Employee',false):''}${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"><small>Shop demo · Simulated devices and payments · Role: ${esc(data.shopRole||'owner')}</small></div></div>${ownerBottomNav}${ownerDrawerHtml}`
  const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
  const sum=a=>a.reduce((v,o)=>v+o.amount,0),sales=list.filter(o=>o.status!=='Refunded'),today=o=>new Date(o.paid||o.time).toDateString()===new Date().toDateString()
  const dash=$('#dash')
@@ -3393,7 +3424,7 @@ async function action(a){
  await sync();merchant();toast('WhatsApp disconnected');return
  }
  if(key==='reserve')return reserve()
- if(key==='tab'){ownerMenuOpen=false;loadShopTabData(tabs[i]);return updateShopTab(tabs[i])}
+ if(key==='tab'){const wasOpen=ownerMenuOpen;ownerMenuOpen=false;loadShopTabData(tabs[i]);if(tabs[i]===tab&&wasOpen)return merchant();return updateShopTab(tabs[i])}
  if(key==='device'){
  $('#devices').insertAdjacentHTML('beforeend',device({name:'',mode:'Both',role:'Both'}))
  const last=$$('#devices .device').at(-1)

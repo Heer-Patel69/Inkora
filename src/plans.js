@@ -37,7 +37,7 @@ function plans(dashboard=false){
    const trialChargeDate=date(Date.now()+30*86400000)
    const ctaLabel=isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
    const ctaAttr=!isSupported?'disabled':''
-   return `<article class="tier ${CMYK_CSS[p.id]||''} ${p.id==='yellow'||p.id==='magenta'?'plus':''}">
+   return `<article class="tier ${CMYK_CSS[p.id]||''}">
    <div class="row"><h3>${esc(name)}</h3>${p.badge?status(p.badge,true):''}</div>
    <div class="price">${pr?money(pr.amountPaise):'Unavailable'}<small>${pr?' / '+tr(cycle):''}</small></div>
    ${savingsNote}
@@ -46,18 +46,18 @@ function plans(dashboard=false){
    <div class="waPill"><strong>WhatsApp allowance:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' outgoing msgs/mo ('+waOrders+')':'0 msgs (Excluded — upgrade to Yellow/Key)'}</div>
    <div class="included">${bullets.map(k=>renderEntitlementCheck(true,k)).join('')}${excluded.map(k=>renderEntitlementCheck(false,k)).join('')}</div>
    <small>First scheduled renewal after 30 days (${trialChargeDate}): ${pr?money(pr.amountPaise):'—'} · ${feeBadge}</small>
-   ${btn('plan:'+p.name.en,ctaLabel,p.id==='yellow'?'dark':'outline',ctaAttr)}</article>`
+   ${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}</article>`
   }).join('')
   : data.catalog.plans.map((p,i)=>{
    const priceVal=p[cycle]
    const isLife=cycle==='Lifetime'
    const ctaAttr=!priceVal||isLife?'disabled':''
    const waQuota=p.waMonthlyQuota??(p.name==='Key'?6000:p.name==='Yellow'?1500:0)
-   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''} ${p.name==='Yellow'?'plus':''}"><h3>${esc(p.name)}</h3>
+   return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''}"><h3>${esc(p.name)}</h3>
    <div class="price">${priceVal?money(priceVal):'Unavailable'}<small>${priceVal?' / '+tr(cycle):''}</small></div>
    <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
    <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' msgs/mo':'0 msgs (Excluded)'}</div>
-   ${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial',p.name==='Yellow'?'dark':'outline',ctaAttr)}</article>`
+   ${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial','outline tierCta',ctaAttr)}</article>`
   }).join('')
 
  const dpPrice=dp?.prices?.[0]?.amountPaise||data.catalog.pass
@@ -82,12 +82,12 @@ function plans(dashboard=false){
  ['Ticket','Pickup PINs & support','4-digit pickup codes, order issues tracking, and itemized GST-ready receipts.']
  ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
  <p class="note">Software subscription fee applies after selected 30-day trial + mandate consent. Customer pilot fee is ₹0. Online merchant fee 4% is pending final release approval; walk-ins carry ₹0 InkOra fee.</p>
- ${dashboard?'':`<h2>Frequently asked questions</h2>${[
+ ${dashboard?'':`<section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
  ['When does my 30-day free trial start?','Your 30-day trial starts after you pick a specific CMYK plan and billing cycle (Monthly or Yearly) and authorize your AutoPay mandate — registration alone never starts billing or trial.'],
  ['How are WhatsApp messages counted on Yellow & Key?','Yellow includes 1,500 and Key includes 6,000 accepted outgoing messages per calendar month (resets monthly even on annual billing). Cyan and Magenta do not include WhatsApp ordering.'],
  ['What happens to my printers or history if trial/plan expires?','Active paid jobs drain safely, order history and exports remain available for 3 days in grace + read-only history, and ordinary Windows printing outside InkOra never stops.'],
  ['Is the Lifetime license enabled now?','Lifetime one-time software pricing is published as a proposed schedule (20x monthly, excluding recurring WhatsApp quotas) and remains disabled pending final terms approval.']
- ].map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}`}</section>`
+ ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</div></section>`}</section>`
 }
 function buildComparisonMatrix(cList){
  if(!cList||!cList.length)return ''

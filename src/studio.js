@@ -7,15 +7,24 @@ function welcome(){
  return '<div class="homeActions">'+btn('scan',icon('QrCode')+' Scan shop QR','plain')+link('/orders',icon('Package')+' Track order','plain')+'</div>'
 }
 function homeBottom(){
+ const pubList=data.publishedCatalog?.plans?.filter(p=>p.id!=='daypass')
+ const miniList=pubList?.length
+  ? pubList.map(p=>{
+     const m=p.prices.find(x=>x.cycle==='monthly')?.amountPaise||0
+     const e=p.entitlements||{}
+     const note=e.unlimitedPrinters?(e.waMonthlyQuota?'Unlimited · '+(e.waMonthlyQuota/1000)+'k WA':'Unlimited printers'):(e.maxPrinters+' '+(e.maxPrinters===1?'printer':'printers'))
+     return {id:p.id,name:p.name[lang]||p.name.en,monthly:m,note}
+    })
+  : data.catalog.plans.map(p=>({id:p.name.toLowerCase(),name:p.name,monthly:p.Monthly,note:p.printers===null?'Unlimited printers':(p.printers+' '+(p.printers===1?'printer':'printers'))}))
  return `<section class="ownerBanner"><div><strong>INKORA FOR SHOPS</strong><h2>Give your counter an online queue.</h2><p>Set rates, share a shop QR and manage pickup from one dashboard.</p><div class="actions">${link('/merchant','Register shop '+icon('ArrowRight'),'dark')}${link('/plans','Compare plans','outline')}</div></div>
- <div class="miniPlans">${data.catalog.plans.map(p=>link('/plans','<strong>'+p.name+'</strong><b>'+money(p.Monthly)+'</b><small>'+(p.printers??'Unlimited')+' printers</small>')).join('')}</div></section>
- <section class="faqs"><h2>Frequently asked questions</h2>${[
+ <div class="miniPlans">${miniList.map(p=>link('/plans','<strong>'+esc(p.name)+'</strong><b>'+money(p.monthly)+'</b><small>'+esc(p.note)+'</small>','miniCard mini_'+esc(p.id))).join('')}</div></section>
+ <section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
  ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
  ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
  ['How do I collect my prints?','Track your order and share the pickup code at the counter.'],
  ['What if the shop is closed?','Choose an online shop or check its opening hours. Your files never move between shops automatically.'],
  ['How long are files kept?','Files are deleted after successful printing. Only order records remain.']
- ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</section>`
+ ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</div></section>`
 }
 function locationDetails(s){
  if(!s.hours&&!s.notice)return ''

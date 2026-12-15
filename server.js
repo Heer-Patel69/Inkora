@@ -77,6 +77,14 @@ state.catalog??={version:2,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
  {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000,Lifetime:2398000,bonus:40000},
  {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000,Lifetime:3998000,bonus:60000}
 ]}
+if(!state.catalog?.plans?.some(p=>p.name==='Key')||state.catalog.plans.find(p=>p.name==='Magenta')?.Monthly===39900){
+ state.catalog={version:2,extraPrinter:14900,extraAgent:9900,pass:2900,plans:[
+  {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000,Lifetime:198000,bonus:5000},
+  {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000,Lifetime:998000,bonus:20000},
+  {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000,Lifetime:2398000,bonus:40000},
+  {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000,Lifetime:3998000,bonus:60000}
+ ]}
+}
 let saved
 function save(){
  const json=JSON.stringify(state)

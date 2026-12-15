@@ -394,12 +394,43 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
     vm.runInContext(`lang='${l}'`, ctx)
     const html = vm.runInContext('plans()', ctx)
     assert.ok(html.includes('Cyan') || html.includes('₹99'))
+    assert.ok(html.includes('cmykCyan') && html.includes('cmykMagenta') && html.includes('cmykYellow') && html.includes('cmykKey'))
+    assert.equal(html.includes('tier cmykYellow plus'), false)
     assert.ok(html.includes('₹499'))
     assert.ok(html.includes('₹1199'))
     assert.ok(html.includes('₹1999'))
     assert.ok(html.includes('1,500'))
     assert.ok(html.includes('6,000'))
     assert.ok(html.includes('4%'))
+    assert.ok(html.includes('<section class="faqs"><h2>') && html.includes('<div class="faqList">'))
     assert.equal(html.includes('undefined'), false)
   }
+  const hb = vm.runInContext('homeBottom()', ctx)
+  assert.ok(hb.includes('mini_cyan') && hb.includes('mini_magenta') && hb.includes('mini_yellow') && hb.includes('mini_key'))
+  assert.ok(hb.includes('₹1999') && hb.includes('<section class="faqs"><h2>'))
+
+  // Check shell footer (.inkFooter + .footerWordmark InkOra) & right slide-over public drawer
+  const els = { header: { innerHTML: '' }, footer: { innerHTML: '' }, main: { innerHTML: '', className: '' }, '#dash': { innerHTML: '', append() {}, replaceChildren() {} } }
+  const domCtx = vm.createContext({
+    URL, File, location: { pathname: '/', origin: host }, setInterval() {}, setTimeout() {}, clearTimeout() {}, console,
+    fetch: (u, o) => fetch(host + u, o),
+    document: {
+      querySelector: sel => els[sel] || { classList: { add() {}, remove() {} }, innerHTML: '', querySelector() {}, insertAdjacentHTML() {}, prepend() {}, append() {} },
+      querySelectorAll: () => []
+    }
+  })
+  domCtx.window = domCtx
+  const iconsRes2 = await fetch(host + '/icons.js')
+  vm.runInContext(await iconsRes2.text(), domCtx)
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8').split('run(async()=>{await sync();render()})')[0], domCtx)
+  await vm.runInContext('sync()', domCtx)
+  vm.runInContext('path="/"; pubMenuOpen=true; shell()', domCtx)
+  assert.ok(els.footer.innerHTML.includes('inkFooter') && els.footer.innerHTML.includes('footerGrid') && els.footer.innerHTML.includes('footerWordmark') && els.footer.innerHTML.includes('>InkOra<'))
+  assert.ok(els.header.innerHTML.includes('id="pubDrawer"') && els.header.innerHTML.includes('drawerBackdrop'))
+
+  // Check Shop Owner bottom nav + Menu bottom-right + right-side ownerDrawer
+  vm.runInContext('data.shop = {...data.shops[0], offline: [], billing: [], printers: [], hours: []}; data.orders = data.orders || []; data.agent = data.agent || { devices: [], jobs: [] }; tab = "Overview"; ownerMenuOpen = true; renderMerchant()', domCtx)
+  assert.ok(els.main.innerHTML.includes('class="ownerBottomNav"'))
+  assert.ok(els.main.innerHTML.includes('ownerBarMenu') && els.main.innerHTML.includes('toggleOwnerMenu'))
+  assert.ok(els.main.innerHTML.includes('class="ownerDrawer"') && els.main.innerHTML.includes('drawerBackdrop'))
 })

@@ -60,12 +60,8 @@ header{border-top:4px solid transparent;border-image:linear-gradient(90deg,#00bd
 .sample div{gap:18px;border-top:1px dashed #dce0e5;padding:9px 0;font-weight:500}
 .sample b{font-size:13px;color:#596678}
 .plans .grid{margin:22px 0}
-.tier{border-radius:18px;padding:clamp(16px,1.8vw,32px);border:1px solid var(--line);display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden}
-.tier:before{content:'';position:absolute;inset:0 0 auto;height:5px;background:#ffce13}
-.tier:nth-child(2):before{background:#ff4796}
-.tier.plus:before{background:#00bfe9}
-.tier.plus{background:#edfbff;border-color:#87dbed}
-.tier h3{font-size:24px;margin:0}.tier strong{gap:6px}
+.tier{border-radius:18px;padding:clamp(16px,1.8vw,32px);border:1px solid var(--line);display:flex;flex-direction:column;gap:14px;position:relative;overflow:hidden;background:#fff;transition:transform .22s ease,background .22s ease,border-color .22s ease,box-shadow .22s ease,color .22s ease}
+.tier h3{font-size:24px;margin:0;transition:color .2s ease}.tier strong{gap:6px}
 .tier button{margin-top:auto}
 .price{font-size:42px;letter-spacing:-2px;font-weight:700;line-height:1.2}
 .price small,.calc small{font-size:15px;letter-spacing:0;font-weight:400;margin-left:8px}
@@ -115,7 +111,7 @@ html:not([lang=en]) .hero h1 svg{bottom:-.14em}
  .heading h2{font-size:26px}
  .heading .actions{gap:6px}
  .heading .outline,.toggle button{padding:0 10px}
- .plans .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .plans .grid,.dashboard .plans .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .tier .row{flex-wrap:wrap}.tier h3{font-size:20px}
  .maplayout{grid-template-columns:310px 1fr;gap:10px}
  .maplayout .cardfoot{flex-wrap:wrap}.maplayout .shopbtn{padding:0 10px}
@@ -149,7 +145,7 @@ html:not([lang=en]) .hero h1 svg{bottom:-.14em}
 }
 @media(max-width:540px){
  .bar .actions{gap:5px}.bar .actions a,.bar .actions button{font-size:12px;padding:0 8px;gap:4px}
- .bar .actions svg{display:none}
+ .bar .actions a svg,.bar .actions button svg{flex-shrink:0}
  #language{font-size:13px;padding:0;width:74px}
  .bar .logo{font-size:22px;letter-spacing:-1.3px;gap:3px}.logo img{width:27px}
  nav{font-size:14px;gap:5px}
