@@ -201,16 +201,21 @@ function validateAndBindReferral(db, state, user, payload, nowFn = Date.now) {
 
   if (payload?.bindShop) {
     const shop = (state.shops || []).find(s => s.id === user?.shop)
-    check(shop, 'Sign in as shop owner to apply a referral code.', 403)
+    check(shop && !user.employeeId, 'Sign in as shop owner to apply a referral code.', 403)
     check(p.email.toLowerCase() !== shop.owner.toLowerCase(), 'Self-referral is not permitted.', 400)
-    const refRow = db.prepare('SELECT * FROM shop_referrals WHERE shop_id=?').get(shop.id)
-    check(!refRow || !refRow.locked, 'Referral attribution is locked after first paid subscription.', 409)
+    withTx(db, () => {
+      const refRow = db.prepare('SELECT * FROM shop_referrals WHERE shop_id=?').get(shop.id)
+      if (refRow) {
+        check(refRow.partner_id === p.id, 'Referral attribution already exists and cannot be changed.', 409)
+        return
+      }
+      check(!(shop.billing || []).length, 'Referral attribution is unavailable after a paid subscription.', 409)
+      db.prepare(`
+        INSERT INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at)
+        VALUES(?,?,?,?,?,?)
+      `).run(shop.id, p.id, 1, t, 'checkout_bind', t)
+    })
     shop.referrer = p.id
-    db.prepare(`
-      INSERT INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at)
-      VALUES(?,?,?,?,?,?)
-      ON CONFLICT(shop_id) DO UPDATE SET partner_id=excluded.partner_id, source='checkout_bind'
-    `).run(shop.id, p.id, 0, null, 'checkout_bind', t)
   }
   return { valid: true, partnerId: p.id, partnerName: p.name, code: p.code }
 }
@@ -267,7 +272,8 @@ function computePartnerWallet(db, partnerId, nowFn = Date.now) {
 
 function countActivePayingReferredShops(db, state, partnerId, nowFn = Date.now) {
   const t = nowFn()
-  return (state.shops || []).filter(s => s.referrer === partnerId && !s.banned && s.until > t && (s.billing || []).length > 0).length
+  const referredIds = new Set(db.prepare('SELECT shop_id FROM shop_referrals WHERE partner_id=?').all(partnerId).map(r => r.shop_id))
+  return (state.shops || []).filter(s => referredIds.has(s.id) && !s.banned && s.until > t && (s.billing || []).length > 0).length
 }
 
 function recordSubscriptionCommission(db, state, shop, { sourcePaymentId, planId, cycle, amountPaise, isFirstPaid, isUpgradeFromMonthly, nowFn = Date.now }) {
