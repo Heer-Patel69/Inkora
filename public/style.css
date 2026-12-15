@@ -924,6 +924,8 @@ dialog.qrScanner{max-height:94dvh;width:min(94vw,510px);overflow:auto}.finder{po
 
 .shopShell .dock[hidden]{display:none!important}
 
+.plans .commercialGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:16px}.commercialGrid .v2tier{display:grid;grid-template-rows:44px 82px 48px 152px 60px auto;align-content:start;padding:22px;gap:8px}.commercialGrid .v2tier .price{font-size:clamp(28px,3vw,42px)}.v2saving{font-size:18px;color:#08763e;font-weight:800}.notIncluded{color:#b92842}.rewardGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.rewardGrid article,.waLimit{padding:14px;background:#f1f7fa;border-radius:14px}.waLimit p{font-size:14px}.v2tier .included{align-self:start}@media(max-width:590px){.commercialGrid .v2tier{grid-template-rows:auto}.v2tier button{min-height:48px}}
+
 .saShell{display:grid;grid-template-columns:230px 1fr;gap:22px;margin:24px 0 60px;align-items:start}
 .saNav{position:sticky;top:16px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .saNav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;font-weight:600;font-size:14px;color:var(--sub)}

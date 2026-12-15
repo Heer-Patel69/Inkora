@@ -11,7 +11,10 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
+class Counts{public long orders,pending,printing,completed,failed,review,pages,sheets,offline;public long? observed,confirmed;}
+class Periods{public Counts today,lifetime;}
 class Summary{
+ public Periods counters;
  public string shop,cap,error,sync,monitor;
  public string[][] printers,pcs,jobs,faults;
  public bool paired,stale;
@@ -55,7 +58,7 @@ partial class InkAgent{
  snap.sync=DateTime.Now.ToString("g");snap.paired=true;last=snap;
  }
  }catch{last.stale=true;last.error="Sync unavailable. Check server, printer service or pairing.";}
- await Task.Delay(10000);
+ await Task.Delay(15000);
  }
  });
  Task.Run(delegate{

@@ -183,7 +183,7 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
   let delay = loadFn(m.id) + (m.wait || 1) * 60000
   for (const g of groups) {
     const free = Math.min(...m.printers.filter(p => compatibleFn(p, g.colour)).map(p => Math.max(0, (p.walkEnd || 0) + 2 * 60000 - t)))
-    check(delay + free < 15 * 60000, 'Queue is full. Please choose another shop.')
+
     delay += g.pages * 4000
   }
 

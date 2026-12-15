@@ -17,6 +17,7 @@ function hydrateVersion(db, v) {
   const ent = db.prepare('SELECT * FROM plan_entitlements WHERE plan_version_id=?').get(v.id)
   return {
     id: v.id,
+    commercial:require('./onboarding').terms(db,v.id),
     planId: v.plan_id,
     versionNumber: v.version_number,
     status: v.status,
@@ -72,7 +73,7 @@ function getPublishedCatalog(db) {
       slug: p.slug,
       legacyKey: p.legacy_key,
       displayOrder: p.display_order,
-      versionId: v.id,
+      commercial:v.commercial,versionId: v.id,
       versionNumber: v.versionNumber,
       badge: v.badge,
       name: v.name,
@@ -103,7 +104,7 @@ function getPublishedCatalog(db) {
 function syncLegacyCatalog(db, state) {
   const pub = getPublishedCatalog(db)
   const bonuses = { cyan: 5000, magenta: 20000, yellow: 40000 }
-  const cmy = ['cyan', 'magenta', 'yellow'].map(id => {
+  const cmy = ['cyan', 'magenta', 'yellow','key'].map(id => {
     const p = pub.plans.find(x => x.id === id)
     if (!p) return null
     const price = cyc => p.prices.find(x => x.cycle === cyc)?.amountPaise ?? 0
@@ -292,6 +293,7 @@ function createPlan(db, payload, actorCtx) {
       .run(slug, slug, payload.legacyKey ? String(payload.legacyKey).slice(0, 24) : null, displayOrder, 'active', t, t)
     db.prepare('INSERT INTO plan_versions(id,plan_id,version_number,status,badge,name_json,description_json,highlights_json,excluded_json,trial_days,grace_days,effective_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(versionId, slug, 1, 'draft', '', '{}', '{}', '{}', '{}', 30, 3, t, t, t)
+    require("./onboarding").saveTerms(db,versionId,payload.commercial)
     writeVersionData(db, versionId, { ...payload, planId: slug }, t, false)
     recordAudit(db, {
       actor: actorCtx.actor, actorRole: actorCtx.role,
@@ -336,6 +338,7 @@ function saveDraft(db, planId, payload, actorCtx) {
       prices: payload.prices ?? base.prices,
       entitlements: payload.entitlements ?? base.entitlements
     }
+    require("./onboarding").saveTerms(db,draftRow.id,payload.commercial??base.commercial)
     writeVersionData(db, draftRow.id, merged, t, !!latestPub)
     const after = hydrateVersion(db, db.prepare('SELECT * FROM plan_versions WHERE id=?').get(draftRow.id))
     recordAudit(db, {
@@ -412,6 +415,7 @@ function publishPlan(db, state, planId, payload, actorCtx) {
       const vid = `${planId}_v${nextNum}`
       db.prepare('INSERT INTO plan_versions(id,plan_id,version_number,status,badge,name_json,description_json,highlights_json,excluded_json,trial_days,grace_days,effective_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(vid, planId, nextNum, 'draft', src.badge, '{}', '{}', '{}', '{}', src.trialDays, src.graceDays, t, t, t)
+      require("./onboarding").saveTerms(db,vid,src.commercial)
       writeVersionData(db, vid, { ...src, planId, effectiveAt: payload.effectiveAt || t }, t, true)
       targetRow = db.prepare('SELECT * FROM plan_versions WHERE id=?').get(vid)
     } else {
@@ -520,6 +524,7 @@ function getShopEntitlements(db, state, shopId, nowFn = Date.now) {
       }
     }
   }
+  if(s.plan==='Trial'&&s.trialVersion){const selected=hydrateVersion(db,db.prepare('SELECT * FROM plan_versions WHERE id=?').get(s.trialVersion));if(selected)return {shopId,source:'trial_snapshot',planId:selected.planId,planVersionId:selected.id,cycle:'trial',active:s.until>t&&!s.banned,inGrace,expired,graceUntil:graceEnd,expiresAt:s.until,extraPrinters:0,extraAgents:0,entitlements:{...selected.entitlements,effectiveMaxPrinters:s.slots,effectiveMaxAgents:s.agentCap}}}
   if (s.plan === 'Trial' || !s.until) {
     const maxPrinters = s.slots === null ? null : (s.slots || 2)
     return {
@@ -873,6 +878,8 @@ function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrati
     }
   }
 
+  require('./onboarding').gate(db,'owner',shop.id)
+  if(process.env.INKORA_V2==='1' && actorCtx?.role!=='system')payload={...payload,mode:'provider'}
   const q = validateQuoteForCheckout(db, quoteId, shop.id, nowFn)
   const ver = getLatestPublishedVersion(db, q.plan_id)
   check(ver, 'Plan version not found.', 404)
@@ -954,7 +961,7 @@ function checkoutSubscriptionQuote(db, state, shop, payload, actorCtx, integrati
 
     if (partnerService) {
       partnerService.recordSubscriptionCommission(db, state, shop, {
-        sourcePaymentId: providerPayId,
+        version:q.plan_version_id,verifiedCapture:actorCtx?.role==="system",sourcePaymentId: providerPayId,
         planId: q.plan_id,
         cycle: q.cycle,
         amountPaise: q.amount_paise,
@@ -1155,6 +1162,7 @@ function reconcileWebhookPayment(db, state, ev, partnerService, agentHelper, now
     const s = (state.shops || []).find(x => x.id === q.shop_id)
     if (!s) return { ignored: true, reason: 'Shop not found' }
 
+    if(process.env.INKORA_V2==='1')check(ev.paymentId&&ev.amountPaise===q.amount_paise&&ev.currency==='INR'&&ev.shopId===s.id,'Capture does not match quote',409)
     const providerPayId = String(ev.paymentId || ev.eventId || ev.id)
     const dupPay = db.prepare("SELECT id FROM payments WHERE provider_payment_id=? AND status='Captured'").get(providerPayId)
     if (dupPay) return { deduplicated: true, paymentId: dupPay.id }

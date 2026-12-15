@@ -6,8 +6,10 @@
     "node": ">=24"
   },
   "scripts": {
+    "test:dom": "node tests/dom-check.cjs",
+    "staging": "node staging.js",
     "start": "node server.js",
-    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js tests/legal_payments.js tests/p0_upgrades.js tests/scan.js",
+    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js tests/legal_payments.js tests/p0_upgrades.js tests/scan.js tests/v2.js",
     "agent": "node agent-launch.js",
     "build": "node build.js",
     "preview:build": "node build.js && node build-preview.cjs"
