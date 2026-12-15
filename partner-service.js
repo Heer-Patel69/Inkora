@@ -59,9 +59,10 @@ function applyPartnerApplication(db, state, payload, nowFn = Date.now) {
   if (passcode) check(passcode.length >= 6, 'Partner passcode must be at least 6 characters.')
 
   let existing = (state.partners || []).find(p => p.email.toLowerCase() === email)
-  if (existing && existing.status !== 'Declined') {
-    if (passcode) db.prepare('UPDATE partners SET access_hash=?, updated_at=? WHERE id=?').run(hash(passcode), t, existing.id)
-    return { id: existing.id, status: existing.status, duplicate: true }
+  if (existing) {
+    // Registration is public. Never let it replace credentials of an existing account.
+    // Existing partners must use authenticated account recovery/reapplication.
+    throw err('An application already exists. Sign in or contact support for account recovery.', 409)
   }
 
   const id = existing ? existing.id : crypto.randomBytes(16).toString('hex')
@@ -397,7 +398,9 @@ function getPartnerDashboard(db, state, partner, nowFn = Date.now) {
 
 function getPartnerShops(db, state, partner) {
   const t = Date.now()
-  return (state.shops || []).filter(s => s.referrer === partner.id).map(s => {
+  syncLegacyPartners(db, state)
+  const referredIds = new Set(db.prepare('SELECT shop_id FROM shop_referrals WHERE partner_id=?').all(partner.id).map(r => r.shop_id))
+  return (state.shops || []).filter(s => referredIds.has(s.id)).map(s => {
     const status = s.banned ? 'Suspended' : !s.until ? 'Unactivated' : s.until <= t ? 'Expired' : s.plan === 'Trial' ? 'Trial' : 'Active'
     return {
       id: s.id,
