@@ -71,7 +71,7 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
  .orderHistory,.supportLinks,.dashboard #settings{grid-template-columns:minmax(0,1fr)}
  .supportHub .pageTitle{border-radius:20px}.supportLinks{gap:10px;margin:12px 0 30px}.supportTile{padding:14px 16px}
  .supportTile,.trackLink,.orderStat,.leadOrder,.toolTile{border-radius:18px}
- .helpTopics details,.plans>details{padding:18px}
+ .plans>details.panel{padding:18px}
  .shophero{grid-template-columns:1fr;gap:14px;padding:20px;border-radius:20px}
  .shophero>div+div{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
  .shophero .badge,.shophero .maplink,.shophero button{font-size:13px;padding:8px 13px;white-space:nowrap;flex-shrink:0}

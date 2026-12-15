@@ -36,14 +36,19 @@
 .miniPlans a:hover{transform:translateY(-4px);box-shadow:0 12px 26px rgba(15,31,51,.14)}
 .miniPlans b{font-size:clamp(20px,1.9vw,34px);letter-spacing:-1px}
 .miniPlans small{color:#252933}
-.faqs{margin:clamp(40px,5vw,72px) 0;display:flex;flex-direction:column;gap:18px}
-.faqs h2{margin:0;font-size:clamp(28px,3vw,44px);letter-spacing:-.04em;line-height:1.12}
-.faqs .faqList{display:grid;gap:12px;width:100%}
-.faqs details{background:#fff;border:1px solid #e1e7ec;border-radius:16px;padding:18px 22px;margin:0;transition:border-color .18s ease,box-shadow .18s ease}
-.faqs details:hover,.faqs details[open]{border-color:#9ce5f8;box-shadow:0 8px 24px #0f1f330a}
-.faqs details p{margin-top:10px;max-width:82ch;color:#3d4a58;line-height:1.6}
+.faqs{margin:clamp(44px,6vw,84px) auto;max-width:780px;width:100%;display:flex;flex-direction:column;gap:14px}
+.faqs h2{margin:0 0 12px;font-size:clamp(28px,3vw,44px);letter-spacing:-.04em;line-height:1.12;text-align:center}
+.faqs .faqList{display:flex;flex-direction:column;width:100%;border-top:1px solid #dde5ee}
+.faqs details{background:transparent;border:0;border-bottom:1px solid #dde5ee;border-radius:0;padding:0;margin:0;box-shadow:none;transition:border-color .18s ease}
+.faqs details:hover,.faqs details[open]{border-bottom-color:#9bdcf0;box-shadow:none}
+.faqs summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 4px;font-weight:600;font-size:clamp(15.5px,1.15vw,17.5px);color:var(--ink);cursor:pointer;list-style:none}
+.faqs summary::-webkit-details-marker{display:none}
+.faqs summary:after{content:'';width:10px;height:10px;flex:none;border-right:2px solid #5c6a79;border-bottom:2px solid #5c6a79;transform:rotate(45deg);transition:transform .22s ease,border-color .22s ease;margin-right:6px}
+.faqs details[open] summary:after{transform:rotate(-135deg);border-color:#008fae}
+.faqs summary:hover{color:#007a9c}
+.faqs details p{margin:0 0 18px;padding:0 4px;max-width:74ch;color:#495766;line-height:1.65}
 @media(max-width:1130px){.miniPlans{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.miniPlans a.mini_magenta{transform:none}}
-@media(max-width:760px){.miniPlans{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.miniPlans a{padding:15px 13px!important;font-size:14px!important}.miniPlans b{font-size:24px}.faqs details{padding:16px 18px}}
+@media(max-width:760px){.miniPlans{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.miniPlans a{padding:15px 13px!important;font-size:14px!important}.miniPlans b{font-size:24px}.faqs summary{padding:16px 2px}}
 #sheetPreview canvas{width:100%;height:32vh;object-fit:contain;background:#eaf0f5;border:1px solid var(--line)}
 #sheetPreview button{width:100%;margin-top:12px}
 .shopNotes{margin-bottom:20px}
@@ -58,10 +63,11 @@
 .hours strong{align-self:center}
 .check{flex-direction:row;gap:9px;min-height:44px;cursor:pointer}
 .check input{width:19px;min-height:19px}
-.qrLayout{align-items:center}
-.poster{background:white;color:#111a26;text-align:center;padding:30px 20px;border:1px solid #dce2ea;border-top:8px solid #00c9f1;border-radius:15px;box-shadow:4px 4px #ff519f,8px 8px #ffda00;margin:10px 15px 20px 0}
-.poster .qr{width:min(100%,340px);display:block;margin:auto}
-.poster strong{font-size:22px}
+.qrLayout{align-items:start}
+.poster{background:white;color:#111a26;text-align:center;padding:24px 18px;border:1px solid #dce2ea;border-top:8px solid #00c9f1;border-radius:15px;box-shadow:4px 4px #ff519f,8px 8px #ffda00;margin:0;max-width:100%;min-width:0;box-sizing:border-box}
+.poster .qr{width:min(100%,300px);display:block;margin:auto}
+.poster strong{font-size:20px;display:block;margin-top:6px}
+.poster p,.poster small{overflow-wrap:anywhere}
 .report{overflow:auto}
 @media(max-width:1130px){
  .service{padding:13px;gap:10px}.service strong{font-size:15px}.service small{font-size:13px}
@@ -72,7 +78,7 @@
 @media(max-width:880px){
  .serviceRow{grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 23px}
  .service{min-height:73px}.quick{gap:0}.quick .loc,.homeActions button{font-size:13px}
- .faqS,.faqs{display:block}.faqs h2{margin-bottom:12px}
+ .qrLayout{grid-template-columns:minmax(0,1fr);gap:18px}
 }
 @media(max-width:760px){
  .hero h1{font-size:clamp(26px,7.5vw,40px)}
@@ -87,10 +93,12 @@
  .service{padding:10px;gap:8px;min-height:70px;border-radius:13px}
  .service b{width:34px;height:36px;border-radius:10px}.service b svg{width:20px}
  .service span{gap:2px}.service small{font-size:11px}.service strong{font-size:14px}
- .qrLayout,.hours,.priceRow{grid-template-columns:1fr 1fr}
- .hours strong{grid-column:1}.hours .check{grid-row:1;grid-column:2}
- .hours{border-bottom:1px solid var(--line);padding-bottom:15px;gap:5px}
+ .qrLayout{grid-template-columns:minmax(0,1fr);gap:18px}
+ .hours,.priceRow{grid-template-columns:1fr 1fr}
+ .hours strong{grid-column:1;font-size:15px}.hours .check{grid-row:1;grid-column:2;justify-self:end}
+ .hours{border-bottom:1px solid var(--line);padding-bottom:15px;gap:8px}
  .two,.priceRow{gap:9px}
+ .priceRow button[data-act="removeTier"]{grid-column:1/-1;justify-self:end}
 }
 @media(max-width:410px){.quick{justify-content:space-between}.quick .loc,.homeActions button{font-size:11px}.service strong{font-size:13px}.service{padding:9px 7px}.service small{font-size:10.5px}}
 @media print{body:has(.receipt)>:not(dialog),dialog:has(.receipt) button{display:none!important}dialog:has(.receipt){display:block;position:static;border:0;box-shadow:none;max-height:none;width:100%;margin:0}dialog::backdrop{background:white}}

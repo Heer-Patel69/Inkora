@@ -428,9 +428,19 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
   assert.ok(els.footer.innerHTML.includes('inkFooter') && els.footer.innerHTML.includes('footerGrid') && els.footer.innerHTML.includes('footerWordmark') && els.footer.innerHTML.includes('>InkOra<'))
   assert.ok(els.header.innerHTML.includes('id="pubDrawer"') && els.header.innerHTML.includes('drawerBackdrop'))
 
-  // Check Shop Owner bottom nav + Menu bottom-right + right-side ownerDrawer
-  vm.runInContext('data.shop = {...data.shops[0], offline: [], billing: [], printers: [], hours: []}; data.orders = data.orders || []; data.agent = data.agent || { devices: [], jobs: [] }; tab = "Overview"; ownerMenuOpen = true; renderMerchant()', domCtx)
+  // Check Shop Owner bottom nav + Menu bottom-right + right-side ownerDrawer + QR Studio visual framing
+  vm.runInContext('data.shop = {...data.shops[0], offline: [], billing: [], printers: [], hours: []}; data.orders = data.orders || []; data.agent = { paired: true, online: true, count: 1, jobs: [], devices: [{ device: "dev_12345678", pc: "COUNTER-1", online: true, version: "0.4.1", local: [] }] }; tab = "Overview"; ownerMenuOpen = true; renderMerchant()', domCtx)
   assert.ok(els.main.innerHTML.includes('class="ownerBottomNav"'))
   assert.ok(els.main.innerHTML.includes('ownerBarMenu') && els.main.innerHTML.includes('toggleOwnerMenu'))
   assert.ok(els.main.innerHTML.includes('class="ownerDrawer"') && els.main.innerHTML.includes('drawerBackdrop'))
+  const qrHtml = vm.runInContext('shopQr(data.shop)', domCtx)
+  assert.equal(qrHtml.includes('type="range"'), false)
+  assert.ok(qrHtml.includes('qrPhotoAlign:') && qrHtml.includes('qrActions'))
+  const agentHtml = vm.runInContext('agentPanel(false)', domCtx)
+  assert.ok(agentHtml.includes('pcCard') && agentHtml.includes('COUNTER-1'))
+
+  // Check slider-free visual Fit, resize & crop panel
+  const layHtml = vm.runInContext('layoutChoices({ orientation: "Portrait", copies: 1, layout: { fit: "Fit", scale: 100, nup: 1, margin: 5, align: "center" }, files: [{ id: "f1", name: "a.pdf", pages: 2, range: "" }] }, 0)', domCtx)
+  assert.equal(layHtml.includes('type="range"'), false)
+  assert.ok(layHtml.includes('posPad') && layHtml.includes('cropPreset:0:') && layHtml.includes('cropCycle:0:'))
 })

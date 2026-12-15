@@ -82,12 +82,13 @@ function shopQr(s){
     field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required data-qrlive="ctaText"')+
     field('Subtitle / hours / phone note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90" data-qrlive="customSubtitle"')+
     `<div class="two"><label>Accent color<input type="color" name="accentColor" value="${esc(d.palette?.accent||'#00bee8')}" data-qrlive="accent"></label><label>Background tint<input type="color" name="bgColor" value="${esc(d.palette?.bg||'#ffffff')}" data-qrlive="bg"></label></div>`+
-    `<div class="two"><label>Photo crop X (${cx}%)<input type="range" name="photoCropX" min="0" max="100" value="${cx}" data-qrlive="photoCropX"></label><label>Photo crop Y (${cy}%)<input type="range" name="photoCropY" min="0" max="100" value="${cy}" data-qrlive="photoCropY"></label></div>`+
+    `<input type="hidden" name="photoCropX" value="${cx}"><input type="hidden" name="photoCropY" value="${cy}">`+
+    `<div class="visCard"><small>Photo focus (${cx}% · ${cy}%)</small><div class="segBar cropPresets">${[[50,15,'Top'],[50,50,'Center'],[15,50,'Left'],[85,50,'Right'],[50,85,'Bottom']].map(([px,py,lbl])=>btn('qrPhotoAlign:'+px+':'+py,lbl,(cx===px&&cy===py)?'dark':'outline')).join('')}</div></div>`+
     '<label>Shop photo / logo (PNG or JPG)<input type="file" accept=".png,.jpg,.jpeg" data-local="qrPhoto"></label>'+
-    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'} data-qrlive="includeWhatsapp"><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
+    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'} data-qrlive="includeWhatsapp"><span>Include WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
     'Save & publish QR design'
    ):'<p>Only the shop owner can edit the QR poster design.</p>'}
-   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' QR PNG')}${btn('poster:a4',icon('Download')+' A4 PNG (2480×3508)')}${btn('poster:landscape','Landscape PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${isOwner?btn('resetQrDesign','Reset','outline'):''}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
+   <div class="qrActions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' QR PNG')}${btn('poster:a4',icon('Download')+' A4 PNG')}${btn('poster:landscape','Landscape PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${isOwner?btn('resetQrDesign','Reset','outline'):''}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
   </div>
  </div>`)
 }

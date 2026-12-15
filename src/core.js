@@ -200,7 +200,7 @@ function renderMerchant(){
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
  const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
- main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions">${isEmp?status('Employee',false):''}${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"><small>Shop demo · Simulated devices and payments · Role: ${esc(data.shopRole||'owner')}</small></div></div>${ownerBottomNav}${ownerDrawerHtml}`
+ main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions"><span class="roleChip">${esc(tr(data.shopRole||'owner'))}</span>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"></div></div>${ownerBottomNav}${ownerDrawerHtml}`
  const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
  const sum=a=>a.reduce((v,o)=>v+o.amount,0),sales=list.filter(o=>o.status!=='Refunded'),today=o=>new Date(o.paid||o.time).toDateString()===new Date().toDateString()
  const dash=$('#dash')
@@ -320,6 +320,8 @@ async function action(a){
  if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
  if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
  if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='cropPreset'){const pct=Number(j)||0;pushLayoutUndo(groups[i]);groups[i].layout??={};for(const k of ['top','right','bottom','left'])groups[i].layout[k]=pct;groups[i].layoutAck=false;return drawGroups()}
+ if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;return drawGroups()}
  if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
  if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
  if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
@@ -374,6 +376,7 @@ async function action(a){
   merchant();return
  }
  if(key==='resetQrDesign'&&data.shop){qrDraft=null;qrPhotoDraft='';qrDesignCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design','PUT',{templateKey:'cmyk',customHeading:data.shop.name,ctaText:'Scan to Print',customSubtitle:'Upload · Pay · Collect',palette:{accent:'#00bee8',bg:'#ffffff'},layout:{photoCropX:50,photoCropY:50},photoDataUrl:'',includeWhatsapp:false});await sync();merchant();toast('QR poster reset to defaults');return}
+ if(key==='qrPhotoAlign'){qrDraft??={shopId:data.shop.id,palette:{...(qrDesignCache?.palette||{accent:'#00bee8',bg:'#ffffff'})},layout:{...(qrDesignCache?.layout||{photoCropX:50,photoCropY:50})}};qrDraft.layout={...(qrDraft.layout||{}),photoCropX:Number(i),photoCropY:Number(j)};return merchant()}
  if(key==='receipt')return receipt(data.orders.find(o=>o.id===i))
  if(key==='printReceipt')return window.print()
  if(key==='copyShop'){await navigator.clipboard.writeText(location.origin+'/shop/'+data.shop.id);toast('Link copied');return}

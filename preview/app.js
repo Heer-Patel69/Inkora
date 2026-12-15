@@ -718,12 +718,13 @@ function shopQr(s){
     field('Call to action','ctaText',d.ctaText||'Scan to Print','maxlength="40" required data-qrlive="ctaText"')+
     field('Subtitle / hours / phone note','customSubtitle',d.customSubtitle||'Upload · Pay · Collect','maxlength="90" data-qrlive="customSubtitle"')+
     `<div class="two"><label>Accent color<input type="color" name="accentColor" value="${esc(d.palette?.accent||'#00bee8')}" data-qrlive="accent"></label><label>Background tint<input type="color" name="bgColor" value="${esc(d.palette?.bg||'#ffffff')}" data-qrlive="bg"></label></div>`+
-    `<div class="two"><label>Photo crop X (${cx}%)<input type="range" name="photoCropX" min="0" max="100" value="${cx}" data-qrlive="photoCropX"></label><label>Photo crop Y (${cy}%)<input type="range" name="photoCropY" min="0" max="100" value="${cy}" data-qrlive="photoCropY"></label></div>`+
+    `<input type="hidden" name="photoCropX" value="${cx}"><input type="hidden" name="photoCropY" value="${cy}">`+
+    `<div class="visCard"><small>Photo focus (${cx}% · ${cy}%)</small><div class="segBar cropPresets">${[[50,15,'Top'],[50,50,'Center'],[15,50,'Left'],[85,50,'Right'],[50,85,'Bottom']].map(([px,py,lbl])=>btn('qrPhotoAlign:'+px+':'+py,lbl,(cx===px&&cy===py)?'dark':'outline')).join('')}</div></div>`+
     '<label>Shop photo / logo (PNG or JPG)<input type="file" accept=".png,.jpg,.jpeg" data-local="qrPhoto"></label>'+
-    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'} data-qrlive="includeWhatsapp"><span>Include verified WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
+    `<label class="check"><input type="checkbox" name="includeWhatsapp" value="true" ${d.includeWhatsapp?'checked':''} ${d.whatsappConnected?'':'disabled'} data-qrlive="includeWhatsapp"><span>Include WhatsApp QR ${d.whatsappConnected?'':'(connect WhatsApp first)'}</span></label>`,
     'Save & publish QR design'
    ):'<p>Only the shop owner can edit the QR poster design.</p>'}
-   <div class="actions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' QR PNG')}${btn('poster:a4',icon('Download')+' A4 PNG (2480×3508)')}${btn('poster:landscape','Landscape PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${isOwner?btn('resetQrDesign','Reset','outline'):''}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
+   <div class="qrActions">${btn('copyShop',icon('ClipboardList')+' Copy /s/ link')}${btn('poster:qr',icon('Download')+' QR PNG')}${btn('poster:a4',icon('Download')+' A4 PNG')}${btn('poster:landscape','Landscape PNG')}${btn('dlQrPdf',icon('FileText')+' A4 PDF Poster','dark')}${isOwner?btn('resetQrDesign','Reset','outline'):''}${isOwner&&d.photoDataUrl?btn('clearQrPhoto','Remove photo','outline'):''}${link('/s/'+s.id,'Open storefront','outline')}</div>
   </div>
  </div>`)
 }
@@ -1470,21 +1471,27 @@ function agentPanel(compact){
  const capLabel=cap===null?'Unlimited':(cap??1)
  const isOwner=data.shopRole!=='employee'
  const jobs=a.jobs.map(j=>'<div class="order stack">'+row('#'+esc(j.id)+' · '+esc(data.shop.printers[j.printer]?.name),status(j.stage,j.stage!=='Review'))+(j.stage==='Review'?'<p>'+esc(j.reason)+'</p>'+btn('resolvePrint:'+j.id+':'+j.index,'Check output'):'')+'</div>').join('')
- const dlBar=`<div class="actions"><a class="outline" download="InkoraSetup.exe" href="/InkoraSetup.exe">${icon('Download',16)} Windows setup · unsigned pilot</a>${link('/download','Install guide','plain')}</div>`
- const codeBanner=lastPairCode&&lastPairCode.expires>Date.now()?`<div class="order stack"><div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Single-use pairing code (5 min expiry) · ${btn('copyPairCode','Copy code')}</small></div>`:''
- return box('InkOra Agent',row(icon('Monitor',21)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
+ const dlBar=`<div class="actions"><a class="outline" download="InkoraSetup.exe" href="/InkoraSetup.exe">${icon('Download',16)} Windows Setup</a>${link('/download','Install guide','outline')}</div>`
+ const codeBanner=lastPairCode&&lastPairCode.expires>Date.now()?`<div class="order stack"><div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Single-use pairing code (5 min) · ${btn('copyPairCode','Copy code')}</small></div>`:''
+ const pcList=(a.devices||[]).map(d=>{
+  const sid=String(d.device||'').slice(0,8)
+  const localP=(d.local||[]).filter(q=>!['Busy','Unknown'].includes(q.status))
+  return `<div class="pcCard"><div class="row"><div><strong>${esc(d.pc||d.kind||'Shop PC')}</strong><small class="pcMeta">${sid?esc(sid)+' · ':''}v${esc(d.version||'—')} · ${(d.local?.length??0)} printers</small></div><div class="actions">${status(d.online?'Online':'Offline',d.online)}${isOwner?btn('removePC:'+d.device,'Remove','outline'):''}</div></div>${localP.length?`<div class="pcQueues">${localP.map(q=>status(esc(q.name)+' · '+esc(q.status),false)).join('')}</div>`:''}</div>`
+ }).join('')
+ return box('InkOra Agent',row(icon('Monitor',20)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
  dlBar+
- (a.devices||[]).map(d=>row(esc(d.pc||d.kind||'PC')+' · '+esc(d.device)+' · '+(d.online?'Online':'Offline')+' · '+esc(d.version||'—')+' · '+(d.local?.length??'?')+' printers'+(d.online?(d.local||[]).filter(q=>!['Busy','Unknown'].includes(q.status)).map(q=>status(esc(q.name)+' · '+esc(q.status),false)).join(''):''),isOwner?btn('removePC:'+d.device,'Disconnect','outline'):status('Connected'))).join('')+
- (a.device?row(esc(a.kind||'Windows')+' · '+esc(a.device),esc(a.version||'Pending'))+row('Last seen',a.lastSeen?date(a.lastSeen):'Waiting')+row('Printer slots configured',data.shop.printers.length):'')+
- (a.paired?row(a.physical?'Windows print queue':'Demo · No paper used',a.count+' groups processed'):'<p>Download and open InkoraSetup.exe on your shop PC, then enter a pairing code.</p>')+codeBanner+jobs+
- (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page (consent)','outline'):'')+'</div>')+
- (a.paired?'<small>Only paired agents within your plan cap can process the shop queue. New orders pause if all agents go offline.</small>':''))
+ pcList+
+ (a.device?row('Last heartbeat',a.lastSeen?date(a.lastSeen):'Waiting')+row('Configured printers',data.shop.printers.length):'')+
+ (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install InkoraSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
+ (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
+ (a.paired?'<small class="subtleNote">Orders pause if all paired PCs go offline.</small>':''))
 }
 function sheetSvgPreview(g,i){
  const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
- const land=g.orientation==='Landscape',vw=land?150:110,vh=land?110:150,pad=Math.max(4,margin*0.4)
+ const ct=Number(l.top||0),cr=Number(l.right||0),cb=Number(l.bottom||0),cl=Number(l.left||0)
+ const land=g.orientation==='Landscape',vw=land?144:102,vh=land?102:144,pad=Math.max(2,margin*0.42)
  const totalPages=g.files.reduce((a,f)=>a+count(f.range,f.pages),0)||1,pg=Math.max(1,Math.min(totalPages,Number(g.previewPage||1)))
- const clipWarn=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(l[k]||0)>0)||Math.abs(ox)>15||Math.abs(oy)>15
+ const clipWarn=fit==='Fill'||scale>100||[cl,cr,ct,cb].some(n=>n>0)||Math.abs(ox)>15||Math.abs(oy)>15
  const slots=nup===1?[[pad,pad,vw-2*pad,vh-2*pad]]:nup===2?(order==='stacked'?[[pad,pad,vw-2*pad,(vh-3*pad)/2],[pad,vh/2+pad/2,vw-2*pad,(vh-3*pad)/2]]:[[pad,pad,(vw-3*pad)/2,vh-2*pad],[vw/2+pad/2,pad,(vw-3*pad)/2,vh-2*pad]]):[[pad,pad,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,pad,(vw-3*pad)/2,(vh-3*pad)/2],[pad,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2],[vw/2+pad/2,vh/2+pad/2,(vw-3*pad)/2,(vh-3*pad)/2]]
  const rects=slots.map(([sx,sy,sw,sh],idx)=>{
   const pageNum=pg+idx
@@ -1493,25 +1500,36 @@ function sheetSvgPreview(g,i){
   const ph=Math.min(sh,Math.max(10,sh*(fit==='Actual size'?0.65:fit==='Fill'?1.15:0.85)*(scale/100)))
   const dx=(['left','tl','bl'].includes(align)?sx:['right','tr','br'].includes(align)?sx+sw-pw:sx+(sw-pw)/2)+ox*sw/200
   const dy=(align.startsWith('t')||align==='top'?sy:align.startsWith('b')||align==='bottom'?sy+sh-ph:sy+(sh-ph)/2)+oy*sh/200
-  return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="#9cb5c9" stroke-dasharray="2 2"/>`+
-   (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff479622"/>`:'')+
+  return `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="none" stroke="${margin?'#00bee8':'#b8c7d4'}" stroke-width="1" stroke-dasharray="2.5 2"/>`+
+   (clipWarn?`<rect x="${Math.max(0,dx-2)}" y="${Math.max(0,dy-2)}" width="${Math.min(vw,pw+4)}" height="${Math.min(vh,ph+4)}" fill="#ff47961e"/>`:'')+
    `<rect x="${dx}" y="${dy}" width="${pw}" height="${ph}" rx="2" fill="#e6f9ff" stroke="#008fae" stroke-width="1.4"/><text x="${dx+pw/2}" y="${dy+ph/2+4}" text-anchor="middle" font-size="10" fill="#054859">P${pageNum}</text>`
  }).join('')
- return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects}</svg><div><strong>Page ${pg} of ${totalPages}</strong> · <small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up (${esc(align)})</small><div class="actions" style="margin:6px 0">${btn('previewPageStep:'+i+':-1','◀ Pg','outline',pg<=1?'disabled':'')}${btn('previewPageStep:'+i+':1','Pg ▶','outline',pg>=totalPages?'disabled':'')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small>${tr('Copies')} (${g.copies}×) repeats each sheet; N-up packs distinct pages per sheet.</small></div></div>`
+ const cropZones=(ct?`<rect x="0" y="0" width="${vw}" height="${Math.min(vh*.45,vh*ct/100)}" fill="#ff429733"/>`:'')+
+  (cb?`<rect x="0" y="${vh-Math.min(vh*.45,vh*cb/100)}" width="${vw}" height="${Math.min(vh*.45,vh*cb/100)}" fill="#ff429733"/>`:'')+
+  (cl?`<rect x="0" y="0" width="${Math.min(vw*.45,vw*cl/100)}" height="${vh}" fill="#ff429733"/>`:'')+
+  (cr?`<rect x="${vw-Math.min(vw*.45,vw*cr/100)}" y="0" width="${Math.min(vw*.45,vw*cr/100)}" height="${vh}" fill="#ff429733"/>`:'')
+ return `<div class="sheetPreviewBox"><svg data-sheet-drag="${i}" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}" style="touch-action:none;cursor:move;flex:none" aria-label="Sheet layout preview">${`<rect width="${vw}" height="${vh}" rx="4" fill="#fff" stroke="#16191d" stroke-width="1.5"/>`+rects+cropZones}</svg><div class="sheetMeta"><strong>Page ${pg} of ${totalPages}</strong><small>${tr(g.orientation||'Portrait')} · ${esc(fit)} · ${scale}% · ${rot}° · ${nup}-up</small><div class="miniNudge">${btn('previewPageStep:'+i+':-1','◀','outline',pg<=1?'disabled aria-label="Prev page"':'aria-label="Prev page"')}${btn('previewPageStep:'+i+':1','▶','outline',pg>=totalPages?'disabled aria-label="Next page"':'aria-label="Next page"')}${btn('nudgeLayout:'+i+':-10:0','←','outline','aria-label="Nudge left"')}${btn('nudgeLayout:'+i+':0:-10','↑','outline','aria-label="Nudge up"')}${btn('nudgeLayout:'+i+':0:10','↓','outline','aria-label="Nudge down"')}${btn('nudgeLayout:'+i+':10:0','→','outline','aria-label="Nudge right"')}</div><small class="dragHint">Drag sheet or tap arrows · ${g.copies}× copies</small></div></div>`
 }
 function layoutChoices(g,i){
  if(!data.layoutVersion)return ''
- const v=g.layout||{},fit=v.fit||'Fit',scale=Number(v.scale??100),align=v.align||'center',nup=Number(v.nup||1),order=v.nupOrder||'side_by_side',rot=Number(v.rotation||0)
- const needsAck=fit==='Fill'||scale>100||['left','right','top','bottom'].some(k=>Number(v[k]||0)>0)||Math.abs(Number(v.offsetX||0))>15||Math.abs(Number(v.offsetY||0))>15
- const slider=(k,title,min,max,def,unit)=>'<label><span>'+tr(title)+'<output>'+esc(v[k]??def)+unit+'</output></span><input type="range" min="'+min+'" max="'+max+'" value="'+esc(v[k]??def)+'" data-layout="'+k+'" data-unit="'+unit+'"></label>'
+ const v=g.layout||{},fit=v.fit||'Fit',scale=Number(v.scale??100),align=v.align||'center',nup=Number(v.nup||1),order=v.nupOrder||'side_by_side',rot=Number(v.rotation||0),margin=Number(v.margin??5)
+ const ct=Number(v.top||0),cr=Number(v.right||0),cb=Number(v.bottom||0),cl=Number(v.left||0)
+ const needsAck=fit==='Fill'||scale>100||[ct,cr,cb,cl].some(n=>n>0)||Math.abs(Number(v.offsetX||0))>15||Math.abs(Number(v.offsetY||0))>15
+ const cropMax=Math.max(ct,cr,cb,cl)
+ const alignDot=(pos,sym,lbl)=>btn('setLayoutProp:'+i+':align:'+pos,sym,'padBtn'+(align===pos?' active':''),'aria-label="Align '+lbl+'"')
  return `<details class="layoutEdit" ${g.layout?'open':''}><summary>${icon('SlidersHorizontal')} ${tr('Fit, resize & crop')}</summary>
  ${sheetSvgPreview(g,i)}
- <div class="tileGroup"><small>Fit &amp; zoom (${scale}% · drag preview or use arrows to position)</small><div class="actions">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,tr(f),fit===f?'dark':'outline')).join('')}${btn('scaleStep:'+i+':-10','−10%','outline')}${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
- <div class="tileGroup"><small>Pages per sheet (N-up)</small><div class="actions">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,n+'-up',nup===n?'dark':'outline')).join('')}${nup===2?btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')+btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline'):''}</div></div>
- <div class="tileGroup"><small>Align &amp; rotate</small><div class="actions">${['top','center','bottom','left','right'].map(a=>btn('setLayoutProp:'+i+':align:'+a,a,align===a?'dark':'outline')).join('')}${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>
- <div class="two">${slider('margin','Margin',0,35,5,' mm')}${['left','right','top','bottom'].map(k=>slider(k,'Crop '+k,0,45,0,'%')).join('')}</div>
- ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} data-layout-ack="${i}"><span>Confirm: Fill, scale &gt;100%, pan, or crop may trim edge content.</span></label></div>`:''}
- <div class="actions">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview actual sheet','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply to all groups','outline'):''}${btn('resetLayout:'+i,'Reset')}</div></details>`
+ <div class="visLayoutGrid">
+  <div class="visCard"><small>Fit &amp; zoom</small><div class="segBar fitSeg">${['Fit','Fill','Actual size'].map(f=>btn('setLayoutProp:'+i+':fit:'+f,'<i class="vCue v'+f.split(' ')[0]+'"></i><span>'+(f==='Actual size'?'1:1':tr(f))+'</span>',fit===f?'dark':'outline')).join('')}</div><div class="segBar miniPair">${btn('scaleStep:'+i+':-10','−10%','outline')}<strong class="zoomVal">${scale}%</strong>${btn('scaleStep:'+i+':10','+10%','outline')}</div></div>
+  <div class="visCard"><small>Pages &amp; angle</small><div class="segBar nupSeg">${[1,2,4].map(n=>btn('setLayoutProp:'+i+':nup:'+n,'<i class="vCue vN'+n+'"></i><span>'+n+'-up</span>',nup===n?'dark':'outline')).join('')}</div>${nup===2?`<div class="segBar miniPair2">${btn('setLayoutProp:'+i+':nupOrder:side_by_side',tr('Side-by-side'),order==='side_by_side'?'dark':'outline')}${btn('setLayoutProp:'+i+':nupOrder:stacked',tr('Stacked'),order==='stacked'?'dark':'outline')}</div>`:`<div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div>`}</div>
+ </div>
+ ${nup===2?`<div class="visCard" style="margin-top:8px"><small>Rotate</small><div class="segBar rotSeg">${[0,90,180,270].map(r=>btn('setLayoutProp:'+i+':rotation:'+r,r+'°',rot===r?'dark':'outline')).join('')}</div></div>`:''}
+ <div class="visLayoutGrid" style="margin-top:8px">
+  <div class="visCard"><small>Position (${esc(align)})</small><div class="posPad"><span></span>${alignDot('top','↑','top')}<span></span>${alignDot('left','←','left')}${alignDot('center','●','center')}${alignDot('right','→','right')}<span></span>${alignDot('bottom','↓','bottom')}<span></span></div></div>
+  <div class="visCard"><small>Margin cue (${margin} mm)</small><div class="segBar marSeg">${[[0,'0mm'],[5,'5mm'],[12,'12mm']].map(([mm,lbl])=>btn('setLayoutProp:'+i+':margin:'+mm,'<i class="vCue vM'+mm+'"></i><span>'+lbl+'</span>',margin===mm?'dark':'outline')).join('')}</div><small style="margin-top:6px">Edge crop (tap edge)</small><div class="segBar cropPresets">${[[0,'0%'],[5,'5%'],[12,'12%']].map(([pct,lbl])=>btn('cropPreset:'+i+':'+pct,lbl,(ct===pct&&cr===pct&&cb===pct&&cl===pct)?'dark':'outline')).join('')}</div><div class="cropEdges">${[['top','↑',ct],['right','→',cr],['bottom','↓',cb],['left','←',cl]].map(([side,arr,val])=>btn('cropCycle:'+i+':'+side,arr+' '+(val?val+'%':'0%'),val?'cropOn':'outline','aria-label="Crop '+side+'"')).join('')}</div></div>
+ </div>
+ ${needsAck?`<div class="saBanner"><label class="check"><input type="checkbox" ${g.layoutAck?'checked':''} data-layout-ack="${i}"><span>Confirm: Fill, zoom &gt;100%, pan, or edge crop (${cropMax}% max) may trim edge content.</span></label></div>`:''}
+ <div class="actions layoutFoot">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview A4','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply all','outline'):''}${btn('resetLayout:'+i,'Reset','outline')}</div></details>`
 }
 function whatsappPanel(s){
  const wa=waStatusCache?.shopId===s.id?waStatusCache:null,isOwner=data.shopRole!=='employee'
@@ -3197,7 +3215,7 @@ function renderMerchant(){
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
  const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
- main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions">${isEmp?status('Employee',false):''}${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"><small>Shop demo · Simulated devices and payments · Role: ${esc(data.shopRole||'owner')}</small></div></div>${ownerBottomNav}${ownerDrawerHtml}`
+ main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions"><span class="roleChip">${esc(tr(data.shopRole||'owner'))}</span>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"></div></div>${ownerBottomNav}${ownerDrawerHtml}`
  const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
  const sum=a=>a.reduce((v,o)=>v+o.amount,0),sales=list.filter(o=>o.status!=='Refunded'),today=o=>new Date(o.paid||o.time).toDateString()===new Date().toDateString()
  const dash=$('#dash')
@@ -3317,6 +3335,8 @@ async function action(a){
  if(key==='scaleStep'){pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.scale=Math.max(25,Math.min(200,Number(groups[i].layout.scale??100)+Number(j)));groups[i].layoutAck=false;return drawGroups()}
  if(key==='previewPageStep'){groups[i].previewPage=Math.max(1,(Number(groups[i].previewPage||1)+Number(j)));return drawGroups()}
  if(key==='nudgeLayout'){const[,,dx,dy]=a.split(':');pushLayoutUndo(groups[i]);groups[i].layout??={};groups[i].layout.offsetX=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetX||0)+Number(dx)));groups[i].layout.offsetY=Math.max(-100,Math.min(100,Number(groups[i].layout.offsetY||0)+Number(dy)));groups[i].layoutAck=false;return drawGroups()}
+ if(key==='cropPreset'){const pct=Number(j)||0;pushLayoutUndo(groups[i]);groups[i].layout??={};for(const k of ['top','right','bottom','left'])groups[i].layout[k]=pct;groups[i].layoutAck=false;return drawGroups()}
+ if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;return drawGroups()}
  if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
  if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
  if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}
@@ -3371,6 +3391,7 @@ async function action(a){
   merchant();return
  }
  if(key==='resetQrDesign'&&data.shop){qrDraft=null;qrPhotoDraft='';qrDesignCache=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design','PUT',{templateKey:'cmyk',customHeading:data.shop.name,ctaText:'Scan to Print',customSubtitle:'Upload · Pay · Collect',palette:{accent:'#00bee8',bg:'#ffffff'},layout:{photoCropX:50,photoCropY:50},photoDataUrl:'',includeWhatsapp:false});await sync();merchant();toast('QR poster reset to defaults');return}
+ if(key==='qrPhotoAlign'){qrDraft??={shopId:data.shop.id,palette:{...(qrDesignCache?.palette||{accent:'#00bee8',bg:'#ffffff'})},layout:{...(qrDesignCache?.layout||{photoCropX:50,photoCropY:50})}};qrDraft.layout={...(qrDraft.layout||{}),photoCropX:Number(i),photoCropY:Number(j)};return merchant()}
  if(key==='receipt')return receipt(data.orders.find(o=>o.id===i))
  if(key==='printReceipt')return window.print()
  if(key==='copyShop'){await navigator.clipboard.writeText(location.origin+'/shop/'+data.shop.id);toast('Link copied');return}

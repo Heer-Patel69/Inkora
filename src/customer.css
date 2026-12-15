@@ -75,9 +75,14 @@ main:has(.shopShell,.orderHub,.supportHub,>.plans){max-width:1440px}
 #helpSearch{display:block;max-width:640px;border:0;border-radius:30px;padding:0 24px;min-height:57px;margin-top:28px;box-shadow:0 5px 16px #092f5720}
 .supportLinks{grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 56px}
 .supportTile{font-size:17px}.supportTile:first-child svg:first-child{background:#d9f8ff}.supportTile:nth-child(2) svg:first-child{background:#ffe5f2}.supportTile:last-child svg:first-child{background:#fff3ba}
-.helpTopics{display:flex;flex-direction:column;gap:18px;width:100%;margin-top:24px}.helpTopics h2{font-size:clamp(28px,3vw,44px);margin:0}
-.helpTopics details,.plans>details{background:#fff;border:1px solid #e1e7ec;margin:0 0 12px;border-radius:16px;padding:20px 24px}
-.helpTopics details p,.plans details p{margin-top:12px;max-width:78ch}
+.helpTopics{display:flex;flex-direction:column;gap:14px;width:100%;max-width:780px;margin:clamp(36px,5vw,72px) auto}.helpTopics h2{font-size:clamp(28px,3vw,44px);margin:0 0 10px;text-align:center}
+.helpTopics>div{width:100%;border-top:1px solid #dde5ee}
+.helpTopics details{background:transparent;border:0;border-bottom:1px solid #dde5ee;margin:0;border-radius:0;padding:0;box-shadow:none}
+.helpTopics summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 4px;font-weight:600;font-size:clamp(15.5px,1.15vw,17.5px);color:var(--ink);cursor:pointer;list-style:none}
+.helpTopics summary::-webkit-details-marker{display:none}
+.helpTopics summary:after{content:'';width:10px;height:10px;flex:none;border-right:2px solid #5c6a79;border-bottom:2px solid #5c6a79;transform:rotate(45deg);transition:transform .22s ease,border-color .22s ease;margin-right:6px}
+.helpTopics details[open] summary:after{transform:rotate(-135deg);border-color:#008fae}
+.helpTopics details p{margin:0 0 18px;padding:0 4px;max-width:74ch;color:#495766;line-height:1.65}
 main>.plans>.row:first-child h2{font-size:clamp(34px,3.6vw,58px);letter-spacing:-.055em}
 .plans .tier{border-radius:24px;background:white;gap:15px;padding:clamp(22px,2.2vw,36px)}
 .tier .price{font-size:clamp(40px,3.6vw,58px);letter-spacing:-.055em;font-weight:630}
