@@ -3,6 +3,12 @@ function catalogEditor(){
  const c=data.catalog
  return box('Subscription prices · INR',form('publishCatalog','<input type="hidden" name="version" value="'+c.version+'">'+c.plans.map(p=>'<h3>'+p.name+'</h3>'+['Monthly','Yearly','Lifetime'].map(k=>'<label>'+k+'<input type="number" required min="1" name="'+p.name+k+'" value="'+p[k]/100+'"></label>').join('')).join('')+'<label>Reason<input name="reason" required minlength="4"></label>','Publish prices'))
 }
+function yearlySavings(prices){
+ const monthly=prices.find(x=>x.cycle==='monthly'),yearly=prices.find(x=>x.cycle==='yearly')
+ if(!monthly||!yearly)return ''
+ const saving=12*monthly.amountPaise-yearly.amountPaise
+ return saving>0?`<p class="yearly-savings" style="color:#15803d;font-weight:700;font-size:1rem">Billed ${money(yearly.amountPaise)} yearly · Save ${money(saving)}</p>`:''
+}
 function plans(dashboard=false){
  const pub=data.publishedCatalog
  const cList=pub?.plans?.length?pub.plans.filter(p=>p.id!=='daypass'):null
@@ -18,6 +24,7 @@ function plans(dashboard=false){
    const bullets=p.highlights?.[lang]||p.highlights?.en||['Shop link, QR code and A4 posters','Online orders and pickup codes','Profit estimates and CSV exports']
    return `<article class="tier ${p.id==='magenta'||i===1?'plus':''}"><h3>${esc(name)}</h3>
    <div class="price">${pr?money(pr.amountPaise):'₹0'}<small>${tr(cycle)}</small></div>
+   ${cycleKey==='yearly'?yearlySavings(p.prices):''}
    <strong>${esc(capText)}</strong>
    <p>${esc(desc)}</p>
    <div class="included">${bullets.map(k=>'<div>'+icon('Check',16)+esc(tr(k))+'</div>').join('')}</div>
@@ -26,6 +33,7 @@ function plans(dashboard=false){
   }).join('')
   : data.catalog.plans.map((p,i)=>`<article class="tier ${i===1?'plus':''}"><h3>${p.name}</h3>
    <div class="price">${money(p[cycle])}<small>${tr(cycle)}</small></div>
+   ${cycleKey==='yearly'?yearlySavings([{cycle:'monthly',amountPaise:p.Monthly},{cycle:'yearly',amountPaise:p.Yearly}]):''}
    <strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong>
    <p>${['For a single counter','For a shared shop with multiple counters','For high-volume printing at one location'][i]}</p>
    <div class="included">${['Shop link, QR code and A4 posters','Online orders and pickup codes','Bulk rates, duplex pricing and coupons','Profit estimates and CSV exports'].map(k=>'<div>'+icon('Check',16)+tr(k)+'</div>').join('')}</div>
@@ -35,8 +43,8 @@ function plans(dashboard=false){
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
  <p>30-day trial on registration · One location · Unlimited paid pages and orders · Catalog v${pub?.catalogVersion||data.catalog.version}</p>
- <div class="grid">${cards}</div>
  <div class="panel row"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'Day Pass')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour full features · Device cap pending final decision · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Try Day Pass ('+money(dpPrice)+')','outline'):link('/login/register','Start 30-day free trial','outline')}</div>
+ <div class="grid">${cards}</div>
  <p>Extra printer ${money(data.catalog.extraPrinter)}/month. Extra PC ${money(data.catalog.extraAgent)}/month. No add-ons needed on Yellow.</p>
  <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many printers run at the same time?</p></div>
  <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>
