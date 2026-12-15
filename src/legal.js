@@ -1,274 +1,579 @@
 const LEGAL_META = {
-  version: 'v1-2026-12-14',
-  effectiveDate: '2026-12-14',
+  version: 'v2.0-2026-12-15',
+  shortVersion: '2.0',
+  effectiveDate: '2026-12-15',
   status: {
-    en: 'Draft · Pending legal counsel & localization consistency review (no claim of final legal compliance as-is).',
-    hi: 'प्रारूप (ड्राफ़्ट) · कानूनी और अनुवाद समीक्षा लंबित (वर्तमान रूप में अंतिम अनुपालन का दावा नहीं)।',
-    gu: 'ડ્રાફ્ટ · કાનૂની અને ભાષાંતર સમીક્ષા બાકી (હાલના સ્વરૂપમાં અંતિમ પાલનનો દાવો નથી).'
+    en: 'Draft Legal & Payment Compliance Pack v2.0 — Pending legal counsel, business registration & Razorpay sign-off before production launch.',
+    hi: 'कानूनी और भुगतान अनुपालन पैक v2.0 (ड्राफ़्ट) — उत्पादन से पहले कानूनी सलाहकार, व्यवसाय पंजीकरण और Razorpay अनुमोदन लंबित।',
+    gu: 'કાનૂની અને પેમેન્ટ અનુપાલન પેક v2.0 (ડ્રાફ્ટ) — ઉત્પાદન પહેલાં કાનૂની સલાહકાર, વ્યવસાય નોંધણી અને Razorpay મંજૂરી બાકી.'
+  },
+  translationNotice: {
+    en: '',
+    hi: 'अंग्रेज़ी मास्टर कानूनी पाठ: प्रमाणित हिन्दी व गुजराती अनुवाद और कानूनी समीक्षा प्रकाशन से पहले अनिवार्य है। अनुभाग का पूर्ण आधिकारिक पाठ नीचे दिया गया है:',
+    gu: 'અંગ્રેજી માસ્ટર કાનૂની લખાણ: પ્રમાણિત હિન્દી અને ગુજરાતી અનુવાદ તથા કાનૂની સમીક્ષા પ્રકાશન પહેલાં ફરજિયાત છે. કલમનું સંપૂર્ણ સત્તાવાર લખાણ નીચે મુજબ છે:'
   }
+}
+
+const LEGAL_ALIAS = {
+  'refunds': 'refund-policy',
+  'fulfilment': 'shipping-delivery',
+  'subscription': 'subscription-policy',
+  'commission-payout': 'partner-agreement',
+  'shop-guide': 'shop-agreement',
+  'faqs': 'terms'
+}
+
+const DIRECT_LEGAL_ROUTES = {
+  'terms': { doc: 'terms', sec: null },
+  'privacy': { doc: 'privacy', sec: null },
+  'refund-policy': { doc: 'refund-policy', sec: null },
+  'shipping-delivery': { doc: 'shipping-delivery', sec: null },
+  'payment-policy': { doc: 'payment-policy', sec: null },
+  'acceptable-use': { doc: 'acceptable-use', sec: null },
+  'shop-agreement': { doc: 'shop-agreement', sec: null },
+  'subscription-policy': { doc: 'subscription-policy', sec: null },
+  'partner-agreement': { doc: 'partner-agreement', sec: null },
+  'data-retention': { doc: 'data-retention', sec: null },
+  'about': { doc: 'grievance', sec: '1' },
+  'contact': { doc: 'grievance', sec: '2' },
+  'grievance': { doc: 'grievance', sec: null },
+  'cookie-policy': { doc: 'cookie-policy', sec: null }
 }
 
 const LEGAL_PAGES = [
   {
+    id: '01',
     slug: 'terms',
-    title: { en: 'Terms of Service', hi: 'सेवा की शर्तें', gu: 'સેવાની શરતો' },
-    body: {
-      en: [
-        'InkOra connects guest customers with independent print shops. Each shop location is responsible for printing fulfilment and local seller disclosures.',
-        'Platform transaction commission on customer print orders is ₹0. Gateway fees (baseline 2% + GST discussed, unverified) and route/payout charges are governed by verified provider contracts.',
-        'By registering a shop, participating as a partner, or placing an order, you acknowledge policy version v1-2026-12-14.'
-      ],
-      hi: [
-        'InkOra ग्राहकों को स्वतंत्र प्रिंट दुकानों से जोड़ता है। प्रत्येक दुकान प्रिंटिंग पूर्ति और स्थानीय विक्रेता विवरण के लिए उत्तरदायी है।',
-        'ग्राहक प्रिंट ऑर्डर पर प्लेटफ़ॉर्म कमीशन ₹0 है। पेमेंट गेटवे शुल्क (2% + GST आधारभूत चर्चा, अपुष्ट) सत्यापित अनुबंध के अधीन हैं।',
-        'दुकान पंजीकरण, पार्टनर आवेदन या ऑर्डर करने पर नीति संस्करण v1-2026-12-14 का रिकॉर्ड दर्ज होता है।'
-      ],
-      gu: [
-        'InkOra ગ્રાહકોને સ્વતંત્ર પ્રિન્ટ દુકાનો સાથે જોડે છે. દરેક દુકાન પ્રિન્ટિંગ પૂર્તિ અને વિક્રેતા વિગતો માટે જવાબદાર છે.',
-        'ગ્રાહક પ્રિન્ટ ઓર્ડર પર પ્લેટફોર્મ કમિશન ₹0 છે. પેમેન્ટ ગેટવે ચાર્જ (2% + GST અંદાજ, અપુષ્ટ) ચકાસાયેલા કરારને આધીન છે.',
-        'દુકાન નોંધણી, પાર્ટનર અરજી કે ઓર્ડર કરવાથી નીતિ આવૃત્તિ v1-2026-12-14 નો સ્વીકાર નોંધાય છે.'
-      ]
-    }
+    route: '/terms',
+    title: {
+      en: 'Terms & Conditions of Use and Purchase',
+      hi: 'उपयोग और खरीद की शर्तें (Terms)',
+      gu: 'ઉપયોગ અને ખરીદીની શરતો (Terms)'
+    },
+    sections: [
+      {
+        n: 1,
+        heading: { en: 'Contracting party and scope', hi: '1. अनुबंध पक्ष और कार्यक्षेत्र', gu: '1. કરાર પક્ષ અને વ્યાપ' },
+        body: [
+          'Inkora is the trading name of {{LEGAL_ENTITY}}, whose principal address is {{REGISTERED_ADDRESS}} ("Inkora", "we", "us"). These Terms govern access to {{DOMAIN}}, related ordering interfaces, QR shop pages, supported messaging channels, accounts and associated services (the "Platform"). Our Privacy Policy, Cancellation and Refund Policy, Fulfilment Policy, Payment Policy and Acceptable Use Policy form part of the applicable service conditions. Separate merchant and subscription agreements apply to shops and partners. No provision removes a right or remedy that cannot lawfully be excluded.'
+        ]
+      },
+      {
+        n: 2,
+        heading: { en: 'Nature of the service', hi: '2. सेवा की प्रकृति', gu: '2. સેવાનું સ્વરૂપ' },
+        body: [
+          'Inkora provides a technology service for locating participating print shops, submitting documents, specifying print requirements, making online payments, tracking orders and arranging collection. Unless a listing expressly identifies Inkora as the actual seller, the selected independent shop supplies the physical printing and finishing service and is responsible for its performance, output and applicable invoice obligations. Inkora remains responsible for its own platform services, payment facilitation, support and statutory duties. The platform is not a bank, deposit-taking business or independent payment aggregator. Payments are processed through an approved payment provider. The merchant and the applicable service price will be identified before purchase.'
+        ]
+      },
+      {
+        n: 3,
+        heading: { en: 'Eligibility and accounts', hi: '3. पात्रता और खाते', gu: '3. પાત્રતા અને ખાતા' },
+        body: [
+          'A person entering into a binding purchase or business agreement must be at least 18 years of age and legally competent to contract under Indian law. A parent or lawful guardian may place an order for a minor and must supervise the use of the service and provide any consent required by applicable law. A minor\'s personal data must not be knowingly processed except through a legally appropriate guardian-authorized flow. Shop owners, employees and partners must be authorized to act for the business or account they represent. We may request proportionate verification for security or payment compliance. Guest customers are not required to create an account or verify a mobile number by OTP solely to place an ordinary print order; the number supplied in that flow is unverified and is not proof of identity.'
+        ]
+      },
+      {
+        n: 4,
+        heading: { en: 'Account security and authorized use', hi: '4. खाता सुरक्षा और अधिकृत उपयोग', gu: '4. ખાતાની સુરક્ષા અને અધિકૃત ઉપયોગ' },
+        body: [
+          'Provide accurate information and keep account credentials, order access links and pickup codes confidential. Do not impersonate another person, access another shop or order without permission, or bypass authentication. Notify support promptly if credentials or pickup details may be compromised. We will investigate and may temporarily restrict affected access. An account holder is not automatically liable for all unauthorized acts regardless of fault; liability will be assessed under applicable law and the circumstances.'
+        ]
+      },
+      {
+        n: 5,
+        heading: { en: 'Shop selection and availability', hi: '5. दुकान चयन और उपलब्धता', gu: '5. દુકાનની પસંદગી અને ઉપલબ્ધતા' },
+        body: [
+          'A participating shop\'s address, business identity, operating hours, available services, applicable prices and relevant availability information are provided before checkout. Availability and queue estimates reflect the information received from the shop and its devices and may change. An offline, closed, suspended or incapable shop will not accept a new paid order through the Platform. The same shop identifier is retained throughout an order. We will not transfer a paid order or its documents to another shop without the customer\'s express agreement to the new shop, location, price and fulfilment terms. If no agreed alternative is possible, applicable refund remedies remain available.'
+        ]
+      },
+      {
+        n: 6,
+        heading: { en: 'Search ranking and listings', hi: '6. खोज रैंकिंग और सूचीकरण', gu: '6. શોધ ક્રમાંકન અને સૂચિ' },
+        body: [
+          'Where a customer searches for shops, listings are ordered using relevant filters and the selected sort. The principal default ranking factors, in descending proposed order of importance, are eligibility and current availability for requested services, relevance/proximity to the requested location, estimated waiting time, and price; ties use a stable neutral ordering. If the customer chooses price or distance sorting, that selected factor governs the displayed order among eligible listings. Actual implementation must match the published description. Any paid placement will be clearly distinguished as sponsored and will not be represented as an independent recommendation. We do not manipulate results to mislead customers. Ratings, if offered, must be genuine and their basis disclosed.'
+        ]
+      },
+      {
+        n: 7,
+        heading: { en: 'Document submission and upload limits', hi: '7. दस्तावेज़ जमा करना और अपलोड सीमा', gu: '7. દસ્તાવેજ સબમિશન અને અપલોડ મર્યાદા' },
+        body: [
+          'Customers may submit supported PDFs and images in one or more groups, subject to a maximum of 100 MB per group and displayed format, page, capacity and security limits. Files that are corrupt, encrypted without a supported secure workflow, unsafe, unsupported, or otherwise unsuitable for printing may be rejected before payment. Do not upload documents unless authorized to reproduce and transmit them. Confirm that the uploaded file is complete and appropriate for the selected service. Files must not contain unlawful material as described in the Acceptable Use Policy. We do not require a customer to upload an identity document merely to use ordinary printing services.'
+        ]
+      },
+      {
+        n: 8,
+        heading: { en: 'Preview, settings and document integrity', hi: '8. पूर्वावलोकन, सेटिंग्स और दस्तावेज़ अखंडता', gu: '8. પૂર્વદર્શન, સેટિંગ્સ અને દસ્તાવેજ અખંડિતતા' },
+        body: [
+          'The customer may specify applicable page ranges, copies, colour or monochrome, paper size, orientation, single-sided or duplex printing, layout, cropping and available finishing options. Review the preview and the final order summary before payment. Screen colours and physical print output can differ due to paper, calibration, resolution and printer capabilities. This does not excuse a material departure from the agreed specifications or defective output. The Platform may perform necessary technical rendering, orientation or layout transformations selected by the customer. It will not knowingly omit content, alter substantive text, remove pages or add a visible identification mark without a disclosed selection or affirmative approval. Clean printing must be available where marking is unsuitable. A SmartMark, if selected, is a small order reference without personal information, not a watermark certifying the authenticity of a document.'
+        ]
+      },
+      {
+        n: 9,
+        heading: { en: 'Price, taxes and order confirmation', hi: '9. मूल्य, कर और ऑर्डर पुष्टि', gu: '9. કિંમત, કર અને ઓર્ડર પુષ્ટિ' },
+        body: [
+          'Prices are stated in Indian rupees. The checkout identifies the applicable shop, page/copy calculation, selected add-ons, discounts, applicable taxes and all charges that form the final payable amount. No unrelated or optional service is added without affirmative selection. A quote may expire before payment; a revised amount requires renewed acceptance. Once an order is accepted and payment is captured, its agreed price will not be increased unilaterally. A payment reference is not by itself proof that the order has been accepted or printed. An order is confirmed when the Platform verifies the successful payment and records the accepted order; if funds are captured but fulfilment cannot be accepted, the applicable refund process will be followed.'
+        ]
+      },
+      {
+        n: 10,
+        heading: { en: 'Payment authorization and confirmation', hi: '10. भुगतान प्राधिकरण और पुष्टि', gu: '10. પેમેન્ટ અધિકૃતતા અને પુષ્ટિ' },
+        body: [
+          'Online print orders must be paid through the methods displayed at checkout. The customer authorizes the selected amount only. The payment provider may require additional authentication. A screenshot, browser redirect or notification alone is not sufficient to confirm payment; the Platform verifies the provider\'s records before releasing an order for printing. If a payment is pending or a debit occurs without order confirmation, do not pay again until the status has been checked. We will assist with reconciliation and duplicate-payment refunds. The Payment Policy explains settlements, failed transactions and chargebacks.'
+        ]
+      },
+      {
+        n: 11,
+        heading: { en: 'Order queue and fulfilment', hi: '11. ऑर्डर कतार और पूर्ति', gu: '11. ઓર્ડર કતાર અને પૂર્તિ' },
+        body: [
+          'Orders are assigned to compatible printers according to availability, queue rules and selected service requirements. Walk-in work may have priority before a new online job starts; an active job is not intentionally interrupted merely to reprioritize another order. Estimated waiting and completion times are not unconditional guarantees. If an accepted, paid order has not safely commenced within 15 minutes of verified payment, the no-start remedy in the Cancellation and Refund Policy applies. If there is uncertainty as to whether printing physically commenced, we will investigate promptly rather than make an unsupported completion claim. Customers receive status information and collection instructions through the order page or supported transactional communications.'
+        ]
+      },
+      {
+        n: 12,
+        heading: { en: 'Changes and cancellation', hi: '12. बदलाव और रद्दीकरण', gu: '12. ફેરફાર અને રદ્દીકરણ' },
+        body: [
+          'A customer may request cancellation while the order is confirmed to be unstarted. Once production has physically begun, change-of-mind cancellation is generally unavailable because the work is personalized and consumables may already have been used. The policy does not prevent cancellation, reprint, replacement, refund or other remedies for non-delivery, material delay, incorrect or defective work, unauthorized payment or any other entitlement under law. Material changes to settings or charges after confirmation require consent; where necessary, cancel the unstarted order and place a new order instead.'
+        ]
+      },
+      {
+        n: 13,
+        heading: { en: 'Collection, inspection and authorized pickup', hi: '13. संग्रह, निरीक्षण और अधिकृत पिकअप', gu: '13. સંગ્રહ, તપાસ અને અધિકૃત પિકઅપ' },
+        body: [
+          'Unless a delivery service is expressly offered at checkout, all print orders are collected at the selected shop. Use the private order reference and the pickup code provided; a person entrusted with the code may collect on the customer\'s behalf. The shop may take reasonable steps to prevent misdelivery. Customers are encouraged to inspect the output on collection and report discrepancies promptly. Failure to identify a hidden defect at the counter does not waive statutory remedies. Uncollected prints are handled under the three-day collection and confidential disposal process in the Fulfilment Policy.'
+        ]
+      },
+      {
+        n: 14,
+        heading: { en: 'Ownership and limited permission to process documents', hi: '14. स्वामित्व और दस्तावेज़ प्रसंस्करण की सीमित अनुमति', gu: '14. માલિકી અને દસ્તાવેજ પ્રક્રિયાની મર્યાદિત પરવાનગી' },
+        body: [
+          'The customer retains ownership and other rights in submitted material. By submitting it, the customer grants Inkora, the selected authorized shop and necessary technical processors a limited, purpose-specific permission to store temporarily, transmit, validate, render and reproduce it solely to provide the requested order, protect service security and handle a lawful dispute. This is not a transfer of copyright, permission for resale, publicity or unrelated AI training. The permission ends when the purpose and applicable retention requirements end. The customer represents that they have the necessary rights or lawful authority to reproduce the material.'
+        ]
+      },
+      {
+        n: 15,
+        heading: { en: 'Privacy and confidentiality', hi: '15. गोपनीयता और डेटा सुरक्षा', gu: '15. ગોપનીયતા અને ગુપ્તતા' },
+        body: [
+          'Personal information and document content are handled under the Privacy and Data Retention Policies. A shop may access only the order information and documents required to fulfil its own authorized job. Inkora will not sell customer documents or use them for unrelated advertising. Customers should use caution when submitting confidential information; no internet or physical handling process can be guaranteed absolutely risk-free. We and participating shops must apply appropriate security and confidentiality controls and respond to incidents in accordance with applicable obligations.'
+        ]
+      },
+      {
+        n: 16,
+        heading: { en: 'Communications and marketing', hi: '16. संचार और मार्केटिंग', gu: '16. સંચાર અને માર્કેટિંગ' },
+        body: [
+          'Transactional messages may be sent for order confirmation, payment, availability, printing, collection, refund, account security or support. Promotional communications are optional and require any consent required by law; a customer may opt out without losing access to purchased services. WhatsApp ordering is available only where expressly enabled and through an authorized integration. The messaging provider and the customer\'s own messaging application may retain their own copies outside Inkora\'s direct control.'
+        ]
+      },
+      {
+        n: 17,
+        heading: { en: 'Platform intellectual property and license', hi: '17. प्लेटफ़ॉर्म बौद्धिक संपदा और लाइसेंस', gu: '17. પ્લેટફોર્મ બૌદ્ધિક સંપદા અને લાઇસન્સ' },
+        body: [
+          'The Platform\'s software, interfaces, brand assets and original materials are owned by or licensed to Inkora. Subject to these Terms, users may access the service for its intended purpose. No permission is granted to misrepresent affiliation, copy proprietary materials for unauthorized commercial redistribution, disrupt service or infringe third-party rights. This does not restrict legally protected interoperability, fair dealing or other non-waivable rights. Third-party software is subject to its applicable licenses.'
+        ]
+      },
+      {
+        n: 18,
+        heading: { en: 'Prohibited activities and moderation', hi: '18. निषिद्ध गतिविधियाँ और संयम', gu: '18. પ્રતિબંધિત પ્રવૃત્તિઓ અને નિયંત્રણ' },
+        body: [
+          'Users must comply with the Acceptable Use Policy. Where we reasonably identify an unlawful request, fraud, abuse or security threat, we may reject or restrict the affected order, suspend relevant access, preserve limited evidence where legally necessary or report matters to competent authorities where required. Decisions must be proportionate and reasonably explained where safe and lawful. Affected persons may contact the grievance officer to request review. Legitimate paid orders and eligible refunds will not be arbitrarily withheld as punishment.'
+        ]
+      },
+      {
+        n: 19,
+        heading: { en: 'Availability and changes to service', hi: '19. सेवा की उपलब्धता और बदलाव', gu: '19. સેવાની ઉપલબ્ધતા અને ફેરફાર' },
+        body: [
+          'Maintenance, connectivity failures, device errors or third-party outages may affect the service. We will take reasonable steps to restore service, communicate material disruptions, safeguard confirmed orders and provide remedies where required. We may update software or features prospectively. Changes do not retroactively deprive a customer of the agreed paid service or accrued rights. Features not offered or enabled at checkout are not part of a purchase.'
+        ]
+      },
+      {
+        n: 20,
+        heading: { en: 'Quality obligations and remedies', hi: '20. गुणवत्ता दायित्व और उपचार', gu: '20. ગુણવત્તા જવાબદારીઓ અને ઉપાયો' },
+        body: [
+          'The shop is responsible for supplying the agreed print service with reasonable care and skill, and Inkora is responsible for its platform obligations. If the output is defective, incomplete, misdelivered or materially different from the confirmed order, notify support or the shop. We will facilitate appropriate correction, reprint or refund without imposing unreasonable evidentiary requirements. The Refund Policy provides procedures; it does not replace legal rights. No disclaimer of exact colour matching excuses defects or misrepresentation.'
+        ]
+      },
+      {
+        n: 21,
+        heading: { en: 'Liability and reasonable allocation of risk', hi: '21. दायित्व और जोखिम का उचित आवंटन', gu: '21. જવાબદારી અને જોખમનું વ્યાજબી વિભાજન' },
+        body: [
+          'To the extent permitted by law, each party is responsible for losses caused by its own breach, negligence or unlawful conduct. We do not guarantee that all third-party hardware, networks or print drivers will always operate without error. Nothing in these Terms excludes or restricts liability for fraud, wilful misconduct, gross negligence, legally protected personal injury, statutory consumer remedies, required privacy/security obligations or any other liability that cannot lawfully be limited. Any claim for loss will be assessed on its facts and applicable law; we do not impose a blanket cap equal to the print order price on all consumer claims.'
+        ]
+      },
+      {
+        n: 22,
+        heading: { en: 'Unforeseen events', hi: '22. अप्रत्याशित घटनाएँ', gu: '22. અણધાર્યા સંજોગો' },
+        body: [
+          'Events outside reasonable control, including natural disasters, widespread power failures and government restrictions, may delay performance. We will communicate reasonably, mitigate effects and offer cancellation/refund or other remedies where performance cannot be completed as agreed. This clause does not authorize keeping payment for services that remain unfulfilled when the customer is entitled to a refund.'
+        ]
+      },
+      {
+        n: 23,
+        heading: { en: 'Complaints and governing law', hi: '23. शिकायतें और लागू कानून', gu: '23. ફરિયાદો અને લાગુ કાયદો' },
+        body: [
+          'Contact {{SUPPORT_EMAIL}} or {{SUPPORT_PHONE}} for assistance and {{GRIEVANCE_EMAIL}} for escalation. Each complaint receives a reference. We acknowledge complaints within 48 hours and aim to resolve them promptly, no later than one month from receipt, or within a shorter applicable legal deadline. Indian law governs these Terms. Consumers may approach the competent consumer commission, court, regulator or other lawful forum; these Terms do not require exclusive private arbitration or restrict territorial jurisdiction available by law.'
+        ]
+      },
+      {
+        n: 24,
+        heading: { en: 'Suspension, termination and accrued rights', hi: '24. निलंबन, समाप्ति और अर्जित अधिकार', gu: '24. સસ્પેન્શન, સમાપ્તિ અને ઉપાર્જિત અધિકારો' },
+        body: [
+          'A user may stop using the Platform or request account closure. We may suspend or terminate access on reasonable grounds such as material breach, fraud, legal requirement or serious security risk, with notice and an opportunity to seek review where appropriate. Termination does not erase outstanding refund, settlement, payment, privacy or dispute obligations. Records necessary to meet those obligations may be retained as described in the Privacy Policy.'
+        ]
+      },
+      {
+        n: 25,
+        heading: { en: 'Amendments, language and severability', hi: '25. संशोधन, भाषा और पृथक्करणीयता', gu: '25. સુધારા, ભાષા અને અલગતા' },
+        body: [
+          'We publish changes with their effective date and version and give reasonable notice of material changes. Where required, obtain renewed agreement before imposing materially different contractual terms. Existing orders remain governed by their accepted terms subject to mandatory law. English, Hindi and Gujarati versions are intended to convey equivalent rights and obligations. A translation ambiguity will be addressed fairly and not used to defeat statutory rights. If a provision is found unenforceable, the remaining provisions continue to operate to the extent lawful. Failure to enforce a provision on one occasion is not an automatic waiver.'
+        ]
+      },
+      {
+        n: 26,
+        heading: { en: 'Business and support details', hi: '26. व्यवसाय और सहायता विवरण', gu: '26. વ્યવસાય અને સપોર્ટ વિગતો' },
+        body: [
+          'Legal entity: {{LEGAL_ENTITY}}. Address: {{REGISTERED_ADDRESS}}. Branches: {{BRANCH_ADDRESSES}}. Registration: {{BUSINESS_ID}}. Website: {{DOMAIN}}. Support: {{SUPPORT_EMAIL}} / {{SUPPORT_PHONE}} during {{SUPPORT_HOURS}}. Grievance officer: {{GRIEVANCE_NAME}}, {{GRIEVANCE_EMAIL}}, {{GRIEVANCE_PHONE}}. See the Contact and Grievance Policy for further escalation options.'
+        ]
+      }
+    ]
   },
   {
+    id: '02',
     slug: 'privacy',
-    title: { en: 'Privacy Policy', hi: 'गोपनीयता नीति', gu: 'ગોપનીયતા નીતિ' },
-    body: {
-      en: [
-        'Customers order via shop QR with display name and mobile number without mandatory OTP; customer phone numbers are unverified, never act as identity credentials, and appear masked to shops.',
-        'Uploaded files are temporary, encrypted at rest, and deleted upon completion, expiry (30 min unpaid draft), or cancellation. Admins do not inspect document content.',
-        'Partners see referred shop business contact details and subscription expiry/status only—never customer personal data, uploaded files, bank data, or shop print revenue.'
-      ],
-      hi: [
-        'ग्राहक बिना अनिवार्य OTP के नाम और मोबाइल नंबर से QR ऑर्डर कर सकते हैं; मोबाइल नंबर अपुष्ट रहता है, पहचान प्रमाण नहीं है, और दुकान को छिपे हुए (मास्क्ड) रूप में दिखता है।',
-        'अपलोड की गई फ़ाइलें अस्थायी और एन्क्रिप्टेड होती हैं तथा प्रिंट पूर्ण, रद्द या 30 मिनट में अप्रयुक्त रहने पर हटा दी जाती हैं। एडमिन दस्तावेज़ सामग्री नहीं देख सकते।',
-        'पार्टनर को केवल रेफ़र की गई दुकान का व्यावसायिक संपर्क और सब्सक्रिप्शन स्थिति दिखती है—ग्राहक डेटा, फ़ाइलें या प्रिंट आय कभी नहीं।'
-      ],
-      gu: [
-        'ગ્રાહકો ફરજિયાત OTP વિના નામ અને મોબાઇલ દ્વારા QR ઓર્ડર કરી શકે છે; મોબાઇલ નંબર ચકાસ્યા વિનાનો છે, ઓળખ દસ્તાવેજ નથી અને દુકાનને માસ્ક્ડ સ્વરૂપમાં દેખાય છે.',
-        'અપલોડ કરેલી ફાઇલો હંગામી અને એન્ક્રિપ્ટેડ હોય છે અને પ્રિન્ટ પૂર્ણ, રદ કે 30 મિનિટમાં ન વપરાય તો દૂર કરાય છે. એડમિન ફાઇલની સામગ્રી જોઈ શકતા નથી.',
-        'પાર્ટનરને ફક્ત રેફર કરેલી દુકાનનો વ્યવસાયિક સંપર્ક અને પ્લાન સ્થિતિ જ દેખાય છે—ગ્રાહક માહિતી, ફાઇલો કે પ્રિન્ટ આવક ક્યારેય નહીં.'
-      ]
-    }
+    route: '/privacy',
+    title: { en: 'Privacy Policy & Personal Data Notice', hi: 'गोपनीयता नीति (Privacy)', gu: 'ગોપનીયતા નીતિ (Privacy)' },
+    sections: [
+      { n: 1, heading: { en: 'Identity, application and roles', hi: '1. पहचान, आवेदन और भूमिकाएँ', gu: '1. ઓળખ, અરજી અને ભૂમિકાઓ' }, body: ['{{LEGAL_ENTITY}} (Inkora), located at {{REGISTERED_ADDRESS}}, provides the Platform at {{DOMAIN}}. This notice applies to customers, guests, shop owners and staff, referral partners, visitors and persons who communicate with us. Inkora determines purposes and means of processing for its accounts, orders, platform security, billing and support. Participating shops also have independent responsibilities for data they process in supplying printing and complying with their own legal obligations. A provider\'s precise legal role depends on its actual processing and contract. Contact {{PRIVACY_EMAIL}} for privacy requests.'] },
+      { n: 2, heading: { en: 'Information provided by customers', hi: '2. ग्राहकों द्वारा दी गई जानकारी', gu: '2. ગ્રાહકો દ્વારા આપવામાં આવેલી માહિતી' }, body: ['We process the name and mobile number provided in a guest checkout, account details if voluntarily registered, selected shop, order preferences, selected file groups and print settings, pickup information, support correspondence and refund requests. The guest mobile number is not verified simply because it is entered. A remembered guest profile, if enabled, is stored on the device or browser as described in the Cookies Policy and can be cleared. We mask customer phone numbers from ordinary shop staff and use limited order-specific access. We do not request payment OTPs, UPI PINs or account passwords through support.'] },
+      { n: 3, heading: { en: 'Documents and third-party personal information', hi: '3. दस्तावेज़ और तृतीय-पक्ष जानकारी', gu: '3. દસ્તાવેજો અને તૃતીય-પક્ષની માહિતી' }, body: ['Uploaded PDFs and images may contain personal, financial, educational, health, identification or other confidential information, including information about people other than the uploader. We process document content only as necessary to validate and fulfil the requested printing service, secure the system or meet a specific lawful obligation. Users must have lawful authority to upload third-party material. Do not send unnecessary sensitive information or use Inkora as a permanent document archive. We do not deliberately collect identity-document details from print content for customer profiling or unrelated identification. If a file is unsuitable for secure processing, it may be rejected before payment.'] },
+      { n: 4, heading: { en: 'Shop, employee and partner information', hi: '4. दुकान, कर्मचारी और पार्टनर जानकारी', gu: '4. દુકાન, કર્મચારી અને પાર્ટનર માહિતી' }, body: ['We may process business and contact details, account roles, shop address, opening hours, pricing and capabilities, authorized representative details, subscription history, referral records, payout and settlement references, and limited verification information. Where required, identity, tax and bank verification data are provided through the approved payment provider or other authorized verification workflow. We restrict access to verification and bank details; they are not displayed to other shops, customers or unrelated partners. The partner sees only the referred shop\'s necessary business contact and referral status, not individual customers\' data or the shop\'s bank details and printing revenue.'] },
+      { n: 5, heading: { en: 'Automatically collected technical information', hi: '5. स्वचालित तकनीकी जानकारी', gu: '5. સ્વચાલિત તકનીકી માહિતી' }, body: ['We process limited IP addresses, browser and device attributes, session identifiers, security events, device pairing identifiers, application version, printer connection/capability information and relevant operational telemetry. Offline print monitoring collects supported counts, status, timestamps and related business metrics. It is not intended to inspect the content of ordinary walk-in documents, record keystrokes, capture screens or monitor unrelated activity on the computer. File names and logs that could reveal document contents are minimized or redacted. Approximate or precise location is requested only when needed for shop discovery or business setup, subject to permission; manual shop search remains available.'] },
+      { n: 6, heading: { en: 'Payment information', hi: '6. भुगतान संबंधी जानकारी', gu: '6. પેમેન્ટ માહિતી' }, body: ['The payment gateway processes the payment instrument and authentication information through its approved checkout. Inkora retains order and payment identifiers, amount, currency, status, refund references, limited method information, invoices and settlement/commission records necessary for reconciliation, dispute handling and legal obligations. Inkora does not store full card numbers, CVVs, UPI PINs, payment OTPs or credentials for a customer\'s bank. Payment provider processing is governed also by its own notices and applicable law; use only the official payment interface.'] },
+      { n: 7, heading: { en: 'Purposes and grounds for processing', hi: '7. प्रसंस्करण के उद्देश्य और आधार', gu: '7. પ્રક્રિયાના હેતુઓ અને આધાર' }, body: ['We use information to establish and secure accounts; locate and verify shops; validate files and compute a quote; process and fulfil orders; arrange collection; administer subscriptions, payments, refunds and settlements; respond to disputes; prevent fraud and security incidents; meet accounting, legal and regulatory requirements; and operate or improve the service using limited operational metrics. Where the law requires consent, we seek specific, informed and affirmative consent for the stated purpose. We rely on other grounds or permitted uses only where applicable legal conditions are satisfied. Optional marketing, nonessential analytics and optional AI processing involving document content require separate, purpose-specific treatment and appropriate consent where required. They are not a condition of ordinary printing.'] },
+      { n: 8, heading: { en: 'Document processing and automation', hi: '8. दस्तावेज़ प्रसंस्करण और स्वचालन', gu: '8. દસ્તાવેજ પ્રક્રિયા અને સ્વચાલન' }, body: ['Necessary file validation and rendering may include format, actual size, page count, page selection, printable layout, colour detection and other bounded technical checks. Customer-selected transformations are applied only for the requested job. A human may review a restricted portion only where necessary to resolve a specific support request, security incident or legal obligation and with appropriate authorization; ordinary administrators do not have unrestricted document browsing. Inkora does not use customer documents to train unrelated AI models. If an optional external AI service is offered, its purpose, provider, categories of data and applicable retention or transfer implications will be separately disclosed before use. Declining an optional AI feature does not prevent ordinary printing.'] },
+      { n: 9, heading: { en: 'Sharing and recipients', hi: '9. डेटा साझाकरण और प्राप्तकर्ता', gu: '9. માહિતીની વહેંચણી અને પ્રાપ્તકર્તાઓ' }, body: ['We disclose only information reasonably necessary for the applicable purpose to: the selected shop and its authorized devices for fulfilment; hosting, database, temporary object storage and technical security processors; the payment gateway, banks and approved settlement or payout providers; messaging and email providers where used; professional advisers and authorized support personnel under confidentiality; and public authorities where required or lawfully permitted. Proposed infrastructure includes Supabase for structured records and authentication, Cloudflare for hosting/object storage, Razorpay for payments, and Meta\'s official WhatsApp integration where enabled. Only actual, approved providers are listed as active at publication. We may use a separate document validation provider if disclosed and contracted. We do not sell document content or customer contact data to advertisers. We will not use marketplace customer data to promote sellers or for other restricted purposes except as expressly authorized and permitted by law.'] },
+      { n: 10, heading: { en: 'Shop-specific and device-specific restrictions', hi: '10. दुकान और डिवाइस-विशिष्ट प्रतिबंध', gu: '10. દુકાન અને ઉપકરણ-વિશિષ્ટ નિયંત્રણો' }, body: ['Files are held in restricted order-scoped storage. Access is granted only to authorized devices or personnel for the selected order and necessary purposes. Short-lived download permissions and private storage are used rather than public file links. Shop switching requires affirmative customer agreement before data or documents are shared with a different fulfilment shop. Employee access is limited by role. Payment details, personal contact data and document content are not exposed through public order lookup, guessable codes, referral reports or public analytics.'] },
+      { n: 11, heading: { en: 'Retention and deletion', hi: '11. प्रतिधारण और विलोपन', gu: '11. જાળવણી અને ડિલીટ' }, body: ['Unpaid uploaded files are scheduled for deletion after 30 minutes, subject to a narrowly controlled in-progress payment or security reconciliation where necessary. Confirmed paid documents remain only as long as required for active fulfilment or necessary recovery. Upon successful completion or final cancellation, we promptly initiate deletion of source and generated copies from active cloud storage and agent temporary storage. Agents perform local cleanup checks at least every 30 minutes while running and after restart; a disconnected or powered-off device can complete deletion only when it can safely resume. A failed deletion is retried and tracked. Pending or uncertain paid orders are not deleted blindly. Physical output and exceptional evidence retention are covered in the Data Retention Policy. Structured order, payment, consent, security and tax records may be retained separately for defined legal and operational periods. Deletion from backups, provider systems and devices is subject to the disclosed technical and legal limits; we do not represent that a deletion request erases every third-party copy instantaneously.'] },
+      { n: 12, heading: { en: 'Cookies, local storage and tracking', hi: '12. कुकीज़ और स्थानीय संग्रहण', gu: '12. કૂકીઝ અને લોકલ સ્ટોરેજ' }, body: ['We use necessary session, security, preference and checkout storage to operate the website. Optional analytics or marketing technologies, if enabled, are separately described in the Cookies Policy and controlled as required by law. We avoid advertising trackers and session replay on document upload, preview, account verification and payment pages. The user may clear local preferences and manage optional choices. Blocking essential storage may impair the service.'] },
+      { n: 13, heading: { en: 'Data locations and international processing', hi: '13. डेटा स्थान और अंतर्राष्ट्रीय प्रसंस्करण', gu: '13. ડેટા સ્થાનો અને આંતરરાષ્ટ્રીય પ્રક્રિયા' }, body: ['The Platform may use distributed cloud infrastructure and providers operating in more than one jurisdiction. We assess locations and safeguards, contractual restrictions and applicable Indian requirements before selecting processors. Payment data is handled in accordance with the payment provider\'s requirements and any applicable localization obligations; payment records and backups will be configured in the approved locations. If law restricts transfer to a country or class of data, we will comply. Do not infer that all documents are hosted exclusively in India unless that fact has been verified and expressly published.'] },
+      { n: 14, heading: { en: 'Security measures and incidents', hi: '14. सुरक्षा उपाय और घटनाएँ', gu: '14. સુરક્ષા પગલાં અને ઘટનાઓ' }, body: ['We apply proportionate safeguards such as encrypted transport, restricted access, protected credentials, role-based authorization, scoped device credentials, access auditing and secure temporary storage. We monitor and respond to suspected incidents, contain affected systems, revoke compromised access and notify affected persons and authorities where required. No system can guarantee absolute security; we do not use that fact to avoid our applicable duties. Users should secure devices, avoid sharing access links and report suspected unauthorized access to {{PRIVACY_EMAIL}}.'] },
+      { n: 15, heading: { en: 'Children\'s information', hi: '15. बच्चों की जानकारी', gu: '15. બાળકોની માહિતી' }, body: ['The service is designed for purchases by legally competent adults. A parent or lawful guardian may submit an order for a child and must provide any legally required verifiable consent for processing the child\'s personal data. A minor must not be induced to bypass age or guardian controls. We do not engage in tracking, behavioural monitoring or targeted advertising directed at children in contravention of applicable law. If we learn of unauthorized processing of a child\'s data, we will take appropriate steps to restrict and delete it subject to lawful retention requirements.'] },
+      { n: 16, heading: { en: 'Access, correction, erasure and consent withdrawal', hi: '16. पहुँच, सुधार, विलोपन और सहमति वापसी', gu: '16. એક્સેસ, સુધારો, ડિલીટ અને સંમતિ પાછી ખેંચવી' }, body: ['Contact {{PRIVACY_EMAIL}} to request access to personal data or a summary of processing and disclosures as applicable, correction or completion, updating, deletion, withdrawal of optional consent, or assistance with other rights available under law, including nomination where applicable. We may request proportionate proof of authority to prevent disclosure to an unauthorized person. We will acknowledge the request, explain any required verification and respond within the applicable period. Withdrawal is intended to be as easy as giving consent; it does not invalidate prior lawful processing and may affect a service requiring that information. We may retain information where necessary for an outstanding order, legal duty or lawful claim. We will explain a refusal or restriction where legally permitted. A user can also request closure of a shop, partner or customer account, subject to settlement and recordkeeping obligations.'] },
+      { n: 17, heading: { en: 'Grievances and escalation', hi: '17. शिकायतें और निवारण', gu: '17. ફરિયાદો અને નિવારણ' }, body: ['For privacy complaints write to {{PRIVACY_EMAIL}} or the grievance officer at {{GRIEVANCE_EMAIL}}, {{GRIEVANCE_PHONE}}. We will acknowledge complaints within 48 hours and resolve or respond under the applicable legal timelines, subject to any shorter mandatory period. Where available and applicable, an individual may pursue the appropriate statutory privacy grievance mechanism, including the Data Protection Board of India after applicable procedural requirements, without prejudice to other lawful remedies.'] },
+      { n: 18, heading: { en: 'Changes and contact', hi: '18. बदलाव और संपर्क', gu: '18. ફેરફાર અને સંપર્ક' }, body: ['This notice is versioned. Material changes are communicated and renewed consent sought where required. Historic versions remain available where necessary to demonstrate the notice applicable at collection. Legal entity: {{LEGAL_ENTITY}}; principal address: {{REGISTERED_ADDRESS}}; privacy contact: {{PRIVACY_EMAIL}}; grievance officer: {{GRIEVANCE_NAME}}. This notice applies to Inkora; third-party messaging and payment providers may have separate privacy terms for their own processing.'] }
+    ]
   },
   {
-    slug: 'refunds',
-    title: { en: 'Cancellation & Refund Policy', hi: 'रद्दीकरण और रिफ़ंड नीति', gu: 'રદ્દ અને રિફંડ નીતિ' },
-    body: {
-      en: [
-        'Customers may cancel eligible orders before physical printing begins. Discretionary cancellation is closed once physical printing starts.',
-        '15-minute no-start timeout triggers an automatic eligible full refund. Partial failures receive reprint or partial refund capped at captured minus prior refunds; quality disputes allow free reprint.',
-        'Voluntary cancellation fee deductions and any proposed 6% penalty are NOT approved or active.'
-      ],
-      hi: [
-        'भौतिक प्रिंटिंग शुरू होने से पहले ग्राहक ऑर्डर रद्द कर सकते हैं। प्रिंट शुरू होने के बाद स्वैच्छिक रद्दीकरण उपलब्ध नहीं है।',
-        '15 मिनट तक प्रिंट शुरू न होने पर स्वतः पूर्ण पात्र रिफ़ंड मिलता है। आंशिक विफलता पर रीप्रिंट या शेष कैप्चर्ड राशि तक आंशिक रिफ़ंड मिलता है।',
-        'स्वैच्छिक रद्दीकरण पर शुल्क कटौती और प्रस्तावित 6% पेनल्टी अनुमोदित या सक्रिय नहीं है।'
-      ],
-      gu: [
-        'પ્રત્યક્ષ પ્રિન્ટિંગ શરૂ થાય તે પહેલાં ગ્રાહક ઓર્ડર રદ કરી શકે છે. પ્રિન્ટ શરૂ થયા પછી સ્વૈચ્છિક રદ માન્ય નથી.',
-        '15 મિનિટમાં પ્રિન્ટ શરૂ ન થાય તો આપમેળે સંપૂર્ણ પાત્ર રિફંડ મળે છે. આંશિક ખામી પર રીપ્રિન્ટ અથવા અગાઉના રિફંડ બાદ કરેલી મર્યાદામાં આંશિક રિફંડ મળે છે.',
-        'સ્વૈચ્છિક રદ પર ચાર્જ કપાત કે સૂચિત 6% દંડ મંજૂર કે સક્રિય નથી.'
-      ]
-    }
+    id: '03',
+    slug: 'refund-policy',
+    route: '/refund-policy',
+    title: { en: 'Cancellation, Refund & Reprint Policy', hi: 'रद्दीकरण, रिफ़ंड और रीप्रिंट नीति', gu: 'રદ્દીકરણ, રિફંડ અને રીપ્રિન્ટ નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Scope and consumer rights', hi: '1. कार्यक्षेत्र और उपभोक्ता अधिकार', gu: '1. વ્યાપ અને ગ્રાહક અધિકારો' }, body: ['This Policy applies to print and finishing services ordered through Inkora ({{LEGAL_ENTITY}}). Separate subscription terms apply to software billing. Printed output is usually customized to the customer\'s files and choices, so a general change-of-mind return after production has begun is not offered. However, no provision removes remedies for defective, incomplete, incorrect, misrepresented or undelivered services, unlawful charges or other rights under Indian law. Refund entitlement is determined by the facts, not solely a status label in the application.'] },
+      { n: 2, heading: { en: 'Unpaid uploads and abandoned checkout', hi: '2. अप्रयुक्त अपलोड और अधूरा चेकआउट', gu: '2. ન ચૂકવેલ અપલોડ અને અધૂરું ચેકઆઉટ' }, body: ['An upload alone is not a purchase. A customer may abandon an unpaid checkout without a cancellation fee. Unpaid documents are scheduled for deletion after 30 minutes, subject to safe reconciliation of an in-progress payment. If an expired quote or removed file is involved in a later captured payment, Inkora will reconcile it; it will not print the expired job without valid authorization and fulfilment capability. If the order cannot be fulfilled as agreed, the captured amount will be refunded.'] },
+      { n: 3, heading: { en: 'Customer cancellation before printing', hi: '3. प्रिंटिंग शुरू होने से पहले रद्दीकरण', gu: '3. પ્રિન્ટિંગ શરૂ થયા પહેલાં રદ્દ' }, body: ['A customer may use the cancellation action on the order page or contact support while production has not physically started. If the order is safely confirmed unstarted, Inkora will cancel the job, revoke any outstanding download/print authorization, and refund the full captured amount attributable to that cancelled order. No cancellation charge or gateway deduction is imposed on the consumer under this version. The original payment-provider fee may remain a business cost, allocated under the merchant agreement. A cancellation request and an attempt to start printing must be resolved safely to prevent both refund and unintended printing.'] },
+      { n: 4, heading: { en: 'Cancellation after physical production begins', hi: '4. भौतिक उत्पादन शुरू होने के बाद रद्दीकरण', gu: '4. પ્રત્યક્ષ પ્રિન્ટિંગ શરૂ થયા પછી રદ્દ' }, body: ['Once physical printing or an agreed personalized finishing service has started, a customer ordinarily cannot cancel merely because they changed their mind. Contact support immediately if a mistake is discovered. Where a remaining portion can safely be stopped, Inkora and the shop will consider the facts and applicable remedies. This clause does not authorize charging for defective or undelivered work when the customer is entitled to a refund. No blanket "all sales final" rule applies.'] },
+      { n: 5, heading: { en: 'Fifteen-minute no-start remedy', hi: '5. 15-मिनट नो-स्टार्ट उपचार', gu: '5. 15-મિનિટ નો-સ્ટાર્ટ ઉપાય' }, body: ['The start window begins when the Platform verifies capture of payment for an accepted print order. If the job has not physically started within 15 minutes and it is safe to establish that no output has been produced or remains capable of being printed, the system will cancel the unstarted order and initiate a full refund. A documented customer-agreed alternative may be offered but is not mandatory. Merely sending the file to a Windows spooler is not conclusive proof that physical printing began. If a device is unreachable or the outcome is uncertain, the order enters urgent review, printing authorization is fenced and support contacts the shop promptly to determine the appropriate refund or fulfilment. The review must not become an indefinite reason to deny a consumer remedy. A refund cannot be blocked solely because a shop has not received settlement.'] },
+      { n: 6, heading: { en: 'Shop or Platform failure', hi: '6. दुकान या प्लेटफ़ॉर्म विफलता', gu: '6. દુકાન અથવા પ્લેટફોર્મની નિષ્ફળતા' }, body: ['If the selected shop cannot fulfil an unstarted paid order because it is closed, offline, lacks consumables, has an incompatible printer, experiences a technical fault or otherwise cannot supply the agreed service, the customer is entitled to a full refund unless they expressly accept another lawful remedy. A transfer to another shop is optional and requires consent to the new shop, location, price and timing. Where payment has been captured but the Platform cannot safely confirm an order, reconcile and refund when fulfilment cannot be provided. The customer will not bear an unapproved platform or gateway fee for such failure.'] },
+      { n: 7, heading: { en: 'Partial printing and incorrect or defective output', hi: '7. आंशिक प्रिंटिंग और दोषपूर्ण आउटपुट', gu: '7. આંશિક પ્રિન્ટિંગ અને ખામીયુક્ત આઉટપુટ' }, body: ['If only part of an order is correctly supplied, the customer may be offered a free reprint of missing or defective output, completion of the remaining service, or a proportionate refund as appropriate. If the order\'s purpose is materially defeated, a full refund or other statutory remedy may be appropriate. Calculate any partial refund from the accepted item-level price, copies, add-ons, taxes and discounts attributable to the unfulfilled or defective portion, not from a newly invented rate. Do not treat pages affected by a printer fault as good output. No charge for an authorized corrective reprint of an Inkora/shop error. If the file has already been deleted, the customer may be asked to reupload it securely; inability to reupload does not automatically eliminate an otherwise valid refund claim.'] },
+      { n: 8, heading: { en: 'Customer-selected settings and changes', hi: '8. ग्राहक-चयनित सेटिंग्स और परिवर्तन', gu: '8. ગ્રાહક-પસંદ કરેલ સેટિંગ્સ અને ફેરફારો' }, body: ['If correctly supplied output matches the customer-approved file and settings, a customer-requested change of layout, extra copies or replacement of an incorrectly supplied source file by the customer is ordinarily a new paid order. A mismatch caused by a misleading preview, erroneous pricing, system conversion or shop mistake is handled as a service defect. Reasonable evidence may be requested, but Inkora will not insist on unnecessary copies of sensitive documents or refuse complaints solely for lack of a photograph.'] },
+      { n: 9, heading: { en: 'Duplicate, failed, pending and unauthorized payments', hi: '9. डुप्लिकेट, विफल, लंबित और अनधिकृत भुगतान', gu: '9. ડુપ્લિકેટ, નિષ્ફળ, બાકી અને અનધિકૃત પેમેન્ટ' }, body: ['A duplicate captured payment for the same order is refundable after reconciliation. A bank debit with a failed or pending transaction may be reversed by the bank or payment provider under the applicable failed-transaction framework; Inkora will assist in tracing the payment. A captured payment without fulfilment will be handled separately from a failed transaction. If you suspect an unauthorized transaction, notify your bank or payment provider promptly and contact Inkora support with the available payment reference. We will cooperate with lawful investigations. Never disclose an OTP, UPI PIN, CVV or full card number to request assistance.'] },
+      { n: 10, heading: { en: 'Refund amount and method', hi: '10. रिफ़ंड राशि और विधि', gu: '10. રિફંડ રકમ અને પદ્ધતિ' }, body: ['An approved full refund returns the full captured order amount, including applicable collected taxes and fees charged for that cancelled service. An approved partial refund returns the appropriate portion without exceeding the original captured amount less previous refunds. Refunds are normally issued to the original payment instrument through the approved provider; no mandatory Inkora wallet credit, coupon or new purchase is substituted. Any exceptional alternative must be lawful, verified and expressly agreed by the customer. Refund eligibility does not depend on the merchant receiving a new order or having an available balance in the Inkora dashboard.'] },
+      { n: 11, heading: { en: 'Refund initiation and credit timeline', hi: '11. रिफ़ंड शुरुआत और क्रेडिट समयरेखा', gu: '11. રિફંડ શરૂઆત અને ક્રેડિટ સમયમર્યાદા' }, body: ['Inkora aims to initiate eligible refunds within one business day after the cancellation or entitlement is confirmed and necessary payment reconciliation is complete. A normal refund is typically credited to the original payment instrument within 5–7 business days after initiation; actual timing depends on the payment method, bank, provider and any applicable mandatory timeline. Business days exclude applicable banking holidays. A provider outage or failed refund is investigated and escalated promptly; we communicate the updated status. We do not describe a refund as completed merely because it was requested. Applicable shorter regulatory timelines prevail, including rules for failed transactions.'] },
+      { n: 12, heading: { en: 'Refund tracking and follow-up', hi: '12. रिफ़ंड ट्रैकिंग और फ़ॉलो-अप', gu: '12. રિફંડ ટ્રેકિંગ અને ફોલો-અપ' }, body: ['The order page or support team provides the eligible amount, reason, refund request date, provider reference when available and status (review, initiated, processing, processed or failed/reconciliation required). If the refund is not received within the stated expected period, contact {{SUPPORT_EMAIL}} with the order and payment/refund reference. Inkora will reconcile with the provider and give an update; the customer may also contact their bank or the gateway through its official channels. No customer must pay a separate fee to unlock a refund.'] },
+      { n: 13, heading: { en: 'How to request a cancellation, refund or reprint', hi: '13. रद्दीकरण, रिफ़ंड या रीप्रिंट का अनुरोध कैसे करें', gu: '13. રદ્દીકરણ, રિફંડ કે રીપ્રિન્ટ માટે વિનંતી કેવી રીતે કરવી' }, body: ['Use the private order tracking page or email {{SUPPORT_EMAIL}}; include order ID, a brief description and the preferred lawful remedy. Do not post documents or pickup codes publicly. Report visible defects as soon as reasonably possible, preferably at collection; delayed reporting may affect what evidence is available but does not extinguish statutory rights. We acknowledge consumer grievances within 48 hours and resolve them within one month or the shorter applicable legal period. Escalation: {{GRIEVANCE_NAME}}, {{GRIEVANCE_EMAIL}}, {{GRIEVANCE_PHONE}}.'] },
+      { n: 14, heading: { en: 'Uncollected orders', hi: '14. न लिए गए ऑर्डर', gu: '14. ન લેવાયેલા ઓર્ડર' }, body: ['A correctly fulfilled personalized print order is not automatically refundable merely because the customer does not collect it. The shop holds the papers for the collection period stated in the Fulfilment Policy and makes reasonable notification attempts. If the order was never ready, the wrong person received it, or another service failure occurred, the customer retains all applicable remedies. Confidential disposal after the collection period is not a waiver of rights relating to an earlier service defect.'] },
+      { n: 15, heading: { en: 'Subscriptions, settlements and disputes', hi: '15. सदस्यता, निपटान और विवाद', gu: '15. સબ્સ્ક્રિપ્શન, સેટલમેન્ટ અને વિવાદ' }, body: ['Software subscription cancellations and refunds are addressed in the Subscription Policy; merchant settlements and partner payouts are not consumer refund substitutes. Filing a support request does not prevent lawful recourse to a bank, payment provider, consumer commission or regulator. Inkora will coordinate payment disputes to prevent double reimbursement, without requiring a customer to abandon any non-waivable right.'] }
+    ]
   },
   {
-    slug: 'fulfilment',
-    title: { en: 'Printing & Fulfilment Policy', hi: 'प्रिंटिंग और पूर्ति नीति', gu: 'પ્રિન્ટિંગ અને પૂર્તિ નીતિ' },
-    body: {
-      en: [
-        'Pickups use the 4-digit pickup code within 3 days of completion; uncollected prints carry no refund.',
-        'Maximum 100 MB per print group. Windows Agent never auto-reprints a job with uncertain physical spool output without confirmation.',
-        'Ordinary Windows printing on the shop computer is never blocked by InkOra.'
-      ],
-      hi: [
-        'प्रिंट पूर्ण होने के 3 दिनों के भीतर 4-अंकीय पिकअप कोड से ऑर्डर लेना होगा; न लिए गए प्रिंट पर रिफ़ंड नहीं है।',
-        'प्रति प्रिंट समूह अधिकतम 100 MB सीमा है। अनिश्चित भौतिक आउटपुट वाले जॉब का विंडोज़ एजेंट स्वतः रीप्रिंट नहीं करता।',
-        'दुकान कंप्यूटर की सामान्य विंडोज़ प्रिंटिंग InkOra द्वारा कभी अवरुद्ध नहीं की जाती।'
-      ],
-      gu: [
-        'પ્રિન્ટ પૂર્ણ થયાના 3 દિવસમાં 4-અંકના પિકઅપ કોડથી ઓર્ડર મેળવવો રહેશે; ન લીધેલા પ્રિન્ટ પર રિફંડ નથી.',
-        'દરેક પ્રિન્ટ જૂથ માટે મહત્તમ 100 MB મર્યાદા છે. અનિશ્ચિત ભૌતિક આઉટપુટ પર વિન્ડોઝ એજન્ટ આપમેળે રીપ્રિન્ટ કરતો નથી.',
-        'દુકાનના કમ્પ્યુટરની સામાન્ય વિન્ડોઝ પ્રિન્ટિંગ InkOra દ્વારા ક્યારેય બંધ થતી નથી.'
-      ]
-    }
+    id: '04',
+    slug: 'shipping-delivery',
+    route: '/shipping-delivery',
+    title: { en: 'Fulfilment, Pickup & Delivery Policy', hi: 'पूर्ति, पिकअप और वितरण नीति', gu: 'પૂર્તિ, પિકઅપ અને ડિલિવરી નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Service coverage and delivery method', hi: '1. सेवा क्षेत्र और डिलीवरी विधि', gu: '1. સેવા વિસ્તાર અને ડિલિવરી પદ્ધતિ' }, body: ['Inkora enables local printing and associated services at participating shops in India. Unless a separately described delivery service is offered at checkout, Inkora does not ship physical goods, offer courier delivery or charge shipping fees. The customer\'s selected shop is the collection location. No delivery charge is imposed for ordinary self-pickup. If future courier delivery is enabled, publish the service area, carrier, charges, estimated dispatch and delivery windows, loss/damage remedies and return logistics before accepting payment for that option.'] },
+      { n: 2, heading: { en: 'Order receipt and validation', hi: '2. ऑर्डर प्राप्ति और सत्यापन', gu: '2. ઓર્ડર પ્રાપ્તિ અને ચકાસણી' }, body: ['The customer submits supported documents and chooses the required specifications. The Platform validates the files, shop eligibility, capability and price before checkout. An order becomes payable only when the selected service is available. Capture confirmation creates an accepted job and order reference. The Platform records the accepted specification so a customer and shop can identify the work due.'] },
+      { n: 3, heading: { en: 'Production timing and queue', hi: '3. उत्पादन समय और कतार', gu: '3. ઉત્પાદન સમય અને કતાર' }, body: ['The Platform seeks to start accepted orders within 15 minutes of verified payment; this is a start deadline, not a promise that every multi-page order will finish within 15 minutes. The expected completion window depends on queue size, page count, copies, finishing and actual printer performance and will be shown before payment where reliably available. Compatible independent printers may operate concurrently. Walk-in priority applies before a job starts; active jobs are not unnecessarily interrupted. An unstarted timeout is handled under the Refund Policy. Material delay after commencement will be communicated and remedied as appropriate; estimates do not override statutory late-delivery or service-deficiency rights.'] },
+      { n: 4, heading: { en: 'Status descriptions and quality control', hi: '4. स्थिति विवरण और गुणवत्ता नियंत्रण', gu: '4. સ્થિતિ વર્ણન અને ગુણવત્તા નિયંત્રણ' }, body: ['The order tracker may display received, payment pending, queued, downloading, printing, needs verification, ready for pickup, collected, cancelled or refunded. A driver/spooler acknowledgement alone is not treated as incontrovertible proof of physical output. The shop checks the actual papers, copies and finishing when necessary. If an order is incomplete or an error occurs, the shop and Inkora coordinate safe completion, reprint or refund. A transfer or printer reassignment must preserve the authorized specifications and prevent duplicate output.'] },
+      { n: 5, heading: { en: 'Sorting and identification', hi: '5. छंटाई और पहचान', gu: '5. વર્ગીકરણ અને ઓળખ' }, body: ['Where offered and selected, a small order-identification code may be placed in a safe printable margin on the first and last output or each page, using a non-personal reference such as F-0042 and L-0042. The customer can choose a clean print without such a mark. Marking will not intentionally obscure document content or change agreed scale without approval. The shop may use reusable clips, numbered trays or optional sorting pauses to separate orders. Any extra separator sheet or finishing charge must be disclosed and accepted before purchase.'] },
+      { n: 6, heading: { en: 'Pickup and authorized representative', hi: '6. पिकअप और अधिकृत प्रतिनिधि', gu: '6. પિકઅપ અને અધિકૃત પ્રતિનિધિ' }, body: ['When the order is physically ready, the Platform or shop communicates the location, order reference and relevant collection instructions. The customer or their authorized representative may collect using the private tracking/order information and four-digit pickup code, subject to proportionate verification. A pickup code alone is not a public access credential and must be matched against the order. The shop will make reasonable checks to avoid handing the wrong papers to another customer. A forgotten code can be handled through a secure support verification procedure without exposing the full customer phone number to ordinary staff.'] },
+      { n: 7, heading: { en: 'Holding period and disposal', hi: '7. संग्रहण अवधि और निपटान', gu: '7. જાળવણી સમયગાળો અને નિકાલ' }, body: ['The shop holds ready prints for three calendar days following the ready-for-pickup notification, subject to an agreed extension or applicable legal requirement. The customer is encouraged to collect promptly; reasonable reminders will be sent where contact and service capabilities permit. After the stated period, the shop may securely shred or otherwise confidentially dispose of the uncollected output rather than leave it accessible to the public. It must not reuse confidential printed sheets for scrap notes, display, resale or unrelated purposes. A valid complaint about prior defects or non-delivery is not extinguished by disposal. Digital documents are managed separately and are normally deleted after successful production; do not assume they are retained throughout the pickup period.'] },
+      { n: 8, heading: { en: 'Failed collection or misdelivery', hi: '8. विफल संग्रह या गलत वितरण', gu: '8. નિષ્ફળ સંગ્રહ અથવા ખોટી ડિલિવરી' }, body: ['If the shop cannot locate an order reported ready, supplies another customer\'s documents or otherwise fails to make the purchased order available, contact the shop or Inkora immediately. We will investigate, protect any affected personal data and arrange appropriate correction, reprint or refund. A customer may need to reupload a deleted file for reprinting, but is not deprived of other lawful remedies if reupload is unavailable.'] },
+      { n: 9, heading: { en: 'Digital subscription fulfilment', hi: '9. डिजिटल सदस्यता पूर्ति', gu: '9. ડિજિટલ સબ્સ્ક્રિપ્શન પૂર્તિ' }, body: ['For shops purchasing an Inkora software subscription, access is delivered digitally to the registered account after verified payment and satisfaction of plan/device requirements. Activation status and purchased period appear in the dashboard. No physical shipment is included. If activation fails, contact support; Inkora will restore access or provide an appropriate remedy under the Subscription Policy.'] },
+      { n: 10, heading: { en: 'Contact', hi: '10. संपर्क', gu: '10. સંપર્ક' }, body: ['Support: {{SUPPORT_EMAIL}}, {{SUPPORT_PHONE}}. Grievance officer: {{GRIEVANCE_NAME}}, {{GRIEVANCE_EMAIL}}. This Policy should be read with the Cancellation, Refund and Reprint Policy.'] }
+    ]
   },
   {
+    id: '05',
+    slug: 'payment-policy',
+    route: '/payment-policy',
+    title: { en: 'Payment, Settlement & Chargeback Policy', hi: 'भुगतान, निपटान और चार्जबैक नीति', gu: 'પેમેન્ટ, સેટલમેન્ટ અને ચાર્જબૅક નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Payment facilitation and approved channels', hi: '1. भुगतान सुविधा और स्वीकृत चैनल', gu: '1. પેમેન્ટ સુવિધા અને મંજૂર માધ્યમો' }, body: ['{{LEGAL_ENTITY}} operates Inkora as a technology platform. Online customer payments are processed by the approved payment provider identified at checkout, proposed to be Razorpay, and associated authorized banks/payment networks. The Platform accepts only the methods actually enabled for the transaction. Do not transfer money to an unsolicited personal QR code, account or link represented as an Inkora payment. Inkora is not itself a deposit-taking or payment aggregation institution. Marketplace collections and disbursements operate only through the approved merchant model and provider arrangements.'] },
+      { n: 2, heading: { en: 'Payment amount, currency and receipts', hi: '2. भुगतान राशि, मुद्रा और रसीदें', gu: '2. પેમેન્ટ રકમ, ચલણ અને રસીદો' }, body: ['All domestic prices are in INR. The final checkout displays the seller, service details, itemized applicable charges, taxes, discounts and total before affirmative purchase confirmation. There is no Inkora transaction commission on print orders under the current commercial model. This does not imply that a payment provider or bank charges no fees. No separate customer convenience charge is enabled under this version. The customer receives a payment/order confirmation and an appropriate invoice or receipt identifying the actual supplier; software subscription invoices identify Inkora as supplier. Applicable taxes are separately identified where required.'] },
+      { n: 3, heading: { en: 'Authentication and order release', hi: '3. प्रमाणीकरण और ऑर्डर जारी करना', gu: '3. પ્રમાણીકરણ અને ઓર્ડર મુક્તિ' }, body: ['Use the official hosted or approved checkout. Payment instruments and required authentication are handled through the provider. The Platform validates payment authenticity, captured amount, currency and order reference before release for printing. Never disclose payment credentials to a shop, employee, partner or Inkora support. If confirmation is delayed, check the order status before attempting another payment. A pending authorization is not a confirmed capture.'] },
+      { n: 4, heading: { en: 'Fees payable by shops', hi: '4. दुकानों द्वारा देय शुल्क', gu: '4. દુકાનો દ્વારા ચૂકવવાપાત્ર ફી' }, body: ['Participating shops are responsible for the actual applicable gateway charges, GST on those charges and approved marketplace/settlement charges as disclosed in the signed merchant commercial terms and provider agreement. The indicative standard gateway rate previously discussed is 2% plus applicable GST on that fee; actual pricing may vary with the merchant contract, payment method and product. Route and payout charges require separate confirmation. Inkora will display the actual amounts or deductions in the merchant ledger. A provider fee may remain payable after a customer refund. It will not be secretly deducted from an otherwise full consumer refund. Inkora subscription charges are separate from shop print proceeds.'] },
+      { n: 5, heading: { en: 'Linked accounts and onboarding', hi: '5. लिंक्ड खाते और ऑनबोर्डिंग', gu: '5. લિંક્ડ ખાતા અને ઓનબોર્ડિંગ' }, body: ['Where the marketplace settlement product is enabled, each shop must complete the provider\'s required verification, including its lawful business identity and eligible bank beneficiary details. A shop cannot receive marketplace payouts through an unapproved or unrelated account. Verification status may limit the ability to accept online orders or receive settlements. Inkora may assist with the provider\'s onboarding but cannot waive provider or regulatory requirements. A shop may continue its own independent offline business subject to applicable law.'] },
+      { n: 6, heading: { en: 'Settlement and reconciliation', hi: '6. निपटान और मिलान', gu: '6. સેટલમેન્ટ અને મેળવણી' }, body: ['Customer print collections are transferred and settled according to the approved payment provider arrangement, after applicable fees, taxes, refunds, reversals and other permitted deductions. The merchant dashboard distinguishes captured payments, transfers, amounts pending settlement, settled funds and disputed or reversed amounts. Estimated settlement dates are not guaranteed credit dates. The actual schedule depends on the applicable provider contract, bank holidays, verification and permitted risk review. Inkora does not promise instant cash withdrawal, interest, a stored-value wallet or unrestricted access to funds held within a regulated payment process. Any withdrawal request feature must use an approved mechanism and display the provider-supported timeline and terms.'] },
+      { n: 7, heading: { en: 'Refunds, transfer reversals and adjustments', hi: '7. रिफ़ंड, ट्रांसफ़र रिवर्सल और समायोजन', gu: '7. રિફંડ, ટ્રાન્સફર રિવર્સલ અને ગોઠવણો' }, body: ['Eligible consumer refunds are issued in accordance with the Refund Policy and applicable law. A customer refund, a shop transfer reversal and a partner payout reversal are distinct events. When necessary, the Platform uses approved provider operations and reconciles each resulting ledger entry. If a merchant settlement has already occurred, the business and provider will address recovery under the approved contract; this does not remove the customer\'s entitlement to a valid refund. No refund is initiated twice for the same portion of a payment.'] },
+      { n: 8, heading: { en: 'Failed and unauthorized transactions', hi: '8. विफल और अनधिकृत लेनदेन', gu: '8. નિષ્ફળ અને અનધિકૃત વ્યવહારો' }, body: ['A failed payment may require bank/provider reversal rather than a merchant refund. If money was debited but no order was confirmed, contact support and the payment provider or bank. Inkora will trace the reference and cooperate with applicable turnaround and compensation obligations. Do not share secrets or pay an advance fee to obtain a refund. Unauthorized payments should be reported promptly to the relevant bank/provider. We will take reasonable steps to secure affected order or account access.'] },
+      { n: 9, heading: { en: 'Chargebacks and disputes', hi: '9. चार्जबैक और विवाद', gu: '9. ચાર્જબૅક અને વિવાદો' }, body: ['A payment dispute may be initiated through a bank or provider under the applicable scheme rules. Inkora and the shop will retain necessary non-document transaction and fulfilment evidence, respond accurately and avoid fabricated proof of delivery. Customers may use legitimate dispute mechanisms without intimidation or waiver of rights. Where a refund and chargeback overlap, the parties coordinate with the provider to avoid double reimbursement. Any disputed merchant deduction is shown and subject to review under the merchant agreement.'] },
+      { n: 10, heading: { en: 'Recurring subscriptions and mandates', hi: '10. आवर्ती सदस्यता और मैंडेट', gu: '10. રિકરિંગ સબ્સ્ક્રિપ્શન અને મેન્ડેટ' }, body: ['Recurring debits require separate affirmative authorization through an approved mandate or payment method. The billing amount, frequency, renewal date and cancellation method are disclosed before authorization. Required pre-debit notices, authentication and mandate cancellation controls must be supported. A revoked or failed mandate will not be bypassed by repeated unauthorized charges. For subscription cancellation and renewal details see the Subscription Policy.'] },
+      { n: 11, heading: { en: 'Partner payouts and offline receipts', hi: '11. पार्टनर भुगतान और ऑफ़लाइन रसीदें', gu: '11. પાર્ટનર ચૂકવણી અને ઓફલાઇન રસીદો' }, body: ['Referral compensation is paid separately by Inkora from its eligible business revenue, not by diverting unrelated shop/customer collections. Payouts depend on the Partner Agreement and provider verification. For offline walk-in payments, Inkora may record cash/UPI status as entered by authorized staff; it does not thereby process those funds or verify an independent offline bank transaction. Offline records must distinguish staff-entered amounts from provider-confirmed online collections.'] },
+      { n: 12, heading: { en: 'Taxes, security and support', hi: '12. कर, सुरक्षा और सहायता', gu: '12. કર, સુરક્ષા અને સપોર્ટ' }, body: ['Each supplier is responsible for its applicable tax and invoice obligations. Inkora will cooperate with required reporting and withholding based on professional advice and law. We protect credentials, reconcile financial entries and retain required transaction records. For payment issues contact {{SUPPORT_EMAIL}} or {{SUPPORT_PHONE}} with the order/payment reference; for escalation contact {{GRIEVANCE_EMAIL}}. The payment provider\'s current official support channel is available on the checkout and Payment Help page. Where Razorpay is the enabled provider, see https://razorpay.com/support/ and https://razorpay.com/terms/ for its own terms and assistance.'] }
+    ]
+  },
+  {
+    id: '06',
+    slug: 'acceptable-use',
+    route: '/acceptable-use',
+    title: { en: 'Acceptable Use & Copyright Policy', hi: 'स्वीकार्य उपयोग और कॉपीराइट नीति', gu: 'સ્વીકાર્ય ઉપયોગ અને કોપીરાઇટ નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Lawful purpose', hi: '1. वैध उद्देश्य', gu: '1. કાયદેસરનો હેતુ' }, body: ['Use Inkora only to request and provide lawful printing and associated services. Customers and shops must hold the permissions needed to reproduce the submitted material. Legitimate personal, educational, business and governmental-document printing may be permitted where the user is authorized and applicable law allows it. Inkora does not issue official identity documents or certify the authenticity of printed material.'] },
+      { n: 2, heading: { en: 'Prohibited content and transactions', hi: '2. निषिद्ध सामग्री और लेनदेन', gu: '2. પ્રતિબંધિત સામગ્રી અને વ્યવહારો' }, body: ['Do not use the Platform to produce counterfeit currency, forged identity or official records, fraudulent credentials, fake certificates intended to deceive, unlawful replicas of protected material, or other prohibited goods or services. Prohibited use includes unlawful exploitation or abuse, material whose production or distribution is criminal, intentional copyright or trademark infringement, threats or unlawful harassment, malware, and transactions intended for money laundering, fraud or prohibited payment activity. The applicable provider\'s restricted-business and prohibited-transaction conditions also apply to the enabled payment service. These restrictions are not a ban on legitimate educational, journalistic or authorized reproduction permitted by law.'] },
+      { n: 3, heading: { en: 'Technical abuse and unauthorized access', hi: '3. तकनीकी दुरुपयोग और अनधिकृत पहुँच', gu: '3. તકનીકી દુરુપયોગ અને અનધિકૃત પ્રવેશ' }, body: ['Do not upload malicious executables disguised as documents, intentionally overload storage or printers, manipulate page count, prices or payment status, evade shop/device limits, guess pickup or pairing codes, acquire other users\' credentials, exploit security flaws, scrape private records, or attempt unauthorized access to another tenant\'s files. Good-faith vulnerability reports may be submitted privately to {{PRIVACY_EMAIL}}; do not access or exfiltrate real customer data to demonstrate a vulnerability.'] },
+      { n: 4, heading: { en: 'Intellectual property and permissions', hi: '4. बौद्धिक संपदा और अनुमतियाँ', gu: '4. બૌદ્ધિક સંપદા અને પરવાનગીઓ' }, body: ['The uploader represents that they own or have appropriate permission or a lawful exception to reproduce the material. Submission authorizes only the processing necessary for that order. Shops must not copy, publish, resell or retain customer material for unrelated use. Inkora does not claim ownership of uploaded works. Where a rights holder believes the Platform is facilitating infringement, send a specific notice identifying the work, basis of authority, relevant order or location if known, and contact details to {{GRIEVANCE_EMAIL}}. Do not include unnecessary sensitive material.'] },
+      { n: 5, heading: { en: 'Review, restriction and lawful disclosure', hi: '5. समीक्षा, प्रतिबंध और वैध प्रकटीकरण', gu: '5. સમીક્ષા, નિયંત્રણ અને કાયદેસર જાહેરાત' }, body: ['Inkora may reject an unsafe or clearly prohibited submission, restrict access, pause a suspect payment or order through lawful provider controls, preserve limited necessary evidence, or refer the matter to competent authorities as required. Review is proportionate, based on available evidence and legal obligations. We do not routinely inspect the substantive content of all private print files or claim a legal intermediary exemption automatically. Applicable notification, takedown and evidence obligations will be followed where they apply. A person affected by a restriction may request review unless disclosure or review is legally restricted.'] },
+      { n: 6, heading: { en: 'Merchant obligations and remedies', hi: '6. व्यापारी दायित्व और उपचार', gu: '6. વેપારી જવાબદારીઓ અને ઉપાયો' }, body: ['A participating shop may refuse unlawful work and must not solicit prohibited transactions or circumvent verification. A refusal is documented using the minimum necessary information. Handling of captured amounts follows applicable law, payment-provider instructions and the Refund Policy; the Platform will not automatically confiscate customer funds because content was flagged. Fraud or abuse may lead to account termination following an appropriate process. Legitimate unrelated orders, settlements and statutory rights remain subject to lawful resolution.'] }
+    ]
+  },
+  {
+    id: '07',
     slug: 'shop-agreement',
-    title: { en: 'Print Shop Agreement', hi: 'प्रिंट दुकान अनुबंध', gu: 'પ્રિન્ટ દુકાન કરાર' },
-    body: {
-      en: [
-        'Shop registration grants an automatic 30-day free trial for one location. Payment readiness / Route linked accounts require separate KYC approval.',
-        'Print revenue belongs to the shop minus applicable payment provider/Route charges; Inkora takes ₹0 print transaction fee.',
-        'Shop owners set B&W/colour rates and control employee permissions (employees cannot change pricing or initiate discretionary refunds/withdrawals).'
-      ],
-      hi: [
-        'पंजीकरण पर एक दुकान स्थान के लिए स्वतः 30 दिन का निःशुल्क ट्रायल मिलता है। पेमेंट लिंकिंग के लिए अलग KYC अनुमोदन आवश्यक है।',
-        'प्रिंटिंग की आय लागू गेटवे शुल्क घटाकर दुकान की है; InkOra प्रिंट लेनदेन पर ₹0 शुल्क लेता है।',
-        'दुकान मालिक दरें तय करता है और कर्मचारियों की अनुमति नियंत्रित करता है।'
-      ],
-      gu: [
-        'નોંધણી પર એક દુકાન માટે આપમેળે 30 દિવસની મફત ટ્રાયલ મળે છે. પેમેન્ટ લિંકિંગ માટે અલગ KYC મંજૂરી જરૂરી છે.',
-        'પ્રિન્ટિંગ આવક લાગુ ગેટવે ચાર્જ બાદ કરતાં દુકાનની છે; InkOra પ્રિન્ટ વ્યવહાર પર ₹0 કમિશન લે છે.',
-        'દુકાન માલિક ભાવ નક્કી કરે છે અને કર્મચારીની પરવાનગી નિયંત્રિત કરે છે.'
-      ]
-    }
+    route: '/shop-agreement',
+    title: { en: 'Shop Owner & Merchant Agreement', hi: 'दुकान मालिक और व्यापारी अनुबंध', gu: 'દુકાન માલિક અને વેપારી કરાર' },
+    sections: [
+      { n: 1, heading: { en: 'Parties and independent business relationship', hi: '1. पक्ष और स्वतंत्र व्यवसाय संबंध', gu: '1. પક્ષો અને સ્વતંત્ર વ્યવસાયિક સંબંધ' }, body: ['This Agreement is between {{LEGAL_ENTITY}} (Inkora) and the legal person or entity identified in the merchant registration record ("Merchant"). The Merchant independently operates the selected print shop and supplies physical printing and associated services to customers. Neither party is the other\'s employee, franchisee or general agent merely because of this Agreement. Inkora provides technology, ordering, device connectivity and approved payment facilitation; any limited collection arrangement must be consistent with the payment provider\'s written authorization. The Merchant retains responsibility for the quality and legality of its services. Inkora retains its own statutory and contractual responsibilities.'] },
+      { n: 2, heading: { en: 'Onboarding and authority', hi: '2. ऑनबोर्डिंग और अधिकार', gu: '2. ઓનબોર્ડિંગ અને સત્તા' }, body: ['The Merchant shall supply accurate business identity, ownership or representative details, business addresses, tax registrations where applicable, contact information, operating hours and eligible bank details through the approved verification workflow. The signatory warrants authority to accept these terms. The Merchant shall promptly notify Inkora of ownership, address, bank, beneficial ownership or regulatory changes. Inkora may request reasonable evidence and suspend new online orders where verification is incomplete, expired or inconsistent. No Merchant shall process payments for an undisclosed third party or use another merchant\'s credentials.'] },
+      { n: 3, heading: { en: 'Seller disclosures and undertaking', hi: '3. विक्रेता प्रकटीकरण और उपक्रम', gu: '3. વિક્રેતા જાહેરાતો અને બાંયધરી' }, body: ['The Merchant undertakes that service descriptions, pricing, photos, capabilities, operating hours, availability, ratings-related representations and finishing options accurately describe the actual service. It shall provide its legally required registration details, geographic address, customer care contacts, grievance officer and any information required for consumers to make an informed decision. It authorizes Inkora to publish necessary seller disclosures and provide legally required seller information in connection with a dispute. The Merchant shall not post fabricated reviews, manipulate prices unfairly, mislead customers or represent itself as Inkora-owned unless this is true and disclosed.'] },
+      { n: 4, heading: { en: 'Subscription and licensed use', hi: '4. सदस्यता और लाइसेंस प्राप्त उपयोग', gu: '4. સબ્સ્ક્રિપ્શન અને લાઇસન્સ ઉપયોગ' }, body: ['The Merchant receives a limited, non-exclusive license to use the Inkora software for its registered business location and paid entitlements, subject to the Subscription Policy and accepted plan schedule. Separate locations require separate subscriptions unless a written enterprise agreement states otherwise. The Merchant may install approved agents on entitled Windows devices and connect entitled printer queues. Software or device access may not be resold, shared across unrelated businesses or used to bypass limits. Ordinary independent use of printers and Windows outside Inkora remains unaffected by subscription expiry.'] },
+      { n: 5, heading: { en: 'Installation and device authorization', hi: '5. स्थापना और डिवाइस प्राधिकरण', gu: '5. ઇન્સ્ટોલેશન અને ઉપકરણ અધિકૃતતા' }, body: ['The Merchant is responsible for obtaining authority to install the software on its computers and for maintaining supported hardware, drivers, lawful operating-system licenses and safe working conditions. Inkora provides an approved installer and device pairing workflow. Pairing codes are temporary; each device receives its own revocable authorization. The Merchant must secure owner and employee accounts, report stolen or replaced devices and revoke unnecessary access. Automatic reconnect and updates are designed to preserve authorized operation without repeated pairing. The Merchant must not expose system credentials or permit unauthorized remote access.'] },
+      { n: 6, heading: { en: 'Availability and operational duties', hi: '6. उपलब्धता और परिचालन कर्तव्य', gu: '6. ઉપલબ્ધતા અને કામગીરીની ફરજો' }, body: ['The Merchant shall maintain accurate hours, printer capabilities, paper and consumable availability and online status. The Merchant shall pause online intake when fulfilment is unavailable, monitor accepted jobs and act promptly on errors. A status reported by a driver is not always evidence of physical completion. The Merchant shall verify physical output whenever necessary and never falsely mark an order printed or collected. Where a paid job is safely unstarted at the 15-minute deadline, the cancellation and refund process applies. The Merchant must not obstruct an eligible refund or move an order to another shop without customer authorization.'] },
+      { n: 7, heading: { en: 'Order integrity and production standards', hi: '7. ऑर्डर अखंडता और उत्पादन मानक', gu: '7. ઓર્ડર અખંડિતતા અને ઉત્પાદન ધોરણો' }, body: ['The Merchant shall produce the confirmed file, copies, page ranges, paper, colour, duplex and finishing specifications using suitable equipment. It shall use reasonable care to prevent missing or mixed papers, damage, unintended duplicate output and disclosure to other customers. Sorting marks or separators must follow the customer\'s selected option. It shall not add undisclosed charges at pickup or demand an additional payment for a corrective reprint caused by its own error. Any permitted change in scope must be confirmed by the customer before production.'] },
+      { n: 8, heading: { en: 'Confidentiality and customer information', hi: '8. गोपनीयता और ग्राहक जानकारी', gu: '8. ગુપ્તતા અને ગ્રાહક માહિતી' }, body: ['The Merchant may process customer documents and order data only to fulfil the authorized order, secure the service and comply with necessary legal duties. It shall restrict employee access, protect its computers and output trays, avoid exporting documents to personal devices or messaging apps, and not retain, resell, advertise with or train AI on customer files. Ordinary staff receive masked contact information and need-to-know order data. Any access to full contact details must be separately justified and authorized. The Merchant shall not seek to defeat masking or use referral information to solicit customers without lawful permission.'] },
+      { n: 9, heading: { en: 'Deletion, pickup and physical security', hi: '9. विलोपन, पिकअप और भौतिक सुरक्षा', gu: '9. ડિલીટ, પિકઅપ અને ભૌતિક સુરક્ષા' }, body: ['The Merchant shall permit the Inkora Agent to manage only its protected application temporary files under the Data Retention Policy. It shall not maintain independent archival copies of customer documents or disable required cleanup controls. It shall protect ready orders and verify pickup identity, hold prints for the disclosed three-day period and securely dispose of uncollected and spoiled output. It shall notify Inkora promptly if a document is misdelivered, exposed or lost. Any exceptional lawful retention must be documented and limited.'] },
+      { n: 10, heading: { en: 'Offline printing and employee controls', hi: '10. ऑफ़लाइन प्रिंटिंग और कर्मचारी नियंत्रण', gu: '10. ઓફલાઇન પ્રિન્ટિંગ અને કર્મચારી નિયંત્રણો' }, body: ['The Merchant authorizes the Agent to collect limited supported operational metadata for online and ordinary offline printing within the configured business device scope. It shall give staff appropriate notice and obtain permissions required by law. Inkora does not provide unrestricted employee surveillance or inspect ordinary offline document contents. The Merchant must distinguish staff-entered cash/UPI receipts, estimated costs and confirmed online payments. It shall assign individual role-based employee access, review activity and restrict pricing, refunds and administrative actions to authorized roles. Staff-entered payment records do not establish a verified bank settlement.'] },
+      { n: 11, heading: { en: 'Commercial terms, fees and taxes', hi: '11. वाणिज्यिक शर्तें, शुल्क और कर', gu: '11. વ્યાપારી શરતો, ફી અને કર' }, body: ['The Merchant agrees to the separately displayed subscription price and authorized add-ons. Inkora\'s print-order transaction commission is zero under the current commercial model. Actual payment-gateway fees, GST on such fees and approved settlement/Route charges are borne by the Merchant as set out in the signed commercial schedule and provider terms. No unapproved percentage or minimum fee may be retroactively applied. The Merchant is responsible for its printing-service invoicing, indirect tax obligations and lawful price display; Inkora issues its own subscription/service invoices. The parties cooperate with lawful withholding, reporting and reconciliation obligations as advised by their tax professionals.'] },
+      { n: 12, heading: { en: 'Payment provider, settlement and refunds', hi: '12. भुगतान प्रदाता, निपटान और रिफ़ंड', gu: '12. પેમેન્ટ પ્રદાતા, સેટલમેન્ટ અને રિફંડ' }, body: ['The Merchant shall complete linked-account verification and comply with provider terms before receiving marketplace proceeds. Settlement dates and deductions follow the approved arrangement; Inkora does not guarantee an instant withdrawal or unrestricted wallet balance. The Merchant authorizes provider-supported adjustments for documented refunds, chargebacks, transfer reversals and agreed fees within lawful limits. An eligible consumer refund must not be made contingent on the Merchant\'s permission, new sales or availability of settled funds. Inkora will maintain a reconciled ledger and provide the Merchant a reasonable opportunity to dispute an erroneous adjustment.'] },
+      { n: 13, heading: { en: 'Disputes and service remedies', hi: '13. विवाद और सेवा उपचार', gu: '13. વિવાદો અને સેવા ઉપાયો' }, body: ['The Merchant shall cooperate in good faith with customer support, grievance resolution, provider disputes and investigations. It shall supply accurate non-document fulfilment evidence where available and avoid unnecessary collection of sensitive materials. The Merchant shall correct defective work or fund the appropriate refund where responsible, subject to the terms and applicable law. Inkora will distinguish errors attributable to its platform, the Merchant, provider and other parties; no automatic allocation of all losses to the Merchant regardless of fault. A Merchant shall acknowledge consumer grievances within 48 hours and resolve them within one month or any shorter applicable deadline, and provide the necessary complaint record as required.'] },
+      { n: 14, heading: { en: 'Prohibited conduct', hi: '14. निषिद्ध आचरण', gu: '14. પ્રતિબંધિત વર્તન' }, body: ['The Merchant shall not facilitate unlawful printing, fraud, counterfeit goods, sham payments, unauthorized refunds, diversion of funds, hidden surcharges, data resale, misuse of the Inkora brand or unlawful discrimination. It shall not falsify printer status, page metrics, referral attribution or proof of fulfilment. It shall comply with the Acceptable Use Policy and the payment provider\'s applicable restrictions. Inkora may restrict affected services and report conduct where required by law.'] },
+      { n: 15, heading: { en: 'Maintenance, diagnostics and updates', hi: '15. रखरखाव, निदान और अपडेट', gu: '15. જાળવણી, ડાયગ્નોસ્ટિક્સ અને અપડેટ્સ' }, body: ['Inkora may provide available software diagnostics, supported printer telemetry and updates. Such tools do not replace hardware maintenance or guarantee the detection or resolution of every failure. Merchant shall maintain its equipment and seek qualified service when necessary. Updates should be signed, safely installed and scheduled to avoid disrupting active jobs where practicable. Remote support and diagnostic access shall be limited, authorized and audited. No unrestricted access to unrelated local files or desktop activity is granted by installation.'] },
+      { n: 16, heading: { en: 'Suspension and termination', hi: '16. निलंबन और समाप्ति', gu: '16. સસ્પેન્શન અને સમાપ્તિ' }, body: ['Inkora may restrict new orders or device access for expired entitlements, significant security risk, unlawful conduct, material breach or provider-imposed restrictions, with proportionate notice and review where appropriate. An urgent threat may require immediate action. The Merchant may terminate or decline renewal under the Subscription Policy. Existing paid orders, valid refunds, settlement balances and dispute obligations must be resolved safely. Where an outstanding order cannot be completed, the applicable consumer remedy is provided. Normal Windows printing outside Inkora is not disabled by termination.'] },
+      { n: 17, heading: { en: 'Liability, confidentiality and indemnification', hi: '17. दायित्व, गोपनीयता और क्षतिपूर्ति', gu: '17. જવાબદારી, ગુપ્તતા અને નુકસાનભરપાઈ' }, body: ['Each party is responsible under applicable law for its own breach, negligence, misconduct and statutory duties. Neither party is required to indemnify the other for losses caused by the other party\'s own misconduct or breach. To the extent lawful, the Merchant shall compensate Inkora for reasonably documented third-party claims and direct costs arising from the Merchant\'s proven unlawful conduct, material breach or unauthorized disclosure, subject to notice, mitigation and a reasonable opportunity to respond. Inkora is responsible for losses for which it is legally liable. Any negotiated business liability limits must be separately approved in the commercial schedule; no limitation applies to non-excludable liabilities, fraud, wilful misconduct or legally protected consumer remedies.'] },
+      { n: 18, heading: { en: 'Data access on exit and survival', hi: '18. निकास पर डेटा पहुँच और उत्तरजीविता', gu: '18. બહાર નીકળતી વખતે ડેટા એક્સેસ' }, body: ['The Merchant may request an export of its authorized business records subject to security, privacy and lawful retention. Customer documents are not part of a business export. After closure, access is restricted and data handled under the retention schedule. Outstanding fees, lawful refund and settlement duties, confidentiality, dispute resolution and required recordkeeping survive termination to the extent necessary.'] },
+      { n: 19, heading: { en: 'Changes, law and disputes', hi: '19. बदलाव, कानून और विवाद', gu: '19. ફેરફાર, કાયદો અને વિવાદો' }, body: ['Indian law governs. Material changes to price, entitlement or substantive contractual obligations are communicated prospectively and require agreement where legally necessary; a current paid plan is not silently rewritten. The parties first seek good-faith resolution through {{SUPPORT_EMAIL}} and {{GRIEVANCE_EMAIL}}. Competent Indian courts and statutory forums retain applicable jurisdiction. No clause restricts non-waivable consumer or regulatory rights. A severed invalid provision does not invalidate the remainder where it can lawfully operate.'] },
+      { n: 20, heading: { en: 'Merchant acceptance record', hi: '20. व्यापारी स्वीकृति रिकॉर्ड', gu: '20. વેપારી સ્વીકાર રેકોર્ડ' }, body: ['Acceptance is recorded against the Merchant legal identity, authorized representative, shop/location identifier, policy version, date/time and approved commercial schedule. A copy must be available to the Merchant. The public contact details of Inkora appear in the Contact Policy. The Merchant\'s own grievance information must be verified and displayed before it accepts online orders.'] }
+    ]
   },
   {
-    slug: 'subscription',
-    title: { en: 'Subscription & Renewal Terms', hi: 'सदस्यता और नवीनीकरण शर्तें', gu: 'સબ્સ્ક્રિપ્શન અને રિન્યુઅલ શરતો' },
-    body: {
-      en: [
-        'Seed catalog: Cyan ₹99/mo (₹990/yr, ₹1,980 lifetime, 1 PC / 1 printer), Magenta ₹399/mo (₹3,990/yr, ₹7,980 lifetime, 2 PCs / 4 printers), Yellow ₹999/mo (₹9,990/yr, ₹19,980 lifetime, unlimited), plus ₹29 1-day pass. No ₹299 plan.',
-        'Extra printer ₹149/mo and extra PC ₹99/mo (not needed on Yellow) can apply immediately prorated or at next renewal. 3-day grace follows expiry while login and historical exports remain available.',
-        'Lifetime scope, tax/GST invoicing, and renewal notice mandates remain TBD before production activation.'
-      ],
-      hi: [
-        'प्लान: Cyan ₹99/माह (1 PC/1 प्रिंटर), Magenta ₹399/माह (2 PC/4 प्रिंटर), Yellow ₹999/माह (असीमित), तथा ₹29 एक-दिन पास। ₹299 प्लान मौजूद नहीं है।',
-        'अतिरिक्त प्रिंटर ₹149/माह व अतिरिक्त PC ₹99/माह। समाप्ति के बाद 3-दिन ग्रेस अवधि तथा इतिहास/लॉगिन उपलब्ध रहते हैं।',
-        'लाइफ़टाइम अनुबंध सीमा और GST चालान नियम उत्पादन से पहले समीक्षाधीन (TBD) हैं।'
-      ],
-      gu: [
-        'પ્લાન: Cyan ₹99/માસ (1 PC/1 પ્રિન્ટર), Magenta ₹399/માસ (2 PC/4 પ્રિન્ટર), Yellow ₹999/માસ (અમર્યાદિત), અને ₹29 એક-દિવસ પાસ. ₹299 પ્લાન નથી.',
-        'વધારાનું પ્રિન્ટર ₹149/માસ અને વધારાનો PC ₹99/માસ. સમાપ્તિ પછી 3-દિવસ ગ્રેસ અને હિસ્ટરી એક્સેસ ઉપલબ્ધ રહે છે.',
-        'લાઇફટાઇમ શરતો અને GST બિલિંગ નિયમો પ્રોડક્શન પહેલાં નક્કી થવાના બાકી (TBD) છે.'
-      ]
-    }
+    id: '08',
+    slug: 'subscription-policy',
+    route: '/subscription-policy',
+    title: { en: 'Subscription, Trial & Billing Policy', hi: 'सदस्यता, ट्रायल और बिलिंग नीति', gu: 'સબ્સ્ક્રિપ્શન, ટ્રાયલ અને બિલિંગ નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Scope and digital service', hi: '1. कार्यक्षेत्र और डिजिटल सेवा', gu: '1. વ્યાપ અને ડિજિટલ સેવા' }, body: ['Inkora subscriptions provide access to the software, cloud services and device entitlements stated in the selected plan for one registered shop location. A subscription is distinct from customer print payments, payment-provider charges, printer hardware, consumables and partner commissions. It does not guarantee a specific increase in revenue or an uninterrupted internet or hardware service.'] },
+      {
+        n: 2,
+        heading: { en: 'Current published plan schedule', hi: '2. वर्तमान प्रकाशित प्लान अनुसूची', gu: '2. વર્તમાન પ્રકાશિત પ્લાન અનુસૂચિ' },
+        body: ['The current plan catalog is set out below. The final checkout shall state whether prices include or exclude applicable taxes and the exact payable amount. Features described as unlimited are not subject to a hidden page or order quota; reasonable technical, security and anti-abuse safeguards apply transparently and do not operate as a disguised paid quota.'],
+        table: {
+          headers: ['Plan', 'Monthly', 'Yearly', 'Lifetime offer', 'Agents', 'Printers'],
+          rows: [
+            ['Cyan', '₹99', '₹990', '₹1,980', '1', '1'],
+            ['Magenta', '₹399', '₹3,990', '₹7,980', '2', '4'],
+            ['Yellow', '₹999', '₹9,990', '₹19,980', 'Unlimited', 'Unlimited']
+          ]
+        },
+        after: ['All three plans allow unlimited pages and orders under the current approved catalog. Yellow includes unlimited employee accounts under its current entitlement. Extra printer: ₹149/month; extra agent: ₹99/month, where supported. One-day full-feature pass: ₹29; its exact device limits and expiration time are disclosed before purchase. The displayed plan version, not a later catalog, governs the purchased period. Do not enable the lifetime offer until the lifetime definition, service continuity and discontinuation remedies below are specifically approved.']
+      },
+      { n: 3, heading: { en: 'Thirty-day trial', hi: '3. 30-दिवसीय ट्रायल', gu: '3. 30-દિવસીય ટ્રાયલ' }, body: ['An eligible new shop may receive a 30-day trial commencing upon the first successful Windows Agent activation and connection, not merely account creation. Trial entitlement includes up to two printers; other limits are displayed before activation. Repeated or fictitious registrations designed to obtain multiple trials may be reviewed based on proportionate evidence. No automatic charge follows a trial unless the Merchant separately and affirmatively authorizes a paid subscription and, where relevant, a recurring payment mandate. A trial does not create an obligation to buy.'] },
+      { n: 4, heading: { en: 'Purchase and activation', hi: '4. खरीद और सक्रियण', gu: '4. ખરીદી અને સક્રિયકરણ' }, body: ['Before purchase the Merchant receives the plan description, billing interval, device/printer limits, total payable amount, applicable tax treatment, start and end dates or duration, and renewal/cancellation terms. Access is activated after verified payment and any necessary account eligibility checks. The dashboard identifies the purchased plan and period. Inkora will correct a failure to activate a valid purchase promptly or provide the applicable refund or other remedy.'] },
+      { n: 5, heading: { en: 'Renewal and automatic debit', hi: '5. नवीनीकरण और ऑटो-डेबिट', gu: '5. રિન્યુઅલ અને ઓટો-ડેબિટ' }, body: ['Monthly and yearly subscriptions may be renewed manually or, if available, through an explicitly authorized payment mandate. The amount, frequency and next renewal date are disclosed. Inkora provides renewal reminders beginning seven days before expiry, subject to available contact channels, and the provider-supported pre-debit notice required by applicable rules. The Merchant may cancel automatic renewal or revoke the mandate through the dashboard and approved provider/bank controls. Cancellation must be reasonably accessible and must not require an unrelated purchase or unnecessary support call. A failed or revoked mandate will not be bypassed.'] },
+      { n: 6, heading: { en: 'Failed renewal, grace period and expiry', hi: '6. विफल नवीनीकरण, ग्रेस अवधि और समाप्ति', gu: '6. નિષ્ફળ રિન્યુઅલ, ગ્રેસ સમયગાળો અને સમાપ્તિ' }, body: ['If a renewal fails, the current paid entitlement remains until its scheduled expiration. Following expiry, a three-calendar-day grace period provides restricted access for renewal and review. New online orders are disabled after expiry; previously paid orders are completed or safely resolved under the Refund Policy. Merchant access to relevant records, refunds, settlement reconciliation and support is preserved as necessary. After the grace period, paid features remain disabled until a valid renewal. Inkora does not block ordinary offline Windows printing outside its application. A later renewal starts or extends service according to the period disclosed at the new checkout; no undisclosed backdated charge.'] },
+      { n: 7, heading: { en: 'Upgrades, add-ons and downgrades', hi: '7. अपग्रेड, ऐड-ऑन और डाउनग्रेड', gu: '7. અપગ્રેડ, એડ-ઓન અને ડાઉનગ્રેડ' }, body: ['An upgrade or additional printer/agent entitlement can be activated after verified payment at the amount shown. If an immediate prorated change is offered, disclose the formula, remaining period, credits and total before consent; alternatively the Merchant may schedule the change for the next renewal where supported. Downgrades generally take effect at renewal and must not destroy access to records needed for outstanding obligations. If connected devices exceed the new limit, allow authorized selection or deactivation rather than interrupt active paid jobs or delete records.'] },
+      { n: 8, heading: { en: 'Lifetime offer and service continuity', hi: '8. लाइफ़टाइम ऑफ़र और सेवा निरंतरता', gu: '8. લાઇફટાઇમ ઓફર અને સેવા સાતત્ય' }, body: ['A lifetime offer, if enabled, is a one-time charge for the described plan for the operational lifetime of the specified Inkora service, not the biological lifetime of the buyer and not a promise that a company, service or third-party infrastructure will operate forever. It does not automatically include future unrelated products, new paid add-ons or third-party charges. The accepted plan and core entitlement are recorded. Inkora must not terminate or materially reduce the paid core entitlement arbitrarily. If permanent discontinuation or a material reduction is planned, provide reasonable advance notice where practicable and offer a fair transition or remedy, including a proportionate refund where appropriate under applicable law and the approved commercial terms. No future renewal charge for the same purchased lifetime entitlement unless a distinct, voluntarily purchased service is involved.'] },
+      { n: 9, heading: { en: 'Cancellation and subscription refunds', hi: '9. रद्दीकरण और सदस्यता रिफ़ंड', gu: '9. રદ્દીકરણ અને સબ્સ્ક્રિપ્શન રિફંડ' }, body: ['The Merchant may turn off renewal at any time; paid access ordinarily continues through the purchased period. A correctly activated and available subscription is not ordinarily refunded solely because the Merchant chooses not to use it, except where an expressly offered refund right or mandatory law applies. Duplicate charges, charges made without authorization, a failure to activate or provide a purchased service, material deficiency and other lawful refund grounds will be reviewed and remedied. If an unactivated paid subscription is cancelled before provision begins, refund the captured amount unless a lawful and prominently disclosed different arrangement applies. No blanket exclusion of statutory rights. An eligible refund is initiated in accordance with the Refund Policy; standard credit typically takes 5–7 business days after initiation, subject to the payment method and mandatory timelines.'] },
+      { n: 10, heading: { en: 'Price changes and taxes', hi: '10. मूल्य परिवर्तन और कर', gu: '10. કિંમત ફેરફાર અને કર' }, body: ['A future catalog or renewal price may change prospectively following appropriate notice. Existing paid periods and recorded lifetime entitlements are not silently repriced. Where required, obtain a fresh authorization for any revised recurring debit. Publish discount terms, actual prior price where required, final amount and applicability. The Merchant receives a billing record and appropriate tax invoice. Refund and credit adjustments will be reflected in the billing ledger.'] },
+      { n: 11, heading: { en: 'Support and data after cancellation', hi: '11. रद्दीकरण के बाद सहायता और डेटा', gu: '11. રદ્દ કર્યા પછી સપોર્ટ અને ડેટા' }, body: ['A cancellation or expiry does not erase pending consumer jobs, refunds, provider settlements, business invoices or dispute rights. The Merchant may request eligible record export and account closure through {{SUPPORT_EMAIL}}. Customer documents remain governed by the temporary retention policy, not by the duration of the subscription. For subscription disputes contact {{GRIEVANCE_EMAIL}}.'] }
+    ]
   },
   {
+    id: '09',
     slug: 'partner-agreement',
-    title: { en: 'Partner Program Agreement', hi: 'पार्टनर प्रोग्राम अनुबंध', gu: 'પાર્ટનર પ્રોગ્રામ કરાર' },
-    body: {
-      en: [
-        'Partners apply and require manual admin approval before active referral codes are issued. Self-referrals are blocked.',
-        'Referral attribution locks per shop after its first paid subscription unless an audited Super Admin override resolves a dispute.'
-      ],
-      hi: [
-        'पार्टनर आवेदन को एडमिन अनुमोदन के बाद ही सक्रिय रेफ़रल कोड मिलता है। स्वयं-रेफ़रल प्रतिबंधित है।',
-        'प्रथम सशुल्क सदस्यता के बाद दुकान रेफ़रल लॉक हो जाता है; विवाद में केवल ऑडिटेड सुपर एडमिन सुधार संभव है।'
-      ],
-      gu: [
-        'પાર્ટનર અરજીને એડમિન મંજૂરી પછી જ સક્રિય રેફરલ કોડ મળે છે. સ્વ-રેફરલ પ્રતિબંધિત છે.',
-        'પ્રથમ પેઇડ પ્લાન પછી દુકાન રેફરલ લોક થાય છે; વિવાદમાં માત્ર ઓડિટેડ સુપર એડમિન ફેરફાર શક્ય છે.'
-      ]
-    }
+    route: '/partner-agreement',
+    title: { en: 'Partner, Referral & Payout Agreement', hi: 'पार्टनर, रेफ़रल और भुगतान अनुबंध', gu: 'પાર્ટનર, રેફરલ અને ચૂકવણી કરાર' },
+    sections: [
+      { n: 1, heading: { en: 'Program relationship and eligibility', hi: '1. प्रोग्राम संबंध और पात्रता', gu: '1. પ્રોગ્રામ સંબંધ અને પાત્રતા' }, body: ['The Inkora referral program is offered by {{LEGAL_ENTITY}} to approved individuals or businesses legally competent to contract. Individual partners must be at least 18 years old. Participation is subject to application, verification and acceptance. The partner is an independent referral participant, not an employee, investment agent, franchisee, payment intermediary or authorized representative empowered to contract for Inkora. No income, minimum earnings, customer volume or territory exclusivity is guaranteed.'] },
+      { n: 2, heading: { en: 'Referral attribution', hi: '2. रेफ़रल एट्रिब्यूशन', gu: '2. રેફરલ એટ્રિબ્યુશન' }, body: ['A partner receives an approved referral code or link. A merchant may enter an eligible code at registration or before its first qualifying paid subscription as permitted by the program. Referral attribution is recorded once the first qualifying paid purchase occurs and is not freely transferable thereafter. A genuine attribution error may be reviewed with evidence. No self-referrals, fabricated businesses, repeated trial identities, coerced attribution, duplicate claiming or referral hijacking. An existing unrelated paying shop is not automatically treated as a new referral.'] },
+      { n: 3, heading: { en: 'Current qualifying rewards', hi: '3. वर्तमान पात्र पुरस्कार', gu: '3. વર્તમાન પાત્ર પુરસ્કારો' }, body: ['The approved first-paid-monthly-subscription reward is ₹50 for Cyan, ₹200 for Magenta and ₹400 for Yellow. A free trial, failed payment, refunded purchase or ₹29 day pass does not qualify for the first monthly reward. A qualifying recurring renewal earns the applicable rate of 10% when the partner has one to ten active paying referred shops, and 15% when the partner has eleven or more active paying referred shops, calculated on the eligible subscription revenue basis disclosed in the accepted program schedule. A reduction in the active count may reduce the tier for later qualifying events. A lifetime purchase has no recurring renewal commission. The active count and tier are recorded at the qualifying event; later changes do not silently recalculate finalized earnings except for fraud, refund, correction or a documented reversal.'] },
+      { n: 4, heading: { en: 'Other purchase intervals and upgrades', hi: '4. अन्य अवधि और अपग्रेड पुरस्कार', gu: '4. અન્ય સમયગાળો અને અપગ્રેડ બોનસ' }, body: ['Direct annual or lifetime acquisition rewards and the basis and frequency of any one-time upgrade bonus are governed by an approved written reward schedule. No unapproved direct annual/lifetime reward will be advertised or credited. Where a monthly-to-yearly or lifetime upgrade reward is approved, its exact calculation and any one-time bonus must be disclosed before the applicable referral activity; the earlier proposed 10% upgrade commission plus ₹200 once per shop requires explicit confirmation before activation. Commission applies only to genuine eligible software subscription revenue as defined by that schedule, not to unrelated print sales, tax or shop settlement amounts. No recruitment-only payment or multi-level recruitment scheme is offered.'] },
+      { n: 5, heading: { en: 'Pending, available and reversed earnings', hi: '5. लंबित, उपलब्ध और रिवर्स आय', gu: '5. પેન્ડિંગ, ઉપલબ્ધ અને રિવર્સ આવક' }, body: ['An eligible reward is first recorded as pending for a seven-day review period, subject to completed payment, qualifying attribution and any necessary provider reconciliation. Once approved, it becomes available for payout. Refunds, chargebacks, duplicates, fraud or documented errors may reverse the corresponding reward, with a visible ledger entry and explanation. A pending amount is not immediately withdrawable cash. Any recovery of an already paid erroneous reward is handled lawfully with notice and a reasonable opportunity to dispute; do not make undisclosed deductions from unrelated amounts.'] },
+      { n: 6, heading: { en: 'Payout and verification', hi: '6. भुगतान और सत्यापन', gu: '6. ચૂકવણી અને ચકાસણી' }, body: ['A partner must complete required identity, tax and beneficiary verification before receiving a payout. Verification may involve the approved payout provider; submit only through authorized channels. A verified partner may request payout when the available eligible balance reaches ₹500. Payouts are processed through the approved provider using the supported bank or UPI beneficiary mechanism and subject to disclosed review, fees if any, bank processing and applicable withholding. The dashboard distinguishes requested, approved, processing, paid, failed and reversed. A provider timeout is not proof of a successful payout; reconcile before retry. No separate payment is required to release earnings. The displayed balance is an accounting record of eligible referral compensation, not a deposit, bank account or transferable stored-value wallet.'] },
+      { n: 7, heading: { en: 'Marketing and conduct', hi: '7. मार्केटिंग और आचरण', gu: '7. માર્કેટિંગ અને વર્તન' }, body: ['Partners may describe Inkora using approved, accurate materials. They must disclose their compensated referral relationship where applicable, avoid misleading claims about guaranteed revenue or free services, and must not imply government, Razorpay or other provider endorsement. Do not send unsolicited bulk messages, spam, impersonate staff, misrepresent plan prices, collect a shop\'s payment into a personal account, or request its sensitive credentials. Do not pressure a merchant to purchase a plan or hide material limitations. Partners are responsible for complying with applicable marketing, tax and business rules.'] },
+      { n: 8, heading: { en: 'Referral data and confidentiality', hi: '8. रेफ़रल डेटा और गोपनीयता', gu: '8. રેફરલ ડેટા અને ગુપ્તતા' }, body: ['The dashboard provides necessary referred-shop business contact information, identity, referral status and renewal eligibility to enable lawful follow-up. It does not provide access to customer documents, personal customer contacts, shop revenue, confidential bank details or unrelated merchant records. Partners may use the data only for the authorized referral relationship and shall honor opt-outs, prevent unauthorized disclosure and delete unnecessary copies upon exit. Inkora may limit access where misuse is identified.'] },
+      { n: 9, heading: { en: 'Taxes and disputes', hi: '9. कर और विवाद', gu: '9. કર અને વિવાદો' }, body: ['Partner earnings may be subject to applicable tax, invoicing and withholding requirements. Inkora provides available payout records and deductions. Partners remain responsible for their own tax obligations; the program does not represent a specific tax outcome. For a missing reward or payout, submit the referral and transaction reference to {{SUPPORT_EMAIL}}. Inkora will investigate and provide the reason for the decision. Escalate to {{GRIEVANCE_EMAIL}}. No partner may submit false evidence or use customer personal data to prove a referral.'] },
+      { n: 10, heading: { en: 'Suspension, termination and changes', hi: '10. निलंबन, समाप्ति और बदलाव', gu: '10. સસ્પેન્શન, સમાપ્તિ અને ફેરફાર' }, body: ['Inkora may suspend referral access for credible fraud, unlawful marketing, significant privacy breach or other material violation, with notice and review where appropriate. Termination does not automatically forfeit undisputed, lawfully earned compensation; remaining eligible earnings are handled under an approved exit process, including the treatment of balances below the normal minimum. Program changes operate prospectively after appropriate notice and do not arbitrarily remove accrued rewards. Indian law governs and applicable statutory forums remain available. This Agreement is accepted against the partner identity, program schedule, version and date.'] }
+    ]
   },
   {
-    slug: 'commission-payout',
-    title: { en: 'Commission & Payout Policy', hi: 'कमीशन और भुगतान नीति', gu: 'કમિશન અને ચૂકવણી નીતિ' },
-    body: {
-      en: [
-        'First monthly activation: Cyan ₹50, Magenta ₹200, Yellow ₹400. ₹29 Day pass commission is ₹0. Monthly→Yearly/Lifetime upgrade pays one-time ₹200 bonus + 10% commission.',
-        'Renewals earn 10% (1–10 active paying shops) or 15% (11+ active paying shops), dynamically adjusting up or down. Refunds reverse corresponding commission entries.',
-        '7-day hold applies before withdrawal; minimum payout ₹500; verified KYC & payout beneficiary are mandatory before settlement.'
-      ],
-      hi: [
-        'पहला मासिक सक्रियण: Cyan ₹50, Magenta ₹200, Yellow ₹400। ₹29 डे पास पर ₹0। अपग्रेड बोनस ₹200 + 10%।',
-        'नवीनीकरण कमीशन: 1–10 सक्रिय दुकानों पर 10%, 11+ पर 15%। रिफ़ंड होने पर कमीशन रिवर्स होता है।',
-        'निकासी के लिए 7-दिन होल्ड, न्यूनतम ₹500 तथा सत्यापित KYC अनिवार्य है।'
-      ],
-      gu: [
-        'પ્રથમ માસિક સક્રિયકરણ: Cyan ₹50, Magenta ₹200, Yellow ₹400. ₹29 ડે પાસ પર ₹0. અપગ્રેડ બોનસ ₹200 + 10%.',
-        'રિન્યુઅલ કમિશન: 1–10 સક્રિય દુકાનો પર 10%, 11+ પર 15%. રિફંડ પર કમિશન રિવર્સ થાય છે.',
-        'ઉપાડ માટે 7-દિવસ હોલ્ડ, ઓછામાં ઓછા ₹500 અને ચકાસાયેલ KYC ફરજિયાત છે.'
-      ]
-    }
-  },
-  {
+    id: '10',
     slug: 'data-retention',
-    title: { en: 'Data Retention & Erasure Schedule', hi: 'डेटा प्रतिधारण और विलोपन अनुसूची', gu: 'ડેટા જાળવણી અને ડિલીટ સમયપત્રક' },
-    body: {
-      en: [
-        'Unpaid draft uploads expire and delete after 30 minutes. Paid print files delete automatically upon print completion or cancellation while preserving unresolved Review files safely.',
-        'Technical logs are retained up to a proposed 30-day schedule; financial/invoice and audit records follow statutory legal review before final retention enforcement.'
-      ],
-      hi: [
-        'अप्रयुक्त ड्राफ़्ट फ़ाइलें 30 मिनट बाद हट जाती हैं। सशुल्क प्रिंट फ़ाइलें प्रिंट पूर्ण या रद्द होने पर हटती हैं (अनिश्चित रिव्यू फ़ाइलें सुरक्षित रखी जाती हैं)।',
-        'तकनीकी लॉग 30 दिन प्रस्तावित हैं; वित्तीय व ऑडिट रिकॉर्ड कानूनी समीक्षा के अधीन हैं।'
-      ],
-      gu: [
-        'ન વપરાયેલી ડ્રાફ્ટ ફાઇલો 30 મિનિટ પછી દૂર થાય છે. પેઇડ પ્રિન્ટ ફાઇલો પૂર્ણ કે રદ થયે ડિલીટ થાય છે (રિવ્યુ ફાઇલો સુરક્ષિત રહે છે).',
-        'ટેકનિકલ લોગ 30 દિવસ માટે સૂચિત છે; નાણાકીય અને ઓડિટ રેકોર્ડ કાનૂની સમીક્ષા હેઠળ છે.'
-      ]
-    }
+    route: '/data-retention',
+    title: { en: 'Data Retention, Deletion & Security Policy', hi: 'दस्तावेज़ प्रतिधारण और सुरक्षा नीति', gu: 'ડેટા જાળવણી, ડિલીટ અને સુરક્ષા નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Purpose and scope', hi: '1. उद्देश्य और कार्यक्षेत्र', gu: '1. હેતુ અને વ્યાપ' }, body: ['Inkora is a temporary document-processing service, not a cloud archive. This Policy applies to source uploads, derived print-ready copies, previews, local agent files, metadata, records and physical output. It supplements the Privacy Policy and merchant confidentiality duties. Document retention is limited to fulfilment, necessary recovery, a specific lawful dispute or other applicable legal duty.'] },
+      { n: 2, heading: { en: 'Upload expiry', hi: '2. अपलोड समाप्ति', gu: '2. અપલોડ સમાપ્તિ' }, body: ['Unpaid upload groups are scheduled to expire 30 minutes after the upload session\'s disclosed expiry clock begins. The Platform shows the expiry time. An incomplete upload or abandoned checkout is removed when it is safely expired. If payment is in flight or the status is uncertain, a limited reconciliation hold may be applied to prevent wrongful deletion of a paid order; the hold is time-bounded, monitored and released when the purpose ends. A later captured payment for an unavailable job is handled under the Refund Policy.'] },
+      { n: 3, heading: { en: 'Paid documents and local storage', hi: '3. सशुल्क दस्तावेज़ और स्थानीय संग्रहण', gu: '3. પેઇડ દસ્તાવેજો અને સ્થાનિક સંગ્રહ' }, body: ['Paid documents are retained only while needed for authorized production, safe recovery or a lawful specific hold. Files are stored in private object storage and downloaded only to authorized agents for their assigned jobs. Local files use a protected order-specific application folder; they are not placed in the user\'s general Downloads folder or shared with unrelated shops. Inkora limits local cache size and monitors available space; if capacity becomes insufficient, new downloads may be paused and the merchant notified. Active paid files are not deleted merely because a time threshold or disk-space threshold is crossed.'] },
+      { n: 4, heading: { en: 'Deletion after completion or cancellation', hi: '4. पूर्ण होने या रद्दीकरण के बाद विलोपन', gu: '4. પૂર્ણ કે રદ થયા પછી ડિલીટ' }, body: ['Once successful fulfilment or safe final cancellation is established, Inkora initiates prompt removal of active source documents, preview/derivative copies, temporary agent copies and related download authorizations. A local agent checks expired, terminal and orphaned temporary files at least every 30 minutes while running and on restart. This is a cleanup sweep, not an additional permitted 30-minute retention of all completed documents. Unreachable devices reconcile cleanup upon reconnection or restart. Deletion failures are tracked, retried and escalated. The system must not delete unrelated files on the merchant\'s computer.'] },
+      { n: 5, heading: { en: 'Recovery, uncertain state and lawful holds', hi: '5. रिकवरी, अनिश्चित स्थिति और वैध होल्ड', gu: '5. રિકવરી, અનિશ્ચિત સ્થિતિ અને કાયદેસર હોલ્ડ' }, body: ['A failed or partially printed job may require a temporary retention hold for authorized completion or correction. When print status is uncertain, the shop and Inkora determine whether output was produced before a retry or deletion. An exceptional hold is purpose-specific, documented, access-restricted and reviewed until resolved. It is not permission to keep all failed files indefinitely. If a dispute can be resolved using non-document records, prefer those records and delete document copies. A legal preservation order or mandatory duty may require a limited exception; access and duration remain controlled. If deletion has already occurred, reupload may be needed for a corrective print, without affecting other remedies.'] },
+      { n: 6, heading: { en: 'Retention of structured records', hi: '6. संरचित रिकॉर्ड का प्रतिधारण', gu: '6. સંરચિત રેકોર્ડ્સની જાળવણી' }, body: ['Order identifiers, agreed specifications, page counts, amounts, timestamps, payment references, ledger entries, policy acceptance, limited operational evidence and dispute records may be retained separately. These records are not the original document. Retention depends on the purpose, applicable accounting/tax, payment, contractual and security obligations. The retention schedule is approved and enforced by Inkora; information not necessary for a defined purpose is deleted or irreversibly anonymized. Where legally required, security logs are retained in the prescribed location and for the prescribed period. They must not contain document content, payment secrets or signed file URLs.'] },
+      { n: 7, heading: { en: 'Security and access control', hi: '7. सुरक्षा और पहुँच नियंत्रण', gu: '7. સુરક્ષા અને એક્સેસ નિયંત્રણ' }, body: ['Access is based on the selected shop, authorized role and device, and the specific job. We use appropriate encrypted transport and protected storage, limited access credentials, revocation, audit trails, secret management and restricted administrative access. Document links are short-lived and not public. We assess processors and restrict data access contractually. The platform does not offer an absolute guarantee against unauthorized access, but it will take reasonable and legally required safeguards and respond to incidents.'] },
+      { n: 8, heading: { en: 'Backups and external copies', hi: '8. बैकअप और बाहरी प्रतियाँ', gu: '8. બેકઅપ અને બાહ્ય નકલો' }, body: ['Customer documents are excluded from routine long-term business database backups. Any technical replicas, caches, file versions or residual copies must be included in the deletion design and retention schedule; deletion from active storage is not necessarily instantaneous removal of all provider replicas. Ordinary deletion is not a guarantee of forensic erasure from storage media or printer memory. The customer and shop remain responsible for independent copies outside the service, including local originals, manually exported files and WhatsApp conversation history. Inkora cannot remotely delete a customer\'s own messaging history or unrelated files. Merchant agreements prohibit unnecessary independent retention.'] },
+      { n: 9, heading: { en: 'Printed output and privacy incidents', hi: '9. मुद्रित आउटपुट और गोपनीयता घटनाएँ', gu: '9. પ્રિન્ટેડ આઉટપુટ અને ગોપનીયતા ઘટનાઓ' }, body: ['Digital deletion does not destroy physical papers. The shop must keep ready orders in a protected area, verify collection, and securely dispose of spoiled or uncollected prints under the Fulfilment Policy. On suspected exposure, loss, misdelivery or unauthorized access, stop further disclosure, secure affected access and contact {{PRIVACY_EMAIL}}. Inkora and the shop will investigate and notify affected parties and competent authorities when required. Do not conceal an incident or preserve unnecessary copies of sensitive documents as evidence.'] },
+      { n: 10, heading: { en: 'Data requests and contact', hi: '10. डेटा अनुरोध और संपर्क', gu: '10. ડેટા વિનંતી અને સંપર્ક' }, body: ['A customer or other individual may exercise applicable privacy rights through {{PRIVACY_EMAIL}}. Requests are verified proportionately and addressed within the applicable period. Where an order, legal obligation or lawful dispute prevents immediate deletion, Inkora will explain the applicable restriction as permitted and remove the data when the reason ends. The grievance officer is {{GRIEVANCE_NAME}}, {{GRIEVANCE_EMAIL}}.'] }
+    ]
   },
   {
-    slug: 'shop-guide',
-    title: { en: 'Shop Registration Guide', hi: 'दुकान पंजीकरण मार्गदर्शिका', gu: 'દુકાન નોંધણી માર્ગદર્શિકા' },
-    body: {
-      en: [
-        'Sign up on /login/register using email, shop name, address, PIN, optional partner code, and terms acceptance—30-day free trial activates automatically with a stable /s/{slug} QR page.',
-        'Download the Windows Agent from /download, generate a 5-minute pairing code in Merchant -> Device setup, map your printer(s), and run a test print before accepting paid orders.'
-      ],
-      hi: [
-        '/login/register पर ईमेल, दुकान का नाम, पता, पिन और सहमति दर्ज करें—30 दिन का ट्रायल व /s/{slug} QR पेज स्वतः बन जाएगा।',
-        '/download से विंडोज़ एजेंट इंस्टॉल करें, मर्चेंट डैशबोर्ड से पेयरिंग कोड डालें और प्रिंटर मैप करें।'
-      ],
-      gu: [
-        '/login/register પર ઇમેઇલ, દુકાનનું નામ, સરનામું, PIN અને સંમતિ આપો—30 દિવસની ટ્રાયલ અને /s/{slug} QR પેજ આપમેળે બનશે.',
-        '/download પરથી વિન્ડોઝ એજન્ટ ઇન્સ્ટોલ કરો, મર્ચન્ટ ડેશબોર્ડમાંથી પેરિંગ કોડ દાખલ કરો અને પ્રિન્ટર મેપ કરો.'
-      ]
-    }
-  },
-  {
-    slug: 'faqs',
-    title: { en: 'Legal & Compliance FAQs', hi: 'सामान्य कानूनी प्रश्न', gu: 'સામાન્ય કાનૂની પ્રશ્નો' },
-    body: {
-      en: [
-        'Does InkOra charge commission on print sales? No—0% commission on customer print orders.',
-        'Is customer OTP required? No—guest name and unverified mobile are used only for browser-session pickup tracking.',
-        'Are voluntary refund deductions or a 6% penalty active? No—neither is approved or active.'
-      ],
-      hi: [
-        'क्या InkOra प्रिंट बिक्री पर कमीशन लेता है? नहीं—0% कमीशन।',
-        'क्या ग्राहक के लिए OTP अनिवार्य है? नहीं—केवल पिकअप ट्रैकिंग के लिए अपुष्ट मोबाइल लिया जाता है।',
-        'क्या 6% रिफ़ंड पेनल्टी सक्रिय है? नहीं—यह अनुमोदित नहीं है।'
-      ],
-      gu: [
-        'શું InkOra પ્રિન્ટ વેચાણ પર કમિશન લે છે? ના—0% કમિશન.',
-        'શું ગ્રાહક માટે OTP ફરજિયાત છે? ના—માત્ર પિકઅપ ટ્રેકિંગ માટે જ મોબાઇલ લેવાય છે.',
-        'શું 6% રિફંડ દંડ સક્રિય છે? ના—તે મંજૂર કે સક્રિય નથી.'
-      ]
-    }
-  },
-  {
+    id: '11',
     slug: 'grievance',
-    title: { en: 'Contact & Grievance Redressal', hi: 'संपर्क और शिकायत निवारण', gu: 'સંપર્ક અને ફરિયાદ નિવારણ' },
-    body: {
-      en: [
-        'Legal Entity: TBD (pending release gate). Registered Business Address: TBD (never fabricated prior to registration).',
-        'Grievance Officer & Support Contact: TBD (pending release gate). For order issues during pilot operation, use My orders -> Report quality issue or shop support ticket.',
-        'Escalations can also be logged via shop order dispute tokens; all refund and admin actions are recorded in the immutable audit log.'
-      ],
-      hi: [
-        'विधिक इकाई (Legal Entity): TBD (रिलीज़ गेट लंबित)। पंजीकृत पता: TBD।',
-        'शिकायत अधिकारी और सहायता संपर्क: TBD। ऑर्डर समस्या के लिए My orders में रिपोर्ट विकल्प या सपोर्ट टिकट का उपयोग करें।',
-        'सभी रिफ़ंड और एडमिन कार्रवाइयाँ अपरिवर्तनीय ऑडिट लॉग में दर्ज की जाती हैं।'
-      ],
-      gu: [
-        'કાનૂની એકમ (Legal Entity): TBD (રિલીઝ ગેટ બાકી). નોંધાયેલ સરનામું: TBD.',
-        'ફરિયાદ અધિકારી અને સપોર્ટ સંપર્ક: TBD. ઓર્ડરની સમસ્યા માટે My orders માં રિપોર્ટ વિકલ્પ અથવા સપોર્ટ ટિકિટ વાપરો.',
-        'તમામ રિફંડ અને એડમિન પગલાં અફર ઓડિટ લોગમાં નોંધાય છે.'
-      ]
-    }
+    route: '/grievance',
+    title: { en: 'About Inkora, Contact & Grievance Redressal', hi: 'Inkora परिचय, संपर्क और शिकायत निवारण', gu: 'Inkora વિશે, સંપર્ક અને ફરિયાદ નિવારણ' },
+    sections: [
+      { n: 1, heading: { en: 'About Inkora', hi: '1. Inkora के बारे में', gu: '1. Inkora વિશે' }, body: ['Inkora is a technology platform operated by {{LEGAL_ENTITY}} that enables customers to select participating local print shops, upload documents, choose printing specifications, pay through approved channels and collect printed orders. Inkora also offers eligible shops software subscriptions for device connectivity, print management and operational reporting. The actual printing supplier is identified for each order. Inkora facilitates support and remedies for platform-related issues and works with shops to resolve fulfilment issues. We do not represent that every listed shop is owned by Inkora or that any regulator or payment provider endorses Inkora.'] },
+      {
+        n: 2,
+        heading: { en: 'Business identity and contact information', hi: '2. व्यावसायिक पहचान और संपर्क विवरण', gu: '2. વ્યવસાયની ઓળખ અને સંપર્ક માહિતી' },
+        body: [
+          'Legal name and trading name: {{LEGAL_ENTITY}} (Inkora)',
+          'Principal/registered address: {{REGISTERED_ADDRESS}}',
+          'Other business locations: {{BRANCH_ADDRESSES}}',
+          'Applicable business registration details: {{BUSINESS_ID}}',
+          'Official website: {{DOMAIN}}',
+          'Customer support email: {{SUPPORT_EMAIL}} | Customer support telephone: {{SUPPORT_PHONE}} | Support hours: {{SUPPORT_HOURS}} (India Standard Time)',
+          'Privacy and security requests: {{PRIVACY_EMAIL}}',
+          'Grievance officer (name and designation): {{GRIEVANCE_NAME}} | Grievance email: {{GRIEVANCE_EMAIL}} | Grievance telephone: {{GRIEVANCE_PHONE}}',
+          'The contact details above relate to Inkora. Each selected shop\'s business name, address, customer care and applicable grievance details are shown on its page and in the order information. A consumer may request further legally required seller details for dispute resolution in writing.'
+        ]
+      },
+      { n: 3, heading: { en: 'Lodging a complaint', hi: '3. शिकायत दर्ज करना', gu: '3. ફરિયાદ નોંધાવવી' }, body: ['A customer, merchant or partner may use the support form, email or telephone channel. Supply the order, subscription, payment or payout reference where available, a short account of the problem and a safe reply contact. Do not submit bank passwords, UPI PINs, full card details, OTPs or unnecessary sensitive documents. A person without an account may submit a complaint. There is no fee for making a grievance. We record the complaint, provide a unique reference and make its status accessible through a secure channel.'] },
+      { n: 4, heading: { en: 'Response and resolution process', hi: '4. प्रतिक्रिया और समाधान प्रक्रिया', gu: '4. પ્રતિસાદ અને નિવારણ પ્રક્રિયા' }, body: ['We acknowledge receipt of consumer complaints within 48 hours, provide a copy or summary of the recorded complaint to the complainant, investigate the relevant facts and aim to resolve the matter as quickly as reasonably possible, no later than one month from receipt or any shorter applicable legal deadline. Acknowledgement is not the same as final resolution. We may contact the shop, provider or affected user to verify the issue; we will not require repeated unnecessary information. We provide a reasoned outcome, available remedies and escalation details. If a third-party refund is still in processing, we track and explain the status rather than declare the complaint resolved without appropriate action.'] },
+      { n: 5, heading: { en: 'Escalation to the grievance officer', hi: '5. शिकायत अधिकारी को एस्केलेशन', gu: '5. ફરિયાદ અધિકારીને રજૂઆત' }, body: ['If support does not resolve the issue, send the existing reference to {{GRIEVANCE_EMAIL}} or contact {{GRIEVANCE_PHONE}}. The grievance officer reviews the complaint, coordinates corrective action and records the outcome. Urgent issues such as suspected unauthorized payment, incorrect document disclosure, active duplicate printing or a security incident receive appropriate priority. Filing a complaint does not stop any applicable regulatory, bank or legal time limit. Where required, we provide access to the relevant seller\'s grievance process as well.'] },
+      { n: 6, heading: { en: 'External remedies', hi: '6. बाहरी उपचार और हेल्पलाइन', gu: '6. બાહ્ય ઉપાયો અને હેલ્પલાઇન' }, body: ['A consumer may seek assistance from the National Consumer Helpline at https://consumerhelpline.gov.in/ or by calling 1915 / 1800-11-4000, and may approach a competent consumer commission or other lawful authority. For payment-related matters, the customer may also contact the relevant bank and the approved payment provider, including https://razorpay.com/support/ when Razorpay is the provider. Privacy grievances may be pursued under applicable statutory mechanisms following required procedures. Inkora does not require the customer to waive legal rights, pay a fee or accept private arbitration as a condition of receiving support.'] },
+      { n: 7, heading: { en: 'Records and confidentiality', hi: '7. रिकॉर्ड और गोपनीयता', gu: '7. રેકોર્ડ્સ અને ગુપ્તતા' }, body: ['We retain complaint references, relevant communications, decisions and necessary evidence in accordance with our Privacy and Data Retention Policies. Access is restricted. We do not publish complainants\' personal information or uploaded documents as part of complaint handling. We use aggregated, non-identifying complaint metrics to improve the service. An unresolved or disputed complaint may be reopened through the appropriate review process.'] }
+    ]
+  },
+  {
+    id: '12',
+    slug: 'cookie-policy',
+    route: '/cookie-policy',
+    title: { en: 'Cookie, Communications & Accessibility Policy', hi: 'कुकी, संचार और सुगम्यता नीति', gu: 'કૂકી, સંચાર અને સુલભતા નીતિ' },
+    sections: [
+      { n: 1, heading: { en: 'Necessary browser storage', hi: '1. आवश्यक ब्राउज़र संग्रहण', gu: '1. આવશ્યક બ્રાઉઝર સ્ટોરેજ' }, body: ['The Platform may use cookies, session tokens and local storage required for authentication, security, language selection, checkout continuity, fraud prevention and order tracking. These technologies are limited to the necessary purpose and appropriate duration. Blocking essential storage may impair certain features. Guest name/mobile remembrance, if offered, is a convenience on the current browser, not proof of identity. Users may clear the remembered details, particularly on shared devices. Sensitive payment credentials and customer documents must not be stored persistently in ordinary browser storage.'] },
+      { n: 2, heading: { en: 'Optional technologies', hi: '2. वैकल्पिक तकनीकें', gu: '2. વૈકલ્પિક તકનીકો' }, body: ['Optional analytics, advertising or similar nonessential tracking, if introduced, will be identified with their provider, purpose, data categories, duration and user controls. Obtain consent where required before activation; rejection and withdrawal must be as accessible as acceptance. No optional trackers or session-replay tools may capture document content, credentials, payment details or private order links. The absence of an optional consent does not prevent ordinary purchasing.'] },
+      { n: 3, heading: { en: 'Transactional and promotional communications', hi: '3. लेनदेन और प्रचार संचार', gu: '3. વ્યવહાર અને પ્રચાર સંચાર' }, body: ['We send necessary communications concerning orders, payment, printing, pickup, refunds, account security, subscription expiry and support through the channels provided or authorized. Marketing messages are separately identified and subject to the applicable consent, opt-out and communications rules. A user may unsubscribe from optional marketing using the provided control or by contacting support. Opting out of marketing does not prevent necessary transactional or legal notices. We do not use misleading urgency, false stock claims, preselected add-ons or disguised advertisements to induce purchases.'] },
+      { n: 4, heading: { en: 'WhatsApp ordering and permissions', hi: '4. व्हाट्सएप ऑर्डरिंग और अनुमतियाँ', gu: '4. વોટ્સએપ ઓર્ડરિંગ અને પરવાનગીઓ' }, body: ['Where WhatsApp ordering is enabled, a customer may send a supported file to the authorized shop/business channel. The official messaging integration may receive the message, media identifier and relevant contact information, retrieve the file for temporary storage, and respond with the order or checkout link. A file sent on WhatsApp is not itself payment authorization. The customer must confirm specifications and price through the supported checkout. Messaging providers and user devices may hold their own copies; Inkora cannot delete all external conversation records. Shop messaging accounts are connected only with appropriate business authorization. We do not use unofficial session scraping as the production integration.'] },
+      { n: 5, heading: { en: 'Camera, location and accessibility', hi: '5. कैमरा, स्थान और सुगम्यता', gu: '5. કૅમેરા, સ્થાન અને સુલભતા' }, body: ['The website requests camera permission only for live QR scanning or another clearly described function. The QR scan does not itself authorize recording or retaining unrelated images. If camera permission is denied, the user may use a valid shop link or manual search. Location permission is optional for nearby-shop discovery; a manual location option is available. The Platform provides readable, accessible policy text, language selection, keyboard-accessible navigation and reasonably usable mobile and desktop checkout. Report an accessibility barrier to {{SUPPORT_EMAIL}} for assistance. We do not require acceptance of unrelated permissions to make an ordinary purchase.'] },
+      { n: 6, heading: { en: 'Transparent offers and ranking', hi: '6. पारदर्शी ऑफ़र और रैंकिंग', gu: '6. પારદર્શક ઓફરો અને ક્રમાંકન' }, body: ['Displayed prices, discounts, sponsored results, reviews, service availability and promised capabilities must be accurate. Optional extras require affirmative selection, final totals are disclosed before payment, and recurring subscriptions can be cancelled through a clear mechanism. Where discount history disclosure is required, show the actual applicable prior price and reduced price. Search ranking and sponsorship treatment are described in the Terms. Contact {{GRIEVANCE_EMAIL}} to report misleading information, dark patterns or other unfair practices.'] }
+    ]
   }
 ]
 
-function legalPage(slug = '') {
-  const L = ['en', 'hi', 'gu'].includes(lang) ? lang : 'en'
-  const nav = `<div class="actions" style="flex-wrap:wrap">${LEGAL_PAGES.map(p => link('/legal/' + p.slug, p.title[L], slug === p.slug ? 'dark' : 'outline')).join('')}</div>`
-  const cur = LEGAL_PAGES.find(p => p.slug === slug) || LEGAL_PAGES[0]
-  const cards = !slug
-    ? `<div class="stack">${LEGAL_PAGES.map(p => box(p.title[L], p.body[L].map(x => `<p>${esc(x)}</p>`).join('') + link('/legal/' + p.slug, tr('Open dedicated page') + ' →', 'outline'))).join('')}</div>`
-    : box(cur.title[L], cur.body[L].map(x => `<p>${esc(x)}</p>`).join(''))
+let legalActiveDoc = 'terms', legalActiveSection = '1', legalActiveRoute = '', legalDrawerOpen = false
 
-  return `<section class="panel stack">
-    <div class="eyebrow"><i></i> InkOra · Legal &amp; Policy Center</div>
-    <h1>${esc(slug ? cur.title[L] : ({ en: 'Policies, Agreements & Disclosures', hi: 'नीतियाँ, अनुबंध और प्रकटीकरण', gu: 'નીતિઓ, કરારો અને જાહેરાતો' })[L])}</h1>
-    <p><small>Version: <strong>${LEGAL_META.version}</strong> · Effective: <strong>${LEGAL_META.effectiveDate}</strong></small><br><small>${esc(LEGAL_META.status[L])}</small></p>
-    <p><small>Legal Entity: <b>TBD (pending release gate)</b> · Address: <b>TBD (never fabricated)</b> · Support &amp; Grievance Contact: <b>TBD (pending release gate)</b></small></p>
-    ${nav}
-    <div class="actions">${btn('acceptLegalPolicy:' + (slug || 'all'), ({ en: 'Record policy acceptance (' + LEGAL_META.version + ')', hi: 'नीति स्वीकृति दर्ज करें (' + LEGAL_META.version + ')', gu: 'નીતિ સ્વીકાર નોંધો (' + LEGAL_META.version + ')' })[L], 'dark')}</div>
+function resolveLegalTokens(text) {
+  const cfg = (typeof data !== 'undefined' && data?.legalDisclosures) || {}
+  const origin = typeof location !== 'undefined' && location?.origin && location.origin !== 'null' ? location.origin : 'https://inkora.local'
+  const map = {
+    LEGAL_ENTITY: cfg.legalEntity || 'InkOra Legal Entity (pending verified business registration)',
+    REGISTERED_ADDRESS: cfg.registeredAddress || 'Registered business address pending verification (India)',
+    BRANCH_ADDRESSES: cfg.branchAddresses || 'No branch locations verified yet',
+    BUSINESS_ID: cfg.businessId || 'Business / GSTIN registration pending verification',
+    DOMAIN: cfg.domain || origin,
+    SUPPORT_EMAIL: cfg.supportEmail || 'Support via order tracking & dashboard tickets (email pending publication)',
+    SUPPORT_PHONE: cfg.supportPhone || 'Support telephone pending publication (use order/dashboard ticket flow)',
+    SUPPORT_HOURS: cfg.supportHours || 'Pending confirmation (IST)',
+    GRIEVANCE_NAME: cfg.grievanceName || 'Appointed Grievance Officer (details pending publication)',
+    GRIEVANCE_EMAIL: cfg.grievanceEmail || 'Grievance escalation via support portal (email pending publication)',
+    GRIEVANCE_PHONE: cfg.grievancePhone || 'Grievance phone pending publication',
+    PRIVACY_EMAIL: cfg.privacyEmail || 'Privacy requests via support/account portal (email pending publication)',
+    EFFECTIVE_DATE: LEGAL_META.effectiveDate,
+    VERSION: LEGAL_META.shortVersion
+  }
+  return String(text || '').replace(/\{\{([A-Z0-9_]+)\}\}/g, (_, k) => map[k] || ('[' + k.toLowerCase() + ' pending]'))
+}
+
+function renderLegalSectionBody(sec, L) {
+  const masterNote = LEGAL_META.translationNotice[L]
+    ? `<div class="saBanner"><small>${esc(LEGAL_META.translationNotice[L])}</small></div>`
+    : ''
+  const paras = (sec.body || []).map(p => `<p>${esc(resolveLegalTokens(p))}</p>`).join('')
+  const tableHtml = sec.table
+    ? `<div class="saTableWrap"><table class="saTable saMobCards"><thead><tr>${sec.table.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sec.table.rows.map(r => `<tr>${r.map((cell, idx) => `<td data-label="${esc(sec.table.headers[idx])}">${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : ''
+  const after = (sec.after || []).map(p => `<p>${esc(resolveLegalTokens(p))}</p>`).join('')
+  return `${masterNote}${paras}${tableHtml}${after}`
+}
+
+function legalPage(slug = '', secParam = '') {
+  const L = ['en', 'hi', 'gu'].includes(lang) ? lang : 'en'
+  const canonicalSlug = LEGAL_ALIAS[slug] || slug || 'terms'
+  const doc = LEGAL_PAGES.find(p => p.slug === canonicalSlug) || LEGAL_PAGES[0]
+  const curRoute = typeof path === 'string' ? path : doc.slug
+  if (doc.slug !== legalActiveDoc || curRoute !== legalActiveRoute) {
+    legalActiveDoc = doc.slug
+    legalActiveRoute = curRoute
+    legalActiveSection = secParam || '1'
+  }
+  const activeSec = legalActiveSection === 'all'
+    ? 'all'
+    : (doc.sections.some(s => String(s.n) === String(legalActiveSection)) ? String(legalActiveSection) : '1')
+
+  const docNav = `<div class="legalDocsBar">${LEGAL_PAGES.map(p =>
+    link(p.route, `<span class="saTag">${esc(p.id)}</span> ${esc(p.title[L])}`, p.slug === doc.slug ? 'dark' : 'outline')
+  ).join('')}</div>`
+
+  const sidebarItems = doc.sections.map(s =>
+    btn('legalSection:' + s.n, `<span class="secNum">${s.n}.</span> <span>${esc(s.heading[L].replace(/^\d+\.\s*/, ''))}</span>`, activeSec === String(s.n) ? 'dark' : 'plain')
+  ).join('')
+
+  const curIdx = doc.sections.findIndex(s => String(s.n) === activeSec)
+  const shownSections = activeSec === 'all' ? doc.sections : [doc.sections[Math.max(0, curIdx)]]
+
+  const navFooter = activeSec === 'all'
+    ? `<div class="actions">${btn('legalSection:1', ({ en: 'Read section-by-section (start at Section 1)', hi: 'अनुभाग अनुसार पढ़ें (अनुभाग 1 से)', gu: 'કલમ મુજબ વાંચો (કલમ 1 થી)' })[L], 'outline')}</div>`
+    : `<div class="row legalPager">
+        ${curIdx > 0 ? btn('legalSection:' + doc.sections[curIdx - 1].n, '← ' + doc.sections[curIdx - 1].n + '. ' + esc(doc.sections[curIdx - 1].heading[L].replace(/^\d+\.\s*/, '')), 'outline') : '<span></span>'}
+        ${curIdx < doc.sections.length - 1 ? btn('legalSection:' + doc.sections[curIdx + 1].n, doc.sections[curIdx + 1].n + '. ' + esc(doc.sections[curIdx + 1].heading[L].replace(/^\d+\.\s*/, '')) + ' →', 'dark') : ''}
+      </div>`
+
+  const mainCards = shownSections.map(sec =>
+    `<article class="panel stack legalSectionCard" data-section="${sec.n}">
+      <div class="row"><h2>${sec.n}. ${esc(sec.heading[L].replace(/^\d+\.\s*/, ''))}</h2><span class="badge">${doc.id}.${sec.n}</span></div>
+      ${renderLegalSectionBody(sec, L)}
+    </article>`
+  ).join('')
+
+  return `<section class="panel stack legalHeader">
+    <div class="eyebrow"><i></i> InkOra · Legal &amp; Policy Pack v${LEGAL_META.shortVersion}</div>
+    <div class="row">
+      <div>
+        <h1>${esc(doc.title[L])}</h1>
+        <p><small>Version: <strong>${LEGAL_META.version}</strong> · Effective: <strong>${LEGAL_META.effectiveDate}</strong></small><br><small>${esc(LEGAL_META.status[L])}</small></p>
+      </div>
+      <div class="actions">
+        ${btn('acceptLegalPolicy:' + doc.slug, ({ en: 'Record policy acceptance (' + LEGAL_META.version + ')', hi: 'नीति स्वीकृति दर्ज करें (' + LEGAL_META.version + ')', gu: 'નીતિ સ્વીકાર નોંધો (' + LEGAL_META.version + ')' })[L], 'dark')}
+      </div>
+    </div>
+    ${docNav}
   </section>
-  ${cards}`
+  <div class="legalMobBar">${btn('toggleLegalDrawer', icon('Menu', 17) + ' ' + (activeSec === 'all' ? ({ en: 'All sections (' + doc.sections.length + ')', hi: 'सभी अनुभाग', gu: 'બધી કલમો' })[L] : ({ en: 'Section ', hi: 'अनुभाग ', gu: 'કલમ ' })[L] + activeSec + ' / ' + doc.sections.length), 'outline legalDrawerBtn', 'aria-expanded="' + legalDrawerOpen + '"')}</div>
+  <div class="legalShell ${legalDrawerOpen ? 'open' : ''}">
+    <aside class="legalSidebar panel stack" aria-label="Policy sections">
+      <div class="row"><strong>${({ en: 'Sections', hi: 'अनुभाग सूची', gu: 'કલમ સૂચિ' })[L]} (${doc.sections.length})</strong>${btn('legalSection:all', ({ en: 'Show all', hi: 'सभी दिखाएँ', gu: 'બધા બતાવો' })[L], activeSec === 'all' ? 'dark' : 'outline')}</div>
+      <div class="legalSecList">${sidebarItems}</div>
+    </aside>
+    <div class="legalMain stack">
+      ${mainCards}
+      ${navFooter}
+    </div>
+  </div>`
 }

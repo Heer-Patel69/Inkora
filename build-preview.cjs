@@ -26,7 +26,7 @@ server.once('listening',async()=>{
  fs.writeFileSync('preview/icons.js',await (await fetch(base+'/icons.js')).text())
  fs.writeFileSync('preview/demo.js','window.inkPreview='+JSON.stringify(demo)+'\n'+fs.readFileSync('preview-client.js','utf8'))
  const html=fs.readFileSync('public/index.html','utf8').replace('<script src="/app.js"','<script src="/demo.js" defer></script><script src="/app.js"').replace('<body>','<body><div style="background:#101827;color:white;text-align:center;padding:9px;font:500 14px system-ui">InkOra demo · Sample shops only · Uploads, payments and printing are off &nbsp; <a style="color:#74eaff;text-decoration:underline" href="/InkoraSetup.exe" download>Windows setup · unsigned pilot</a></div>')
- for(const route of ['','shops','plans','partners','help','legal','orders','merchant','login','login/owner','login/register','partner','login/employee','download',...Array.from(fs.readFileSync('src/legal.js','utf8').matchAll(/slug: '([^']+)'/g),m=>'legal/'+m[1]),...demo.shops.flatMap(s=>['s/'+s.id,'shop/'+s.id])]){
+ for(const route of ['','shops','plans','partners','help','legal','terms','privacy','refund-policy','shipping-delivery','payment-policy','acceptable-use','shop-agreement','subscription-policy','partner-agreement','data-retention','about','contact','grievance','cookie-policy','orders','merchant','login','login/owner','login/register','partner','login/employee','download',...Array.from(fs.readFileSync('src/legal.js','utf8').matchAll(/slug:\s*'([^']+)'/g),m=>'legal/'+m[1]),...demo.shops.flatMap(s=>['s/'+s.id,'shop/'+s.id])]){
  fs.mkdirSync('preview/'+route,{recursive:true})
  fs.writeFileSync('preview/'+route+'/index.html',html)
  }

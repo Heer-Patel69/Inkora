@@ -52,7 +52,7 @@ function shell(){
  const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' '+tr('Shop'),'outline mobShopLink'):link('/#near',icon('Store',15)+' '+tr('Shop'),'outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
  $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<div id="pubDrawer" class="mobDrawer wrap">${drawerLinks}${link('/merchant','Shop owner dashboard')}${link('/partner','Partner Portal')}${link('/legal','Legal & privacy')}</div>`:'')
- $('footer').innerHTML=`<div class="wrap row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/partner','Partner Portal')}${link('/download','Download Agent')}${link('/help','How it works')}${link('/legal','Terms & privacy')}${link('/admin','Admin')}</div></div>`
+ $('footer').innerHTML=`<div class="wrap stack"><div class="row"><small>InkOra · Local demo · Sample shops and simulated payments</small><div class="actions">${link('/partner','Partner Portal')}${link('/download','Download Agent')}${link('/help','How it works')}${link('/admin','Admin')}</div></div><div class="footerLegalLinks">${link('/terms','Terms')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/shipping-delivery','Fulfilment & Pickup')}${link('/payment-policy','Payments')}${link('/acceptable-use','Acceptable Use')}${link('/shop-agreement','Shop Agreement')}${link('/subscription-policy','Subscriptions')}${link('/partner-agreement','Partner Terms')}${link('/data-retention','Data Retention')}${link('/about','About')}${link('/contact','Contact')}${link('/grievance','Grievance')}${link('/cookie-policy','Cookies')}${link('/legal','All Policies (v2.0)')}</div></div>`
  main.className='wrap'
 }
 function storefront(i){
@@ -229,7 +229,7 @@ function render(){
  journeyCleanup?.();journeyCleanup=null
  path=location.pathname
  shell()
- const [_,route,id]=path.split('/')
+ const [_,route,id,subId]=path.split('/')
  if(!route||route==='shops')home()
  else if(route==='shop'||route==='s')builder(shop(id))
  else if(route==='orders')orders(id)
@@ -242,7 +242,8 @@ function render(){
  else if(route==='merchant')merchant()
  else if(route==='admin')admin(id)
  else if(route==='help')main.innerHTML=helpPage()+mobileDock()
- else if(route==='legal')main.innerHTML=legalPage(id)+mobileDock()
+ else if(route==='legal')main.innerHTML=legalPage(id,subId||'')+mobileDock()
+ else if(DIRECT_LEGAL_ROUTES[route])main.innerHTML=legalPage(DIRECT_LEGAL_ROUTES[route].doc,id||DIRECT_LEGAL_ROUTES[route].sec||'1')+mobileDock()
  else missing()
  if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout)
  document.title='InkOra · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
@@ -251,7 +252,9 @@ async function action(a){
  const [key,i,j]=a.split(':')
  if(await handleAdminAction(key,i,j))return
  if(await handlePartnerAction(key,i,j))return
- if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:'v1-2026-12-14',accepted:true});return toast('Policy acceptance recorded')}
+ if(key==='legalSection'){legalActiveSection=i;legalDrawerOpen=false;return render()}
+ if(key==='toggleLegalDrawer'){legalDrawerOpen=!legalDrawerOpen;return render()}
+ if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:LEGAL_META.version,accepted:true});return toast('Policy acceptance recorded')}
  if(key==='proof')return openProof(groups[i],groups[i].files[j])
  if(key==='channel'){orderChannel=i;return merchant()}
  if(key==='agentCode'){

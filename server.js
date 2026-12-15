@@ -29,6 +29,29 @@ syncTimer.unref()
 if(!fs.existsSync(keyFile))fs.writeFileSync(keyFile,crypto.randomBytes(32),{mode:0o600})
 const key=fs.readFileSync(keyFile)
 const day=86400000, minute=60000, uid=()=>crypto.randomBytes(16).toString('hex'), now=Date.now
+function legalDisclosures(db){
+ const s=adminService.getSettings(db).current?.data||{}
+ return {
+  legalEntity:process.env.INKORA_LEGAL_ENTITY||s.legalEntity||'InkOra Legal Entity (pending verified business registration)',
+  registeredAddress:process.env.INKORA_REGISTERED_ADDRESS||s.registeredAddress||'Registered business address pending verification (India)',
+  branchAddresses:process.env.INKORA_BRANCH_ADDRESSES||s.branchAddresses||'No branch locations verified yet',
+  businessId:process.env.INKORA_BUSINESS_ID||s.businessId||'Business / GSTIN registration pending verification',
+  domain:process.env.INKORA_DOMAIN||s.domain||'',
+  supportEmail:process.env.INKORA_SUPPORT_EMAIL||s.supportEmail||'',
+  supportPhone:process.env.INKORA_SUPPORT_PHONE||s.supportPhone||'',
+  supportHours:process.env.INKORA_SUPPORT_HOURS||s.supportHours||'Pending confirmation (IST)',
+  supportContact:s.supportContact||'Support portal (verified contact pending publication)',
+  grievanceName:process.env.INKORA_GRIEVANCE_NAME||s.grievanceName||'',
+  grievanceEmail:process.env.INKORA_GRIEVANCE_EMAIL||s.grievanceEmail||'',
+  grievancePhone:process.env.INKORA_GRIEVANCE_PHONE||s.grievancePhone||'',
+  grievanceOfficer:s.grievanceOfficer||'Appointed Grievance Officer (details pending publication)',
+  privacyEmail:process.env.INKORA_PRIVACY_EMAIL||s.privacyEmail||'',
+  gatewayBaseline:s.gatewayBaselineNote||'2% + applicable GST (unverified baseline estimate)',
+  platformPrintCommission:'₹0 (printing fees belong 100% to shop)',
+  voluntaryRefundFeeDeductionEnabled:false,
+  sixPercentPenaltyApproved:false
+ }
+}
 const shop=(id,name,address,pin,km,bw,color,wait,lat,lon,owner=id+'@demo.local')=>({
  id,name,address,pin,km,bw,color,wait,lat,lon,owner,plan:'Trial',until:wait===null?0:now()+30*day,
  paused:0,banned:false,printers:[{name:'Ink tank 01',mode:'Both',role:'Both',active:true},{name:'Laser 02',mode:'B&W',role:'Both',active:true}],offline:[],billing:[]})
@@ -206,7 +229,7 @@ function handle(path,b,user,sid,buf,pages){
   const canPartners=adminCtx&&adminCtx.permissions.includes('partners:read')
   const canShops=adminCtx&&adminCtx.permissions.includes('shops:read')
   const canAudit=adminCtx&&adminCtx.permissions.includes('audit:read')
-  return {catalog:state.catalog,publishedCatalog:planService.getPublishedCatalog(db),agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
+  return {catalog:state.catalog,publishedCatalog:planService.getPublishedCatalog(db),legalDisclosures:legalDisclosures(db),agent:s?agent.status(state,s):undefined,layoutVersion:1,integrations:integrations.switches,experience:true,reviews:state.reviews||[],partners:canPartners?state.partners||[]:undefined,partner:partnerCtx?partnerService.getPartnerDashboard(db,state,partnerCtx,now):undefined,shops:state.shops.map(publicShop),phone:user.phone,guestName:user.guestName,shop:s,shopRole:shopActor?.role||null,reportsView:!!shopActor?.reportsView,lifecycle:s?ownerService.shopLifecycle(s,now):undefined,entitlements:s?planService.getShopEntitlements(db,state,s.id,now):undefined,offlineEvents:s?ownerService.listOfflineEvents(db,s):undefined,withdrawals:s&&shopActor.role==='owner'?ownerService.listWithdrawals(db,s):undefined,team:s&&shopActor.role==='owner'?ownerService.listShopTeam(db,s):undefined,admin,adminProfile:adminCtx?{role:adminCtx.role,name:adminCtx.name,permissions:adminCtx.permissions}:undefined,
  orders:state.orders.filter(o=>user.phone&&o.sid===sid&&!['Released'].includes(o.status)).map(o=>({...clean(o),groups:o.groups.map(({cost,...g})=>g),code:o.code})).reverse(),
  queue:state.orders.filter(o=>(adminCtx?.permissions.includes('orders:read')||s&&o.shop===s.id)&&!['Released','Reserved'].includes(o.status)).map(clean).reverse(),
  tickets:state.tickets.filter(x=>adminCtx?.permissions.includes('support:read')||s&&x.shop===s.id||user.phone&&x.sid===sid).map(({phone,sid,...t})=>t),
@@ -266,18 +289,18 @@ function handle(path,b,user,sid,buf,pages){
  db.prepare('INSERT OR IGNORE INTO shop_referrals(shop_id,partner_id,locked,locked_at,source,created_at) VALUES(?,?,0,NULL,?,?)').run(m.id,partner.id,'registration',now())
  }
  m.until=now()+30*day;m.needsDevice=true;state.shops.push(m)
- recordConsent(db,{role:'owner',actor:c.login,shopId:m.id,policyVersion:b.policyVersion||'v1-2026-12-14',createdAt:now()})
+ recordConsent(db,{role:'owner',actor:c.login,shopId:m.id,policyVersion:b.policyVersion||'v2.0-2026-12-15',createdAt:now()})
  }
  user.shop=m.id;delete user.employeeId
  }else{
  user.phone=c.login
- if(b.termsAccepted)recordConsent(db,{role:'customer',actor:'guest:'+sid,policyVersion:'v1-2026-12-14',createdAt:now()})
+ if(b.termsAccepted)recordConsent(db,{role:'customer',actor:'guest:'+sid,policyVersion:'v2.0-2026-12-15',createdAt:now()})
  }
  challenges.delete(sid);return {}
  }
  if(path==='acceptInvite'){
  const empRes=ownerService.acceptEmployeeInvite(db,state,user,b,now)
- recordConsent(db,{role:'employee',actor:empRes.memberId,shopId:empRes.shopId,policyVersion:'v1-2026-12-14',createdAt:now()})
+ recordConsent(db,{role:'employee',actor:empRes.memberId,shopId:empRes.shopId,policyVersion:'v2.0-2026-12-15',createdAt:now()})
  return empRes
  }
  if(path==='logout'){
@@ -811,28 +834,20 @@ const server=http.createServer(async(req,res)=>{
   if(path==='/v1/catalog'&&req.method==='GET')return send(planService.getPublishedCatalog(db))
   if(path==='/v1/plans'&&req.method==='GET')return send(planService.getPublishedPlans(db))
   if(path==='/v1/legal'||(m=path.match(/^\/v1\/legal\/([^/]+)$/))&&req.method==='GET'){
-   const settings=adminService.getSettings(db).current?.data||{}
-   const legalDocs=['terms','privacy','refunds','fulfilment','shop-agreement','subscription','partner-agreement','commission-payout','data-retention','shop-guide','faqs','grievance']
+   const legalDocs=['terms','privacy','refund-policy','shipping-delivery','payment-policy','acceptable-use','shop-agreement','subscription-policy','partner-agreement','data-retention','grievance','cookie-policy']
+   const aliasMap={'refunds':'refund-policy','fulfilment':'shipping-delivery','subscription':'subscription-policy','commission-payout':'partner-agreement','shop-guide':'shop-agreement','faqs':'terms','about':'grievance','contact':'grievance'}
    const meta={
-    version:'v1-2026-12-14',
-    effectiveDate:'2026-12-14',
+    version:'v2.0-2026-12-15',
+    effectiveDate:'2026-12-15',
     languages:['en','hi','gu'],
-    draftNotice:'Draft policy pending legal counsel and translation review; no compliance claim is made as-is.',
-    disclosures:{
-     legalEntity:settings.legalEntity||'TBD (pending release gate)',
-     supportContact:settings.supportContact||'TBD (pending release gate)',
-     registeredAddress:'TBD (pending legal entity registration — not fabricated)',
-     grievanceOfficer:'TBD (pending release gate)',
-     gatewayBaseline:settings.gatewayBaselineNote||'2% + applicable GST (unverified estimate)',
-     platformPrintCommission:'₹0 (printing fees belong 100% to shop)',
-     voluntaryRefundFeeDeductionEnabled:false,
-     sixPercentPenaltyApproved:false
-    },
+    draftNotice:'Draft Legal & Payment Compliance Pack v2.0 pending legal counsel, business registration and translation review.',
+    disclosures:legalDisclosures(db),
     pages:legalDocs
    }
    if(m){
-    check(legalDocs.includes(m[1]),'Legal document page not found.',404)
-    return send({...meta,slug:m[1]})
+    const resolvedSlug=aliasMap[m[1]]||m[1]
+    check(legalDocs.includes(resolvedSlug),'Legal document page not found.',404)
+    return send({...meta,slug:resolvedSlug})
    }
    return send(meta)
   }
@@ -855,7 +870,7 @@ const server=http.createServer(async(req,res)=>{
    const pCtx=partnerService.resolvePartnerContext(db,state,user)
    const role=b.role||(sActor?sActor.role:pCtx?'partner':'customer')
    const actor=b.actor||(sActor?sActor.actor:pCtx?pCtx.email:'guest:'+sid)
-   const id=recordConsent(db,{role,actor,shopId:b.shopId||sActor?.shop.id||null,policyVersion:b.policyVersion||'v1-2026-12-14',accepted:b.accepted!==false,createdAt:now()})
+   const id=recordConsent(db,{role,actor,shopId:b.shopId||sActor?.shop.id||null,policyVersion:b.policyVersion||'v2.0-2026-12-15',accepted:b.accepted!==false,createdAt:now()})
    return send({id,accepted:b.accepted!==false})
   }
   if(path==='/v1/auth/logout'&&req.method==='POST'){

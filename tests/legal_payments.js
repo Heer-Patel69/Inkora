@@ -177,52 +177,96 @@ test('Payment, partial refund, timeout refund, reconciliation & webhook controls
   assert.equal(recMismatch.discrepancyPaise, 5000)
 })
 
-test('Legal center API, 12 localized pages across EN/HI/GU, and consent records', async () => {
+test('Legal center API, 12 v2.0 policies across EN/HI/GU, section-wise sidebar & token hygiene', async () => {
   const c = makeClient()
   const meta = await c.v1('/v1/legal')
-  assert.equal(meta.version, 'v1-2026-12-14')
-  assert.equal(meta.effectiveDate, '2026-12-14')
-  assert.equal(meta.disclosures.legalEntity, 'TBD (pending release gate)')
+  assert.equal(meta.version, 'v2.0-2026-12-15')
+  assert.equal(meta.effectiveDate, '2026-12-15')
+  assert.ok(meta.disclosures.legalEntity.includes('pending'))
   assert.equal(meta.pages.length, 12)
   assert.equal(meta.disclosures.sixPercentPenaltyApproved, false)
+  assert.equal(meta.disclosures.voluntaryRefundFeeDeductionEnabled, false)
 
-  const recConsent = await c.v1('/v1/auth/consent', 'POST', { policyVersion: 'v1-2026-12-14', accepted: true })
+  // Aliases also resolve cleanly
+  const aliasRes = await c.v1('/v1/legal/refunds')
+  assert.equal(aliasRes.slug, 'refund-policy')
+
+  const recConsent = await c.v1('/v1/auth/consent', 'POST', { policyVersion: 'v2.0-2026-12-15', accepted: true })
   assert.equal(recConsent.accepted, true)
 
-  // Verify every single /legal & /legal/<slug> page renders cleanly in EN, HI, GU inside VM
   const code = fs.readFileSync('public/app.js', 'utf8').split('run(async()=>{await sync();render()})')[0]
   const iconsCode = await (await fetch(host + '/icons.js')).text()
   const state = await (await fetch(host + '/api/state', { method: 'POST', body: '{}' })).json()
 
-  for (const slug of ['', ...meta.pages]) {
-    const route = slug ? '/legal/' + slug : '/legal'
+  // Section-wise sidebar verification on /terms: clicking section 1 renders ONLY section 1; clicking section 2 renders ONLY section 2
+  const mkVm = (lng, route) => {
+    const nodes = {}
+    const get = k => nodes[k] ??= { classList: { add() {}, remove() {} }, innerHTML: '', textContent: '', querySelector: () => null, insertAdjacentHTML(_, v) { this.innerHTML += v } }
+    const ctx = {
+      lang: lng,
+      fetch: async () => ({ json: async () => state }),
+      location: { pathname: route, search: '', href: 'http://127.0.0.1' + route, origin: 'http://127.0.0.1' },
+      history: { replaceState() {}, pushState() {}, scrollRestoration: 'manual' },
+      document: { querySelector: q => q === 'dialog' ? { open: false } : get(q), querySelectorAll: () => [], title: '' },
+      navigator: {},
+      innerHeight: 900,
+      scrollY: 0,
+      matchMedia: () => ({ matches: true }),
+      scrollTo() {},
+      setInterval() {},
+      setTimeout() {},
+      clearTimeout() {},
+      URLSearchParams,
+      Date, Math, Object, Array, Number, String, JSON, Error, RegExp, Map, Set
+    }
+    ctx.window = ctx
+    vm.createContext(ctx)
+    vm.runInContext(iconsCode + '\n' + code + `;data=${JSON.stringify(state)};shops=data.shops;render()`, ctx)
+    return { ctx, get }
+  }
+
+  const { ctx: termsVm, get: termsNodes } = mkVm('en', '/terms')
+  let html1 = termsNodes('main').innerHTML
+  assert.ok(html1.includes('legalSidebar'))
+  assert.ok(html1.includes('Contracting party and scope'))
+  assert.ok(html1.includes('Inkora is the trading name of'))
+  assert.equal(html1.includes('data-section="2"'), false) // ONLY section 1 open!
+  assert.equal(/\{\{[A-Z0-9_]+\}\}/.test(html1), false) // Zero unresolved {{TOKEN}} placeholders!
+
+  // Click section 2 in sidebar -> ONLY section 2 opens, section 1 card closes!
+  vm.runInContext("legalActiveSection='2';render()", termsVm)
+  let html2 = termsNodes('main').innerHTML
+  assert.ok(html2.includes('data-section="2"'))
+  assert.ok(html2.includes('Inkora provides a technology service for locating participating print shops'))
+  assert.equal(html2.includes('data-section="1"'), false)
+
+  // Click Show All -> all 26 sections visible
+  vm.runInContext("legalActiveSection='all';render()", termsVm)
+  let htmlAll = termsNodes('main').innerHTML
+  assert.ok(htmlAll.includes('data-section="1"'))
+  assert.ok(htmlAll.includes('data-section="26"'))
+
+  // Direct /about (section 1) and /contact (section 2) work cleanly without login
+  const { get: aboutNodes } = mkVm('en', '/about')
+  assert.ok(aboutNodes('main').innerHTML.includes('data-section="1"'))
+  assert.equal(aboutNodes('main').innerHTML.includes('data-section="2"'), false)
+  const { get: contactNodes } = mkVm('en', '/contact')
+  assert.ok(contactNodes('main').innerHTML.includes('data-section="2"'))
+  assert.equal(contactNodes('main').innerHTML.includes('data-section="1"'), false)
+
+  // Verify every /legal/<slug> and direct public route renders in EN, HI, GU inside VM without undefined or raw tokens
+  const routes = ['', '/terms', '/privacy', '/refund-policy', '/shipping-delivery', '/payment-policy', '/acceptable-use', '/shop-agreement', '/subscription-policy', '/partner-agreement', '/data-retention', '/about', '/contact', '/grievance', '/cookie-policy', ...meta.pages.map(s => '/legal/' + s)]
+  for (const r of routes) {
+    const route = r || '/legal'
     for (const lng of ['en', 'hi', 'gu']) {
-      const nodes = {}
-      const get = k => nodes[k] ??= { classList: { add() {}, remove() {} }, innerHTML: '', textContent: '', querySelector: () => null, insertAdjacentHTML(_, v) { this.innerHTML += v } }
-      const ctx = {
-        lang: lng,
-        fetch: async () => ({ json: async () => state }),
-        location: { pathname: route, search: '', href: 'http://127.0.0.1' + route, origin: 'http://127.0.0.1' },
-        history: { replaceState() {}, pushState() {}, scrollRestoration: 'manual' },
-        document: { querySelector: q => q === 'dialog' ? { open: false } : get(q), querySelectorAll: () => [], title: '' },
-        navigator: {},
-        innerHeight: 900,
-        scrollY: 0,
-        matchMedia: () => ({ matches: true }),
-        scrollTo() {},
-        setInterval() {},
-        setTimeout() {},
-        clearTimeout() {},
-        URLSearchParams,
-        Date, Math, Object, Array, Number, String, JSON, Error, RegExp, Map, Set
-      }
-      ctx.window = ctx
-      vm.createContext(ctx)
-      vm.runInContext(iconsCode + '\n' + code + `;data=${JSON.stringify(state)};shops=data.shops;render()`, ctx)
+      const { get } = mkVm(lng, route)
       const html = get('main').innerHTML
-      assert.ok(html.length > 200, `${route} (${lng}) empty`)
+      assert.ok(html.length > 300, `${route} (${lng}) empty`)
       assert.equal(html.includes('undefined'), false, `${route} (${lng}) contains undefined`)
-      assert.ok(html.includes('v1-2026-12-14'), `${route} (${lng}) missing policy version`)
+      assert.equal(/\{\{[A-Z0-9_]+\}\}/.test(html), false, `${route} (${lng}) contains raw token`)
+      assert.ok(html.includes('v2.0-2026-12-15'), `${route} (${lng}) missing policy version`)
+      // Ensure internal PRD docs 13 & 14 are NOT rendered publicly
+      assert.equal(html.includes('Razorpay Activation PRD'), false, `${route} leaks internal File 13`)
     }
   }
 })
