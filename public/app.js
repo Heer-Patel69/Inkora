@@ -1216,7 +1216,8 @@ function workbench(s,live,sales,list,today,sum){
  const selectedJobs=queueFilter==='All'?live:live.filter(o=>o.status===queueFilter)
  const pendingReviews=list.filter(o=>o.status==='PendingReview')
  const shopSet=data.shopSettings||{automationMode:'AUTO',acceptingOrders:true}
- const unreadCount=(data.notifications||[]).filter(n=>!n.readAt).length
+ const notifArr=Array.isArray(data.notifications)?data.notifications:(data.notifications?.notifications||[])
+ const unreadCount=notifArr.filter(n=>!n.readAt).length
  const ov=data.overview||{},pap=ov.paper||{confirmedSheets:0,estimatedSheets:0,totalKnownSheets:0,unknownJobs:0}
  const isAuto=shopSet.automationMode!=='MANUAL'
  const reviewCards=pendingReviews.length?`<section class="panel stack reviewQueuePanel"><div class="row"><h3>Pending manual approval (${pendingReviews.length})</h3>${status('Manual',false)}</div>${pendingReviews.map(o=>`<div class="order stack">${row('#'+esc(o.id)+' · '+money(o.amount)+' ('+esc(o.source||'Web')+')',status('PendingReview',false))}<small>Expires ${date(o.reviewExpiresAt||o.expires)} · ${o.groups.reduce((n,g)=>n+(g.manifest?.printedSides||g.pages||0),0)} printed sides</small><div class="actions">${btn('reviewOrder:'+o.id+':approve:'+(o.revision||1),'Approve for payment','dark')}${btn('reviewOrder:'+o.id+':reject:'+(o.revision||1),'Reject','outline')}</div></div>`).join('')}</section>`:''
@@ -1613,8 +1614,8 @@ function agentPanel(compact){
  cntBox+
  (a.device?row('Last heartbeat',a.lastSeen?date(a.lastSeen):'Waiting')+row('Configured printers',data.shop.printers.length):'')+
  (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install InkoraSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
- (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
- (a.paired?'<small class="subtleNote">Orders pause if all paired PCs go offline.</small>':''))
+ (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Generate pairing code':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
+ (a.paired?'<small class="subtleNote">To re-pair this PC or link another counter PC, generate a pairing code and enter it in the InkOra Agent desktop window (Overview or Settings).</small>':''))
 }
 function sheetSvgPreview(g,i){
  const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
@@ -3525,11 +3526,16 @@ function playNotifChime(){
   })
  }catch{}
 }
+const notifList=()=>Array.isArray(data?.notifications)?data.notifications:(data?.notifications?.notifications||[])
 function handleIncomingNotif(ev){
  if(!ev||!ev.eventId)return
  const seq=Number(ev.seq||0);if(seq>lastNotifSeq)lastNotifSeq=seq
- data.notifications=data.notifications||[]
- if(!data.notifications.some(n=>n.eventId===ev.eventId))data.notifications.unshift(ev)
+ if(!data.notifications||typeof data.notifications!=='object')data.notifications=[]
+ const arr=notifList()
+ if(!arr.some(n=>n.eventId===ev.eventId)){
+  arr.unshift(ev)
+  if(!Array.isArray(data.notifications)&&Array.isArray(data.notifications.notifications))data.notifications.unreadCount=(data.notifications.unreadCount||0)+1
+ }
  const labelMap={'order.payment_confirmed':'New paid order','order.review_required':'Manual approval needed','order.agent_offline':'Windows Agent offline','order.job_failed':'Print job attention needed','agent.status_changed':'Agent status changed'}
  const title=labelMap[ev.type]||ev.type||'Shop notification'
  const msg=(ev.payload?.orderRef?'#'+ev.payload.orderRef+' · ':'')+(ev.payload?.source||ev.payload?.pcName||'')
@@ -3602,7 +3608,8 @@ function renderMerchant(){
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
  const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
- const notifDrawerHtml=notifDrawerOpen?`<button type="button" class="drawerBackdrop" data-act="toggleNotifDrawer" aria-label="Close notifications"></button><aside class="ownerDrawer" aria-label="Notifications"><div class="drawerHead"><div><strong>Notifications</strong><small>${(data.notifications||[]).filter(n=>!n.readAt).length} unread</small></div>${btn('toggleNotifDrawer',icon('X',20),'plain drawerClose','aria-label="Close"')}</div><div class="ownerDrawerList">${(data.notifications||[]).length?(data.notifications||[]).slice(0,25).map(n=>`<div class="order stack">${row(esc(n.type),status(n.readAt?'Read':'New',!n.readAt))}<small>${date(n.createdAt)} ${n.payload?.orderRef?'· #'+esc(n.payload.orderRef):''}</small>${!n.readAt?btn('markNotifRead:'+n.eventId,'Mark read','outline'):''}</div>`).join(''):'<p>No notifications yet.</p>'}</div></aside>`:''
+ const nArr=notifList()
+ const notifDrawerHtml=notifDrawerOpen?`<button type="button" class="drawerBackdrop" data-act="toggleNotifDrawer" aria-label="Close notifications"></button><aside class="ownerDrawer" aria-label="Notifications"><div class="drawerHead"><div><strong>Notifications</strong><small>${nArr.filter(n=>!n.readAt).length} unread</small></div>${btn('toggleNotifDrawer',icon('X',20),'plain drawerClose','aria-label="Close"')}</div><div class="ownerDrawerList">${nArr.length?nArr.slice(0,25).map(n=>`<div class="order stack">${row(esc(n.type),status(n.readAt?'Read':'New',!n.readAt))}<small>${date(n.createdAt)} ${n.payload?.orderRef?'· #'+esc(n.payload.orderRef):''}</small>${!n.readAt?btn('markNotifRead:'+n.eventId,'Mark read','outline'):''}</div>`).join(''):'<p>No notifications yet.</p>'}</div></aside>`:''
  startNotifStream(s.id)
  main.innerHTML=`<div class="row title"><h1>${esc(s.name)}</h1><div class="actions"><span class="roleChip">${esc(tr(data.shopRole||'owner'))}</span>${status(shop(s.id).online?'Online':'Offline',shop(s.id).online)}</div></div><div class="dashboard"><aside>${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck')+t,tab===t?'dark':'plain')).join('')}</aside><div id="dash" class="stack"></div></div>${ownerBottomNav}${ownerDrawerHtml}${notifDrawerHtml}`
  const list=data.queue.filter(o=>o.shop===s.id),live=list.filter(o=>['Queued','Printing','Ready'].includes(o.status))
@@ -3796,7 +3803,7 @@ async function action(a){
  if(key==='toggleNotifDrawer'){notifDrawerOpen=!notifDrawerOpen;return merchant()}
  if(key==='markNotifRead'&&data.shop){
   await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/notifications/'+encodeURIComponent(i)+'/read','POST',{})
-  const item=(data.notifications||[]).find(n=>n.eventId===i);if(item)item.readAt=Date.now()
+  const item=notifList().find(n=>n.eventId===i);if(item)item.readAt=Date.now()
   return merchant()
  }
  if(key==='dismissToastNotif'){

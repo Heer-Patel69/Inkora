@@ -45,7 +45,7 @@ class Desktop:Form{
  var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(22,12,22,10)};
  title.Dock=DockStyle.Top;title.Height=66;title.Font=new Font(Font.FontFamily,21,FontStyle.Bold);title.TextAlign=ContentAlignment.MiddleLeft;
  note.Dock=DockStyle.Top;note.Height=65;note.Padding=new Padding(10);note.TextAlign=ContentAlignment.MiddleLeft;
- actions.Dock=DockStyle.Top;actions.Height=70;actions.Padding=new Padding(0,9,0,0);actions.AutoScroll=true;
+ actions.Dock=DockStyle.Top;actions.Height=86;actions.Padding=new Padding(0,8,0,0);actions.AutoScroll=true;
  foot.Dock=DockStyle.Bottom;foot.Height=50;foot.TextAlign=ContentAlignment.MiddleLeft;
  grid.Dock=DockStyle.Fill;grid.BackgroundColor=Color.White;grid.BorderStyle=BorderStyle.None;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.AllCells;grid.ReadOnly=true;grid.RowHeadersVisible=false;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;grid.RowTemplate.Height=40;grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersDefaultCellStyle.BackColor=Brand.Ink;grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersHeight=40;grid.DefaultCellStyle.SelectionBackColor=Color.LightCyan;grid.DefaultCellStyle.SelectionForeColor=Brand.Ink;grid.AlternatingRowsDefaultCellStyle.BackColor=Color.WhiteSmoke;
  body.Controls.AddRange(new Control[]{grid,actions,note,title,foot});Controls.Add(body);Controls.Add(side);
@@ -58,9 +58,10 @@ class Desktop:Form{
  void Go(int n){
  page=n;title.Text=nav[n];actions.Controls.Clear();
  for(int i=0;i<nav.Length;i++){side.Controls[i+1].BackColor=i==n?Brand.Cyan:Color.FromArgb(34,41,53);side.Controls[i+1].ForeColor=i==n?Brand.Ink:Color.White;}
- if(n==0||n==5){
+ if(n==0||n==2||n==5){
+  actions.Controls.Add(new Label{Text="Enter pairing code:",AutoSize=true,Margin=new Padding(0,9,6,0),ForeColor=Brand.Ink});
   actions.Controls.Add(code);
-  Add(actions,state.paired?"Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v))return;await RefreshData("pair:"+v);code.Clear();});
+  Add(actions,state.paired?"Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the 12-character pairing code from Website -> Device setup.","InkOra");return;}await RefreshData("pair:"+v);code.Clear();});
  }
  if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide)Add(actions,"Test print",Test);Add(actions,"Routing",Web);}
  if(n==0&&state.paired||n==3)actions.Controls.Add(period);

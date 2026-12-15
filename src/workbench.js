@@ -11,7 +11,8 @@ function workbench(s,live,sales,list,today,sum){
  const selectedJobs=queueFilter==='All'?live:live.filter(o=>o.status===queueFilter)
  const pendingReviews=list.filter(o=>o.status==='PendingReview')
  const shopSet=data.shopSettings||{automationMode:'AUTO',acceptingOrders:true}
- const unreadCount=(data.notifications||[]).filter(n=>!n.readAt).length
+ const notifArr=Array.isArray(data.notifications)?data.notifications:(data.notifications?.notifications||[])
+ const unreadCount=notifArr.filter(n=>!n.readAt).length
  const ov=data.overview||{},pap=ov.paper||{confirmedSheets:0,estimatedSheets:0,totalKnownSheets:0,unknownJobs:0}
  const isAuto=shopSet.automationMode!=='MANUAL'
  const reviewCards=pendingReviews.length?`<section class="panel stack reviewQueuePanel"><div class="row"><h3>Pending manual approval (${pendingReviews.length})</h3>${status('Manual',false)}</div>${pendingReviews.map(o=>`<div class="order stack">${row('#'+esc(o.id)+' · '+money(o.amount)+' ('+esc(o.source||'Web')+')',status('PendingReview',false))}<small>Expires ${date(o.reviewExpiresAt||o.expires)} · ${o.groups.reduce((n,g)=>n+(g.manifest?.printedSides||g.pages||0),0)} printed sides</small><div class="actions">${btn('reviewOrder:'+o.id+':approve:'+(o.revision||1),'Approve for payment','dark')}${btn('reviewOrder:'+o.id+':reject:'+(o.revision||1),'Reject','outline')}</div></div>`).join('')}</section>`:''

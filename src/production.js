@@ -27,8 +27,8 @@ function agentPanel(compact){
  cntBox+
  (a.device?row('Last heartbeat',a.lastSeen?date(a.lastSeen):'Waiting')+row('Configured printers',data.shop.printers.length):'')+
  (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install InkoraSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
- (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Pair another PC':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
- (a.paired?'<small class="subtleNote">Orders pause if all paired PCs go offline.</small>':''))
+ (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Generate pairing code':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
+ (a.paired?'<small class="subtleNote">To re-pair this PC or link another counter PC, generate a pairing code and enter it in the InkOra Agent desktop window (Overview or Settings).</small>':''))
 }
 function sheetSvgPreview(g,i){
  const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
