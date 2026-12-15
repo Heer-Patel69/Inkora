@@ -19,7 +19,18 @@ class Setup {
  if(Directory.Exists(install))Directory.Move(install,install+suffix);
  if(Directory.Exists(data))Directory.Move(data,data+suffix);
  }
- static void Sc(string args){Run(Path.Combine(Environment.SystemDirectory,"sc.exe"),args);}
+ static void StopInstalledUi(){
+ try{
+  foreach(var proc in Process.GetProcessesByName("InkOraAgent")){
+   try{
+    var mm=proc.MainModule;
+    var fn=mm!=null&&mm.FileName!=null?mm.FileName:"";
+    if(fn.StartsWith(install,StringComparison.OrdinalIgnoreCase)){proc.CloseMainWindow();if(!proc.WaitForExit(3000))proc.Kill();}
+   }catch{}
+  }
+ }catch{}
+}
+static void Sc(string args){Run(Path.Combine(Environment.SystemDirectory,"sc.exe"),args);}
  static void Extract(string target){
  using(var archive=new ZipArchive(typeof(Setup).Assembly.GetManifestResourceStream("payload"))){
  foreach(var e in archive.Entries){
@@ -38,13 +49,15 @@ class Setup {
  Application.EnableVisualStyles();
  if(args.Length==0){Application.Run(new Wizard());return 0;}
  if(args.Length==2&&args[0]=="--capture"){var f=new Wizard();f.Shown+=(a,b)=>{using(var pic=new System.Drawing.Bitmap(f.Width,f.Height)){f.DrawToBitmap(pic,new System.Drawing.Rectangle(0,0,f.Width,f.Height));pic.Save(args[1]);}f.Close();};Application.Run(f);return 0;}
- if(args.Length!=2||!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)||!(args[0]=="--install"||args[0]=="--remove"))return 2;
+ if(args.Length!=2||!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)||!(args[0]=="--install"||args[0]=="--update"||args[0]=="--remove"))return 2;
+ var isInstallOrUpdate=args[0]=="--install"||args[0]=="--update";
  var user=new SecurityIdentifier(args[1]);
  bool exists=false;
  foreach(var s in ServiceController.GetServices())if(s.ServiceName==name)exists=true;
  if(exists){
+ StopInstalledUi();
  using(var s=new ServiceController(name)){if(s.Status!=ServiceControllerStatus.Stopped){s.Stop();s.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(45));}}
- if(args[0]=="--install"){
+ if(isInstallOrUpdate){
  string backup=install+".backup-"+Guid.NewGuid().ToString("N");
  try{Directory.Move(install,backup);Directory.CreateDirectory(install);Extract(install);File.WriteAllText(Path.Combine(data,"operator.sid"),user.Value);Wizard.Links(true);Sc("start "+name);return 0;}
  catch{if(Directory.Exists(backup)){if(Directory.Exists(install))Directory.Move(install,install+".failed-"+Guid.NewGuid().ToString("N"));Directory.Move(backup,install);}Sc("start "+name);throw;}

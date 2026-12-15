@@ -20,6 +20,8 @@ class Desktop:Form{
  QueueInfo[] local=new QueueInfo[0];
  bool running,alive;
  string issue="",alert="";
+ UpdateCheckResult updateInfo=null;
+ bool updateChecking=false,autoUpdateStarted=false;
  NotifyIcon tray;
  Label title=new Label(),note=new Label(),foot=new Label();
  FlowLayoutPanel actions=new FlowLayoutPanel(),side=new FlowLayoutPanel();
@@ -28,6 +30,7 @@ class Desktop:Form{
  ComboBox period=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
  bool wide=false;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=8000};
+ readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=1800000};
  void Add(FlowLayoutPanel parent,string label,Action click){
  var b=Brand.Button(label);b.UseMnemonic=false;b.Click+=(s,e)=>click();
  if(parent==side){b.Width=185;b.AutoSize=false;b.BackColor=Color.FromArgb(34,41,53);b.ForeColor=Color.White;b.FlatAppearance.BorderSize=0;b.TextAlign=ContentAlignment.MiddleLeft;}
@@ -53,7 +56,28 @@ class Desktop:Form{
  var menu=new ContextMenuStrip();menu.Items.Add("Open InkOra",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
  tray=new NotifyIcon{Icon=Icon,Visible=true,Text="InkOra",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
- FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();Shown+=async(s,e)=>{await RefreshData();timer.Start();};Go(0);
+ FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{await RefreshData();timer.Start();updateTimer.Start();await CheckUpdatesAsync(false);};Go(0);
+ }
+ async Task CheckUpdatesAsync(bool manual){
+  if(updateChecking)return;
+  updateChecking=true;
+  try{
+   var res=await Updater.CheckAsync(state.endpoint);
+   updateInfo=res;
+   if(res.available&&!autoUpdateStarted&&(manual||Updater.AutoUpdateEnabled)){
+    bool isIdle=state.counters==null||state.counters.today==null||state.counters.today.printingJobs==0;
+    if(isIdle&&(manual||!string.IsNullOrEmpty(res.latestVersion))){
+     autoUpdateStarted=true;
+     await Updater.DownloadAndApplyAsync(res);
+     tray.Visible=false;Application.Exit();return;
+    }
+   }
+   if(manual&&res.error!=null)MessageBox.Show("Update check failed: "+res.error,"InkOra");
+   else if(manual&&!res.available)MessageBox.Show("InkOra Agent is up to date (v"+Updater.CurrentVersion+").","InkOra");
+  }catch(Exception ex){
+   autoUpdateStarted=false;
+   if(manual)MessageBox.Show("Auto-update error: "+ex.Message,"InkOra");
+  }finally{updateChecking=false;Draw();}
  }
  void Go(int n){
  page=n;title.Text=nav[n];actions.Controls.Clear();
@@ -61,16 +85,19 @@ class Desktop:Form{
  if(n==0||n==2||n==5){
   actions.Controls.Add(new Label{Text="Enter pairing code:",AutoSize=true,Margin=new Padding(0,9,6,0),ForeColor=Brand.Ink});
   actions.Controls.Add(code);
-  Add(actions,state.paired?"Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the 12-character pairing code from Website -> Device setup.","InkOra");return;}await RefreshData("pair:"+v);code.Clear();});
+  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the 12-character pairing code from Website -> Device setup.","InkOra");return;}await RefreshData("pair:"+v);code.Clear();});
+  if(state.paired&&(n==0||n==2))Add(actions,"Disconnect shop",async()=>await RefreshData("unpair"));
  }
  if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide)Add(actions,"Test print",Test);Add(actions,"Routing",Web);}
  if(n==0&&state.paired||n==3)actions.Controls.Add(period);
  if(n==3)actions.Controls.Add(filter);
  if(n==4||n==5)Add(actions,"Owner controls",Web);
  if(n==5){
-  var epBox=new TextBox{Width=260,Text=string.IsNullOrEmpty(state.endpoint)?"http://127.0.0.1:4178/":state.endpoint};
+  var epBox=new TextBox{Width=240,Text=string.IsNullOrEmpty(state.endpoint)?"http://127.0.0.1:4178/":state.endpoint};
   actions.Controls.Add(epBox);
   Add(actions,"Save endpoint",async()=>await RefreshData("endpoint:"+epBox.Text.Trim()));
+  Add(actions,"Check & update",async()=>await CheckUpdatesAsync(true));
+  Add(actions,Updater.AutoUpdateEnabled?"Auto-update: On":"Auto-update: Off",()=>{Updater.AutoUpdateEnabled=!Updater.AutoUpdateEnabled;Go(5);});
   if(state.paired)Add(actions,"Disconnect PC",async()=>await RefreshData("unpair"));
   Add(actions,"Support",()=>{var ep=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4178/":state.endpoint;Process.Start(ep+"help");});
  }
@@ -107,7 +134,7 @@ class Desktop:Form{
  note.BackColor=warn?Color.MistyRose:Color.LightCyan;note.Text=message;
  if(warn&&message!=alert)tray.ShowBalloonTip(5000,"InkOra",message,ToolTipIcon.Warning);alert=warn?message:"";
  tray.Text="InkOra • "+(warn?"Check service or printers":state.paired?"Connected":"Pairing required");
- foot.Text="Service "+(alive?"connected":"offline")+"    •    Backend "+(!alive||state.stale?"stale":state.sync==null?"waiting":"connected")+"    •    Last sync "+(state.sync??"—")+"    •    v0.4.1";
+ foot.Text="Service "+(alive?"connected":"offline")+"    •    Backend "+(!alive||state.stale?"stale":state.sync==null?"waiting":"connected")+"    •    Last sync "+(state.sync??"—")+"    •    v"+Updater.CurrentVersion+(updateInfo!=null&&updateInfo.available?" (v"+updateInfo.latestVersion+" ready)":"");
  var pcs=state.pcs??empty;var printers=state.printers??empty;
  var today=DateTime.UtcNow.AddMinutes(330).Date;
  var jobs=(state.jobs??empty).Where(r=>{DateTime dt;if(!DateTime.TryParse(r[5],out dt))return period.SelectedIndex==4;int days=(today-dt.ToUniversalTime().AddMinutes(330).Date).Days;return period.SelectedIndex==4||(period.SelectedIndex<2?days==period.SelectedIndex:days>=0&&days<(period.SelectedIndex==2?7:30));}).ToArray();
@@ -134,7 +161,7 @@ class Desktop:Form{
  if(page==2)Table("Device|PC|Location|Status|Last seen UTC|Version|Printers",pcs);
  if(page==3)Table("Reference|Source|Status|Pages|Copies|UTC|Payment|Printer|Colour pages",jobs.Where(r=>String.Join(" ",r).IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0));
  if(page==4)Table("Job or PC|Printer|Action or alert|Output",problems);
- if(page==5)Table("Diagnostics|Details",new[]{new[]{"Computer",Environment.MachineName},new[]{"Plan PC slots",state.cap??"Unknown"},new[]{"Offline history",state.monitor??"Unknown"},new[]{"Updates","Unsigned test channel • manual only"},new[]{"Routing and disconnect","Open owner controls"},new[]{"Hardware status","Windows driver • unknown until reported"}});
+ if(page==5)Table("Diagnostics|Details",new[]{new[]{"Computer",Environment.MachineName},new[]{"Plan PC slots",state.cap??"Unknown"},new[]{"Offline history",state.monitor??"Unknown"},new[]{"Updates","v"+Updater.CurrentVersion+" • "+(Updater.AutoUpdateEnabled?"Auto-update On (SHA-256 verified)":"Manual update only")+(updateInfo!=null&&updateInfo.available?" • v"+updateInfo.latestVersion+" available":"")},new[]{"Routing and disconnect","Open owner controls"},new[]{"Hardware status","Windows driver • unknown until reported"}});
  }
  public static int Run(string[] args){
  Application.EnableVisualStyles();

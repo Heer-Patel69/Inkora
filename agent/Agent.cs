@@ -178,8 +178,8 @@ partial class InkAgent:ApplicationContext {
  if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
- if(key!=""){try{await Request("v1/agents/heartbeat",new{paused,physical=!simulation,version="0.4.1",kind=asService?"Service":"Tray"});}catch(AgentApiException aex){if(aex.StatusCode==401||aex.Code=="TOKEN_REVOKED"){key="";Status("Device unpaired or revoked");}}catch{}}
- var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version="0.4.1",kind=asService?"Service":"Tray"});
+ if(key!=""){try{await Request("v1/agents/heartbeat",new{paused,physical=!simulation,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});}catch(AgentApiException aex){if(aex.StatusCode==401||aex.Code=="TOKEN_REVOKED"){key="";Status("Device unpaired or revoked");}}catch{}}
+ var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});
  connected=j;
  wait=4500+new Random().Next(1001);
  if(j.ticket!=null){

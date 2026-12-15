@@ -694,13 +694,14 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/v1/agents/update-manifest'&&req.method==='GET'){
   const sha=p=>fs.existsSync(p)?crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'):''
   const payload={
-   version:'0.4.1',
+   version:'0.4.2',
    channel:'pilot',
    heartbeatIntervalSeconds:60,
    staleThresholdSeconds:90,
    minPollIntervalMs:5000,
    idleRestartRequired:true,
    rollbackSupported:false,
+   agentSha256:sha('agent/InkOraAgent.exe'),
    setup:{url:'/download/InkoraSetup.exe',sha256:sha('agent/InkOraSetup.exe')},
    generatedAt:now()
   }

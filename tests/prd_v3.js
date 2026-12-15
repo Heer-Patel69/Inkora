@@ -291,6 +291,16 @@ test('AG-01 / TEL-01 / TEL-02 / TEL-03: Same-PC re-pair preserves slot, telemetr
   assert.equal(ov.paper.estimatedSheets, 3)
   assert.equal(ov.paper.totalKnownSheets, 8)
   assert.equal(ov.paper.unknownJobs, 1)
+
+  // Verify /v1/agents/update-manifest matches rebuilt InkOraSetup.exe & InkOraAgent.exe SHA-256
+  const man = await (await fetch(host + 'v1/agents/update-manifest')).json()
+  assert.equal(man.version, '0.4.2')
+  assert.equal(man.setup.url, '/download/InkoraSetup.exe')
+  const setupSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'InkOraSetup.exe'))).digest('hex')
+  const agentSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'InkOraAgent.exe'))).digest('hex')
+  assert.equal(man.setup.sha256, setupSha)
+  assert.equal(man.agentSha256, agentSha)
+  assert.match(man.signature, /^[a-f0-9]{64}$/)
 })
 
 test('NOT-01 / NOT-02 / QR-01 / UX-01 / WC-01: Notifications SSE+cursor, unique QR, responsive onboarding CSS & VM DOM checks', async () => {
