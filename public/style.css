@@ -1197,6 +1197,27 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
 .orderCardBtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .orderCardBtns a{flex:1 1 auto;justify-content:center;min-height:40px;font-size:13.5px}
 
+.skipLink{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}
+.skipLink:focus{position:fixed;left:12px;top:12px;width:auto;height:auto;z-index:2000;padding:10px 16px;background:#12151b;color:#fff;border-radius:10px;font-weight:650;box-shadow:0 8px 24px rgba(15,25,38,.25)}
+:is(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #0A58CA!important;outline-offset:2px;box-shadow:0 0 0 5px rgba(255,255,255,.9)}
+.price,.rates strong,.miniPlans b,.kpi strong,.saKpi strong,#quote{font-variant-numeric:tabular-nums}
+
+.draftResumeCard{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;margin-bottom:16px;background:linear-gradient(135deg,#eefaff 0%,#ffffff 100%);border:1.5px solid #6bd6f2;border-radius:18px}
+.draftResumeCard>div:first-child{display:grid;gap:4px;min-width:0}
+.draftResumeCard strong{font-size:16px;color:#12151b}
+.draftResumeCard small{color:#4d5e6e;font-size:13px}
+.draftResumeCard .actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.ownerChecklist{background:linear-gradient(165deg,#f8fcff 0%,#ffffff 100%);border-color:#cde7f2;gap:12px}
+.checkProgress{display:inline-block;padding:3px 9px;border-radius:999px;background:#e4f7fc;color:#007394;font-size:11.5px;font-weight:700;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.checkStep{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;border:1px solid #e4ebf1;border-radius:14px;background:#fff}
+.checkStep>b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid #cbd7e2;color:#fff;flex:none;background:#fff}
+.checkStep>div{flex:1;min-width:190px;display:grid;gap:2px}
+.checkStep strong{font-size:14.5px;color:#12151b}
+.checkStep small{font-size:12.5px;color:#556575}
+.checkStep.checkDone{background:#f7fcf9;border-color:#bfe8ce}
+.checkStep.checkDone>b{background:#098249;border-color:#098249}
+
 @media(max-width:760px){
  .hero .copy{text-align:center;display:flex;flex-direction:column;align-items:center}
  .hero .eyebrow,.hero .quick,.homeActions{justify-content:center;margin-inline:auto}

@@ -6,13 +6,18 @@ function retentionBar(){
  const ready=(data.orders||[]).find(o=>o.status==='Ready'||o.status==='Printing'||o.status==='Queued')
  const cards=[]
  if(ready)cards.push(link('/orders/'+ready.id,'<span class="retTag ready">'+(ready.status==='Ready'?'Ready pickup':'Active job')+'</span><strong>'+esc(shop(ready.shop)?.name||'Order #'+ready.id)+'</strong><small>'+(ready.code?'Code '+esc(ready.code)+' · ':'')+'Tap to view</small>','retCard'))
+ for(const s of shops){
+  const d=loadShopDraft(s.id);if(!d)continue
+  const fc=d.groups.reduce((n,g)=>n+(g.files?.length||0),0)
+  cards.push(link('/s/'+s.id,'<span class="retTag ready">Resume draft</span><strong>'+esc(s.name)+'</strong><small>'+fc+' '+(fc===1?'file':'files')+' · '+(d.groups[0]?.mode||'B&W')+' · '+(d.groups[0]?.layout?.nup||1)+'-up</small>','retCard'))
+  if(cards.length>=3)break
+ }
  const seen=new Set()
  for(const sid of [...favIds,lastId].filter(Boolean)){
-  if(seen.has(sid))continue;seen.add(sid)
+  if(seen.has(sid)||cards.length>=3)continue;seen.add(sid)
   const s=shops.find(x=>x.id===sid);if(!s)continue
   const isFav=favIds.includes(sid)
   cards.push(link('/s/'+s.id,'<span class="retTag">'+(isFav?'★ Saved':'Last visited')+'</span><strong>'+esc(s.name)+'</strong><small>'+(s.online?'Online · ~'+s.wait+' min':'Offline')+(pref?' · '+(pref.mode||'B&W')+' · '+(pref.layout?.nup||1)+'-up':'')+'</small>','retCard'))
-  if(cards.length>=3)break
  }
  if(!cards.length)return ''
  return `<section class="retentionBar"><div class="row"><h3>${tr('Pick up where you left off')}</h3></div><div class="retChips">${cards.join('')}</div></section>`
@@ -22,7 +27,7 @@ function home(){
  <p>Upload your files, pay online and collect your prints at a nearby shop.</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">Find shops ${icon('ArrowRight')}</button></form>
  <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
- ${ribbon()}${services()}${retentionBar()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
+ ${ribbon()}${retentionBar()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
  <div id="results"></div></section>
  ${inkSentence()}${journey()}${stepsPath()}${community()}${homeBottom()}${mobileDock()}`
  cards()
@@ -54,7 +59,7 @@ function cards(){
  $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>Demo</small>${query||geo?btn('clear','Clear','plain'):''}</div>
  ${mapView&&!map&&list.length?'<p>Map coordinates unavailable for these shops.</p>':''}
  <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden>Map tiles unavailable. Open a shop in OpenStreetMap.</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>':''}
- <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops','<p>Try a different area or PIN code.</p>'+btn('clear','Show all shops'))}`
+ <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops',`<p>${query.trim()?'No shops match “'+esc(query.trim())+'”.':'No shops match this filter.'}${filter!=='All shops'?' Active filter: <strong>'+esc(tr(filter))+'</strong>.':''}</p>${btn('clear','Show all shops','dark')}`)}`
  if(map)mountMap(points)
 }
 function projected(s,z){

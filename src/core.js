@@ -16,9 +16,24 @@ const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
 const storeGet=k=>{try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
 const storeSet=(k,v)=>{try{if(typeof localStorage!=='undefined')localStorage.setItem(k,v)}catch{}}
+const storeDel=k=>{try{if(typeof localStorage!=='undefined')localStorage.removeItem(k)}catch{}}
 const savedShops=()=>{try{const a=JSON.parse(storeGet('inkSavedShops')||'[]');return Array.isArray(a)?a:[]}catch{return []}}
 const savedPrintPref=()=>{try{return JSON.parse(storeGet('inkPrintPref')||'null')}catch{return null}}
 const savePrintPref=g=>{if(!g)return;storeSet('inkPrintPref',JSON.stringify({mode:g.mode||'B&W',duplex:!!g.duplex,orientation:g.orientation||'Portrait',layout:g.layout||null}))}
+const loadShopDraft=sid=>{
+ try{
+  const d=JSON.parse(storeGet('inkDraft_'+sid)||'null')
+  if(!d||!d.updatedAt||Date.now()-d.updatedAt>25*60000){storeDel('inkDraft_'+sid);return null}
+  return Array.isArray(d.groups)&&d.groups.some(g=>g.files?.length)?d:null
+ }catch{return null}
+}
+const saveShopDraft=()=>{
+ if(!selected||!groups.some(g=>g.files?.length))return
+ storeSet('inkDraft_'+selected.id,JSON.stringify({
+  updatedAt:Date.now(),pickupMinutes,instructions,
+  groups:groups.map(g=>({name:g.name,mode:g.mode||'B&W',duplex:!!g.duplex,orientation:g.orientation||'Portrait',copies:g.copies||1,layout:g.layout||null,layoutAck:!!g.layoutAck,files:(g.files||[]).map(({id,name,pages,size,range,colors})=>({id,name,pages,size,range,colors,url:''}))}))
+ }))
+}
 const shop=id=>shops.find(s=>s.id===id)
 async function api(action,body={}){
  if(window.inkPreview){if(action==='state'){const copy=structuredClone(window.inkPreview);if(!location.pathname.startsWith('/merchant'))delete copy.shop;return copy}throw Error('Read-only preview. Use the local pilot for this action.')}
@@ -75,7 +90,7 @@ function shell(){
   <div class="footerMeta"><small>InkOra · Local demo · Sample shops and simulated payments</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
   <div class="footerWordmark" aria-hidden="true">InkOra</div>
  </div>`
- main.className='wrap'
+ main.id='mainContent';main.className='wrap'
 }
 function storefront(i){
  const [bg,c]=[['#d9f6ff','#00bfee'],['#ffe2f0','#ff529d'],['#fff3c4','#ffd224'],['#eae3ff','#ae9afd']][i%4]
@@ -111,6 +126,7 @@ function drawGroups(){
  body.innerHTML=customerHome()
  return
  }
+ saveShopDraft()
  if(!$('#groups'))body.innerHTML='<div class="editor"><div class="split"><div class="stack" id="groups"></div><aside class="panel stack" id="quote"></aside></div></div>'
  body.classList.toggle('reviewing',step==='summary')
  if(step==='summary'){
@@ -144,7 +160,14 @@ async function reserve(){
  if(groups.some(g=>g.layout&&(g.layout.fit==='Fill'||Math.abs(g.layout.offsetX||0)>15||Math.abs(g.layout.offsetY||0)>15||Number(g.layout.scale||100)>100||['left','right','top','bottom'].some(k=>Number(g.layout[k]||0)>0))&&!g.layoutAck))throw Error('Confirm the Fill/crop edge warning before continuing.')
  if(!data.phone)return login(false,reserve)
  if(!data.experience&&(instructions||pickupMinutes||groups.some(g=>g.orientation==='Landscape')))throw Error('Open the updated InkOra preview to send new print options to the shop.')
- const o=await api('reserve',{...requestBody(),...(waToken?{waToken,source:'WhatsApp'}:{source:path.startsWith('/s/')?'QR':'Web'}),request:crypto.randomUUID()})
+ let o
+ try{
+  o=await api('reserve',{...requestBody(),...(waToken?{waToken,source:'WhatsApp'}:{source:path.startsWith('/s/')?'QR':'Web'}),request:crypto.randomUUID()})
+ }catch(e){
+  if(/unavailable|expired/i.test(e.message)&&selected?.id){storeDel('inkDraft_'+selected.id);groups=[newGroup()];step='options';drawGroups()}
+  throw e
+ }
+ if(selected?.id)storeDel('inkDraft_'+selected.id)
  groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));draftShop=null;waToken='';waLoadedToken=''
  await sync();go('/orders/'+o.id)
 }
@@ -212,14 +235,22 @@ function renderMerchant(){
  const dash=$('#dash')
  if(lc.inGrace)dash.innerHTML+=`<div class="saBanner"><strong>3-day grace period</strong> · Online orders are paused until renewed (${date(lc.graceEndsAt)}). Login and report exports remain active.${btn('tab:5','Renew plan','dark')}</div>`
  else if(lc.expired)dash.innerHTML+=`<div class="saBanner"><strong>Subscription expired (read-only history)</strong> · Login and exports remain available. Ordinary Windows printing is unaffected.${btn('tab:5','Renew plan','dark')}</div>`
- if(!s.until&&tab==='Overview')dash.innerHTML+=box('Select a plan to start your 30-day free trial','<p>Registration does not auto-start billing. Choose Cyan, Magenta, Yellow, or Key and authorize AutoPay consent to start your 30-day free trial.</p><div class="actions">'+btn('tab:5','Select plan & start 30-day trial','dark')+(data.agent?'':btn('connect','Connect demo device','outline'))+'</div>')
- else if(s.until&&s.until-Date.now()<604800000&&s.until>Date.now()&&tab==='Overview')dash.innerHTML+=box('Renewal reminder','Valid until '+date(s.until)+btn('tab:5','View plans'))
  if(tab==='Overview'){
- if(data.agent){
- const a=data.agent,review=a.jobs.filter(j=>j.stage==='Review').length
- dash.innerHTML+=btn('tab:14',icon('Monitor',24)+'<span>InkOra Agent<small>'+tr(a.physical?'Windows print queue':'Demo · No paper used')+'</small></span>'+status(review?review+' to review':a.online?'Connected':a.paused?'Paused':a.paired?'Offline':'Pair PC',a.online&&!review)+icon('ChevronRight'),'agentStrip')
- }
- dash.innerHTML+=workbench(s,live,sales,list,today,sum)
+  const ratesDone=s.bw>0,planDone=!!(s.until&&s.until>Date.now()),agentDone=!!data.agent?.paired,doneCount=(ratesDone?1:0)+(planDone?1:0)+(agentDone?1:0)
+  const dismissed=storeGet('inkOwnerChecklistDismiss_'+s.id)==='1'
+  if(s.until&&s.until-Date.now()<604800000&&s.until>Date.now())dash.innerHTML+=box('Renewal reminder','Valid until '+date(s.until)+btn('tab:5','View plans'))
+  if(doneCount<3&&!dismissed){
+   const clRow=(ok,title,sub,cta)=>`<div class="checkStep ${ok?'checkDone':''}"><b>${ok?icon('Check',15):''}</b><div><strong>${esc(tr(title))}</strong><small>${esc(sub)}</small></div>${ok?'<span class="badge good">Done</span>':cta}</div>`
+   dash.innerHTML+=`<section class="panel stack ownerChecklist"><div class="row"><div><span class="checkProgress">${doneCount} of 3 complete</span><h3>${planDone?'Counter setup':'Select a plan to start your 30-day free trial'}</h3></div>${btn('dismissChecklist','Dismiss','plain')}</div>
+   ${clRow(ratesDone,'Set print rates & hours','Customers see A4 B&W and Colour rates before ordering.',btn('tab:9','Set rates','outline'))}
+   ${clRow(planDone,'Choose plan & start 30-day trial','Registration does not auto-start billing. Trial activates only after plan selection & AutoPay mandate.',btn('tab:5','Select plan','dark'))}
+   ${clRow(agentDone,'Pair Windows Agent','Connect your counter PC to receive automatic print queues.',`<div class="actions">${btn('tab:14','Pair PC','outline')}${!data.agent?btn('connect','Connect demo','outline'):''}</div>`)}</section>`
+  }
+  if(data.agent){
+  const a=data.agent,review=a.jobs.filter(j=>j.stage==='Review').length
+  dash.innerHTML+=btn('tab:14',icon('Monitor',24)+'<span>InkOra Agent<small>'+tr(a.physical?'Windows print queue':'Demo · No paper used')+'</small></span>'+status(review?review+' to review':a.online?'Connected':a.paused?'Paused':a.paired?'Offline':'Pair PC',a.online&&!review)+icon('ChevronRight'),'agentStrip')
+  }
+  dash.innerHTML+=workbench(s,live,sales,list,today,sum)
  }
  if(tab==='Orders')dash.innerHTML+=channelOrders(s,list)
  if(tab==='Print queue')dash.innerHTML+=agentPanel(true)+queuePanel(s,list)
@@ -330,6 +361,9 @@ async function action(a){
  if(key==='cropCycle'){pushLayoutUndo(groups[i]);groups[i].layout??={};const steps=[0,5,10,15,25],cur=Number(groups[i].layout[j]||0),idx=steps.indexOf(cur);groups[i].layout[j]=steps[(idx+1)%steps.length];groups[i].layoutAck=false;savePrintPref(groups[i]);return drawGroups()}
  if(key==='toggleSaveShop'){const sid=a.split(':')[1],list=savedShops(),on=list.includes(sid),next=on?list.filter(x=>x!==sid):[sid,...list].slice(0,12);storeSet('inkSavedShops',JSON.stringify(next));toast(on?'Removed from saved shops':'Shop saved for quick return');if(path==='/'||path==='/shops')return home();if(selected?.id===sid)return builder(selected);return render()}
  if(key==='applySavedPref'){const pref=savedPrintPref(),g=groups[i];if(g&&pref){pushLayoutUndo(g);g.mode=(pref.mode==='Colour'||pref.mode==='Custom')&&!selected.colour?'B&W':(pref.mode||'B&W');g.duplex=!!(pref.duplex&&selected.duplex);g.orientation=pref.orientation||'Portrait';if(pref.layout)g.layout={...pref.layout};g.layoutAck=false;toast('Applied your usual setup');return drawGroups()}return}
+ if(key==='restoreDraft'){const sid=a.split(':')[1],d=loadShopDraft(sid);if(d&&selected?.id===sid){pickupMinutes=d.pickupMinutes??0;instructions=d.instructions||'';groups=d.groups;step='options';toast('Draft restored');return drawGroups()}return}
+ if(key==='discardDraft'){const sid=a.split(':')[1];storeDel('inkDraft_'+sid);toast('Draft discarded');if(path==='/'||path==='/shops')return home();if(selected?.id===sid){groups=[newGroup()];return drawGroups()}return render()}
+ if(key==='dismissChecklist'){if(data.shop?.id)storeSet('inkOwnerChecklistDismiss_'+data.shop.id,'1');return merchant()}
  if(key==='undoLayout'){const prev=groups[i].layoutHistory?.pop();if(prev){groups[i].layout=prev;groups[i].layoutAck=false}return drawGroups()}
  if(key==='applyLayoutAll'){const tpl=JSON.parse(JSON.stringify(groups[i].layout||{}));for(const gr of groups){pushLayoutUndo(gr);gr.layout=JSON.parse(JSON.stringify(tpl));gr.layoutAck=groups[i].layoutAck}toast('Applied layout to all groups');return drawGroups()}
  if(key==='resetLayout'){pushLayoutUndo(groups[i]);groups[i].layout={};groups[i].layoutAck=false;return drawGroups()}

@@ -454,4 +454,14 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
   assert.ok(optHtml.includes('applySavedPref:0') && optHtml.includes('8-up'))
   const ordHtml = vm.runInContext('orderList([{ id: "ORD1", amount: 200, shop: "campus", created: Date.now(), status: "Collected", groups: [{ name: "G1", pages: 1, colour: 0 }] }], false)', domCtx)
   assert.ok(ordHtml.includes('Print again'))
+
+  // Check UI/UX Retention enhancements: durable draft resume card, honest onboarding copy, Owner activation checklist
+  vm.runInContext('storeSet("inkDraft_" + shops[0].id, JSON.stringify({ updatedAt: Date.now(), groups: [{ mode: "Colour", layout: { nup: 4 }, files: [{ id: "f9", name: "deck.pdf", pages: 4 }] }] })); selected = shops[0]', domCtx)
+  const cHomeHtml = vm.runInContext('customerHome()', domCtx)
+  assert.ok(cHomeHtml.includes('draftResumeCard') && cHomeHtml.includes('restoreDraft:') && cHomeHtml.includes('discardDraft:'))
+  const regHtml = vm.runInContext('access(true, true, true, false)', domCtx)
+  assert.ok(regHtml.includes('Choose Cyan, Magenta, Yellow, or Key after sign-in'))
+  assert.equal(regHtml.includes('activates automatically'), false)
+  vm.runInContext('data.shop = {...data.shops[0], until: 0, bw: 150, offline: [], billing: [], printers: [], hours: []}; data.agent = { paired: false, online: false, count: 0, jobs: [], devices: [] }; tab = "Overview"; renderMerchant()', domCtx)
+  assert.ok(els['#dash'].innerHTML.includes('ownerChecklist') && els['#dash'].innerHTML.includes('dismissChecklist'))
 })
