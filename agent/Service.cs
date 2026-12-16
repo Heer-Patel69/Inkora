@@ -31,10 +31,10 @@ partial class InkAgent {
  protected override void OnShutdown(){stopping=true;worker.Wait(10000);}
  }
  static int Provision(){
- var code=Microsoft.VisualBasic.Interaction.InputBox("Enter a fresh five-minute code from Device setup. The pilot service processes demo jobs only.","InkOra service pairing","",-1,-1);
+ var code=Microsoft.VisualBasic.Interaction.InputBox("Enter a fresh five-minute code from Device setup. The pilot service processes demo jobs only.","PrintFlix service pairing","",-1,-1);
  if(String.IsNullOrWhiteSpace(code))return 2;
  try{
- var response=Call("pair",new {code,version="0.4.0",name="Windows service"}).GetAwaiter().GetResult();
+ var response=Call("pair",new {code,version=Updater.CurrentVersion,name="Windows service"}).GetAwaiter().GetResult();
  File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),ProtectedData.Protect(Encoding.UTF8.GetBytes(response.secret),null,DataProtectionScope.LocalMachine));
  return 0;
  }catch{MessageBox.Show("Pairing failed. Check the local backend and generate a new code.");return 1;}

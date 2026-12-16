@@ -16,7 +16,7 @@ function customerHome(){
  ${typeof merchSliderHtml==='function'?merchSliderHtml():''}
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
- <div class="panel row partnerCtaBanner"><div><strong>Know a print shop? Earn by referring it.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become an Inkora Partner','outline')}</div>
+ <div class="panel row partnerCtaBanner"><div><strong>Know a print shop? Earn by referring it.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become a PrintFlix Partner','outline')}</div>
  <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 function pressOption(key,label,active,sub='',img='',atts=''){
@@ -74,9 +74,9 @@ function myOrders(){
  const orders=data.orders||[],pending=orders.filter(o=>['Reserved','PendingReview','Approved','Queued','Printing','Ready'].includes(o.status))
  const ready=orders.filter(o=>o.status==='Ready'),list=orderBucket==='Ready'?ready:orderBucket==='Active'?pending:orders
  const lead=ready[0]||pending[0]||orders[0]
- return `<div class="orderHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>My orders</h1><p>Track orders, check pickup codes and view receipts.</p></div>
+ return `<div class="orderHub"><div class="pageTitle"><div class="eyebrow"><i></i> PrintFlix</div><h1>My orders</h1><p>Track orders, check pickup codes and view receipts.</p></div>
  <div class="orderBento"><div class="leadOrder"><div>${lead?status(lead.status):icon('Package',32)}
- <h2>${lead?esc(shop(lead.shop).name):tr(data.phone?'No orders yet.':'Sign in to InkOra')}</h2>
+ <h2>${lead?esc(shop(lead.shop).name):tr(data.phone?'No orders yet.':'Sign in to PrintFlix')}</h2>
  ${lead?'<p>#'+lead.id+' · '+money(lead.amount)+'</p>'+link('/orders/'+lead.id,tr('View order')+' →','dark'):data.phone?link('/',tr('Find shops'),'dark'):btn('customer','Sign in','dark')}</div><img src="/press.svg" alt=""></div>
  ${data.phone?[['Active',pending.length],['Ready',ready.length]].map(([label,n])=>btn('bucket:'+label,icon(label==='Ready'?'Package':'Clock',26)+'<strong>'+n+'</strong>'+tr(label),'orderStat')).join(''):link('/',icon('MapPin',26)+tr('Find shops'),'orderStat')+link('/help',icon('CircleHelp',26)+tr('Help'),'orderStat')}</div>
  ${data.phone?'<div class="row orderTop"><h2>Order history</h2><div class="toggle">'+['All','Active','Ready'].map(t=>btn('bucket:'+t,tr(t),orderBucket===t?'activeView':'')).join('')+'</div></div><div class="orderHistory">'+orderList(list)+'</div>':''}</div>`
@@ -90,7 +90,7 @@ function helpPage(){
  ['Pickup, cancellation & privacy','Cancel before printing begins. Missed starts after 15 minutes trigger a demo refund. Collect within three days. No refund for uncollected prints. Report quality issues from your order to request a reprint.'],
  ['How long are files kept?','Files are deleted after successful printing. Only order records remain.'],
  ['When does my trial begin?','Your 30 days start at registration.']]
- return `<section class="supportHub"><div class="pageTitle"><div class="eyebrow"><i></i> InkOra</div><h1>How can we help?</h1><input type="search" id="helpSearch" aria-label="Search help" placeholder="Search help"></div>
+ return `<section class="supportHub"><div class="pageTitle"><div class="eyebrow"><i></i> PrintFlix</div><h1>How can we help?</h1><input type="search" id="helpSearch" aria-label="Search help" placeholder="Search help"></div>
  <div class="supportLinks">${[['ShoppingBag','My orders & support','/orders'],['Store','Shop owner','/merchant'],['CreditCard','Plans','/plans']].map(([ic,t,url])=>link(url,icon(ic,26)+'<strong>'+tr(t)+'</strong>'+icon('ChevronRight'),'supportTile')).join('')}</div>
  <div class="helpTopics"><h2>Frequently asked questions</h2><div>${faq.map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}<p id="noMatch" hidden>No matching questions</p></div></div></section>`
 }

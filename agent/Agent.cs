@@ -67,7 +67,7 @@ partial class InkAgent:ApplicationContext {
  static void MapPrinters(){
  var shop=connected;
  if(shop==null||shop.printers==null){MessageBox.Show("Connect a shop first.");return;}
- using(var form=new Form{Text="InkOra | Printer mapping",StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(520,420),Font=new Font("Segoe UI",10),BackColor=Color.White}){
+ using(var form=new Form{Text="PrintFlix | Printer mapping",StartPosition=FormStartPosition.CenterScreen,ClientSize=new Size(520,420),Font=new Font("Segoe UI",10),BackColor=Color.White}){
  var list=new FlowLayoutPanel{Left=18,Top=62,Width=484,Height=276,AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
  form.Controls.Add(new Label{Text="Windows printers  /  "+shop.shop,Left=22,Top=18,AutoSize=true,Font=new Font("Segoe UI",14,FontStyle.Bold)});
  form.Controls.Add(list);
@@ -92,7 +92,7 @@ partial class InkAgent:ApplicationContext {
  Console.WriteLine(msg);
  if(icon==null||stopping)return;
  info.Text=msg;
- icon.Text="InkOra | "+msg.Substring(0,Math.Min(48,msg.Length));
+ icon.Text="PrintFlix | "+msg.Substring(0,Math.Min(48,msg.Length));
  }
  static async Task<byte[]> Request(string op,object body){
  using(var req=new HttpRequestMessage(HttpMethod.Post,host+(op.StartsWith("v1/")?op:"agent/"+op))){
@@ -134,7 +134,7 @@ partial class InkAgent:ApplicationContext {
  if(j.duplex&&!settings.CanDuplex||j.colour.Any(c=>c)&&!settings.SupportsColor||j.copies>settings.MaximumCopies)throw new Exception("Unsupported printer options");
  settings.Copies=(short)j.copies;settings.Collate=true;
  if(settings.CanDuplex)settings.Duplex=j.duplex?(j.landscape?Duplex.Horizontal:Duplex.Vertical):Duplex.Simplex;
- print.PrintController=new StandardPrintController();print.DocumentName="InkOra "+j.id;
+ print.PrintController=new StandardPrintController();print.DocumentName="PrintFlix "+j.id;
  print.DefaultPageSettings.PaperSize=settings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p=>p.Kind==PaperKind.A4)??settings.DefaultPageSettings.PaperSize;
  print.DefaultPageSettings.Landscape=j.landscape;print.DefaultPageSettings.Color=j.colour.Any(c=>c);
  int i=0;
@@ -196,7 +196,7 @@ partial class InkAgent:ApplicationContext {
  static async void Pair(object sender,EventArgs args){
  if(busy||pairing)return;
  pairing=true;
- var code=Microsoft.VisualBasic.Interaction.InputBox("Enter the 5-minute code from Device setup","Pair InkOra Agent","",-1,-1);
+ var code=Microsoft.VisualBasic.Interaction.InputBox("Enter the 5-minute code from Device setup","Pair PrintFlix Agent","",-1,-1);
  if(String.IsNullOrWhiteSpace(code)||busy){pairing=false;return;}
  try{
  var result=await Call("pair",new {code,pc=Environment.MachineName});
@@ -214,18 +214,18 @@ partial class InkAgent:ApplicationContext {
  var lines=File.ReadAllLines(file);
  if(lines.Length>1){
  mapShop=lines[0];mappings=lines.Skip(1).ToArray();
- if(Environment.GetEnvironmentVariable("INKORA_ALLOW_PRINT")=="1")simulation=MessageBox.Show("Allow real printing for "+lines[0]+"? This includes demo payments.","InkOra",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes;
+ if(Environment.GetEnvironmentVariable("INKORA_ALLOW_PRINT")=="1")simulation=MessageBox.Show("Allow real printing for "+lines[0]+"? This includes demo payments.","PrintFlix",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes;
  }
  }
  var menu=new ContextMenuStrip();
- info=new ToolStripMenuItem("Starting InkOra"){Enabled=false};menu.Items.Add(info);
+ info=new ToolStripMenuItem("Starting PrintFlix"){Enabled=false};menu.Items.Add(info);
  menu.Items.Add("Open dashboard",null,(s,e)=>System.Diagnostics.Process.Start(host+"merchant"));
  pairButton=new ToolStripMenuItem("Pair shop",null,Pair);menu.Items.Add(pairButton);
  var pause=new ToolStripMenuItem("Pause");pause.Click+=(s,e)=>{paused=!paused;pause.Text=paused?"Resume":"Pause";};menu.Items.Add(pause);
  menu.Items.Add("Installed printers",null,(s,e)=>MessageBox.Show(String.Join(Environment.NewLine,PrinterSettings.InstalledPrinters.Cast<string>()),"Windows printers"));
  menu.Items.Add("Map printers",null,(s,e)=>MapPrinters());
  menu.Items.Add("Exit",null,(s,e)=>{if(busy){MessageBox.Show("Wait until the current group finishes.");return;}stopping=true;icon.Visible=false;icon.Dispose();ExitThread();});
- icon=new NotifyIcon{Icon=SystemIcons.Application,Visible=true,Text="InkOra Agent",ContextMenuStrip=menu};
+ icon=new NotifyIcon{Icon=SystemIcons.Application,Visible=true,Text="PrintFlix Agent",ContextMenuStrip=menu};
  icon.DoubleClick+=(s,e)=>System.Diagnostics.Process.Start(host+"merchant");
  var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=async(s,e)=>{t.Stop();await Loop();};t.Start();
  }

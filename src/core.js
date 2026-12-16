@@ -11,7 +11,7 @@ const form=(id,body,submit)=>`<form class="stack" id="${id}">${body}<button clas
 const box=(title,body)=>`<section class="panel stack"><h2>${title}</h2>${body}</section>`
 const status=(v,good=true)=>`<span class="badge ${good?'':'grey'}">${esc(v)}</span>`
 const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
-const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">InkOra','logo')
+const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">PrintFlix','logo')
 const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
 const storeGet=k=>{try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
@@ -71,11 +71,11 @@ function refreshShops(){
 function shell(){
  const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink'):link('/#near',icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
- $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>InkOra</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr('Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}</div></aside>`:'')
+ $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>PrintFlix</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr('Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}</div></aside>`:'')
  $('footer').innerHTML=`<div class="wrap inkFooter">
   <div class="footerTop">
    <div class="footerBrandInfo">
-    <div class="footerBrandTitle"><span class="cmykDots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>InkOra</strong></div>
+    <div class="footerBrandTitle"><span class="cmykDots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>PrintFlix</strong></div>
     <p>Online print queue, live Windows agent sync, and transparent GST billing built for local print shops across India.</p>
    </div>
    <div class="footerQuickActions">${link('/merchant',icon('Store',16)+' Shop owner','outline')}${link('/download',icon('Download',16)+' Download Agent','outline')}${link('/admin',icon('Shield',16)+' Admin','outline')}</div>
@@ -87,8 +87,8 @@ function shell(){
    <div class="footerCol"><h4>Customer Legal</h4>${link('/terms','Terms')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/shipping-delivery','Fulfilment & Pickup')}${link('/payment-policy','Payments')}</div>
    <div class="footerCol"><h4>Trust &amp; Policies</h4>${link('/acceptable-use','Acceptable Use')}${link('/data-retention','Data Retention')}${link('/grievance','Grievance')}${link('/cookie-policy','Cookies')}${link('/legal','All Policies (v2.0)')}</div>
   </div>
-  <div class="footerMeta"><small>InkOra · Local demo · Sample shops and simulated payments</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
-  <div class="footerWordmark" aria-hidden="true">InkOra</div>
+  <div class="footerMeta"><small>PrintFlix · Local demo · Sample shops and simulated payments</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
+  <div class="footerWordmark" aria-hidden="true">PrintFlix</div>
  </div>`
  main.id='mainContent';main.className='wrap'
 }
@@ -160,7 +160,7 @@ async function reserve(){
  if(groups.some(g=>Object.keys(g.layout||{}).length)&&!data.layoutVersion)throw Error('Open the updated preview to save layout changes.')
  if(groups.some(g=>g.layout&&(g.layout.fit==='Fill'||Math.abs(g.layout.offsetX||0)>15||Math.abs(g.layout.offsetY||0)>15||Number(g.layout.scale||100)>100||['left','right','top','bottom'].some(k=>Number(g.layout[k]||0)>0))&&!g.layoutAck))throw Error('Confirm the Fill/crop edge warning before continuing.')
  if(!data.phone)return login(false,reserve)
- if(!data.experience&&(instructions||pickupMinutes||groups.some(g=>g.orientation==='Landscape')))throw Error('Open the updated InkOra preview to send new print options to the shop.')
+ if(!data.experience&&(instructions||pickupMinutes||groups.some(g=>g.orientation==='Landscape')))throw Error('Open the updated PrintFlix preview to send new print options to the shop.')
  let o
  try{
   o=await api('reserve',{...requestBody(),...(waToken?{waToken,source:'WhatsApp'}:{source:path.startsWith('/s/')?'QR':'Web'}),request:crypto.randomUUID()})
@@ -242,7 +242,7 @@ function handleIncomingNotif(ev){
   }
  }
  if(data.shopSettings?.notificationBrowserEnabled&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
-  try{new Notification('InkOra · '+title,{body:msg})}catch{}
+  try{new Notification('PrintFlix · '+title,{body:msg})}catch{}
  }
  renderNotifTray()
 }
@@ -320,7 +320,7 @@ function renderMerchant(){
   }
   if(data.agent){
   const a=data.agent,review=a.jobs.filter(j=>j.stage==='Review').length
-  dash.innerHTML+=btn('tab:14',icon('Monitor',24)+'<span>InkOra Agent<small>'+tr(a.physical?'Windows print queue':'Demo · No paper used')+'</small></span>'+status(review?review+' to review':a.online?'Connected':a.paused?'Paused':a.paired?'Offline':'Pair PC',a.online&&!review)+icon('ChevronRight'),'agentStrip')
+  dash.innerHTML+=btn('tab:14',icon('Monitor',24)+'<span>PrintFlix Agent<small>'+tr(a.physical?'Windows print queue':'Demo · No paper used')+'</small></span>'+status(review?review+' to review':a.online?'Connected':a.paused?'Paused':a.paired?'Offline':'Pair PC',a.online&&!review)+icon('ChevronRight'),'agentStrip')
   }
   dash.innerHTML+=workbench(s,live,sales,list,today,sum)
  }
@@ -420,7 +420,7 @@ function render(){
  else if(DIRECT_LEGAL_ROUTES[route])main.innerHTML=legalPage(DIRECT_LEGAL_ROUTES[route].doc,id||DIRECT_LEGAL_ROUTES[route].sec||'1')+mobileDock()
  else missing()
  if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout)
- document.title='InkOra · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
+ document.title='PrintFlix · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
 }
 async function action(a){
  const [key,i,j]=a.split(':')
@@ -453,7 +453,7 @@ async function action(a){
   const rupees=Number($('#ownerWithdrawRupees')?.value||1)
   const q=await v1Send('/v1/owner/withdrawals/quote','POST',{amountPaise:Math.round(rupees*100)})
   const qBox=$('#ownerWithdrawQuote')
-  if(qBox)qBox.innerHTML=`<div class="quoteBox">${row('Gross withdrawal',money(q.grossPaise))}${row('Provider transfer fee (est.)','−'+money(q.providerFeePaise))}${row('Applicable tax (18% on fee)','−'+money(q.taxPaise))}${row('InkOra fee','₹0 (0% fee, no min)')}${row('Expected bank credit',money(q.netPaise))}<small>${esc(q.estimatedSettlementNote)}</small></div>`
+  if(qBox)qBox.innerHTML=`<div class="quoteBox">${row('Gross withdrawal',money(q.grossPaise))}${row('Provider transfer fee (est.)','−'+money(q.providerFeePaise))}${row('Applicable tax (18% on fee)','−'+money(q.taxPaise))}${row('PrintFlix fee','₹0 (0% fee, no min)')}${row('Expected bank credit',money(q.netPaise))}<small>${esc(q.estimatedSettlementNote)}</small></div>`
   return
  }
  if(key==='acceptLegalPolicy'){await v1Send('/v1/auth/consent','POST',{policyVersion:LEGAL_META.version,accepted:true});return toast('Policy acceptance recorded')}
@@ -463,7 +463,7 @@ async function action(a){
  const {code}=await api('pairAgent')
  lastPairCode={code,expires:Date.now()+300000}
  if(path==='/merchant'||path==='/download')render()
- return modal('Pair Windows agent','<p>Enter this single-use code within five minutes in the InkOra tray (<b>Pair shop</b>) or <b>InkOraSetup.exe</b>. Each PC gets its own device credential up to your plan cap.</p><div class="code"><strong>'+esc(code)+'</strong></div><div class="actions">'+btn('copyPairCode','Copy code','dark')+'<a class="outline" download="InkOraSetup.exe" href="/download/InkOraSetup.exe">Download InkOraSetup.exe</a></div>')
+ return modal('Pair Windows agent','<p>Enter this single-use code within five minutes in the PrintFlix tray (<b>Pair shop</b>) or <b>PrintFlixSetup.exe</b>. Each PC gets its own device credential up to your plan cap.</p><div class="code"><strong>'+esc(code)+'</strong></div><div class="actions">'+btn('copyPairCode','Copy code','dark')+'<a class="outline" download="PrintFlixSetup.exe" href="/download/PrintFlixSetup.exe">Download PrintFlixSetup.exe</a></div>')
  }
  if(key==='removePC')return modal('Disconnect agent',box('Remove this PC?',btn('disconnectAgent:'+i,'Disconnect','dark')))
  if(key==='agentOff')return modal('Disconnect agent',box('Online orders will pause',btn('disconnectAgent','Disconnect and pause orders','dark')))
@@ -645,7 +645,7 @@ async function action(a){
  if(key==='report'){reportDays=Number(i);return merchant()}
  if(key==='export'){
  const rows=reportRows(data.shop,data.queue.filter(o=>o.shop===data.shop.id))
- return download(new Blob(['UTC,Order,Status,Pages,Revenue (paise),Cost (paise)\n'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}),'InkOra-report.csv')
+ return download(new Blob(['UTC,Order,Status,Pages,Revenue (paise),Cost (paise)\n'+rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}),'PrintFlix-report.csv')
  }
  if(key==='toggleCoupon'){await api('toggleCoupon',{code:i});await sync();merchant();return}
  if(key==='addTier')return $('#tiers').insertAdjacentHTML('beforeend',tier())
@@ -693,7 +693,7 @@ async function action(a){
  const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/qr-design/export','POST',{})
  const bin=atob(res.pdfBase64),arr=new Uint8Array(bin.length)
  for(let k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k)
- download(new Blob([arr],{type:'application/pdf'}),res.filename||'InkOra-'+data.shop.id+'-qr.pdf')
+ download(new Blob([arr],{type:'application/pdf'}),res.filename||'PrintFlix-'+data.shop.id+'-qr.pdf')
  toast('A4 PDF poster downloaded');return
  }
  if(key==='waDisconnect'&&data.shop){
@@ -790,7 +790,7 @@ async function submit(f){
   })
   prodMediaDraft=null;await sync();merchant();toast('Product saved');return
  }
- if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart Start-InkOra.cmd after closing the older InkOra server to enable this feature.')
+ if(['review','partner'].includes(key)&&!data.reviews)throw Error('Restart the local PrintFlix server to enable this feature.')
  if(key==='partner'){await api(key,{...b,termsAccepted:!!b.termsAccepted});main.innerHTML=box('Application saved','<p>Saved locally for admin review. Once approved by Super Admin, sign in at the Partner Portal.</p><div class="actions">'+link('/partner','Open Partner Portal','dark')+link('/','Find shops','outline')+'</div>');scrollTo(0,0);return}
  ownerFields(key,b,f)
  if(key==='readiness'&&!data.layoutVersion)throw Error('Open the updated preview first.')

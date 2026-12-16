@@ -64,7 +64,7 @@ Take online orders and track walk-ins with zero walk-in commission.|ઑનલા
 Compare plans|પ્લાન સરખાવો|प्लान की तुलना करें
 Terms & privacy|શરતો અને ગોપનીયતા|शर्तें और गोपनीयता
 Admin|એડમિન|एडमिन
-InkOra · Local demo · Sample shops and simulated payments|InkOra · સ્થાનિક ડેમો · નમૂનાની દુકાનો અને ચુકવણી|InkOra · लोकल डेमो · नमूना दुकानें और भुगतान
+PrintFlix · Local demo · Sample shops and simulated payments|PrintFlix · સ્થાનિક ડેમો · નમૂનાની દુકાનો અને ચુકવણી|PrintFlix · लोकल डेमो · नमूना दुकानें और भुगतान
 Choose files or drop them here|ફાઇલો પસંદ કરો અથવા અહીં મૂકો|फ़ाइलें चुनें या यहाँ छोड़ें
 Print mode|પ્રિન્ટનો પ્રકાર|प्रिंट का प्रकार
 Custom|પાનાં પ્રમાણે|पेज के अनुसार
@@ -81,7 +81,7 @@ Review order|ઓર્ડર તપાસો|ऑर्डर जाँचें
 Demo printing only. Use test files. Unsubmitted uploads expire in 1 hour. Files are deleted after simulated printing.|ડેમો માટે ફક્ત ટેસ્ટ ફાઇલો વાપરો. અધૂરી ફાઇલો એક કલાકમાં અને બાકીની ડેમો પ્રિન્ટ પછી કાઢી નાખવામાં આવે છે.|डेमो में सिर्फ़ टेस्ट फ़ाइलें डालें। अधूरे अपलोड एक घंटे में और बाकी फ़ाइलें डेमो प्रिंट के बाद हटती हैं।
 This shop is offline|આ દુકાન ઑફલાઇન છે|यह दुकान ऑफ़लाइन है
 Find another shop|બીજી દુકાન શોધો|दूसरी दुकान खोजें
-Sign in to InkOra|InkOra માં લૉગ ઇન કરો|InkOra में लॉग इन करें
+Sign in to PrintFlix|PrintFlix માં લૉગ ઇન કરો|PrintFlix में लॉग इन करें
 Sign in with your mobile number to see your print orders.|ઓર્ડર જોવા મોબાઇલ નંબરથી લૉગ ઇન કરો.|ऑर्डर देखने के लिए मोबाइल नंबर से लॉग इन करें।
 Mobile number (+91)|મોબાઇલ નંબર (+91)|मोबाइल नंबर (+91)
 10-digit mobile number|10 અંકનો મોબાઇલ નંબર|10 अंकों का मोबाइल नंबर

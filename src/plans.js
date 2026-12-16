@@ -96,11 +96,11 @@ function plans(dashboard=false){
  ['Lock','Private files & short retention','Print documents stay AES-GCM encrypted and delete automatically upon verified print.'],
  ['Ticket','Pickup PINs & support','4-digit pickup codes, order issues tracking, and itemized GST-ready receipts.']
  ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
- <p class="note">Software subscription fee applies after selected 30-day trial + mandate consent. Customer pilot fee is ₹0. Online merchant fee 4% is pending final release approval; walk-ins carry ₹0 InkOra fee.</p>
+ <p class="note">Software subscription fee applies after selected 30-day trial + mandate consent. Customer pilot fee is ₹0. Online merchant fee 4% is pending final release approval; walk-ins carry ₹0 PrintFlix fee.</p>
  ${dashboard?'':`<section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
  ['When does my 30-day free trial start?','Your 30-day trial starts after you pick a specific CMYK plan and billing cycle (Monthly or Yearly) and authorize your AutoPay mandate — registration alone never starts billing or trial.'],
  ['How are WhatsApp messages counted on Yellow & Key?','Yellow includes 1,500 and Key includes 6,000 accepted outgoing messages per calendar month (resets monthly even on annual billing). Cyan and Magenta do not include WhatsApp ordering.'],
- ['What happens to my printers or history if trial/plan expires?','Active paid jobs drain safely, order history and exports remain available for 3 days in grace + read-only history, and ordinary Windows printing outside InkOra never stops.'],
+ ['What happens to my printers or history if trial/plan expires?','Active paid jobs drain safely, order history and exports remain available for 3 days in grace + read-only history, and ordinary Windows printing outside PrintFlix never stops.'],
  ['Is the Lifetime license enabled now?','Lifetime one-time software pricing is published as a proposed schedule (20x monthly, excluding recurring WhatsApp quotas) and remains disabled pending final terms approval.']
  ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</div></section>`}</section>`
 }

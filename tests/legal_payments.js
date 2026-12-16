@@ -229,7 +229,7 @@ test('Legal center API, 12 v2.0 policies across EN/HI/GU, section-wise sidebar &
   let html1 = termsNodes('main').innerHTML
   assert.ok(html1.includes('legalSidebar'))
   assert.ok(html1.includes('Contracting party and scope'))
-  assert.ok(html1.includes('Inkora is the trading name of'))
+  assert.ok(html1.includes('PrintFlix is the trading name of'))
   assert.equal(html1.includes('data-section="2"'), false) // ONLY section 1 open!
   assert.equal(/\{\{[A-Z0-9_]+\}\}/.test(html1), false) // Zero unresolved {{TOKEN}} placeholders!
 
@@ -237,7 +237,7 @@ test('Legal center API, 12 v2.0 policies across EN/HI/GU, section-wise sidebar &
   vm.runInContext("legalActiveSection='2';render()", termsVm)
   let html2 = termsNodes('main').innerHTML
   assert.ok(html2.includes('data-section="2"'))
-  assert.ok(html2.includes('Inkora provides a technology service for locating participating print shops'))
+  assert.ok(html2.includes('PrintFlix provides a technology service for locating participating print shops'))
   assert.equal(html2.includes('data-section="1"'), false)
 
   // Click Show All -> all 26 sections visible

@@ -5,7 +5,7 @@ $refs=@("System.ServiceProcess","System.Runtime","System.Runtime.WindowsRuntime"
 & "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /win32manifest:InkOra.manifest /win32icon:InkOra.ico /reference:System.Management.dll /platform:x64 /optimize+ /nowarn:0649 /out:InkOraAgent.exe $refs Agent.cs Pdf.cs Service.cs Desktop.cs Bridge.cs Monitor.cs Updater.cs Brand.cs
 if($LASTEXITCODE -ne 0){throw "Agent compile failed"}
 Compress-Archive -Path InkOraAgent.exe,pdfium.dll,licenses -DestinationPath payload.zip -Force
-& "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /win32manifest:InkOra.manifest /win32icon:InkOra.ico /reference:System.Management.dll /platform:x64 /optimize+ /out:InkOraSetup.exe $refs /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:payload.zip,payload Setup.cs Wizard.cs Brand.cs /reference:Microsoft.CSharp.dll
+& "$framework\csc.exe" /nologo /codepage:65001 /target:winexe /win32manifest:InkOra.manifest /win32icon:InkOra.ico /reference:System.Management.dll /platform:x64 /optimize+ /out:PrintFlixSetup.exe $refs /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /resource:payload.zip,payload Setup.cs Wizard.cs Brand.cs /reference:Microsoft.CSharp.dll
 if($LASTEXITCODE -ne 0){throw "Setup compile failed"}
 Remove-Item -LiteralPath payload.zip
 exit $LASTEXITCODE

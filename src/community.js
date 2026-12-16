@@ -6,10 +6,10 @@ function community(){
  {message:'I could compare the prices for my notes before choosing a shop.',stars:4},
  {message:'My friend picked up the printout using the four-digit code.',stars:5},
  {message:'The photo sheet preview helped me check the layout before ordering.',stars:4}]
- return `<section class="voices"><div class="row"><div><div class="eyebrow"><i></i> InkOra</div><h2>Customer reviews</h2></div><div class="actions">${btn('slide:-1',icon('ChevronLeft'),'outline','aria-label="Previous review"')}${btn('auto',icon(slideStop?'Play':'Pause'),'outline','id="autoplay" aria-label="Toggle autoplay"')}${btn('slide:1',icon('ChevronRight'),'outline','aria-label="Next review"')}</div></div>
+ return `<section class="voices"><div class="row"><div><div class="eyebrow"><i></i> PrintFlix</div><h2>Customer reviews</h2></div><div class="actions">${btn('slide:-1',icon('ChevronLeft'),'outline','aria-label="Previous review"')}${btn('auto',icon(slideStop?'Play':'Pause'),'outline','id="autoplay" aria-label="Toggle autoplay"')}${btn('slide:1',icon('ChevronRight'),'outline','aria-label="Next review"')}</div></div>
  <p>${real.length?'Local demo orders · One review per pickup':'Sample reviews · Illustrations only, no customer ratings yet.'}</p>
  <div id="reviews">${cards.map(r=>`<article><small>${r.shop?esc(shop(r.shop)?.name):tr('Sample review')}</small><strong aria-label="${r.stars} out of 5">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</strong><p translate="no">“${esc(r.message)}”</p></article>`).join('')}</div>${link('/orders','Review a collected order '+icon('ArrowRight'),'outline')}</section>
- <section class="joinInk"><div><h2>Bring InkOra to your neighbourhood.</h2><p>Help local shops set their prices, display a QR code and handle their first order.</p>${link('/partners','Become a partner '+icon('ArrowRight'),'dark')}</div><img src="/press.svg" alt=""></section>`
+ <section class="joinInk"><div><h2>Bring PrintFlix to your neighbourhood.</h2><p>Help local shops set their prices, display a QR code and handle their first order.</p>${link('/partners','Become a partner '+icon('ArrowRight'),'dark')}</div><img src="/press.svg" alt=""></section>`
 }
 function shiftReview(dir){
  const el=$('#reviews')
@@ -33,6 +33,6 @@ function revealInk(){
 function partnerInbox(){
  return box('Partner applications',(data.partners||[]).map(p=>'<div class="stack">'+row(esc(p.name)+' · '+esc(p.city),esc(p.status))+esc(p.email)+(p.code?row("Partner code",esc(p.code))+row("Demo rewards",money((p.ledger||[]).reduce((n,e)=>n+e.amount,0))):"")+(p.status==='Pending'?'<div class="actions">'+btn('decision:'+p.id+':Approved','Approve')+btn('decision:'+p.id+':Declined','Decline')+'</div>':'')+'</div>').join('')||'No applications yet.')
 }
-for(const row of ['Partners|ભાગીદાર|पार्टनर','Customer reviews|ગ્રાહકોના અભિપ્રાય|ग्राहकों की राय','Sample review|નમૂનો|उदाहरण','Become a partner|ભાગીદાર બનો|पार्टनर बनें','Partner application|ભાગીદારી અરજી|पार्टनर आवेदन','Write a review|અભિપ્રાય લખો|समीक्षा लिखें','Your name|તમારું નામ|आपका नाम','City|શહેર|शहर','Submit application|અરજી મોકલો|आवेदन भेजें','Bring InkOra to your neighbourhood.|તમારા વિસ્તારમાં InkOra લાવો.|अपने इलाके में InkOra लाएँ।','Review a collected order|મળેલા ઓર્ડરનો અભિપ્રાય આપો|मिले हुए ऑर्डर पर राय दें','Help local print shops go online.|સ્થાનિક દુકાનોને ઑનલાઇન લાવો.|स्थानीय प्रिंट दुकानों को ऑनलाइन लाएँ।']){
+for(const row of ['Partners|ભાગીદાર|पार्टनर','Customer reviews|ગ્રાહકોના અભિપ્રાય|ग्राहकों की राय','Sample review|નમૂનો|उदाहरण','Become a partner|ભાગીદાર બનો|पार्टनर बनें','Partner application|ભાગીદારી અરજી|पार्टनर आवेदन','Write a review|અભિપ્રાય લખો|समीक्षा लिखें','Your name|તમારું નામ|आपका नाम','City|શહેર|शहर','Submit application|અરજી મોકલો|आवेदन भेजें','Bring PrintFlix to your neighbourhood.|તમારા વિસ્તારમાં PrintFlix લાવો.|अपने इलाके में PrintFlix लाएँ।','Review a collected order|મળેલા ઓર્ડરનો અભિપ્રાય આપો|मिले हुए ऑर्डर पर राय दें','Help local print shops go online.|સ્થાનિક દુકાનોને ઑનલાઇન લાવો.|स्थानीय प्रिंट दुकानों को ऑनलाइन लाएँ।']){
  const [k,...v]=row.split('|');dictionary.set(k,v)
 }

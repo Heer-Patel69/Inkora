@@ -72,7 +72,7 @@ async function samplePdf(pages = 4) {
   const pdf = await PDFDocument.create()
   for (let i = 0; i < pages; i++) {
     const p = pdf.addPage([595, 842])
-    p.drawText('InkOra Page ' + (i + 1), { x: 48, y: 740, size: 16 })
+    p.drawText('PrintFlix Page ' + (i + 1), { x: 48, y: 740, size: 16 })
   }
   return Buffer.from(await pdf.save())
 }
@@ -331,7 +331,7 @@ test('PRD Rev 1.0 AC1–AC12: Onboarding, Pricing/Rewards, Referrals, Slabs, Ser
     assert.equal(actEvents[0].amount_paise, expectedPaise, `${planId} ${cyc} reward must be ${expectedPaise}p`)
   }
 
-  // 8. AC11: Merchant withdrawal with ₹0 InkOra min (allows ₹10 = 1000p) & fee/tax/net breakdown
+  // 8. AC11: Merchant withdrawal with ₹0 PrintFlix min (allows ₹10 = 1000p) & fee/tax/net breakdown
   // Pair a demo agent for alphaId briefly or test order directly cleanly
   await shopOwner.api('connect')
   const cust = makeClient()
@@ -464,9 +464,9 @@ test('PRD Rev 1.0 AC1–AC12: Onboarding, Pricing/Rewards, Referrals, Slabs, Ser
   assert.ok(plansHtml.indexOf('tierCtaWrap') < plansHtml.indexOf('class="included"'), 'Start 30-day free trial CTA must precede features list')
 
   const partnerHtml = vm.runInContext('partnerPage()', domCtx)
-  assert.ok(partnerHtml.includes('Become an Inkora Partner — Refer Shops. Earn Rewards. Provide Local Support.'))
+  assert.ok(partnerHtml.includes('Become a PrintFlix Partner — Refer Shops. Earn Rewards. Provide Local Support.'))
   assert.equal(partnerHtml.includes('399'), false, 'Obsolete ₹399 estimator default must not appear')
 
   const custHtml = vm.runInContext('selected = shops[0]; customerHome()', domCtx)
-  assert.ok(custHtml.includes('Become an Inkora Partner') && custHtml.includes('/partners'))
+  assert.ok(custHtml.includes('Become a PrintFlix Partner') && custHtml.includes('/partners'))
 })

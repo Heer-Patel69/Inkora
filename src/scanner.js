@@ -51,7 +51,7 @@ async function startScanner(facing='environment'){
  const list=await navigator.mediaDevices.enumerateDevices().catch(()=>[])
  if(!active())return
  dialog.querySelector('[data-act="flipQr"]').hidden=list.filter(d=>d.kind==='videoinput').length<2
- qrMessage(t('Point your camera at the InkOra shop QR.','कैमरा दुकान के InkOra QR पर रखें।','કૅમેરો દુકાનના InkOra QR સામે રાખો.'))
+ qrMessage(t('Point your camera at the PrintFlix shop QR.','कैमरा दुकान के PrintFlix QR पर रखें।','કૅમેરો દુકાનના PrintFlix QR સામે રાખો.'))
  let native
  try{if(window.BarcodeDetector)native=new BarcodeDetector({formats:['qr_code']})}catch{}
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})

@@ -89,7 +89,7 @@ function admin(section){
   main.classList.add('narrow')
   main.innerHTML=box('Admin access',
    form('admin',field('Local administrator key','secret','','type="password" required autocomplete="off"'),'Sign in')+
-   '<p><small>Local pilot key is stored in <code>.env</code> (<code>INKORA_ADMIN</code>). Run <code>Copy-Admin-Key.cmd</code> to copy it.</small></p>'+
+   '<p><small>The pilot key is stored in the <code>.env</code> file. Run <code>Copy-Admin-Key.cmd</code> to copy it.</small></p>'+
    '<details><summary>'+tr('Staff team sign in')+'</summary>'+
    form('staffLogin',field('Staff email','email','','type="email" required')+field('Passcode','passcode','','type="password" required'),'Staff sign in')+
    '</details>'
@@ -114,7 +114,7 @@ function adminRender(){
    body=renderSaSection(saSection,saCache.payload,saCache.detail)
   }
  }
- main.innerHTML=`<div class="row title"><div><h1>InkOra Super Admin</h1><small>Role: ${esc(role)} · No ordinary document content access</small></div><div class="actions">${btn('saToggleDrawer',icon('Menu',16)+' Sections','outline saDrawerToggle','aria-expanded="'+saDrawerOpen+'"')}${btn('saReload',icon('RefreshCw',16)+' Refresh')}${btn('logout','Sign out','outline')}</div></div>
+ main.innerHTML=`<div class="row title"><div><h1>PrintFlix Super Admin</h1><small>Role: ${esc(role)} · No ordinary document content access</small></div><div class="actions">${btn('saToggleDrawer',icon('Menu',16)+' Sections','outline saDrawerToggle','aria-expanded="'+saDrawerOpen+'"')}${btn('saReload',icon('RefreshCw',16)+' Refresh')}${btn('logout','Sign out','outline')}</div></div>
  <div class="saMobPrio">${['overview','kyc','partners','orders','plans','finance'].map(id=>link('/admin/'+(id==='overview'?'':id),id==='kyc'?'KYC':id[0].toUpperCase()+id.slice(1),saSection===id?'dark':'outline')).join('')}</div>
  <div class="saShell ${saDrawerOpen?'open':''}"><aside class="saNav ${saDrawerOpen?'open':''}">${navHtml}</aside><div class="saMain">${body}</div></div>`
 }
@@ -147,7 +147,7 @@ function renderSaSection(sec,p,detail){
   <div class="saKpi"><small>Online orders & pages</small><strong>${p.pagesAndOrders.onlineOrders} orders · ${p.pagesAndOrders.onlinePages}p</strong><span>Colour ${p.pagesAndOrders.onlineColor}p · B&amp;W ${p.pagesAndOrders.onlineBw}p</span></div>
   <div class="saKpi"><small>Walk-in pages (estimate)</small><strong>${p.pagesAndOrders.offlinePages}p</strong><span>Colour ${p.pagesAndOrders.offlineColor}p · B&amp;W ${p.pagesAndOrders.offlineBw}p · Unknown ${p.pagesAndOrders.offlineUnknown}p</span></div>
   <div class="saKpi"><small>Shop GMV (belongs to shops)</small><strong>${money(p.finance.shopGmvPaise)}</strong><span>Est. gateway baseline ${money(p.finance.estimatedGatewayFeePaise)} · Refunds ${money(p.finance.refundsPaise)}</span></div>
-  <div class="saKpi"><small>Inkora subscription income</small><strong>${money(p.finance.inkoraSubscriptionPaise)}</strong><span>Zero print commission · Walk-in est. ${money(p.finance.offlineEstimatePaise)}</span></div>
+  <div class="saKpi"><small>PrintFlix subscription income</small><strong>${money(p.finance.inkoraSubscriptionPaise)}</strong><span>Zero print commission · Walk-in est. ${money(p.finance.offlineEstimatePaise)}</span></div>
   <div class="saKpi"><small>KYC Queue &amp; Partner Tasks</small><strong>${p.operations.pendingKycCount??0} KYC pending · ${p.operations.openPartnerTasksCount??0} tasks</strong><span>${link('/admin/kyc','Open KYC Queue','plain')}</span></div>
   <div class="saKpi"><small>Agents & printers</small><strong>${p.operations.agents.online}/${p.operations.agents.paired} agents online</strong><span>Stale ${p.operations.agents.staleOffline} · Review jobs ${p.operations.failedOrReviewJobs} · Printers ${p.operations.printers.active}/${p.operations.printers.total}</span></div>
   <div class="saKpi"><small>Storage & support</small><strong>${p.operations.openTickets} open tickets</strong><span>${p.operations.storageFiles} encrypted blobs (${(p.operations.storageBytes/1024).toFixed(1)} KB)</span></div>
@@ -272,7 +272,7 @@ function saFinanceHtml(p){
  <p><small>${esc(sep.shopPrintCollectionsNote||'Printing fees belong 100% to shop.')} · ${esc(sep.gatewayBaselineNote||'')} · Voluntary fee deduction: ${sep.voluntaryFeeDeductionEnabled?'On':'Off'} · 6% penalty: ${sep.sixPercentPenaltyApproved?'On':'Not approved'}</small></p>
  <div class="saKpis">
   <div class="saKpi"><small>Shop GMV (belongs to shops)</small><strong>${money(p.totals.shopGmvPaise)}</strong></div>
-  <div class="saKpi"><small>Inkora subscription income</small><strong>${money(p.totals.inkoraSubscriptionPaise)}</strong></div>
+  <div class="saKpi"><small>PrintFlix subscription income</small><strong>${money(p.totals.inkoraSubscriptionPaise)}</strong></div>
   <div class="saKpi"><small>Refunds (orders/partial)</small><strong>${money(p.totals.refundsPaise)}</strong></div>
   <div class="saKpi"><small>Provider switches</small><strong>${p.providerSwitches.razorpay?'Live/Test':'Off'} / ${p.providerSwitches.payouts?'Payouts On':'Payouts Off'}</strong></div>
  </div>
@@ -338,7 +338,7 @@ function saSettingsHtml(p){
 }
 
 function saAuditHtml(p){
- return box('Redacted audit log ('+p.total+')',`<div class="actions">${saHasPerm('export:read')?'<a class="outline" href="/v1/admin/audit.csv" download="inkora-audit-redacted.csv">Export redacted CSV</a>':''}</div>
+ return box('Redacted audit log ('+p.total+')',`<div class="actions">${saHasPerm('export:read')?'<a class="outline" href="/v1/admin/audit.csv" download="PrintFlix-audit-redacted.csv">Export redacted CSV</a>':''}</div>
  <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>IST</th><th>Actor (Role)</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead><tbody>
  ${p.items.map(a=>`<tr><td data-label="IST"><small>${esc(a.createdIst)}</small></td><td data-label="Actor">${esc(a.actor)}<br><small>${esc(a.actorRole)}</small></td><td data-label="Action">${esc(a.action)}</td><td data-label="Target">${esc(a.targetType)}:${esc(a.targetId)}</td><td data-label="Reason">${esc(a.reason)}</td></tr>`).join('')||'<tr><td colspan="5">No audit events yet.</td></tr>'}</tbody></table></div>`)
 }
@@ -348,26 +348,26 @@ function downloadAgentPage(){
  const a=data.agent
  const isOwner=s&&data.shopRole!=='employee'
  return `<section class="panel stack">
-  <div class="eyebrow"><i></i> InkOra · Windows Agent (0.4.1 pilot)</div>
-  <h1>Download InkOra Desktop Agent</h1>
+  <div class="eyebrow"><i></i> PrintFlix · Windows Agent (0.4.3 pilot)</div>
+  <h1>Download PrintFlix Desktop Agent</h1>
   <p>Connect your Windows 10/11 x64 shop PC to accept online print queues automatically. Works as a background Windows Service with a desktop window and tray.</p>
   <div class="dlCards">
    <article class="order stack">
     <strong>Windows desktop + service + tray · unsigned test build</strong>
-    <p>Installs InkOraPilot LocalService with automatic startup, crash recovery, SQLite WAL queue, and DPAPI credential storage. Requires Administrator approval.</p>
-    <a class="dark" download="InkoraSetup.exe" href="/download/InkoraSetup.exe">${icon('Download',18)} Download InkoraSetup.exe</a>
+    <p>Installs the PrintFlix background service with automatic startup, crash recovery, SQLite WAL queue, and DPAPI credential storage. Requires Administrator approval.</p>
+    <a class="dark" download="PrintFlixSetup.exe" href="/download/PrintFlixSetup.exe">${icon('Download',18)} Download PrintFlixSetup.exe</a>
    </article>
 
   </div>
   <div class="order stack">
    <h3>Pairing instructions</h3>
-   <p>1. Keep the InkOra server running on this computer (<code>http://localhost:4178</code>).</p>
+   <p>1. Keep the PrintFlix server running on this computer (<code>http://localhost:4178</code>).</p>
    <p>2. ${s?(isOwner?btn('agentCode','Generate 5-minute pairing code','dark'):'Sign in as the shop owner to generate a pairing code.'):link('/merchant','Open Shop owner → Device setup','dark')}</p>
-   <p>3. Run <b>InkoraSetup.exe</b> and enter the single-use code within 5 minutes.</p>
+   <p>3. Run <b>PrintFlixSetup.exe</b> and enter the single-use code within 5 minutes.</p>
    ${lastPairCode&&lastPairCode.expires>Date.now()?`<div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Valid for 5 minutes · ${btn('copyPairCode','Copy code')}</small>`:''}
    ${a?`<p>Current connected PCs: <b>${(a.devices||[]).length}</b></p>`:''}
   </div>
-  <small>Note: Builds are unsigned local pilots. Physical printing is OFF by default unless <code>INKORA_ALLOW_PRINT=1</code> is configured safely.</small>
+  <small>Note: Builds are unsigned local pilots. Physical printing is OFF by default until the shop enables it in the agent configuration.</small>
  </section>`
 }
 

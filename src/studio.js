@@ -16,7 +16,7 @@ function homeBottom(){
      return {id:p.id,name:p.name[lang]||p.name.en,monthly:m,note}
     })
   : data.catalog.plans.map(p=>({id:p.name.toLowerCase(),name:p.name,monthly:p.Monthly,note:p.printers===null?'Unlimited printers':(p.printers+' '+(p.printers===1?'printer':'printers'))}))
- return `<section class="ownerBanner"><div><strong>INKORA FOR SHOPS</strong><h2>Give your counter an online queue.</h2><p>Set rates, share a shop QR and manage pickup from one dashboard.</p><div class="actions">${link('/merchant','Register shop '+icon('ArrowRight'),'dark')}${link('/plans','Compare plans','outline')}</div></div>
+ return `<section class="ownerBanner"><div><strong>PrintFlix FOR SHOPS</strong><h2>Give your counter an online queue.</h2><p>Set rates, share a shop QR and manage pickup from one dashboard.</p><div class="actions">${link('/merchant','Register shop '+icon('ArrowRight'),'dark')}${link('/plans','Compare plans','outline')}</div></div>
  <div class="miniPlans">${miniList.map(p=>link('/plans','<strong>'+esc(p.name)+'</strong><b>'+money(p.monthly)+'</b><small>'+esc(p.note)+'</small>','miniCard mini_'+esc(p.id))).join('')}</div></section>
  <section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
  ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
@@ -92,7 +92,7 @@ function quote(){
  ${isManual?`<div class="saBanner"><strong>Manual approval shop</strong> · Submit for counter review before payment (no charge now).</div>`:''}
  ${selected.tiers?.length?'<details><summary>'+tr('Volume pricing')+'</summary>'+selected.tiers.map(t=>row(t.from+'+ '+tr('pages'),money(t.bw)+' / '+money(t.color))).join('')+'</details>':''}
  ${bulk?status('Bulk rate applied'):''}${rows}${mRows}${fee?row('Service fee',money(fee)):''}
- ${review?`<label class="check"><input type="checkbox" ${typeof markConsent!=='undefined'&&markConsent?'checked':''} data-mark-consent="1"><span>Print with small 7pt order reference (e.g. F-0001-A · 0 extra sheets; leave unchecked for ${tr('Clean print (no order mark)')})</span></label>${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · InkOra fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
+ ${review?`<label class="check"><input type="checkbox" ${typeof markConsent!=='undefined'&&markConsent?'checked':''} data-mark-consent="1"><span>Print with small 7pt order reference (e.g. F-0001-A · 0 extra sheets; leave unchecked for ${tr('Clean print (no order mark)')})</span></label>${waToken?'<div class="saBanner good"><strong>WhatsApp checkout loaded</strong> · Online payment only (no minimum order).</div>':'<div class="couponBox"><input id="promo" aria-label="Coupon code" placeholder="Coupon code" maxlength="24" value="'+esc(couponText)+'">'+btn('applyCoupon',discount?'Remove':'Apply','outline',ok?'':'disabled')+'</div>'}<div class="offLine"><span>Razorpay</span>${status('Off',false)}</div><small>Seller: <b>${esc(selected.name)}</b> (${esc(selected.pin)}) · PrintFlix fee ₹0 · Gateway baseline 2% + GST pending verification. By continuing you agree to ${link('/terms','Terms')}, ${link('/refund-policy','Refunds')}, ${link('/shipping-delivery','Fulfilment')}, ${link('/payment-policy','Payments')}, &amp; ${link('/privacy','Privacy')} (v2.0-2026-12-15).</small>`:''}
  ${discount?row('Discount','−'+money(discount)):''}<hr>${row('Estimated total',money(ok?grandTotal:0))}${btn(review?'reserve':'checkoutStep:summary',tr(payBtnLabel)+(ok?' · '+money(grandTotal):'')+' '+icon('ArrowRight'),'dark',ok?'':'disabled')}${review&&!isManual?`<div class="partnerPassiveLink"><a href="/partners" target="_blank" rel="noopener noreferrer">${tr('Know a print shop? Explore the Partner Program.')}</a></div>`:''}${data.phone?btn('forgetGuest','Forget saved guest details','plain'):''}<small>Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
 }
 async function applyPromo(){
@@ -139,7 +139,7 @@ async function compose(f){
 }
 async function openShopUrl(value,gen){
  const id=shopCode(value,location.origin)
- if(!id)throw Error(qrText('Invalid InkOra shop QR.','दुकान का QR अमान्य है।','દુકાનનો QR અમાન્ય છે.'))
+ if(!id)throw Error(qrText('Invalid PrintFlix shop QR.','दुकान का QR अमान्य है।','દુકાનનો QR અમાન્ય છે.'))
  const targetPath='/s/'+id
  const resolved=window.inkPreview?shop(id):await v1Get('/v1/public/shops/'+encodeURIComponent(id)).catch(()=>null)
  if(gen!==undefined&&(gen!==cameraGeneration||!dialog.open))return
@@ -153,7 +153,7 @@ async function openShopUrl(value,gen){
  dialog.close();go(targetPath)
 }
 function receipt(o){
- modal('Order receipt','<div class="stack receipt"><h3>InkOra · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'</div>')
+ modal('Order receipt','<div class="stack receipt"><h3>PrintFlix · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'</div>')
 }
 function adjustments(o){return (o.fee?row('Service fee',money(o.fee)):'')+(o.discount?row('Discount · '+esc(o.coupon),'−'+money(o.discount)):'')}
 

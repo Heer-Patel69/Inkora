@@ -5,7 +5,7 @@ const clock=()=>0
 const req=(url,version)=>({url,headers:{'x-inkora-contract':version}})
 test('only explicitly opted-in v1 clients use the envelope',()=>{
  assert.equal(wantsEnvelope(req('/v1/catalog',VERSION)),true)
- for(const url of ['/api/state','/v10/catalog','/','/download/InkoraSetup.exe'])assert.equal(wantsEnvelope(req(url,VERSION)),false)
+ for(const url of ['/api/state','/v10/catalog','/','/download/PrintFlixSetup.exe'])assert.equal(wantsEnvelope(req(url,VERSION)),false)
  assert.equal(wantsEnvelope(req('/v1/catalog')),false)
  assert.equal(wantsEnvelope(req('/v1/catalog','unknown')),false)
  assert.equal(isV1('/v1?x=1'),true)

@@ -1,9 +1,9 @@
 using System.Reflection;
 using System.Drawing;
 using System.Windows.Forms;
-[assembly:AssemblyVersion("0.4.1.0")]
-[assembly:AssemblyFileVersion("0.4.1.0")]
-[assembly:AssemblyProduct("InkOra")]
+[assembly:AssemblyVersion("0.4.3.0")]
+[assembly:AssemblyFileVersion("0.4.3.0")]
+[assembly:AssemblyProduct("PrintFlix")]
 class Brand{
  public static Icon Logo=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
  public static Color Ink=Color.FromArgb(16,20,27), Cyan=Color.FromArgb(0,199,239);

@@ -55,7 +55,7 @@ function makeClient() {
 
 async function pdfBytes(pages = 1) {
   const doc = await PDFDocument.create()
-  for (let i = 0; i < pages; i++) doc.addPage().drawText(`InkOra P${i + 1}`)
+  for (let i = 0; i < pages; i++) doc.addPage().drawText(`PrintFlix P${i + 1}`)
   return Buffer.from(await doc.save())
 }
 

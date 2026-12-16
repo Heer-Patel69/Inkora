@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const source=fs.readFileSync('src/scanner.js','utf8')
 const context={URL,window:{},document:{},dialog:{querySelector(){},open:false},clearTimeout}
 vm.runInNewContext(source,context)
-test('QR accepts stable InkOra paths and local shop codes only',()=>{
+test('QR accepts stable PrintFlix paths and local shop codes only',()=>{
  const origin='https://example.test'
  for(const s of ['campus','/s/campus','/shop/campus/',origin+'/s/campus'])assert.equal(context.shopCode(s,origin),'campus')
  for(const s of ['https://untrusted.test/s/campus','//untrusted.test/s/campus',origin+'/s/campus?wa=x',origin+'/s/%2f','javascript:alert(1)',origin+'/admin/shop'])assert.equal(context.shopCode(s,origin),null)

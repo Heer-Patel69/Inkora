@@ -273,7 +273,7 @@ function getOverview(db, state, query, integrations, nowFn = Date.now) {
       refundsPaise,
       estimatedGatewayFeePaise,
       offlineEstimatePaise,
-      note: 'Shop GMV belongs to shops; Inkora print commission is ₹0. Gateway fee is an unverified 2% baseline estimate.'
+      note: 'Shop GMV belongs to shops; PrintFlix print commission is ₹0. Gateway fee is an unverified 2% baseline estimate.'
     },
     operations: {
       agents: agentCounts,
@@ -550,7 +550,7 @@ function listDevices(db, state, nowFn = Date.now) {
       health,
       lastHeartbeat: w?.seen || null,
       lastHeartbeatIst: formatIST(w?.seen),
-      version: w?.version || (w ? 'InkOra Agent 1' : 'Unknown'),
+      version: w?.version || (w ? 'PrintFlix Agent 1' : 'Unknown'),
       capabilities: { physical: !!w?.physical, demoOnly: !!w?.demoOnly },
       queuedJobs: (state.orders || []).filter(o => o.shop === s.id && ['Queued', 'Printing'].includes(o.status)).length,
       reviewClaims: claims.filter(c => c.stage === 'Review').length,
@@ -626,7 +626,7 @@ function listFinance(db, state, query, integrations) {
     window: { from, to, fromIST: formatIST(from), toIST: formatIST(to) },
     totals,
     separation: {
-      shopPrintCollectionsNote: 'Printing fees belong to shop; Inkora transaction commission is ₹0.',
+      shopPrintCollectionsNote: 'Printing fees belong to shop; PrintFlix transaction commission is ₹0.',
       gatewayBaselineNote: '2% + applicable GST baseline only; Route & payout fees pending verified agreement.',
       voluntaryFeeDeductionEnabled: false,
       sixPercentPenaltyApproved: false

@@ -39,7 +39,7 @@ partial class InkAgent{
  if(p.Count>=8&&ev.TimeCreated.HasValue){
  var q=printers.FirstOrDefault(x=>x.name==Convert.ToString(p[4].Value));
  int pages;
- if(q!=null&&!q.Virtual&&!q.name.StartsWith(@"\\")&&!Convert.ToString(p[1].Value).StartsWith("InkOra ",StringComparison.OrdinalIgnoreCase)&&Int32.TryParse(Convert.ToString(p[7].Value),out pages)&&pages>0&&pages<50000){
+ if(q!=null&&!q.Virtual&&!q.name.StartsWith(@"\\")&&!Convert.ToString(p[1].Value).StartsWith("InkOra ",StringComparison.OrdinalIgnoreCase)&&!Convert.ToString(p[1].Value).StartsWith("PrintFlix ",StringComparison.OrdinalIgnoreCase)&&Int32.TryParse(Convert.ToString(p[7].Value),out pages)&&pages>0&&pages<50000){
  long timestamp=new DateTimeOffset(ev.TimeCreated.Value).ToUnixTimeMilliseconds();
  string id;
  using(var sha=SHA256.Create())id=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Environment.MachineName+"|"+ev.RecordId+"|"+timestamp))).Replace("-","");

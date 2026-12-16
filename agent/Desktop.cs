@@ -39,10 +39,10 @@ class Desktop:Form{
  void Open(){Show();WindowState=FormWindowState.Normal;Activate();}
  void Web(){var baseEp=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4178/":state.endpoint;Process.Start(baseEp+"merchant");}
  Desktop(){
- Text="InkOra  •  Print manager";Icon=Brand.Logo;Font=new Font("Segoe UI",10);BackColor=Color.White;
+ Text="PrintFlix  •  Print manager";Icon=Brand.Logo;Font=new Font("Segoe UI",10);BackColor=Color.White;
  AutoScaleMode=AutoScaleMode.Dpi;Size=new Size(1100,680);MinimumSize=new Size(800,520);StartPosition=FormStartPosition.CenterScreen;
  side.Dock=DockStyle.Left;side.Width=217;side.BackColor=Brand.Ink;side.Padding=new Padding(10,22,0,0);side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
- side.Controls.Add(new Label{Text="      InkOra",Image=Brand.Logo.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",20,FontStyle.Bold),ForeColor=Color.White,Size=new Size(185,78)});
+ side.Controls.Add(new Label{Text="      PrintFlix",Image=Brand.Logo.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",20,FontStyle.Bold),ForeColor=Color.White,Size=new Size(185,78)});
  for(int i=0;i<nav.Length;i++){int j=i;Add(side,nav[i],()=>Go(j));}
  Add(side,"Open web dashboard  ↗",Web);
  var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(22,12,22,10)};
@@ -53,8 +53,8 @@ class Desktop:Form{
  grid.Dock=DockStyle.Fill;grid.BackgroundColor=Color.White;grid.BorderStyle=BorderStyle.None;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.AllCells;grid.ReadOnly=true;grid.RowHeadersVisible=false;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;grid.RowTemplate.Height=40;grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersDefaultCellStyle.BackColor=Brand.Ink;grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersHeight=40;grid.DefaultCellStyle.SelectionBackColor=Color.LightCyan;grid.DefaultCellStyle.SelectionForeColor=Brand.Ink;grid.AlternatingRowsDefaultCellStyle.BackColor=Color.WhiteSmoke;
  body.Controls.AddRange(new Control[]{grid,actions,note,title,foot});Controls.Add(body);Controls.Add(side);
  period.Items.AddRange(new object[]{"Today","Yesterday","Last 7 days","Last 30 days","All available"});period.SelectedIndex=0;period.Text="Today";period.SelectedIndexChanged+=(s,e)=>Draw();filter.TextChanged+=(s,e)=>Draw();
- var menu=new ContextMenuStrip();menu.Items.Add("Open InkOra",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
- tray=new NotifyIcon{Icon=Icon,Visible=true,Text="InkOra",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
+ var menu=new ContextMenuStrip();menu.Items.Add("Open PrintFlix",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
+ tray=new NotifyIcon{Icon=Icon,Visible=true,Text="PrintFlix",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{await RefreshData();timer.Start();updateTimer.Start();await CheckUpdatesAsync(false);};Go(0);
  }
@@ -72,11 +72,11 @@ class Desktop:Form{
      tray.Visible=false;Application.Exit();return;
     }
    }
-   if(manual&&res.error!=null)MessageBox.Show("Update check failed: "+res.error,"InkOra");
-   else if(manual&&!res.available)MessageBox.Show("InkOra Agent is up to date (v"+Updater.CurrentVersion+").","InkOra");
+   if(manual&&res.error!=null)MessageBox.Show("Update check failed: "+res.error,"PrintFlix");
+   else if(manual&&!res.available)MessageBox.Show("PrintFlix Agent is up to date (v"+Updater.CurrentVersion+").","PrintFlix");
   }catch(Exception ex){
    autoUpdateStarted=false;
-   if(manual)MessageBox.Show("Auto-update error: "+ex.Message,"InkOra");
+   if(manual)MessageBox.Show("Auto-update error: "+ex.Message,"PrintFlix");
   }finally{updateChecking=false;Draw();}
  }
  void Go(int n){
@@ -85,7 +85,7 @@ class Desktop:Form{
  if(n==0||n==2||n==5){
   actions.Controls.Add(new Label{Text="Enter pairing code:",AutoSize=true,Margin=new Padding(0,9,6,0),ForeColor=Brand.Ink});
   actions.Controls.Add(code);
-  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the 12-character pairing code from Website -> Device setup.","InkOra");return;}await RefreshData("pair:"+v);code.Clear();});
+  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the 12-character pairing code from Website -> Device setup.","PrintFlix");return;}await RefreshData("pair:"+v);code.Clear();});
   if(state.paired&&(n==0||n==2))Add(actions,"Disconnect shop",async()=>await RefreshData("unpair"));
  }
  if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide)Add(actions,"Test print",Test);Add(actions,"Routing",Web);}
@@ -111,15 +111,15 @@ class Desktop:Form{
  if(!p.GetAccessControl().GetOwner(typeof(SecurityIdentifier)).Equals(new SecurityIdentifier(WellKnownSidType.LocalServiceSid,null)))throw new UnauthorizedAccessException();
  var w=new BinaryWriter(p);w.Write(command);w.Flush();return new JavaScriptSerializer().Deserialize<Summary>(new BinaryReader(p).ReadString());}});
  state=next;alive=true;
- }catch{alive=false;issue="Service unavailable. Start or repair InkOra on this PC.";}
+ }catch{alive=false;issue="Service unavailable. Start or repair PrintFlix on this PC.";}
  try{local=await Task.Run(()=>QueueInfo.Read());}catch{issue+=" Printer discovery failed. Check Print Spooler.";}
  running=false;if(command.StartsWith("pair:")&&state.error==null)code.Clear();if(prior!=state.paired){code.Clear();Go(state.paired&&command!="status"?1:0);}else Draw();
  }
  void Test(){
  if(wide||grid.CurrentRow==null)return;
  var q=local.FirstOrDefault(x=>x.name==Convert.ToString(grid.CurrentRow.Cells[0].Value));
- if(q==null||q.Virtual||MessageBox.Show("Send one test page to "+q.name+"?","InkOra",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
- try{using(var d=new PrintDocument()){d.PrinterSettings.PrinterName=q.name;d.DocumentName="InkOra test";d.PrintPage+=(s,e)=>e.Graphics.DrawString("InkOra   /   Test page",Font,Brushes.Black,100,120);d.Print();MessageBox.Show("Submitted. Check physical output.");}}catch(Exception e){MessageBox.Show(e.Message);}
+ if(q==null||q.Virtual||MessageBox.Show("Send one test page to "+q.name+"?","PrintFlix",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+ try{using(var d=new PrintDocument()){d.PrinterSettings.PrinterName=q.name;d.DocumentName="PrintFlix test";d.PrintPage+=(s,e)=>e.Graphics.DrawString("PrintFlix   /   Test page",Font,Brushes.Black,100,120);d.Print();MessageBox.Show("Submitted. Check physical output.");}}catch(Exception e){MessageBox.Show(e.Message);}
  }
  void Table(string columns,IEnumerable<string[]> rows){
  string prev=grid.CurrentRow==null?"":Convert.ToString(grid.CurrentRow.Cells[0].Value);grid.Columns.Clear();foreach(var c in columns.Split('|'))grid.Columns.Add(c,c);
@@ -132,8 +132,8 @@ class Desktop:Form{
  string message=issue!=""?issue:state.error??(!state.paired?"Enter the connection code from Device setup.":problems.Length>0?problems.Length+" alerts • "+problems[0][1]+" • "+problems[0][2]:state.shop+"   /   "+Environment.MachineName+"   •   Pilot — simulated jobs only");
  bool warn=issue!=""||state.error!=null||problems.Length>0;
  note.BackColor=warn?Color.MistyRose:Color.LightCyan;note.Text=message;
- if(warn&&message!=alert)tray.ShowBalloonTip(5000,"InkOra",message,ToolTipIcon.Warning);alert=warn?message:"";
- tray.Text="InkOra • "+(warn?"Check service or printers":state.paired?"Connected":"Pairing required");
+ if(warn&&message!=alert)tray.ShowBalloonTip(5000,"PrintFlix",message,ToolTipIcon.Warning);alert=warn?message:"";
+ tray.Text="PrintFlix • "+(warn?"Check service or printers":state.paired?"Connected":"Pairing required");
  foot.Text="Service "+(alive?"connected":"offline")+"    •    Backend "+(!alive||state.stale?"stale":state.sync==null?"waiting":"connected")+"    •    Last sync "+(state.sync??"—")+"    •    v"+Updater.CurrentVersion+(updateInfo!=null&&updateInfo.available?" (v"+updateInfo.latestVersion+" ready)":"");
  var pcs=state.pcs??empty;var printers=state.printers??empty;
  var today=DateTime.UtcNow.AddMinutes(330).Date;
@@ -166,7 +166,7 @@ class Desktop:Form{
  public static int Run(string[] args){
  Application.EnableVisualStyles();
  bool first;using(var guard=new Mutex(true,@"Local\InkOraDesktop041",out first)){
- if(!first){var h=FindWindow(null,"InkOra  •  Print manager");ShowWindow(h,9);SetForegroundWindow(h);return 0;}
+ if(!first){var h=FindWindow(null,"PrintFlix  •  Print manager");ShowWindow(h,9);SetForegroundWindow(h);return 0;}
  var d=new Desktop();
  if(args.Length==2&&args[0]=="--capture"){d.Shown+=(s,e)=>{for(int i=0;i<nav.Length;i++){d.Go(i);d.Refresh();using(var b=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(b,new Rectangle(0,0,d.Width,d.Height));b.Save(Path.Combine(args[1],"screen"+i+".png"));}}Application.Exit();};}
  Application.Run(d);return 0;}

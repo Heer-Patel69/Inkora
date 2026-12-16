@@ -353,11 +353,11 @@ async function exportShopQrPoster(db, state, shop, baseHost, nowFn = Date.now) {
   }
 
   drawCentered(d.customSubtitle, 64, 13, fontReg)
-  drawCentered('InkOra · Stable shop route preserved across poster themes · v' + d.version, 38, 9, fontReg)
+  drawCentered('PrintFlix · Stable shop route preserved across poster themes · v' + d.version, 38, 9, fontReg)
 
   const pdfBytes = await doc.save()
   return {
-    filename: `InkOra-${shop.id}-qr-poster-v${d.version}.pdf`,
+    filename: `PrintFlix-${shop.id}-qr-poster-v${d.version}.pdf`,
     mime: 'application/pdf',
     canonicalUrl,
     whatsappIncluded: !!(d.includeWhatsapp && d.whatsappUrl),

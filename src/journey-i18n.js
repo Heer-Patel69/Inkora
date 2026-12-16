@@ -14,7 +14,7 @@ No email|ઈમેઇલ વિના|ईमेल के बिना
 No hassle|ઝંઝટ વિના|बिना झंझट
 No USB drive|પેન ડ્રાઇવ વિના|बिना पेन ड्राइव
 No app download|એપની જરૂર નથી|ऐप की ज़रूरत नहीं
-From your phone to the print counter, InkOra keeps your files, payment and pickup code in one place.|ફોનથી પ્રિન્ટ કાઉન્ટર સુધી, InkOra તમારી ફાઇલો, ચુકવણી અને પિકઅપ કોડ એક જ જગ્યાએ રાખે છે.|फ़ोन से प्रिंट काउंटर तक, InkOra आपकी फ़ाइलें, भुगतान और पिकअप कोड एक ही जगह रखता है।
+From your phone to the print counter, PrintFlix keeps your files, payment and pickup code in one place.|ફોનથી પ્રિન્ટ કાઉન્ટર સુધી, PrintFlix તમારી ફાઇલો, ચુકવણી અને પિકઅપ કોડ એક જ જગ્યાએ રાખે છે.|फ़ोन से प्रिंट काउंटर तक, PrintFlix आपकी फ़ाइलें, भुगतान और पिकअप कोड एक ही जगह रखता है।
 Open your online counter|તમારું ઑનલાઇન કાઉન્ટર શરૂ કરો|अपना ऑनलाइन काउंटर शुरू करें
 Create your shop|દુકાનની નોંધણી કરો|अपनी दुकान रजिस्टर करें
 Add your address, opening hours and rates. Customers can now compare your prices.|સરનામું, સમય અને દર ઉમેરો. ગ્રાહકો તમારા દર સરખાવી શકશે.|पता, समय और दरें डालें। ग्राहक आपकी कीमतें देख सकेंगे।

@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title InkOra Agent 4178
+title PrintFlix Agent 4178
 set PORT=4178
 set INKORA_DATA=./agent-data
 where node >nul 2>nul
@@ -18,7 +18,7 @@ if not errorlevel 1 goto run
 call npm install --no-audit --no-fund
 if errorlevel 1 goto missing
 :run
-echo InkOra demo. Use test files only. Keep this window open.
+echo PrintFlix demo. Use test files only. Keep this window open.
 node -e "const fs=require('node:fs');if(!fs.existsSync('.env'))fs.writeFileSync('.env','INKORA_ADMIN='+require('node:crypto').randomBytes(32).toString('hex')+'\n',{flag:'wx'})"
 if errorlevel 1 goto missing
 node agent-launch.js %*

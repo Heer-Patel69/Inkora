@@ -7,7 +7,7 @@ function agentPanel(compact){
  const capLabel=cap===null?'Unlimited':(cap??1)
  const isOwner=data.shopRole!=='employee'
  const jobs=a.jobs.map(j=>'<div class="order stack">'+row('#'+esc(j.id)+' · '+esc(data.shop.printers[j.printer]?.name),status(j.stage,j.stage!=='Review'))+(j.stage==='Review'?'<p>'+esc(j.reason)+'</p>'+btn('resolvePrint:'+j.id+':'+j.index,'Check output'):'')+'</div>').join('')
- const dlBar=`<div class="actions"><a class="outline" download="InkoraSetup.exe" href="/download/InkoraSetup.exe">${icon('Download',16)} Windows Setup</a>${link('/download','Install guide','outline')}</div>`
+ const dlBar=`<div class="actions"><a class="outline" download="PrintFlixSetup.exe" href="/download/PrintFlixSetup.exe">${icon('Download',16)} Windows Setup</a>${link('/download','Install guide','outline')}</div>`
  const codeBanner=lastPairCode&&lastPairCode.expires>Date.now()?`<div class="order stack"><div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Single-use pairing code (5 min) · ${btn('copyPairCode','Copy code')}</small></div>`:''
  const pcList=(a.devices||[]).map(d=>{
   const sid=String(d.device||'').slice(0,8)
@@ -21,14 +21,14 @@ function agentPanel(compact){
   <div class="saKpi"><small>Total Pages (Today / Lifetime)</small><strong>${ac.today.totalPagesPrinted}p / ${ac.lifetime.totalPagesPrinted}p</strong><span>Offline observed: ${ac.lifetime.offlineObservedJobs} jobs</span></div>
   <div class="saKpi"><small>Physical Sheets (Duplex &amp; N-up)</small><strong>${ac.today.physicalSheets} / ${ac.lifetime.physicalSheets}</strong><span>${esc(ac.spoolerCaveat)}</span></div>
  </div>`:''
- return box('InkOra Agent',row(icon('Monitor',20)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
+ return box('PrintFlix Agent',row(icon('Monitor',20)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
  dlBar+
  pcList+
  cntBox+
  (a.device?row('Last heartbeat',a.lastSeen?date(a.lastSeen):'Waiting')+row('Configured printers',data.shop.printers.length):'')+
- (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install InkoraSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
+ (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install PrintFlixSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
  (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Generate pairing code':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
- (a.paired?'<small class="subtleNote">To re-pair this PC or link another counter PC, generate a pairing code and enter it in the InkOra Agent desktop window (Overview or Settings).</small>':''))
+ (a.paired?'<small class="subtleNote">To re-pair this PC or link another counter PC, generate a pairing code and enter it in the PrintFlix Agent desktop window (Overview or Settings).</small>':''))
 }
 function sheetSvgPreview(g,i){
  const l=g.layout||{},fit=l.fit||'Fit',scale=Number(l.scale??100),rot=Number(l.rotation||0),align=l.align||'center',nup=Number(l.nup||1),order=l.nupOrder||'side_by_side',margin=Number(l.margin??5),ox=Number(l.offsetX||0),oy=Number(l.offsetY||0)
@@ -125,7 +125,7 @@ async function openProof(g,f){
  if(!r.ok)throw Error((await r.json()).error)
  if(proofUrl)URL.revokeObjectURL(proofUrl)
  proofUrl=URL.createObjectURL(await r.blob())
- modal('A4 layout preview','<p>First selected sheet · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="InkOra-proof.pdf" href="'+proofUrl+'">Download proof</a>')
+ modal('A4 layout preview','<p>First selected sheet · Original colours</p><iframe title="A4 preview" src="'+proofUrl+'#view=Fit"></iframe><a class="outline" download="PrintFlix-proof.pdf" href="'+proofUrl+'">Download proof</a>')
  dialog.addEventListener('close',()=>{URL.revokeObjectURL(proofUrl);proofUrl=null},{once:true})
 }
 function reviewDetails(){
@@ -177,20 +177,20 @@ function payoutPanel(s,list){
    field('UPI ID (optional / instant payout)','upi','','placeholder="shop@upi"')+
    field('Bank account number (changing suspends settlement pending re-check)','bankAccount','','minlength="6" maxlength="24" placeholder="1234567890"')+
    field('IFSC code','ifsc',k?.ifsc||'','maxlength="11" placeholder="HDFC0001234"')+
-   '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize InkOra encrypted KYC verification &amp; provider onboarding (raw Aadhaar is never stored unmasked).</span></label>',
+   '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize PrintFlix encrypted KYC verification &amp; provider onboarding (raw Aadhaar is never stored unmasked).</span></label>',
    'Save & Submit KYC Profile'
   ):'<p>Only the verified shop owner can edit KYC or payout bank details.</p>'}`)+
- box('Withdrawals & Settlement Balance (₹0 InkOra minimum)',
+ box('Withdrawals & Settlement Balance (₹0 PrintFlix minimum)',
   `<div class="saKpis">
    <div class="saKpi"><small>Pending settlement (T+1 / Unverified)</small><strong>${money(ws.pendingSettlementPaise||0)}</strong></div>
    <div class="saKpi"><small>Available to withdraw</small><strong>${money(ws.availablePaise||0)}</strong></div>
    <div class="saKpi"><small>Reserved / Processing</small><strong>${money(ws.reservedPaise||0)}</strong></div>
    <div class="saKpi"><small>Completed / Failed</small><strong>${money(ws.completedPaise||0)} / ${money(ws.failedPaise||0)}</strong></div>
   </div>`+
-  row('Online merchant fee (pending approval)','4% of online print subtotal')+row('InkOra withdrawal minimum','₹0 (No InkOra minimum balance lock)')+row('InkOra withdrawal fee','₹0 (Provider processing fee & GST shown upfront before submit)')+
+  row('Online merchant fee (pending approval)','4% of online print subtotal')+row('PrintFlix withdrawal minimum','₹0 (No PrintFlix minimum balance lock)')+row('PrintFlix withdrawal fee','₹0 (Provider processing fee & GST shown upfront before submit)')+
   '<p><small>Verified KYC is required before requesting withdrawals. Request time is immediate; bank credit settles as per provider IMPS/NEFT schedule.</small></p>'+
   (isOwner?form('reqVerifiedWithdraw',
-   field('Withdrawal amount (₹ · no InkOra min)','rupees',Math.max(1,Math.floor((ws.availablePaise||10000)/100)),'id="ownerWithdrawRupees" type="number" min="1" step="1" required')+
+   field('Withdrawal amount (₹ · no PrintFlix min)','rupees',Math.max(1,Math.floor((ws.availablePaise||10000)/100)),'id="ownerWithdrawRupees" type="number" min="1" step="1" required')+
    field('Note / reason','reason','Counter settlement','required')+
    `<div class="actions">${btn('quoteOwnerWithdrawBtn','Preview fee, tax & net credit','outline')}</div><div id="ownerWithdrawQuote"></div>`,
    'Request Verified Withdrawal'):'')+

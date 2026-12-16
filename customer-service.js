@@ -408,7 +408,7 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
       db.prepare(`
         INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-      `).run('ldg_' + attemptId + '_fee', 'platform_fee', 'credit', o.shop, o.id, null, merchantFeePaise, 'INR', 'checkout', `platform_fee:${o.id}`, 'InkOra 4% online merchant fee (pending approval)', t)
+      `).run('ldg_' + attemptId + '_fee', 'platform_fee', 'credit', o.shop, o.id, null, merchantFeePaise, 'INR', 'checkout', `platform_fee:${o.id}`, 'PrintFlix 4% online merchant fee (pending approval)', t)
     }
 
     emitEvent(db, {

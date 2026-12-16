@@ -1,4 +1,4 @@
-# InkOra pilot release checklist
+# PrintFlix pilot release checklist
 
 Checked items have local test evidence. Open tasks require full acceptance, including those partially implemented. Keep real transactions disabled until release gates pass.
 
@@ -14,11 +14,11 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 ## PRD acceptance backlog
 
-## Inkora Windows Agent | PRD WA-01
+## PrintFlix Windows Agent | PRD WA-01
 
 ### Screen / UX requirements
 
-- [ ] WA-UI-01: Shop dashboard Desktop Agent page: download signed InkoraSetup.exe, Generate Connection Code, show expiry, connected devices, last seen, version, printer count, revoke button. Enforce plan cap server-side.
+- [ ] WA-UI-01: Shop dashboard Desktop Agent page: download signed PrintFlixSetup.exe, Generate Connection Code, show expiry, connected devices, last seen, version, printer count, revoke button. Enforce plan cap server-side.
 - [ ] WA-UI-02: Installer: explain background service, permissions and supported OS; setup with least privilege practical, service auto-start and recovery, uninstall cleanly; no arbitrary remote shell.
 - [ ] WA-UI-03: Pairing dialog: code input, Connect, loading, invalid/expired/used/cap exceeded states, retry with rate limit. Proposed six-digit one-use code, 5-minute expiry, server stores hash; consume atomically. Return scoped revocable device credential, encrypt at rest with Windows DPAPI or equivalent. Code not reused across computers.
 - [ ] WA-UI-04: Tray: shop/device identity, connected/limited/offline status, printer list, last sync, diagnostic summary, update status, open dashboard, request support. No card/bank data.
@@ -59,15 +59,15 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 - [ ] Existing code and printer models not inspected; physical output confirmation varies by driver/device. Test Windows service printing under real service identity, per-user printer mappings, network printers and hardware. Do not claim reliability until validated. Shared commercial contract: single shop, plan ₹99 1/1, ₹399 2/4, ₹999 unlimited; test/trial caps TBD. Related specs: TRD, owner, subscription, customer, refund.
 
-## Inkora Super Admin | PRD SA-01
+## PrintFlix Super Admin | PRD SA-01
 
 ### Screens
 
-- [ ] /admin overview: active/trial/expired/suspended shops, customers (unverified identifiers not unique people), online/offline pages and orders, color/BW/unknown, shop GMV vs Inkora subscription income vs gateway costs/refunds, agent/printer status, failed jobs, storage, open tickets. Daily/weekly/monthly/custom date filters, IST display, UTC storage, last updated and confidence labels. Drilldown to filtered lists; pagination and export subject to permission.
+- [ ] /admin overview: active/trial/expired/suspended shops, customers (unverified identifiers not unique people), online/offline pages and orders, color/BW/unknown, shop GMV vs PrintFlix subscription income vs gateway costs/refunds, agent/printer status, failed jobs, storage, open tickets. Daily/weekly/monthly/custom date filters, IST display, UTC storage, last updated and confidence labels. Drilldown to filtered lists; pagination and export subject to permission.
 - [ ] /admin/shops: search, filter plan/status/location, shop ID, dates, KYC state, device/printer counts, masked contact as appropriate; details show business summaries, subscription, jobs and audits. Suspend/reinstate with reason, confirmation, impact preview; do not delete accounts/history on expiry.
 - [ ] /admin/orders: job/attempt timelines, payment status, pages/settings metadata, failure evidence, refund/dispute reason. No customer file download or content. Retry only verified unprinted work; uncertain output needs owner confirmation.
 - [ ] /admin/devices: last heartbeat, version, capabilities, health, queue, commands. Allowlisted restart/update commands, rollout/canary health, audit and result; offline not falsely marked healthy. /admin/printers separate physical vs queue identity, unknown status supported.
-- [ ] /admin/finance: subscription revenue, shop GMV, fee/tax, Route transfer/settlement, refunds, reconciliation, exports, payout approvals, anomalies; immutable ledger. Do not confuse GMV with Inkora income.
+- [ ] /admin/finance: subscription revenue, shop GMV, fee/tax, Route transfer/settlement, refunds, reconciliation, exports, payout approvals, anomalies; immutable ledger. Do not confuse GMV with PrintFlix income.
 - [ ] /admin/partners: pending applications, approve/reject with reason, referral attribution and disputed changes, KYC status (no raw document access by default), tier, commission/payout ledger, manual/auto mode and audit.
 - [ ] /admin/support: ticket categories, priority, owner, SLA, notes, linked IDs, status/escalation; sensitive data redacted. /admin/infra: API, DB, storage, job backlog, webhook lag and agent health; metric source and timestamp shown; alert thresholds proposed in TRD.
 - [ ] /admin/team: invite, role, permission scopes, revoke, MFA, audit search, session revocation. /admin/settings: versioned plan/policy configuration, staged publish, no retroactive silent changes.
@@ -100,7 +100,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 - [ ] SA-T08 audit and exports redact PII and file contents.
 - [ ] SA-T09 simulated provider/API errors show degraded data, never mock production success.
 
-## Inkora Shop Owner Dashboard | PRD SO-01
+## PrintFlix Shop Owner Dashboard | PRD SO-01
 
 ### Roles
 
@@ -116,7 +116,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 - [ ] Pricing: owner controls rates for B/W/color/paper size and duplex if offered. Version rates; server creates immutable quote before checkout, notify if stale. No employee edits. Show all fees before confirmation; GST treatment pending.
 - [ ] QR: stable shop URL and printable/downloadable QR, copy/share link; shop name/hours/location and availability. Change display name without changing stable link. Closed/offline page blocks upload/payment.
 - [ ] Payments: online payment/refund/settlement and offline receipts; provider onboarding/KYC status; linked account and masked bank details; request withdrawal only if provider-approved available funds/settlement configuration permits. Do not implement unlicensed stored-value wallet. Show processing/settled/failed and reference IDs. Default regular settlement per provider; reconcile to ledger.
-- [ ] Subscription: current plan/device quotas, trial end, renewal, upgrade, add-ons now or next billing cycle, invoices, 3-day grace countdown, expired read-only account access. Ordinary Windows printing not blocked. No new Inkora service after grace.
+- [ ] Subscription: current plan/device quotas, trial end, renewal, upgrade, add-ons now or next billing cycle, invoices, 3-day grace countdown, expired read-only account access. Ordinary Windows printing not blocked. No new PrintFlix service after grace.
 - [ ] Team: invite/revoke employee, role, trusted reports view-only; access changes server-side immediate for sensitive actions. Reports: owner exports daily/weekly/monthly/custom, redacted customer identifiers. Settings: shop identity, public business contact, hours, notifications, language EN/HI/GU, support.
 
 ### Data/API
@@ -139,7 +139,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 - [ ] Actual existing dashboard screens not inspected; grace new orders and lower-tier feature gates not confirmed. Shop withdrawal requires Route/provider approval. Subscription and agent shared contract in TRD; no ₹299 plan.
 
-## Inkora Customer Website and QR Ordering | PRD CW-01
+## PrintFlix Customer Website and QR Ordering | PRD CW-01
 
 ### Route and identity
 
@@ -176,7 +176,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 - [ ] Exact guest retention, format support, page editing scope, quote lifetime, timeout start definition and grace access require product validation. Proposed timeout clock starts after verified captured payment. Related TRD, refund policy and payment PRD.
 
-## Inkora | Subscription and Pricing PRD
+## PrintFlix | Subscription and Pricing PRD
 
 ### Confirmed product rules
 
@@ -185,7 +185,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 - [ ] | Cyan | 99 | 990 | 1980 | 1 | 1 |
 - [ ] | Magenta | 399 | 3990 | 7980 | 2 | 4 |
 - [ ] | Yellow | 999 | 9990 | 19980 | Unlimited | Unlimited |
-- [ ] All paid plans include unlimited pages/orders; Yellow includes unlimited employees and premium features, one shop location. No ₹299 plan. Annual = monthly × 10; lifetime = annual × 2 for initial catalog. One-day full-feature pass ₹29; no partner commission. Automatic 30-day trial. Extra printer ₹149/month; extra agent ₹99/month; not needed for Yellow. Activate now after successful payment or schedule next renewal. Proposed immediate add-on pricing: prorate remaining cycle, display exact amount before purchase. Three-day grace period, followed by restricted service; login/history retained and ordinary Windows printing unaffected. New paid orders during grace require decision before launch. No Inkora commission on printing revenue; actual payment fees separate.
+- [ ] All paid plans include unlimited pages/orders; Yellow includes unlimited employees and premium features, one shop location. No ₹299 plan. Annual = monthly × 10; lifetime = annual × 2 for initial catalog. One-day full-feature pass ₹29; no partner commission. Automatic 30-day trial. Extra printer ₹149/month; extra agent ₹99/month; not needed for Yellow. Activate now after successful payment or schedule next renewal. Proposed immediate add-on pricing: prorate remaining cycle, display exact amount before purchase. Three-day grace period, followed by restricted service; login/history retained and ordinary Windows printing unaffected. New paid orders during grace require decision before launch. No PrintFlix commission on printing revenue; actual payment fees separate.
 
 ### Screens and workflows
 
@@ -207,14 +207,14 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 - [ ] 3. Published prices update new checkout and localized cards, not already-paid snapshot.
 - [ ] 4. ₹29 pass expires after defined one-day period and produces no commission.
 - [ ] 5. Add-on scheduled for next renewal does not activate early; immediate paid add-on updates agent authorization.
-- [ ] 6. Expired owner can login/export history; new Inkora jobs denied after grace; Windows native printing untouched.
+- [ ] 6. Expired owner can login/export history; new PrintFlix jobs denied after grace; Windows native printing untouched.
 - [ ] 7. Unauthorized employee cannot change plan; another shop cannot read invoice.
 
 ### Pending before production
 
 - [ ] Trial/day-pass device caps, exact one-day clock, lower-plan feature differences, lifetime scope and support terms, add-ons on annual/lifetime, upgrade credits, cancellation/refund of subscriptions, automatic renewal mandates, applicable GST and Route fees. Do not invent these in production. Lifetime unit economics require approval.
 
-## Inkora | Partner Program and Wallet PRD
+## PrintFlix | Partner Program and Wallet PRD
 
 ### Confirmed commercial rules
 
@@ -247,7 +247,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 - [ ] Tier count treatment of lifetime/day pass/grace, annual/lifetime direct acquisition commission, commission basis excluding taxes/credits, tier rate on upgrade, bonus frequency, withholding/tax reporting, payout provider eligibility and costs. No production payouts until resolved.
 
-## Inkora | Login and Authentication PRD
+## PrintFlix | Login and Authentication PRD
 
 ### Scope
 
@@ -279,7 +279,7 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 - [ ] Exact sign-in credential options, MFA recovery and identity verification process, guest session lifetime, rate-limit values, user deletion policy. Do not deploy unsafe defaults.
 
-## Inkora | Technical Requirements Document
+## PrintFlix | Technical Requirements Document
 
 ### Priority and architecture
 
@@ -309,11 +309,11 @@ Checked items have local test evidence. Open tasks require full acceptance, incl
 
 - [ ] Metrics: active agents, heartbeat age, claim latency, printing outcomes, unknown counts, upload/delete errors, payment reconciliation discrepancies, API latency/error rate, queue depth, DB capacity, payout failures. Admin sees metadata not file content. Alerts on outage and payment/print mismatch. Test duplicate webhooks/claims, agent crash after spool, token revocation, tenant isolation, concurrent withdrawals, expired subscription, interrupted upload, stale agent at checkout. No release until physical print tests pass. Existing repository, provider contracts and actual printer hardware not inspected; exact framework, tax, capacity and retention settings remain open.
 
-## Inkora | Payment, Settlement and Legal Implementation PRD
+## PrintFlix | Payment, Settlement and Legal Implementation PRD
 
 ### Payment architecture
 
-- [ ] Backend mediates Razorpay; Windows Agent never receives provider secret. Separate printing collections, SaaS billing, partner commission and payouts. Printing fees belong to shop; Inkora transaction commission zero. Discussed baseline gateway 2% + GST on fee; actual contract and Route charges require confirmation. Route linked accounts/verified bank beneficiary where eligible. Shop requests withdrawal if provider permits, regular settlement otherwise. Never promise arbitrary withdrawal or hold merchant funds without approved arrangement. Partner minimum ₹500, 7-day hold, manual/auto mode, KYC mandatory. Use sandbox first after real printer test with mock jobs.
+- [ ] Backend mediates Razorpay; Windows Agent never receives provider secret. Separate printing collections, SaaS billing, partner commission and payouts. Printing fees belong to shop; PrintFlix transaction commission zero. Discussed baseline gateway 2% + GST on fee; actual contract and Route charges require confirmation. Route linked accounts/verified bank beneficiary where eligible. Shop requests withdrawal if provider permits, regular settlement otherwise. Never promise arbitrary withdrawal or hold merchant funds without approved arrangement. Partner minimum ₹500, 7-day hold, manual/auto mode, KYC mandatory. Use sandbox first after real printer test with mock jobs.
 
 ### Controls and reconciliation
 

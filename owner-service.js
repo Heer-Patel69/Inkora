@@ -96,10 +96,10 @@ function getPortableAgentZip(rootDir = __dirname) {
     walk(licRoot)
   }
   const readme = Buffer.from(
-    'InkOra Windows Agent (Portable Tray Pilot)\r\n' +
+    'PrintFlix Windows Agent (Portable Tray Pilot)\r\n' +
     '1. Extract this folder and run InkOraAgent.exe.\r\n' +
-    '2. Keep the local InkOra server running at http://localhost:4178.\r\n' +
-    '3. Right-click the InkOra tray icon -> Pair shop -> enter your 5-minute code from Shop owner -> Device setup.\r\n'
+    '2. Keep the local PrintFlix server running at http://localhost:4178.\r\n' +
+    '3. Right-click the PrintFlix tray icon -> Pair shop -> enter your 5-minute code from Shop owner -> Device setup.\r\n'
   )
   files.push({ name: 'README-AGENT.txt', data: readme })
   cachedAgentZip = buildStoreZip(files)
@@ -676,7 +676,7 @@ function getShopDevices(db, state, shop, agentHelper, nowFn = Date.now) {
     activePairingCodeExpiresAt: pairInfo && pairInfo.expires > nowFn() ? pairInfo.expires : null,
     downloads: {
       pageUrl: '/download',
-      setupUrl: '/download/InkOraSetup.exe',
+      setupUrl: '/download/PrintFlixSetup.exe',
       portableZipUrl: '/download/InkOra-Windows-Agent.zip',
       trayExeUrl: '/download/InkOraAgent.exe'
     }
@@ -1001,7 +1001,7 @@ function getMerchantWithdrawalSummary(db, state, shop, integrations, nowFn = Dat
 
 function quoteMerchantWithdrawal(db, state, shop, amountPaise, integrations, nowFn = Date.now) {
   const amt = Number(amountPaise || 0)
-  check(Number.isSafeInteger(amt) && amt >= 100, 'Enter withdrawal amount of at least ₹1 (100 paise). InkOra sets no minimum balance lock.')
+  check(Number.isSafeInteger(amt) && amt >= 100, 'Enter withdrawal amount of at least ₹1 (100 paise). PrintFlix sets no minimum balance lock.')
   const providerFeePaise = Math.min(500, Math.round(amt * 0.0025))
   const taxPaise = Math.round(providerFeePaise * 0.18)
   const inkoraFeePaise = 0

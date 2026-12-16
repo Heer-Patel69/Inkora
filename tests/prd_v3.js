@@ -53,7 +53,7 @@ function makeClient() {
 
 async function pdfBytes(pages = 1) {
   const doc = await PDFDocument.create()
-  for (let i = 0; i < pages; i++) doc.addPage().drawText(`InkOra P${i + 1}`)
+  for (let i = 0; i < pages; i++) doc.addPage().drawText(`PrintFlix P${i + 1}`)
   return Buffer.from(await doc.save())
 }
 
@@ -292,11 +292,11 @@ test('AG-01 / TEL-01 / TEL-02 / TEL-03: Same-PC re-pair preserves slot, telemetr
   assert.equal(ov.paper.totalKnownSheets, 8)
   assert.equal(ov.paper.unknownJobs, 1)
 
-  // Verify /v1/agents/update-manifest matches rebuilt InkOraSetup.exe & InkOraAgent.exe SHA-256
+  // Verify /v1/agents/update-manifest matches rebuilt PrintFlixSetup.exe & InkOraAgent.exe SHA-256
   const man = await (await fetch(host + 'v1/agents/update-manifest')).json()
-  assert.equal(man.version, '0.4.2')
-  assert.equal(man.setup.url, '/download/InkoraSetup.exe')
-  const setupSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'InkOraSetup.exe'))).digest('hex')
+  assert.equal(man.version, '0.4.3')
+  assert.equal(man.setup.url, '/download/PrintFlixSetup.exe')
+  const setupSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'PrintFlixSetup.exe'))).digest('hex')
   const agentSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'InkOraAgent.exe'))).digest('hex')
   assert.equal(man.setup.sha256, setupSha)
   assert.equal(man.agentSha256, agentSha)

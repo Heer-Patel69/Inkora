@@ -1,4 +1,4 @@
-# InkOra v1.1 Implementation Status (`docs/prd/v1.1`)
+# PrintFlix v1.1 Implementation Status (`docs/prd/v1.1`)
 
 **Branch:** `implementation/v1.1` (branched from `main` `8da80e8`, merged `origin/docs/inkora-prd-v1.1` `de66f67` + `origin/implementation/prd-00-contract` `1c8c628`)  
 **Contract Version:** `inkora-v1.1` (`docs/contracts/openapi-v1.1.json`, `docs/contracts/response-envelope.schema.json`)
@@ -20,14 +20,14 @@
 - **PRD 04 (`partner-service.js`, `src/partner.js`)**:
   - Added immutable append-only `partner_ledger_entries` mirror, `GET /v1/partner/wallet`, 4-plan rule support (`Key` reward pending written approval; trial & ₹29 day pass earn ₹0), atomic withdrawal reservation blocking overspend/negative-adjustment withdrawals, and RazorpayX payout adapter hook.
 - **PRD 06 & PRD 07 (`agent/Agent.cs`, `agent/Bridge.cs`, `agent/Monitor.cs`, `agent/Desktop.cs`, `agent-server.js`, `server.js`, `agent/build.ps1`)**:
-  - Resolved `"Sync unavailable"` root cause: structured `AgentApiException` HTTP/reason-code handling (`TOKEN_REVOKED`, `PAIR_EXPIRED`, `PAIR_USED`, `DEVICE_LIMIT`, `BACKEND_UNAVAILABLE`), immediate initial sync upon pairing, configurable persisted endpoint (`endpoint.txt` / `INKORA_ENDPOINT` HTTPS or localhost), `GET`/`POST /v1/agents/shop-summary` and `/v1/devices/shop-summary`, `{accepted, duplicate, rejected}` ack on offline-events batch, `15s` client heartbeat / `45s` stale window, and rebuilt `InkOraAgent.exe`, `InkOraSetup.exe`, `preview/InkoraSetup.exe`, and `SHA256.txt`.
+  - Resolved `"Sync unavailable"` root cause: structured `AgentApiException` HTTP/reason-code handling (`TOKEN_REVOKED`, `PAIR_EXPIRED`, `PAIR_USED`, `DEVICE_LIMIT`, `BACKEND_UNAVAILABLE`), immediate initial sync upon pairing, configurable persisted endpoint (`endpoint.txt` / `INKORA_ENDPOINT` HTTPS or localhost), `GET`/`POST /v1/agents/shop-summary` and `/v1/devices/shop-summary`, `{accepted, duplicate, rejected}` ack on offline-events batch, `15s` client heartbeat / `45s` stale window, and rebuilt `InkOraAgent.exe`, `PrintFlixSetup.exe`, `preview/PrintFlixSetup.exe`, and `SHA256.txt`.
 - **PRD 08 (`qr-wa-service.js`, `src/production.js`)**:
   - Blocked Cyan/Magenta plans (`403 PLAN_WHATSAPP_EXCLUDED`), implemented conversational state machine (`AwaitingMedia -> AwaitingSettings -> QuoteReady -> AwaitingPayment`) with deterministic EN/HI/GU parser (`parseWhatsappSettings`), atomic monthly quota (`1,500` Yellow / `6,000` Key) with UTC month reset on annual plans, completion capacity reserve, 80%/100% alerts, and separate free vs billable outbound counters.
 
 ## Verification Results
 
 - `node build.js && node build-preview.cjs`: Exit `0`
-- `powershell -NoProfile -ExecutionPolicy Bypass -File agent\build.ps1`: Exit `0` (`InkOraAgent.exe` & `InkOraSetup.exe` compiled)
+- `powershell -NoProfile -ExecutionPolicy Bypass -File agent\build.ps1`: Exit `0` (`InkOraAgent.exe` & `PrintFlixSetup.exe` compiled)
 - `node --test` across all 15 suites (`api`, `views`, `storage`, `agent`, `sa01`, `so01`, `cw01`, `partner`, `auth_pricing`, `trd`, `legal_payments`, `p0_upgrades`, `scan`, `api-contract`, `v11_prd_suite`): **48 / 48 passing**, `0` failures, `0` skipped
 - `node audit/check.cjs`: **22 / 22 checks PASS** (`F01–F06`, `B01–B08`, `A01–A08`)
 - `node ops/backup-restore-check.cjs`: **OK** (`plansCount: 5, migrationsApplied: 10, integrity: ok`)
@@ -37,5 +37,5 @@
 1. Razorpay Production Activation & Written Marketplace Model Approval (`rzp_live_`, Route linked accounts, AutoPay mandates, RazorpayX business funding).
 2. Meta WhatsApp Business Cloud API WABA/phone verification & production billing approval.
 3. Legal/CA/Release approval of the 4% merchant online charge, GST treatment, Key/upgrade partner commission schedule, and Lifetime license scope.
-4. Code-signing EV/Authenticode certificate for Windows `InkOraAgent.exe` & `InkOraSetup.exe` before public installer distribution.
+4. Code-signing EV/Authenticode certificate for Windows `InkOraAgent.exe` & `PrintFlixSetup.exe` before public installer distribution.
 5. Cloudflare Zero Trust Access & R2 production bucket provisioning + secret injection.

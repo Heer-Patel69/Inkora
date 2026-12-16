@@ -112,7 +112,7 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:0}
 @media(max-width:380px){.bar .actions a:not(.mobShopLink) svg,.bar .actions button:not(.mobMenuBtn) svg{display:none}.hero h1{font-size:29px}.press{width:37%;height:95px}.bar .actions a,.bar button{padding:0 7px}#search input{font-size:13px}.rates{gap:5px}.rates div{font-size:12px}}
 
 
-/* InkOra responsive storefront and owner workspace */
+/* PrintFlix responsive storefront and owner workspace */
 .wrap{width:calc(100% - clamp(32px,6vw,112px));max-width:1920px}
 .wrap.narrow{max-width:840px}
 header{border-top:4px solid transparent;border-image:linear-gradient(90deg,#00bde7 0 25%,#ff388f 25% 50%,#ffda19 50% 75%,#15181f 75%) 1;border-bottom:0;box-shadow:0 1px #e7ebee}
@@ -662,7 +662,7 @@ header .bar nav a,.bar button,.bar .outline{font-weight:550}
  #reviews article,.rewards article{translate:none!important}
 }
 
-/* InkOra counter and customer workspace */
+/* PrintFlix counter and customer workspace */
 main.wrap{overflow:visible}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid #007b98;outline-offset:3px}
@@ -1177,7 +1177,7 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
  0%,100%{background-position:0% 50%;opacity:.16;transform:translateY(0)}
  50%{background-position:100% 50%;opacity:.28;transform:translateY(-4px)}
 }
-.footerWordmark{font-size:clamp(74px,20.5vw,275px);font-weight:850;letter-spacing:-.055em;line-height:.88;text-align:center;user-select:none;pointer-events:none;margin-top:10px;padding:6px 0 4px;white-space:nowrap;background:linear-gradient(105deg,#6f7b87 0%,#00bee8 28%,#ff4297 52%,#f0b800 76%,#6f7b87 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:inkWordmarkFlow 9s ease-in-out infinite}
+.footerWordmark{font-size:clamp(60px,18.5vw,249px);font-weight:850;letter-spacing:-.055em;line-height:.88;text-align:center;user-select:none;pointer-events:none;margin-top:10px;padding:6px 0 4px;white-space:nowrap;background:linear-gradient(105deg,#6f7b87 0%,#00bee8 28%,#ff4297 52%,#f0b800 76%,#6f7b87 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:inkWordmarkFlow 9s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.footerWordmark{animation:none;background:#727e8a;-webkit-background-clip:text;background-clip:text;opacity:.15}}
 @media(max-width:1040px){.footerGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .retentionBar{margin:24px 0 8px;display:grid;gap:12px}
@@ -1234,7 +1234,7 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
  footer{padding:40px 0 18px}
  .footerGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}
  .footerCol:last-child{grid-column:1/-1}
- .footerWordmark{font-size:clamp(68px,21vw,120px);margin-top:4px}
+ .footerWordmark{font-size:clamp(48px,18vw,112px);margin-top:4px}
 }
 
 .cmyk4{align-items:stretch}

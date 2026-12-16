@@ -113,9 +113,9 @@ async function poster(type){
  text(shop.name,H*.148,155);text(tr('Scan to print'),H*.24,150)
  const n=Math.round(H*.53)
  ctx.drawImage(img,(W-n)/2,H*.265,n,n)
- text(tr('Upload · Pay · Collect'),H*.86,92);text('InkOra  ·  '+location.host+'/shop/'+shop.id,H*.94,56)
+ text(tr('Upload · Pay · Collect'),H*.86,92);text('PrintFlix  ·  '+location.host+'/shop/'+shop.id,H*.94,56)
  }
- canvas.toBlob(blob=>download(blob,'InkOra-'+shop.id+'-'+type+'.png'))
+ canvas.toBlob(blob=>download(blob,'PrintFlix-'+shop.id+'-'+type+'.png'))
  }finally{URL.revokeObjectURL(url)}
 }
 function setupPanel(s){

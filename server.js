@@ -29,7 +29,7 @@ const db=new DatabaseSync(dir+'/inkora.db')
 db.exec('PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, body TEXT); CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, data BLOB)')
 runMigrations(db,()=>Date.now())
 const keyFile=dir+'/local.key'
-if(!fs.existsSync(keyFile)&&db.prepare('SELECT 1 FROM state').get())throw Error('Restore the matching local.key before starting InkOra.')
+if(!fs.existsSync(keyFile)&&db.prepare('SELECT 1 FROM state').get())throw Error('Restore the matching local.key before starting PrintFlix.')
 const objects=storage(db,driver==='r2'?r2(process.env):null)
 const syncTimer=setInterval(()=>objects.sync().catch(()=>console.warn('Storage sync interrupted')),2000)
 syncTimer.unref()
@@ -39,7 +39,7 @@ const day=86400000, minute=60000, uid=()=>crypto.randomBytes(16).toString('hex')
 function legalDisclosures(db){
  const s=adminService.getSettings(db).current?.data||{}
  return {
-  legalEntity:process.env.INKORA_LEGAL_ENTITY||s.legalEntity||'InkOra Legal Entity (pending verified business registration)',
+  legalEntity:process.env.INKORA_LEGAL_ENTITY||s.legalEntity||'PrintFlix Legal Entity (pending verified business registration)',
   registeredAddress:process.env.INKORA_REGISTERED_ADDRESS||s.registeredAddress||'Registered business address pending verification (India)',
   branchAddresses:process.env.INKORA_BRANCH_ADDRESSES||s.branchAddresses||'No branch locations verified yet',
   businessId:process.env.INKORA_BUSINESS_ID||s.businessId||'Business / GSTIN registration pending verification',
@@ -703,17 +703,17 @@ const server=http.createServer(async(req,res)=>{
  const allowedOrigins=[baseOrigin,'http://'+host,'https://'+host,pubOrigin,...lanOrigins].filter(Boolean)
  const cookieFlags='; Path=/; HttpOnly; SameSite=Strict'+(isHttps&&envMode()==='production'?'; Secure':'')
  const url=new URL(req.url,baseOrigin), path=url.pathname
- if(path==='/download/InkoraSetup.exe'){
- res.setHeader('Content-Disposition','attachment; filename="InkoraSetup.exe"')
- return send(fs.readFileSync('agent/InkOraSetup.exe'),'application/octet-stream')
+ if(['/download/PrintFlixSetup.exe','/download/InkoraSetup.exe','/download/InkOraSetup.exe'].includes(path)){
+ res.setHeader('Content-Disposition','attachment; filename="PrintFlixSetup.exe"')
+ return send(fs.readFileSync('agent/PrintFlixSetup.exe'),'application/octet-stream')
  }
- if(path.startsWith('/download/')){res.statusCode=404;return send({error:'Use InkoraSetup.exe'})}
+ if(path.startsWith('/download/')){res.statusCode=404;return send({error:'Use PrintFlixSetup.exe'})}
  if(path==='/agent-version')return send('InkOra Agent 1','text/plain')
  if(path==='/icons.js')return send('window.icons='+JSON.stringify(icons),'text/javascript')
  if(path==='/v1/agents/update-manifest'&&req.method==='GET'){
   const sha=p=>fs.existsSync(p)?crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'):''
   const payload={
-   version:'0.4.2',
+   version:'0.4.3',
    channel:'pilot',
    heartbeatIntervalSeconds:60,
    staleThresholdSeconds:90,
@@ -721,7 +721,7 @@ const server=http.createServer(async(req,res)=>{
    idleRestartRequired:true,
    rollbackSupported:false,
    agentSha256:sha('agent/InkOraAgent.exe'),
-   setup:{url:'/download/InkoraSetup.exe',sha256:sha('agent/InkOraSetup.exe')},
+   setup:{url:'/download/PrintFlixSetup.exe',sha256:sha('agent/PrintFlixSetup.exe')},
    generatedAt:now()
   }
   const secret=process.env.INKORA_ADMIN||'inkora-manifest-dev'
@@ -1848,7 +1848,7 @@ server.on('close',()=>{clearInterval(syncTimer);clearInterval(tickTimer)})
 server.listen(port,'127.0.0.1',()=>{
  console.log('Print file storage: '+objects.mode)
  const url='http://localhost:'+port
- console.log('InkOra '+url)
+ console.log('PrintFlix '+url)
  if(process.argv.includes('--open')&&process.platform==='win32'){
  require('node:child_process').spawn('explorer.exe',[url],{windowsHide:true}).unref()
  }

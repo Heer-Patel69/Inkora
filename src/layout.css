@@ -1,4 +1,4 @@
-/* InkOra responsive storefront and owner workspace */
+/* PrintFlix responsive storefront and owner workspace */
 .wrap{width:calc(100% - clamp(32px,6vw,112px));max-width:1920px}
 .wrap.narrow{max-width:840px}
 header{border-top:4px solid transparent;border-image:linear-gradient(90deg,#00bde7 0 25%,#ff388f 25% 50%,#ffda19 50% 75%,#15181f 75%) 1;border-bottom:0;box-shadow:0 1px #e7ebee}

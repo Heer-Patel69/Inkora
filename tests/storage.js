@@ -27,7 +27,7 @@ test('removal during a pending R2 upload wins',async()=>{
  assert.equal(map.size,0);assert.throws(()=>r2({}));db.close()
 })
 test('A4 landscape proof with quarter turn and crop',async()=>{
- const pdf=await PDFDocument.create();pdf.addPage().drawText('InkOra')
+ const pdf=await PDFDocument.create();pdf.addPage().drawText('PrintFlix')
  const out=await PDFDocument.load(await composeA4(await pdf.save(),[1],{rotation:90,scale:80,left:15,top:5},true))
  assert.equal(out.getPageCount(),1);assert.ok(out.getPage(0).getWidth()>840)
  assert.throws(()=>layout({rotation:53}));assert.throws(()=>layout({scale:201}))

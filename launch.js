@@ -5,7 +5,7 @@ const req=http.get({hostname:'127.0.0.1',port,path:'/',timeout:2500},res=>{
  let text=''
  res.on('data',buf=>text+=buf)
  res.on('end',()=>{
- if(res.statusCode===200&&text.includes('<title>InkOra')){console.log('InkOra is running. Opening the website.');open()}
+ if(res.statusCode===200&&text.includes('<title>PrintFlix')){console.log('PrintFlix is running. Opening the website.');open()}
  else {console.error('Another app is using port '+port);process.exitCode=1}
  })
 })

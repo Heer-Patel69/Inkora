@@ -22,7 +22,7 @@ async function agent(op,b={},secret='',status=200){
 }
 const owner=client(),buyer=client()
 async function order(){
- const p=await PDFDocument.create();p.addPage().drawText('InkOra test');p.addPage().drawText('Page 2')
+ const p=await PDFDocument.create();p.addPage().drawText('PrintFlix test');p.addPage().drawText('Page 2')
  const file=await buyer('upload',await p.save())
  const o=await buyer('reserve',{shop:'campus',request:file.id,groups:[{copies:2,mode:'Custom',files:[{id:file.id,colors:'2'}],layout:{left:5,rotation:90}}]})
  await buyer('pay',{id:o.id});await owner('next',{id:o.id})

@@ -30,7 +30,7 @@ function inclusions(i){
 }
 function access(merchant,reg,allowSwitch,emp=false){
  const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
- const title=emp?'Employee invite sign in':merchant?(reg?'Register your print shop':'Shop owner sign in'):'Sign in to InkOra'
+ const title=emp?'Employee invite sign in':merchant?(reg?'Register your print shop':'Shop owner sign in'):'Sign in to PrintFlix'
  const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
  const shopRegForm=form('shopRegisterForm',
   field('Shop business name','shopName','','required minlength="2" maxlength="60" placeholder="e.g. Campus Prints"')+
@@ -40,7 +40,7 @@ function access(merchant,reg,allowSwitch,emp=false){
   '<div class="two">'+field('Owner mobile (+91)','ownerPhone','','required pattern="[6-9][0-9]{9}" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"')+field('Email address','email','','required type="email" autocomplete="email" placeholder="shop@example.com"')+'</div>'+
   field('Create password (min 8 chars)','password','','required type="password" minlength="8" autocomplete="new-password"')+
   `<div class="row refInputRow">${field('Partner referral code (optional)','partnerCode',refPreset,'id="regPartnerCode" maxlength="12" placeholder="Optional partner code"')}${btn('validateRefBtn','Verify code','outline')}</div><div id="refStatusNote"></div>`+
-  '<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>I agree to InkOra <a href="/terms" target="_blank">Terms</a>, <a href="/shop-agreement" target="_blank">Merchant Agreement</a> &amp; <a href="/privacy" target="_blank">Privacy</a> (v2.0)</span></label>',
+  '<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>I agree to PrintFlix <a href="/terms" target="_blank">Terms</a>, <a href="/shop-agreement" target="_blank">Merchant Agreement</a> &amp; <a href="/privacy" target="_blank">Privacy</a> (v2.0)</span></label>',
   'Register shop '+icon('ArrowRight')
  )+`<details><summary>Demo / Quick Email OTP Registration</summary>${form('otp',
   field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+
@@ -55,7 +55,7 @@ function access(merchant,reg,allowSwitch,emp=false){
   'Sign in to shop dashboard '+icon('ArrowRight')
  )+`<details><summary>Sign in with Email OTP</summary>${form('otp',field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"'),'Get demo OTP '+icon('ArrowRight'))}</details>`
 
- return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="InkOra"><span>InkOra</span></div><h2>${tr(merchant||emp?'Run your print counter from one screen.':'Where should your print updates go?')}</h2><div class="artWrap"><img class="art" src="/press.svg" alt="InkOra print workspace illustration"></div><p>${tr(merchant||emp?'Manage online orders, connected printers and recorded walk-in printing.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
+ return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="PrintFlix"><span>PrintFlix</span></div><h2>${tr(merchant||emp?'Run your print counter from one screen.':'Where should your print updates go?')}</h2><div class="artWrap"><img class="art" src="/press.svg" alt="PrintFlix print workspace illustration"></div><p>${tr(merchant||emp?'Manage online orders, connected printers and recorded walk-in printing.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
  ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
  <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>Add your name and mobile number for pickup. Unverified mobile is never used as an identity credential. <a href="/privacy" target="_blank">Privacy</a> &amp; <a href="/terms" target="_blank">Terms</a></small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):`<small>Choose Cyan, Magenta, Yellow, or Key after sign-in to start your 30-day free trial. KYC is required before commercial go-live &amp; payouts.</small>${reg?shopRegForm:shopLoginForm}`}
  ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Already registered? Sign in':'New shop? Register here','plain')+btn('access:employee','Employee login','plain')+link('/partners','Partner login','plain')+'</div>':''}</div></div>`

@@ -634,7 +634,7 @@ function quotePartnerWithdrawal(db, state, partner, amountPaise, nowFn = Date.no
     netPaise,
     minWithdrawPaise: rule.min_withdraw_paise,
     availablePaise: wallet.availablePaise,
-    note: 'InkOra adds ₹0 withdrawal fee. Provider IMPS/NEFT processing charges & applicable statutory tax apply before bank credit.'
+    note: 'PrintFlix adds ₹0 withdrawal fee. Provider IMPS/NEFT processing charges & applicable statutory tax apply before bank credit.'
   }
 }
 

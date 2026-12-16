@@ -59,7 +59,7 @@ static void Sc(string args){Run(Path.Combine(Environment.SystemDirectory,"sc.exe
  using(var s=new ServiceController(name)){if(s.Status!=ServiceControllerStatus.Stopped){s.Stop();s.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(45));}}
  if(isInstallOrUpdate){
  string backup=install+".backup-"+Guid.NewGuid().ToString("N");
- try{Directory.Move(install,backup);Directory.CreateDirectory(install);Extract(install);File.WriteAllText(Path.Combine(data,"operator.sid"),user.Value);Wizard.Links(true);Sc("start "+name);return 0;}
+ try{Directory.Move(install,backup);Directory.CreateDirectory(install);Extract(install);File.WriteAllText(Path.Combine(data,"operator.sid"),user.Value);Wizard.Links(true);Sc("config "+name+" DisplayName= \"PrintFlix Pilot Agent\"");Sc("start "+name);return 0;}
  catch{if(Directory.Exists(backup)){if(Directory.Exists(install))Directory.Move(install,install+".failed-"+Guid.NewGuid().ToString("N"));Directory.Move(backup,install);}Sc("start "+name);throw;}
  }
  Wizard.Links(false);
@@ -79,11 +79,11 @@ static void Sc(string args){Run(Path.Combine(Environment.SystemDirectory,"sc.exe
  Directory.CreateDirectory(data,acl);
  var exe=Path.Combine(install,"InkOraAgent.exe");
  File.WriteAllText(Path.Combine(data,"operator.sid"),user.Value);
- Sc("create "+name+" binPath= \"\\\""+exe+"\\\" --service\" start= auto obj= \"NT AUTHORITY\\LocalService\" DisplayName= \"InkOra Pilot Agent\"");
+ Sc("create "+name+" binPath= \"\\\""+exe+"\\\" --service\" start= auto obj= \"NT AUTHORITY\\LocalService\" DisplayName= \"PrintFlix Pilot Agent\"");
  Sc("failure "+name+" reset= 86400 actions= restart/10000/restart/30000/restart/60000");
  Sc("start "+name);
  using(var s=new ServiceController(name))s.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(30));
  Wizard.Links(true);return 0;
- }catch(Exception e){if(args.Length>0&&args[0]=="--capture")return 7;MessageBox.Show(e.Message,"InkOra Setup");return 1;}
+ }catch(Exception e){if(args.Length>0&&args[0]=="--capture")return 7;MessageBox.Show(e.Message,"PrintFlix Setup");return 1;}
  }
 }

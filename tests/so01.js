@@ -56,15 +56,22 @@ test.after(() => {
 })
 
 test('Desktop Agent downloads (unified installer only) and pairing', async () => {
-  const setupRes = await fetch(host + '/download/InkoraSetup.exe')
+  const setupRes = await fetch(host + '/download/PrintFlixSetup.exe')
   assert.equal(setupRes.status, 200)
+  assert.match(setupRes.headers.get('content-disposition'), /PrintFlixSetup\.exe/)
+  for(const alias of ['InkoraSetup.exe','InkOraSetup.exe']){
+    const old=await fetch(host+'/download/'+alias)
+    assert.equal(old.status,200)
+    assert.match(old.headers.get('content-disposition'), /PrintFlixSetup\.exe/)
+    await old.body.cancel()
+  }
   const setupBuf = Buffer.from(await setupRes.arrayBuffer())
   assert.equal(setupBuf.subarray(0, 2).toString('ascii'), 'MZ')
 
-  assert.deepEqual(setupBuf,require('fs').readFileSync('agent/InkOraSetup.exe'))
+  assert.deepEqual(setupBuf,require('fs').readFileSync('agent/PrintFlixSetup.exe'))
   for(const p of ['InkOraAgent.exe','InkOra-Windows-Agent.zip'])assert.equal((await fetch(host+'/download/'+p)).status,404)
   const dlPage = await (await fetch(host + '/download')).text()
-  assert.equal(dlPage.includes('InkOra'), true)
+  assert.equal(dlPage.includes('PrintFlix'), true)
 })
 
 test('SO-T01 through SO-T08 acceptance criteria', async () => {

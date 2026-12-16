@@ -70,7 +70,7 @@ async function samplePdf(pages = 2) {
   const doc = await PDFDocument.create()
   for (let i = 0; i < pages; i++) {
     const p = doc.addPage([595, 842])
-    p.drawText('InkOra v1.1 Page ' + (i + 1), { x: 40, y: 780, size: 16 })
+    p.drawText('PrintFlix v1.1 Page ' + (i + 1), { x: 40, y: 780, size: 16 })
   }
   return Buffer.from(await doc.save())
 }
@@ -409,7 +409,7 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
   assert.ok(hb.includes('mini_cyan') && hb.includes('mini_magenta') && hb.includes('mini_yellow') && hb.includes('mini_key'))
   assert.ok(hb.includes('₹1999') && hb.includes('<section class="faqs"><h2>'))
 
-  // Check shell footer (.inkFooter + .footerWordmark InkOra) & right slide-over public drawer
+  // Check shell footer (.inkFooter + .footerWordmark PrintFlix) & right slide-over public drawer
   const memStore = {}
   const els = { header: { innerHTML: '' }, footer: { innerHTML: '' }, main: { innerHTML: '', className: '' }, '#results': { innerHTML: '' }, '#dash': { innerHTML: '', append() {}, replaceChildren() {} } }
   const domCtx = vm.createContext({
@@ -427,7 +427,7 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8').split('run(async()=>{await sync();render()})')[0], domCtx)
   await vm.runInContext('sync()', domCtx)
   vm.runInContext('path="/"; pubMenuOpen=true; shell()', domCtx)
-  assert.ok(els.footer.innerHTML.includes('inkFooter') && els.footer.innerHTML.includes('footerGrid') && els.footer.innerHTML.includes('footerWordmark') && els.footer.innerHTML.includes('>InkOra<'))
+  assert.ok(els.footer.innerHTML.includes('inkFooter') && els.footer.innerHTML.includes('footerGrid') && els.footer.innerHTML.includes('footerWordmark') && els.footer.innerHTML.includes('>PrintFlix<'))
   assert.ok(els.header.innerHTML.includes('id="pubDrawer"') && els.header.innerHTML.includes('drawerBackdrop'))
 
   // Check Shop Owner bottom nav + Menu bottom-right + right-side ownerDrawer + QR Studio visual framing

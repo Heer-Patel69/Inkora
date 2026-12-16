@@ -16,6 +16,13 @@ test('render public views and each dashboard tab against local API',async()=>{
  for(const url of ['/','/plans','/login','/login/owner','/login/register','/help','/orders','/merchant','/shop/campus','/shop/hub','/admin']){
  context.location.pathname=url;run('render()')
  assert.ok(get('main').innerHTML.length>60,url)
+ assert.match(context.document.title, /^PrintFlix/,url)
+ assert.doesNotMatch(get('main').innerHTML.replace(/<[^>]*>/g,''),/\binkora\b/i,url)
+ if(url==='/plans'){
+  assert.match(get('header').innerHTML,/PrintFlix/)
+  assert.match(get('footer').innerHTML,/class="footerWordmark"[^>]*>PrintFlix</)
+  assert.doesNotMatch(get('footer').innerHTML,/inkora/i)
+ }
  }
  assert.ok(get('#results').innerHTML.includes('Campus Prints'))
  assert.equal(run("extras=5; cost().includes('648')"),true)

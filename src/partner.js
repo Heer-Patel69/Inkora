@@ -1,5 +1,5 @@
 function partnerQrSvg(code) {
-  const txt = String(code || 'INKORA')
+  const txt = String(code || 'PrintFlix')
   let cells = ''
   for (let y = 0; y < 7; y++) {
     for (let x = 0; x < 7; x++) {
@@ -22,20 +22,20 @@ function partnerPage() {
   const cr = data.publishedCatalog?.commissionRule || { tier1Pct: 10, tier2Pct: 15, pctBaseApproved: false }
   const portalBanner = data.partner
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
-    : `<div class="panel row"><div><strong>${tr('Already an InkOra partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
+    : `<div class="panel row"><div><strong>${tr('Already a PrintFlix partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
 
-  return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · ${tr('Partner Program')}</div><h1>Become an Inkora Partner — Refer Shops. Earn Rewards. Provide Local Support.</h1><p>Refer nearby print shops, guide setup and software onboarding, and attend assigned local service requests under transparent commission rules.</p><div class="actions">${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a></div></div><img src="/press.svg" alt=""></section>
+  return `<section class="joinInk"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Program')}</div><h1>Become a PrintFlix Partner — Refer Shops. Earn Rewards. Provide Local Support.</h1><p>Refer nearby print shops, guide setup and software onboarding, and attend assigned local service requests under transparent commission rules.</p><div class="actions">${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a></div></div><img src="/press.svg" alt=""></section>
   ${portalBanner}
   ${box(tr('Commission & payout rules'), `
    <div class="saKpis">
     <div class="saKpi"><small>${tr('First verified paid monthly conversion')}</small><strong>Magenta ${money(rw.magenta?.monthlyPaise || 20000)} · Yellow ${money(rw.yellow?.monthlyPaise || 40000)} · Key ${money(rw.key?.monthlyPaise || 90000)}</strong><span>Cyan ${money(rw.cyan?.monthlyPaise || 5000)} · Free trial &amp; ₹29 D.A. Pass = ₹0</span></div>
     <div class="saKpi"><small>${tr('First verified paid yearly conversion')}</small><strong>Magenta ${money(rw.magenta?.yearlyPaise || 200000)} · Yellow ${money(rw.yellow?.yearlyPaise || 400000)} · Key ${money(rw.key?.yearlyPaise || 900000)}</strong><span>Cyan ${money(rw.cyan?.yearlyPaise || 50000)} · Credited only after server payment verification</span></div>
     <div class="saKpi"><small>${tr('Progressive ordinal shop slab')}</small><strong>1–10 shops: ${cr.tier1Pct || 10}% · 11+: ${cr.tier2Pct || 15}%</strong><span>First 10 shops stay at ${cr.tier1Pct || 10}% (no retroactive uplift). ${cr.pctBaseApproved ? 'Commercial base active.' : 'Commercial base subject to final release confirmation.'}</span></div>
-    <div class="saKpi"><small>${tr('KYC, hold & minimum withdrawal')}</small><strong>Verified KYC · 7 ${tr('days')} · ₹500 min</strong><span>InkOra adds ₹0 withdrawal fee. Provider transfer fee &amp; tax apply transparently before confirmation.</span></div>
+    <div class="saKpi"><small>${tr('KYC, hold & minimum withdrawal')}</small><strong>Verified KYC · 7 ${tr('days')} · ₹500 min</strong><span>PrintFlix adds ₹0 withdrawal fee. Provider transfer fee &amp; tax apply transparently before confirmation.</span></div>
    </div>
    <div class="order stack">
     <strong>Partner support duties &amp; scope (included in commission)</strong>
-    <p><small>Partners onboard referred shops, assist counter &amp; printer setup, explain the InkOra dashboard, attend assigned service tasks, visit shops when necessary, and troubleshoot or escalate unresolved issues to InkOra support. These service duties are covered within your partner commission — no separate visit payout applies. Do not promise unagreed fixed response-time SLAs. Customer print files and shop printing revenue remain strictly private.</small></p>
+    <p><small>Partners onboard referred shops, assist counter &amp; printer setup, explain the PrintFlix dashboard, attend assigned service tasks, visit shops when necessary, and troubleshoot or escalate unresolved issues to PrintFlix support. These service duties are covered within your partner commission — no separate visit payout applies. Do not promise unagreed fixed response-time SLAs. Customer print files and shop printing revenue remain strictly private.</small></p>
    </div>
   `)}
   ${benefits()}${journey(true)}
@@ -48,14 +48,14 @@ function partnerPage() {
     field(tr('Campus / Organization (optional)'), 'college', '', 'maxlength="80"') +
     field(tr('Inviter / Partner code (optional)'), 'referralCode', '', 'maxlength="12"') +
     field(tr('Password (min 6 chars)'), 'password', '', 'type="password" required minlength="6" autocomplete="new-password"') +
-    `<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required> <span>I accept the versioned <a href="/partner-agreement" target="_blank">InkOra Partner Program Agreement (v2.0)</a>, including local support duties covered inside commission, KYC before payout, 7-day hold, ₹500 min withdrawal, and zero self-referral policy.</span></label>`,
+    `<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required> <span>I accept the versioned <a href="/partner-agreement" target="_blank">PrintFlix Partner Program Agreement (v2.0)</a>, including local support duties covered inside commission, KYC before payout, 7-day hold, ₹500 min withdrawal, and zero self-referral policy.</span></label>`,
     'Submit partner application'
   ))}</div>`
 }
 
 function partnerPortal() {
   if (!data.partner) {
-    return `<section class="joinInk"><div><div class="eyebrow"><i></i> InkOra · ${tr('Partner Portal')}</div><h1>${tr('Partner Portal & Wallet')}</h1><p>${tr('Sign in to monitor your referred shops, 10%/15% slab progress, service tasks, KYC status, and withdrawal requests.')}</p></div><img src="/press.svg" alt=""></section>
+    return `<section class="joinInk"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Portal')}</div><h1>${tr('Partner Portal & Wallet')}</h1><p>${tr('Sign in to monitor your referred shops, 10%/15% slab progress, service tasks, KYC status, and withdrawal requests.')}</p></div><img src="/press.svg" alt=""></section>
     <div class="saSplit">
      ${box(tr('Partner Sign In'), form('partnerLogin',
        field('Email address', 'email', '', 'required type="email" autocomplete="email"') +
@@ -222,7 +222,7 @@ async function handlePartnerAction(key, i, j) {
     const q = await v1Send('/v1/partner/withdrawals/quote', 'POST', { amountPaise: Math.round(rupees * 100) })
     const boxEl = $('#partnerWithdrawQuote')
     if (boxEl) {
-      boxEl.innerHTML = `<div class="quoteBox">${row('Gross withdrawal', money(q.grossPaise))}${row('Provider fee (est.)', '−' + money(q.providerFeePaise))}${row('Applicable tax', '−' + money(q.taxPaise))}${row('InkOra fee', '₹0')}${row('Expected bank credit', money(q.netPaise))}<small>${esc(q.note)}</small></div>`
+      boxEl.innerHTML = `<div class="quoteBox">${row('Gross withdrawal', money(q.grossPaise))}${row('Provider fee (est.)', '−' + money(q.providerFeePaise))}${row('Applicable tax', '−' + money(q.taxPaise))}${row('PrintFlix fee', '₹0')}${row('Expected bank credit', money(q.netPaise))}<small>${esc(q.note)}</small></div>`
     }
     return true
   }

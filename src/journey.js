@@ -5,7 +5,7 @@ function ribbon(){
  return '<section class="ribbon"><div class="feather"><div class="ticker">'+group+group+'</div></div>'+btn('ticker',icon('Pause',16),'plain','aria-label="Pause scrolling text"')+'</section>'
 }
 function inkSentence(){
- const sentence=tr('From your phone to the print counter, InkOra keeps your files, payment and pickup code in one place.')
+ const sentence=tr('From your phone to the print counter, PrintFlix keeps your files, payment and pickup code in one place.')
  const words=sentence.split(' ')
  return '<section class="inkCopy" translate="no"><p>'+words.map((w,i)=>'<span>'+esc(w)+'</span>'+([Math.floor(words.length/3),Math.floor(words.length*.72)].includes(i)?' <b aria-hidden="true">'+icon(i<words.length/2?'FileText':'Check',32)+'</b>':'')).join(' ')+'</p></section>'
 }
@@ -26,7 +26,7 @@ function journey(isPartner=false){
  return `<section class="stackTrack"><div class="storyPin">
  <div class="flowTop"><div><div class="eyebrow"><i></i>${tr(isPartner?'Partners':'Shop owner')}</div><h2>${tr(isPartner?'Help a shop get started':'Open your online counter')}</h2></div>${isPartner?btn('applyNow','Partner application '+icon('ArrowRight'),'dark'):link('/merchant','Register shop '+icon('ArrowRight'),'dark')}</div>
  <div class="scrub">${steps.map((s,i)=>btn('stage:'+i,'<i></i>','','aria-label="'+tr(s[1])+'"')).join('')}</div>
- <div class="flowWindow">${steps.map(([ic,h,d],i)=>`<article class="flowSlide${i===0?' showing':''}"><div class="flowArt">${i===1&&data.layoutVersion?'<img class="machine" src="/printer.webp" alt="">':''}<div><small>INKORA &nbsp; / &nbsp; ${tr('Demo')}</small>${demos[i]}</div></div><div class="flowText"><small>0${i+1} &nbsp; / &nbsp; 03</small><h3>${tr(h)}</h3><p>${tr(d)}</p></div></article>`).join('')}</div></div></section>`
+ <div class="flowWindow">${steps.map(([ic,h,d],i)=>`<article class="flowSlide${i===0?' showing':''}"><div class="flowArt">${i===1&&data.layoutVersion?'<img class="machine" src="/printer.webp" alt="">':''}<div><small>PrintFlix &nbsp; / &nbsp; ${tr('Demo')}</small>${demos[i]}</div></div><div class="flowText"><small>0${i+1} &nbsp; / &nbsp; 03</small><h3>${tr(h)}</h3><p>${tr(d)}</p></div></article>`).join('')}</div></div></section>`
 }
 function stepsPath(){
  const steps=[

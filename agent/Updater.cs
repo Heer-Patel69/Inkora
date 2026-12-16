@@ -21,7 +21,7 @@ class UpdateCheckResult {
 }
 
 static class Updater {
- public const string CurrentVersion = "0.4.2";
+ public const string CurrentVersion = "0.4.3";
  static readonly string userUpdateCfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InkOraAgent", "autoupdate.txt");
 
  public static bool AutoUpdateEnabled {
@@ -81,7 +81,7 @@ static class Updater {
   if (!Uri.TryCreate(info.setupUrl, UriKind.Absolute, out dlUri) || !(dlUri.Scheme == "https" || (dlUri.Scheme == "http" && (dlUri.Host == "127.0.0.1" || dlUri.Host == "localhost")))) {
    throw new InvalidOperationException("Blocked insecure update URL.");
   }
-  string tempExe = Path.Combine(Path.GetTempPath(), "InkOraSetup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+  string tempExe = Path.Combine(Path.GetTempPath(), "PrintFlixSetup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
   byte[] bytes;
   using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = 30000000 }) {
    bytes = await client.GetByteArrayAsync(dlUri).ConfigureAwait(false);
@@ -103,6 +103,6 @@ static class Updater {
   bool installed = File.Exists(Path.Combine(installDir, "InkOraAgent.exe"));
   string args = installed ? "--update " + sid : "";
   Process.Start(new ProcessStartInfo(tempExe, args) { UseShellExecute = true, Verb = installed ? "runas" : "" });
-  return installed ? "Updating installed InkOra service to v" + info.latestVersion + "..." : "Launched InkOra Setup v" + info.latestVersion + ".";
+  return installed ? "Updating installed PrintFlix service to v" + info.latestVersion + "..." : "Launched PrintFlix Setup v" + info.latestVersion + ".";
  }
 }
