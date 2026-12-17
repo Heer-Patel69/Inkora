@@ -62,6 +62,10 @@ async function handle(req,res){
   if(p==='/healthz')return send({ok:true})
   if(p==='/readyz'){await directory('probe');return send({database:'connected',checkout:false})}
   if(p==='/icons.js')return send('window.icons='+icons,'text/javascript')
+  if(p==='/download/PrintFlixSetup.exe'){
+   res.setHeader('Content-Disposition','attachment; filename="PrintFlixSetup.exe"')
+   return send(fs.readFileSync('agent/PrintFlixSetup.exe'),'application/octet-stream')
+  }
   if(Object.hasOwn(assets,p))return send(fs.readFileSync('public'+p),assets[p])
   if(p==='/qr'){
    const slug=url.searchParams.get('shop')
@@ -183,7 +187,7 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
    for(const route of ['/readyz','/register','/plans','/merchant','/api/state','/app.js']){
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
-    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function hostedPage'})[route])
+    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function showPCs'})[route])
     results.push(route+'='+r.status+'-'+ok)
    }
    console.log('Pilot smoke',results.join(' '))

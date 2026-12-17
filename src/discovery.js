@@ -26,7 +26,7 @@ function retentionBar(){
 }
 function home(){
  main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
- <p>Choose a nearby print shop, set your print options and collect your order when it is ready.</p>
+ <p>${data.cloud?'Compare nearby shops, products and print prices. Online ordering is paused.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">${tr('Find a print shop')} ${icon('ArrowRight')}</button></form>
  <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
  ${ribbon()}${retentionBar()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
@@ -60,7 +60,7 @@ function cards(){
  const map=mapView&&points.length
  const nextKey=points.map(p=>p.id+':'+p.lat+':'+p.lon).join('|')
  const keepVp=!!(viewport&&viewport.pointsKey===nextKey&&$('#atlas'))
- $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>Demo</small>${query||geo?btn('clear','Clear','plain'):''}</div>
+ $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>${data.cloud?'Pilot':'Demo'}</small>${query||geo?btn('clear','Clear','plain'):''}</div>
  ${mapView&&!map&&list.length?'<p>Map coordinates unavailable for these shops.</p>':''}
  <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden><span>'+tr('Map unavailable. Browse shops by address.')+'</span> '+btn('retryMap',tr('Retry map'),'outline')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>':''}
  <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops',`<p>${query.trim()?'No shops match “'+esc(query.trim())+'”.':'No shops match this filter.'}${filter!=='All shops'?' Active filter: <strong>'+esc(tr(filter))+'</strong>.':''}</p>${btn('clear','Show all shops','dark')}`)}`

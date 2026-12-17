@@ -1,0 +1,33 @@
+import {ShopLive} from '../ops/pilot-edge.mjs'
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import fs from 'node:fs'
+import vm from 'node:vm'
+const map=new Map(),storage={get:k=>map.get(k),put:(k,v)=>typeof k==='string'?map.set(k,v):Object.entries(k).forEach(([a,b])=>map.set(a,b)),delete:k=>map.delete(k),transaction:f=>f(storage)}
+const room=new ShopLive({storage}),prefix='123456789abc'
+const call=async(path,b={},raw)=> (await room.devices({json:()=>({b,prefix,...(raw?{credential:createHash('sha256').update(raw).digest('hex')}:{tenant:'test'})})},path)).json()
+const {code}=await call('/api/pairAgent')
+const pair=()=>call('/v1/agents/pair',{},code.toLowerCase())
+const {secret,device}=await pair()
+assert.ok(secret)
+assert.ok((await pair()).error)
+await call('/v1/agents/heartbeat',{version:'0.4.6'},secret)
+await call('/v1/agents/shop-summary',{local:[{name:'Test',impressions:17}]},secret)
+assert.equal((await call('/api/deviceStatus')).devices[0].local[0].impressions,17)
+assert.equal((await call('/v1/agents/jobs/claim',{},secret)).physical,false)
+await call('/api/disconnectAgent',{id:device})
+assert.ok((await call('/v1/agents/heartbeat',{},secret)).error)
+const nodes={},get=k=>nodes[k]??={classList:{add(){},remove(){}},innerHTML:'',querySelector:get,querySelectorAll(){return []},insertAdjacentHTML(_,v){this.innerHTML+=v}}
+const context=vm.createContext({crypto,URL,File,document:{querySelector:get},location:{pathname:'/'},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},console,fetch:async()=>({ok:true,json:async()=>({devices:[]})})})
+context.window=context
+const run=s=>vm.runInContext(s,context)
+run('window.icons={}')
+run(fs.readFileSync('public/app.js','utf8').replace('run(async()=>{await sync();render()})',''))
+run(fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].replace('{pass','data={catalog:{pass')+',cloud:true,stock:[],counter:{},stockHistory:[],orders:[],queue:[],tickets:[],reviews:[],integrations:{},shops:[{id:"test",slug:"test",name:"Test",address:"Address",pin:"123456",bw:100,color:500,published:true}]};shops=data.shops')
+for(const pathname of ['/','/plans','/help','/partners','/register','/login/owner','/download','/s/test','/merchant','/merchant/qr','/merchant/inventory','/merchant/devices','/merchant/hours','/merchant/products']){
+ context.location.pathname=pathname
+ if(pathname==='/merchant')run('data.shop=shops[0]')
+ run('main.innerHTML=""; render()')
+ assert.ok(run('main.innerHTML.length')>100,pathname)
+ console.log(pathname,'ok')
+}

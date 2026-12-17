@@ -32,21 +32,11 @@ function watchOwner(id){
 function hostedPage(route,id){
  const s=data.shop
  watchOwner(route==='merchant'?s?.id:undefined)
- $('header').innerHTML='<div class="wrap bar">'+logo+'<div class="actions">'+languageMenu()+
-  (s?link('/merchant','My shop','outline')+btn('logout','Sign out','dark'):link('/login/owner','Sign in','outline')+link('/register','Register shop','dark'))+'</div></div>'
- $('footer').innerHTML='<div class="wrap inkFooter"><div class="footerMeta"><small>PrintFlix &middot; Pilot</small><div class="actions">'+link('/terms','Terms')+link('/privacy','Privacy')+link('/shop-agreement','Shop agreement')+'</div></div></div>'
- if(DIRECT_LEGAL_ROUTES[route]||route==='legal')return false
- if(!route||route==='shops'){
-  main.innerHTML='<section class="hero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix pilot</div><h1>Find your local <em>print shop.</em></h1><p>Compare A4 prices and open a shop page. Online orders and payments are paused during setup.</p><form id="search">'+icon('MapPin',22)+'<input type="search" name="q" aria-label="Search shops" placeholder="Shop, area or PIN" value="'+esc(query)+'"><button class="dark">Find shops</button></form></div>'+printStory()+'</section><section id="near"><h2>Print shops</h2><div id="results"></div></section><section class="ownerBanner"><div><h2>Run a print shop?</h2><p>Set your rates and get a QR code for your counter.</p>'+link(s?'/merchant':'/register',s?'Open dashboard':'Register shop','dark')+'</div></section>'
-  const show=()=>{
-   const rows=shops.filter(x=>[x.name,x.pin,x.address].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
-   $('#results').innerHTML=rows.length?'<div class="grid">'+rows.map(shopCard).join('')+'</div>':'<p>'+(query?'No matching shops. Try another PIN or area.':'No shops have published their rates yet.')+'</p>'
-  }
-  const input=$('#search input')
-  input.oninput=()=>{query=input.value;show()}
-  $('#search').onsubmit=e=>{e.preventDefault();e.stopPropagation();show();$('#near').scrollIntoView()}
-  show()
- }else if(route==='register'||route==='login'&&id==='register'){
+
+ clearInterval(pcTimer)
+ if(location.hostname==='printflix.printflix-inkora.workers.dev'){location.replace('https://printflix.pages.dev'+location.pathname+location.search+location.hash);return true}
+ if(route==='register'||route==='login'&&id==='register'){
+
   main.innerHTML=shopRegistration('')
   main.querySelectorAll('.signupExtras,.signupReferral,[name="ownerName"],[name="ownerPhone"]').forEach(el=>(el.closest('.signupGrid')||el).remove())
   main.querySelector('[name="termsAccepted"]').checked=false
@@ -55,21 +45,62 @@ function hostedPage(route,id){
   main.innerHTML=access(true,false,false)
   main.querySelectorAll('.accessForm details,.accessForm small,.accessForm .actions').forEach(el=>el.remove())
   main.querySelector('.accessForm').insertAdjacentHTML('beforeend',link('/register','Register a new shop','outline'))
- }else if(route==='merchant'){
+
+ }else if(route==='download')main.innerHTML=downloadPC()
+ else if(route==='merchant'){
+  const nav=[['overview','Overview','LayoutDashboard'],['qr','Shop QR code','QrCode'],['inventory','Inventory','Package'],['products','Products','ShoppingBag'],['pricing','Printers & pricing','SlidersHorizontal'],['hours','Business hours','Clock'],['devices','Device setup','Monitor'],['printers','Printers','Printer'],['queue','Print queue','ClipboardList'],['orders','Orders','ShoppingBag']]
+  const links=nav.map(([k,t,i])=>link('/merchant/'+k,icon(i)+t,(id||'overview')===k?'dark':'plain')).join('')
+  const products=productList(data.counter)
   const url='/s/'+s.slug,code='/qr?shop='+s.slug
-  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1>'+status(s.published?'Published':'Private',s.published)+'</div><div class="split">'+
-   box('A4 rates', '<p>'+esc(s.address)+' &middot; '+esc(s.pin)+'</p>'+form('cloudSettings',
+  const settings=box('A4 rates', '<p>'+esc(s.address)+' &middot; '+esc(s.pin)+'</p>'+form('cloudSettings',
    '<input type="hidden" name="version" value="'+s.version+'">'+field('Black and white per page (INR)','bw',s.bw/100,'type="number" min="0.01" step="0.01" max="1000" required')+
    field('Colour per page (INR)','color',s.color/100,'type="number" min="0.01" step="0.01" max="1000" required')+
-   '<label class="check"><input name="published" type="checkbox" '+(s.published?'checked':'')+'>Publish my shop name, address and rates on the public directory.</label>','Save shop settings'))+
-   box('Shop QR code',s.published?'<img width="212" height="212" src="'+code+'" alt="Your shop QR code">'+link(url,'Open shop page','outline')+'<a class="dark" download="shop-qr.svg" href="'+code+'">Download QR</a>':'<p>Publish your shop to activate its permanent QR link.</p>')+'</div><p class="saBanner">Customer printing is paused. No files, payments or KYC documents are collected here.</p>'
-  main.innerHTML+=box('Stock at the counter',
+   '<label class="check"><input name="published" type="checkbox" '+(s.published?'checked':'')+'>Publish my shop name, address and rates on the public directory.</label>','Save shop settings'))
+  const qr=box('Shop QR code',s.published?'<img width="216" height="216" src="'+code+'" alt="Your shop QR code"><small style="overflow-wrap:anywhere">https://printflix.pages.dev'+url+'</small><div class="actions">'+link(url,'Open shop','outline')+'<a class="dark" download="PrintFlix.svg" href="'+code+'">SVG</a><a class="dark" download="PrintFlix.png" href="'+code+'&amp;format=png">PNG</a></div>':'<p>Publish your shop to activate its permanent QR link.</p>'+link('/merchant/pricing','Set rates and publish','dark'))
+  let content
+  switch(id){
+  case 'qr':content=qr;break
+  case 'pricing':content=settings;break
+  case 'hours':content=schedule({...s,hours:validHours(s.hours)});break
+  case 'inventory':content=box('Stock at the counter',
    (data.stock.length?data.stock.map(item=>row(esc(item.sku),esc(item.units))).join(''):'<p>Add the paper or supplies currently on hand.</p>')+
-   form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))
+   form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
+  case 'products':content=box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
+  case 'printers':case 'devices':content=box('Connected PCs','<p>Monitor only. No print jobs are dispatched.</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+downloadPC();break
+  case 'queue':case 'orders':content=box('Orders','Online checkout and dispatch are paused.');break
+  default:content='<div class="split">'+box('Your counter',row('Stock items',data.stock.length)+row('Products',products.length)+row('Black and white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/inventory','Update inventory','dark')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
+  }
+  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1>'+status(s.published?'Published':'Private',s.published)+'</div><nav class="cloudTabs">'+links+'</nav><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'
+  if(['printers','devices'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
  }else if(route==='s'||route==='shop'){
   const shopInfo=shop(id)
   main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
- }else main.innerHTML=box('Unavailable during the pilot',link('/','Find a shop','dark'))
+
+  const target=main.querySelector('.panel')
+  if(shopInfo&&target)v1Get('/v1/public/shops/'+id).then(x=>target.insertAdjacentHTML('beforeend',box('Business hours',esc(x.notice||'')+validHours(x.hours).map((h,i)=>row(days[i],h.closed?'Closed':h.from+' - '+h.to)).join(''))+box('Products',productList(x).map(p=>row(esc(p.name),money(p.price))).join('')||'No products listed'))).catch(()=>toast('Shop details unavailable'))
+ }else if(['admin','partner','track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
+ else return false
  document.title='PrintFlix · '+(main.querySelector('h1,h2')?.textContent||'Shop directory')
  return true
+}
+
+let pcTimer
+const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
+const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
+function downloadPC(){
+ return box('PrintFlix for Windows','<p>Install version 0.4.6 on the shop PC. In Settings &amp; support use <strong>https://printflix.pages.dev</strong> as the server. Changing servers requires pairing again.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+link('/merchant/devices','Device setup','outline'))
+}
+async function showPCs(){
+ const el=$('#pcList')
+ if(!el||document.hidden)return
+ try{
+  const {devices}=await api('deviceStatus')
+  el.innerHTML=devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
+   (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
+   (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unknown')+row('Ink',esc(q.ink))).join('')||'<small>No fresh printer readings</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'No paired PCs.'
+ }catch{el.textContent='Connection check failed. Retrying...'}
+}
+async function saveCounter(patch){
+ await api('counter',{...patch,version:data.counter.version||0})
+ await sync();render();toast('Shop updated')
 }

@@ -474,6 +474,12 @@ function render(){
 }
 async function action(a){
  const [key,i,j]=a.split(':')
+ if(data.cloud){
+  if(key==='login'&&!data.shop)return go('/login/owner')
+  if(key==='cloudPair')return modal('Single-use pairing code','<p>Enter in PrintFlix on your shop PC within five minutes.</p><strong style="overflow-wrap:anywhere">'+esc((await api('pairAgent')).code)+'</strong>')
+  if(key==='unpairPC'){if(confirm('Disconnect this PC?')){await api('disconnectAgent',{id:i});await showPCs()}return}
+  if(key==='removeProduct')return saveCounter({products:productList(data.counter).filter((_,n)=>n!==+i)})
+ }
  if(key==='printFile'){activePrintFile=i;step='options';drawGroups();window.scrollTo(0,0);return}
  if(key==='priceInfo')return $('#quote').scrollIntoView({block:'start',behavior:'smooth'})
  if(key==='copyPickup'){
@@ -787,6 +793,8 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&key==='hours')return saveCounter({notice:b.notice,hours:days.map((_,i)=>({from:b['from'+i],to:b['to'+i],closed:!!b['off'+i]}))})
+ if(data.cloud&&key==='addProduct')return saveCounter({products:[...productList(data.counter),{name:b.name,price:Math.round(Number(b.price)*100)}]})
  if(data.cloud&&key==='stock'){
   await api('stock',b);await sync();render();toast('Stock updated');return
  }
