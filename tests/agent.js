@@ -57,6 +57,7 @@ test('Single-use pairing and native two-page demo job through Windows agent',{sk
  await agent('poll',{},secret)
  const id=await order()
  await new Promise((resolve,reject)=>require('node:child_process').execFile(path.resolve('agent/InkOraAgent.exe'),['--test-job'],{timeout:30000,windowsHide:true,env:{...process.env,INKORA_TEST_DIR:process.env.INKORA_DATA,INKORA_TEST_TOKEN:secret}},(e,out,err)=>e?reject(Error(e.message+' '+err)):resolve()))
+ assert.deepEqual(fs.readdirSync(path.join(process.env.INKORA_DATA,'render')),[])
  const result=await owner('state')
  assert.equal(result.queue.find(o=>o.id===id).status,'Ready')
  assert.equal(result.agent.count,1)
@@ -86,4 +87,31 @@ test('A lost agent blocks duplicate claims and requires explicit review',async()
  await agent('start',second,secret);await agent('done',second,secret)
  await agent('done',second,secret,403)
  assert.equal((await owner('state')).queue.find(o=>o.id===id).status,'Ready')
+})
+
+test('Ready orders count copies once and only completed unlinked events add pages',()=>{
+ const ownerService=require('../owner-service')
+ const shop={id:'printer-test'}
+ const state={orders:[{shop:shop.id,status:'Ready',created:clock,paid:clock,groups:[
+  {pages:6,copies:2,duplex:true,manifest:{placements:6,physicalSheetsPlanned:4}},
+  {pages:6,copies:2,layout:{nup:2},duplex:true}
+ ]}]}
+ const payload={events:[
+  {eventId:'local-1',source:'offline',category:'job_completed',pages:5,physicalSheets:4},
+  {eventId:'local-2',category:'job_failed',pages:12},
+  {eventId:'local-3',category:'spool_started',pages:7},
+  {eventId:'local-4',orderId:'order',category:'job_completed',pages:12}
+ ]}
+ for(let i=0;i<2;i++)ownerService.recordAgentTelemetryBatch(db,state,shop,payload)
+ const {today,lifetime}=ownerService.getAgentCountersSnapshot(db,shop,state)
+ for(const counts of [today,lifetime]){
+  assert.equal(counts.totalPagesPrinted,17)
+  assert.equal(counts.physicalSheets,10)
+  assert.equal(counts.offlineObservedJobs,1)
+  assert.equal(counts.onlineJobsCompleted,1)
+ }
+ state.orders[0].paid=clock-86400000
+ state.orders[0].printsReadyAt=clock
+ state.orders[0].status='Expired'
+ assert.equal(ownerService.getAgentCountersSnapshot(db,shop,state).today.totalPagesPrinted,17)
 })

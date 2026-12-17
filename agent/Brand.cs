@@ -1,8 +1,8 @@
 using System.Reflection;
 using System.Drawing;
 using System.Windows.Forms;
-[assembly:AssemblyVersion("0.4.3.0")]
-[assembly:AssemblyFileVersion("0.4.3.0")]
+[assembly:AssemblyVersion("0.4.6.0")]
+[assembly:AssemblyFileVersion("0.4.6.0")]
 [assembly:AssemblyProduct("PrintFlix")]
 class Brand{
  public static Icon Logo=Icon.ExtractAssociatedIcon(Application.ExecutablePath);

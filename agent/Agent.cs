@@ -12,7 +12,7 @@ using System.Web.Script.Serialization;
 using System.Net.Http;
 using System.Net.Http.Headers;
  class Job {
- public string ticket,id,shop,secret,error,code;
+ public string ticket,id,shop,secret,error,code,authorization,queue,identity;
  public bool duplex,landscape,physical;
  public int printer,copies;
  public bool[] colour;
@@ -43,7 +43,9 @@ partial class InkAgent:ApplicationContext {
     }
    }
   }catch{}
-  return "http://127.0.0.1:4178/";
+  // Keep the original demo server for already paired installations.
+  bool legacy=Environment.GetCommandLineArgs().Contains("--legacy-tray")||File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"InkOraPilot","device.dat"))||File.Exists(vault);
+  return legacy?"http://127.0.0.1:4178/":"http://127.0.0.1:4175/";
  }
  static void SaveEndpoint(string raw){
   Uri u;
@@ -83,7 +85,7 @@ partial class InkAgent:ApplicationContext {
  var entries=boxes.Select(b=>b.SelectedIndex==0?"":b.Text).ToArray();
  if(entries.All(String.IsNullOrEmpty)){MessageBox.Show("Choose at least one printer.");return;}
  File.WriteAllLines(Path.Combine(root,"printers.txt"),new[]{shop.shop}.Concat(entries));
- MessageBox.Show("Mapping saved. Real printing requires server permission and confirmation on restart.");form.Close();
+ MessageBox.Show("Legacy settings saved. Use Device setup on the owner dashboard to authorize a test page.");form.Close();
  };
  form.Controls.Add(save);form.ShowDialog();
  }
@@ -122,25 +124,35 @@ partial class InkAgent:ApplicationContext {
  static void ProcessPdf(Job j,byte[] pdf){
  using(var doc=new Pdf(pdf)){
  if(doc.PageCount!=j.colour.Length||doc.PageCount<1||j.copies<1||j.copies>999)throw new Exception("Invalid print settings");
- if(simulation){
+ if(!j.physical){
  for(int n=0;n<doc.PageCount;n++)using(var page=doc.Render(n,j.colour[n],true)){}
  return;
  }
- if(!j.physical||j.shop!=mapShop||j.printer<0||j.printer>=mappings.Length)throw new Exception("Printer not mapped");
+ if(!asService||j.authorization!="TEST_PRINT"||j.copies!=1||j.duplex||j.landscape||doc.PageCount!=1||j.colour[0])throw new InvalidDataException("Only one authorized A4 test is allowed");
+ var q=QueueInfo.Read().FirstOrDefault(x=>x.name==j.queue&&!x.Virtual&&!x.name.StartsWith(@"\\"));
+ if(q==null||String.IsNullOrEmpty(j.identity))throw new InvalidDataException("Printer unavailable");
+ var reading=PrinterMeters.Fetch(q.name,q.port,false).GetAwaiter().GetResult();
+ if(reading.identity!=j.identity||TestStatus(q,reading)!="Idle")throw new InvalidDataException("Printer identity or readiness changed");
  using(var print=new PrintDocument()){
  var settings=print.PrinterSettings;
- settings.PrinterName=mappings[j.printer];
+ settings.PrinterName=q.name;
  if(!settings.IsValid||settings.PrintToFile||settings.PrinterName.IndexOf("PDF",StringComparison.OrdinalIgnoreCase)>=0||settings.PrinterName.IndexOf("XPS",StringComparison.OrdinalIgnoreCase)>=0)throw new Exception("Choose a physical printer");
  if(j.duplex&&!settings.CanDuplex||j.colour.Any(c=>c)&&!settings.SupportsColor||j.copies>settings.MaximumCopies)throw new Exception("Unsupported printer options");
  settings.Copies=(short)j.copies;settings.Collate=true;
  if(settings.CanDuplex)settings.Duplex=j.duplex?(j.landscape?Duplex.Horizontal:Duplex.Vertical):Duplex.Simplex;
  print.PrintController=new StandardPrintController();print.DocumentName="PrintFlix "+j.id;
- print.DefaultPageSettings.PaperSize=settings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p=>p.Kind==PaperKind.A4)??settings.DefaultPageSettings.PaperSize;
+ var paper=settings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p=>p.Kind==PaperKind.A4);
+ if(paper==null)throw new InvalidDataException("A4 not supported");
+ print.DefaultPageSettings.PaperSize=paper;
  print.DefaultPageSettings.Landscape=j.landscape;print.DefaultPageSettings.Color=j.colour.Any(c=>c);
  int i=0;
  print.PrintPage+=(sender,e)=>{
  using(var bmp=doc.Render(i,j.colour[i],false)){
- e.Graphics.DrawImage(bmp,new RectangleF(-e.PageSettings.HardMarginX,-e.PageSettings.HardMarginY,e.PageBounds.Width,e.PageBounds.Height));
+ var area=e.PageSettings.PrintableArea;
+ if(area.Width<=0||area.Height<=0)throw new InvalidDataException("No printable area");
+ float scale=Math.Min(area.Width/bmp.Width,area.Height/bmp.Height);
+ float w=bmp.Width*scale,h=bmp.Height*scale;
+ e.Graphics.DrawImage(bmp,new RectangleF(area.Left-e.PageSettings.HardMarginX+(area.Width-w)/2,area.Top-e.PageSettings.HardMarginY+(area.Height-h)/2,w,h));
  }
  e.HasMorePages=++i<doc.PageCount;
  };
@@ -149,8 +161,42 @@ partial class InkAgent:ApplicationContext {
  }
  }
  }
+ // Keep only the active render copy. Windows closes the delete-on-close handle even on process exit.
+ static void RenderTemporary(Job j,byte[] bytes){
+  if(String.IsNullOrEmpty(Journal.Folder))throw new IOException("Private job folder unavailable");
+  string folder=Path.Combine(Journal.Folder,"render");
+  Directory.CreateDirectory(folder);
+  if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)throw new IOException("Unsafe job folder");
+  string path=Path.Combine(folder,Guid.NewGuid().ToString("N")+".pftmp");
+  byte[] restored=null;
+  try{
+   using(var handle=new FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose)){
+    byte[] secret=Guid.NewGuid().ToByteArray();
+    byte[] protectedBytes=ProtectedData.Protect(bytes,secret,DataProtectionScope.CurrentUser);
+    handle.Write(protectedBytes,0,protectedBytes.Length);handle.Flush(true);
+    Array.Clear(bytes,0,bytes.Length);
+    handle.Position=0;
+    int offset=0;
+    while(offset<protectedBytes.Length){
+     int count=handle.Read(protectedBytes,offset,protectedBytes.Length-offset);
+     if(count==0)throw new EndOfStreamException();
+     offset+=count;
+    }
+    restored=ProtectedData.Unprotect(protectedBytes,secret,DataProtectionScope.CurrentUser);
+    Array.Clear(protectedBytes,0,protectedBytes.Length);
+    if(!asService&&Environment.GetEnvironmentVariable("INKORA_TEST_DIR")!=null)Console.WriteLine("Encrypted render created");
+    ProcessPdf(j,restored);
+   }
+  }finally{
+   Array.Clear(bytes,0,bytes.Length);
+   if(restored!=null)Array.Clear(restored,0,restored.Length);
+   if(File.Exists(path))throw new IOException("Temporary file cleanup pending");
+   if(!asService&&Environment.GetEnvironmentVariable("INKORA_TEST_DIR")!=null)Console.WriteLine("Render copy removed");
+  }
+ }
  static async Task Work(Job j){
- var refId=new {ticket=j.ticket,physical=!simulation};
+ if(j.physical&&(!asService||j.authorization!="TEST_PRINT"||!new Uri(host).IsLoopback))throw new InvalidDataException("Physical tests require a local service");
+ var refId=new {ticket=j.ticket,physical=j.physical,j.authorization,j.identity};
  using(var timer=new System.Threading.Timer(async _=>{try{await Request("heartbeat",refId);}catch{}},null,15000,15000)){
  try{
  Journal.Mark(j,"preparing");
@@ -162,9 +208,9 @@ partial class InkAgent:ApplicationContext {
  }
  Journal.Mark(j,"submitting");
  await Request("start",refId);
- await Task.Run(()=>ProcessPdf(j,bytes));
+ await Task.Run(()=>RenderTemporary(j,bytes));
  await Request("done",refId);
- Journal.Mark(j,simulation?"done":"review");
+ Journal.Mark(j,j.physical?"review":"done");
  total++;
  }catch(Exception e){
  try{Request("fail",new {ticket=j.ticket,reason="Check output before retrying. "+e.GetType().Name}).GetAwaiter().GetResult();}catch{}
@@ -179,15 +225,15 @@ partial class InkAgent:ApplicationContext {
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
  if(key!=""){try{await Request("v1/agents/heartbeat",new{paused,physical=!simulation,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});}catch(AgentApiException aex){if(aex.StatusCode==401||aex.Code=="TOKEN_REVOKED"){key="";Status("Device unpaired or revoked");}}catch{}}
- var j=await Call("v1/agents/jobs/claim",new {paused,physical=!simulation,available,shop=mapShop,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});
+ var j=await Call("v1/agents/jobs/claim",new {paused,physical=false,testProtocol=asService&&new Uri(host).IsLoopback?1:0,available,shop=mapShop,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});
  connected=j;
  wait=4500+new Random().Next(1001);
  if(j.ticket!=null){
  busy=true;if(pairButton!=null)pairButton.Enabled=false;
- Status((simulation?"Testing ":"Printing ")+j.id);
+ Status((j.physical?"Printing owner test ":"Rendering fixture ")+j.id);
  try{await Work(j);}finally{busy=false;if(pairButton!=null)pairButton.Enabled=true;}
  wait=150;
- }else Status(paused?"Paused":j.physical==simulation?"Mode mismatch - check setup":j.shop+" | "+(simulation?"Demo":"Print")+" | "+total+" done");
+ }else Status(paused?"Paused":j.physical==simulation?"Mode mismatch - check setup":j.shop+" | "+(asService?"Owner tests only":"Demo")+" | "+total+" processed");
  }catch(AgentApiException aex){Status(aex.Code=="TOKEN_REVOKED"?"Device unpaired — re-pair":"Error: "+aex.Message);wait=Math.Min(30000,wait*2);}
  catch{Status("Server unreachable ("+host+")");wait=Math.Min(30000,wait*2);}
  await Task.Delay(wait);
@@ -200,6 +246,7 @@ partial class InkAgent:ApplicationContext {
  if(String.IsNullOrWhiteSpace(code)||busy){pairing=false;return;}
  try{
  var result=await Call("pair",new {code,pc=Environment.MachineName});
+ SaveEndpoint(host);
  File.WriteAllBytes(vault,ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.CurrentUser));
  key=result.secret;simulation=true;connected=null;Status("Paired with "+result.shop);
  }catch{MessageBox.Show("Could not pair. Check the code and local server.");}
@@ -214,7 +261,7 @@ partial class InkAgent:ApplicationContext {
  var lines=File.ReadAllLines(file);
  if(lines.Length>1){
  mapShop=lines[0];mappings=lines.Skip(1).ToArray();
- if(Environment.GetEnvironmentVariable("INKORA_ALLOW_PRINT")=="1")simulation=MessageBox.Show("Allow real printing for "+lines[0]+"? This includes demo payments.","PrintFlix",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes;
+ // Physical output requires an authenticated, one-shot service ticket.
  }
  }
  var menu=new ContextMenuStrip();

@@ -31,10 +31,11 @@ partial class InkAgent {
  protected override void OnShutdown(){stopping=true;worker.Wait(10000);}
  }
  static int Provision(){
- var code=Microsoft.VisualBasic.Interaction.InputBox("Enter a fresh five-minute code from Device setup. The pilot service processes demo jobs only.","PrintFlix service pairing","",-1,-1);
+ var code=Microsoft.VisualBasic.Interaction.InputBox("Enter a fresh five-minute code from Device setup. Only owner-authorized test pages use paper.","PrintFlix service pairing","",-1,-1);
  if(String.IsNullOrWhiteSpace(code))return 2;
  try{
  var response=Call("pair",new {code,version=Updater.CurrentVersion,name="Windows service"}).GetAwaiter().GetResult();
+ SaveEndpoint(host);
  File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),ProtectedData.Protect(Encoding.UTF8.GetBytes(response.secret),null,DataProtectionScope.LocalMachine));
  return 0;
  }catch{MessageBox.Show("Pairing failed. Check the local backend and generate a new code.");return 1;}
@@ -45,10 +46,12 @@ partial class InkAgent {
  [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl,ExactSpelling=true)]
  static extern int sqlite3_exec(IntPtr db,byte[] sql,IntPtr cb,IntPtr arg,IntPtr err);
  static IntPtr db;
+ internal static string Folder;
  static void Sql(string sql){
  if(sqlite3_exec(db,Encoding.UTF8.GetBytes(sql+"\0"),IntPtr.Zero,IntPtr.Zero,IntPtr.Zero)!=0)throw new IOException("Journal write failed");
  }
  public static void Open(string folder){
+ Folder=folder;
  if(sqlite3_open16(Path.Combine(folder,"queue.db"),out db)!=0)throw new IOException("Cannot open job journal");
  Sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;CREATE TABLE IF NOT EXISTS jobs(attempt TEXT PRIMARY KEY,job TEXT,state TEXT,updated INTEGER);UPDATE jobs SET state='review' WHERE state IN ('preparing','submitting');DELETE FROM jobs WHERE state='done' AND updated<strftime('%s','now')-2592000;");
  }
@@ -57,7 +60,7 @@ partial class InkAgent {
  if(!System.Text.RegularExpressions.Regex.IsMatch(j.id,"^[A-Z0-9]{10}$"))throw new InvalidDataException();
  string id;
  using(var sha=SHA256.Create())id=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(j.ticket))).Replace("-","");
- Sql("INSERT OR REPLACE INTO jobs VALUES('"+id+"','"+j.id+"','"+stage+"',strftime('%s','now'));");
+ Sql((stage=="preparing"?"INSERT":"INSERT OR REPLACE")+" INTO jobs VALUES('"+id+"','"+j.id+"','"+stage+"',strftime('%s','now'));");
  }
  }
 }

@@ -10,6 +10,30 @@ using System.Web.Script.Serialization;
 
 partial class InkAgent{
  static string monitorState="Waiting for pairing";
+ // Read locally even before pairing. Do not backfill the shop ledger.
+ internal static void TodayByQueue(QueueInfo[] queues){
+  const string channel="Microsoft-Windows-PrintService/Operational";
+  try{
+   using(var config=new EventLogConfiguration(channel)){if(!config.IsEnabled)return;}
+   var midnight=DateTime.UtcNow.AddMinutes(330).Date.AddMinutes(-330);
+   var query="*[System[(EventID=307) and TimeCreated[@SystemTime >= '"+midnight.ToString("yyyy-MM-ddTHH:mm:ss.fffZ",System.Globalization.CultureInfo.InvariantCulture)+"']]]";
+   var counts=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+   using(var log=new EventLogReader(new EventLogQuery(channel,PathType.LogName,query))){
+    for(;;)using(var ev=log.ReadEvent()){
+     if(ev==null)break;
+     var p=ev.Properties;
+     int pages;
+     if(p.Count<8||!Int32.TryParse(Convert.ToString(p[7].Value),out pages)||pages<=0)continue;
+     string printer=Convert.ToString(p[4].Value);
+     long prev;counts.TryGetValue(printer,out prev);counts[printer]=prev+pages;
+    }
+   }
+   foreach(var q in queues.Where(q=>!q.Virtual)){
+    long pages;counts.TryGetValue(q.name,out pages);
+    q.todayPages=pages.ToString();
+   }
+  }catch(EventLogException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+ }
  static partial class Journal{
  [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
  delegate int ReadRow(IntPtr ctx,int count,IntPtr values,IntPtr columns);
@@ -26,6 +50,9 @@ partial class InkAgent{
  while(!stopping){
  if(key!=""){
  try{
+ using(var config=new EventLogConfiguration(channel)){
+ if(!config.IsEnabled)throw new InvalidOperationException("Print history disabled");
+ }
  var cursor=Read("SELECT last FROM cursor307").FirstOrDefault();
  if(cursor==null){
  using(var log=new EventLogReader(new EventLogQuery(channel,PathType.LogName,"*"){ReverseDirection=true}))
@@ -49,14 +76,14 @@ partial class InkAgent{
  Sql("UPDATE cursor307 SET last="+ev.RecordId.Value);
  }}
  monitorState="PrintService events • spooler estimates";
- }catch{monitorState="PrintService history unavailable";}
+ }catch{monitorState="History off or inaccessible. See Printers > Enable history.";}
  try{
  var rows=Read("SELECT body FROM outbox LIMIT 25");
  if(rows.Count>0){
  var codec=new JavaScriptSerializer();
  var events=rows.Select(b=>codec.DeserializeObject(Encoding.UTF8.GetString(Convert.FromBase64String(b)))).ToArray();
  var result=codec.Deserialize<Ack>(Encoding.UTF8.GetString(await Request("v1/agents/offline-events/batch",new{events})));
- try{
+ // Only clear the outbox after both idempotent writes have succeeded.
   var telEvents=events.OfType<Dictionary<string,object>>().Select(ev=>new{
    eventId="tel_"+Convert.ToString(ev["eventId"]),
    pcName=Environment.MachineName,
@@ -72,7 +99,6 @@ partial class InkAgent{
    observedAt=ev.ContainsKey("observedAt")?Convert.ToInt64(ev["observedAt"]):0
   }).ToArray();
   await Request("v1/agents/telemetry",new{pc=Environment.MachineName,events=telEvents});
- }catch{}
  var doneIds=(result!=null&&result.accepted!=null?result.accepted:new string[0]).Concat(result!=null&&result.duplicate!=null?result.duplicate:new string[0]);
  foreach(string id in doneIds)if(System.Text.RegularExpressions.Regex.IsMatch(id,"^[A-Fa-f0-9]{64}$"))Sql("DELETE FROM outbox WHERE id='"+id.ToUpperInvariant()+"'");
  }

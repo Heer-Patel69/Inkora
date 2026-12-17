@@ -25,14 +25,16 @@ class Summary{
  public bool paired,stale;
 }
 class QueueInfo {
- public string name,status,driver,port,capabilities,depth;
+ public string name,status,driver,port,capabilities,depth,progress="-",todayPages="Unavailable";
+ public PrinterMeters meters=new PrinterMeters();
+ public bool Alert{get{return !Virtual&&status!="Unknown"&&status!="Busy"&&status!="Idle";}}
  public bool Virtual{get{return System.Text.RegularExpressions.Regex.IsMatch(name+" "+driver,@"PDF|XPS|Fax|OneNote|Document Writer",System.Text.RegularExpressions.RegexOptions.IgnoreCase);}}
  public static QueueInfo[] Read(){
  var all=new List<QueueInfo>();
- using(var search=new ManagementObjectSearcher("SELECT Name,DriverName,PortName,WorkOffline,DetectedErrorState,PrinterStatus FROM Win32_Printer"))
+ try{using(var search=new ManagementObjectSearcher("SELECT Name,DriverName,PortName,WorkOffline,DetectedErrorState,PrinterStatus FROM Win32_Printer"))
  foreach(ManagementObject p in search.Get()){
  int e=Convert.ToInt32(p["DetectedErrorState"]),s=Convert.ToInt32(p["PrinterStatus"]);
- string state=e==4?"Paper out":e==8?"Paper jam":e==7?"Cover open":e==6?"Toner empty":e==5?"Low toner":e==9||s==7||Convert.ToBoolean(p["WorkOffline"])?"Offline":s==4?"Busy":e==10?"Error":"Unknown";
+ string state=e==4?"Paper out":e==8?"Paper jam":e==7?"Cover open":e==6?"Toner empty":e==5?"Low toner":e==9||s==7||Convert.ToBoolean(p["WorkOffline"])?"Offline":e==10?"Error":s==4?"Busy":s==3?"Idle":"Unknown";
  var q=new QueueInfo{name=(string)p["Name"],driver=(string)p["DriverName"],port=(string)p["PortName"],status=state,capabilities="Unknown",depth="?"};
  try{
  var ps=new System.Drawing.Printing.PrinterSettings{PrinterName=q.name};
@@ -40,10 +42,27 @@ class QueueInfo {
  }catch{}
  all.Add(q);
  }
- using(var jobs=new ManagementObjectSearcher("SELECT Name FROM Win32_PrintJob")){
- var names=jobs.Get().Cast<ManagementObject>().Select(x=>Convert.ToString(x["Name"])).ToList();
- foreach(var q in all)q.depth=names.Count(n=>n.StartsWith(q.name+",",StringComparison.OrdinalIgnoreCase)).ToString();
+ }catch(ManagementException){}catch(UnauthorizedAccessException){}catch(System.Runtime.InteropServices.COMException){}
+ // WMI may be restricted even though installed IPP queues are readable.
+ if(all.Count==0){
+  using(var root=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Print\Printers")){
+   if(root!=null)foreach(var name in root.GetSubKeyNames()){
+    using(var p=root.OpenSubKey(name)){
+     if(p!=null)all.Add(new QueueInfo{name=name,driver=Convert.ToString(p.GetValue("Printer Driver")),port=Convert.ToString(p.GetValue("Port")),status="Unknown",depth="?",capabilities="Unknown"});
+    }
+   }
+  }
  }
+ try{using(var jobs=new ManagementObjectSearcher("SELECT Name,TotalPages,PagesPrinted FROM Win32_PrintJob")){
+ var active=jobs.Get().Cast<ManagementObject>().Select(x=>new{name=Convert.ToString(x["Name"]),pages=Convert.ToInt64(x["PagesPrinted"]),total=Convert.ToInt64(x["TotalPages"])}).ToList();
+ foreach(var q in all){
+  var rows=active.Where(j=>j.name.StartsWith(q.name+",",StringComparison.OrdinalIgnoreCase)).ToList();
+  q.depth=rows.Count.ToString();
+  if(rows.Count==0)continue;
+  if(!q.Alert)q.status="Busy";
+  q.progress=rows.Sum(j=>j.pages)+" / "+(rows.All(j=>j.total>0)?rows.Sum(j=>j.total).ToString():"?");
+ }
+ }}catch(ManagementException){}catch(UnauthorizedAccessException){}catch(System.Runtime.InteropServices.COMException){}
  return all.ToArray();
  }
 }
@@ -51,11 +70,25 @@ partial class InkAgent{
  internal const string PipeName="InkOraPilot.Status.v1";
  static volatile Summary last=new Summary();
  static readonly JavaScriptSerializer codec=new JavaScriptSerializer();
+ static string TestStatus(QueueInfo q,PrinterMeters m){
+  if(q.Alert||q.status=="Busy")return q.status;
+  if(m.observedUtc==DateTime.MinValue)return m.source=="Reading..."?"Reading IPP":m.probe;
+  if(q.depth!="0")return "Queue unknown";
+  if(DateTime.UtcNow>m.observedUtc.AddSeconds(25))return "IPP stale";
+  if(m.health!="Idle")return m.health;
+  if(String.IsNullOrEmpty(m.identity))return "Identity unknown";
+  if(!q.capabilities.Contains(" / A4"))return "A4 not reported";
+  return "Idle";
+ }
  static async Task SyncSummaryNow(){
  if(key=="")return;
  QueueInfo[] queues;try{queues=QueueInfo.Read();}catch{queues=new QueueInfo[0];}
- var local=queues.Where(q=>!q.Virtual).Select(q=>new{q.name,q.status}).ToArray();
- var bytes=await Request("v1/agents/shop-summary",new{pc=Environment.MachineName,local}).ConfigureAwait(false);
+ var local=queues.Where(q=>!q.Virtual&&!q.name.StartsWith(@"\\")&&!String.IsNullOrEmpty(q.port)).Take(40).Select(q=>{
+  var m=PrinterMeters.Read(q.name,q.port);
+  string status=TestStatus(q,m);
+  return new{q.name,status,m.identity,m.ink,m.impressions,m.source,ageMs=m.observedUtc==DateTime.MinValue?-1:(int)(DateTime.UtcNow-m.observedUtc).TotalMilliseconds,a4=q.capabilities.Contains(" / A4")};
+ }).ToArray();
+ var bytes=await Request("v1/agents/shop-summary",new{pc=Environment.MachineName,local,testProtocol=1}).ConfigureAwait(false);
  var snap=codec.Deserialize<Summary>(Encoding.UTF8.GetString(bytes));
  snap.sync=DateTime.Now.ToString("g");snap.paired=true;snap.stale=false;snap.error=null;snap.reasonCode="";snap.endpoint=host;
  last=snap;
@@ -99,7 +132,10 @@ partial class InkAgent{
  var input=new BinaryReader(p);var output=new BinaryWriter(p);
  var command=input.ReadString();
  string message=null;
- if(command.StartsWith("endpoint:")){
+ if(busy&&command!="status")message="Finish the active test first.";
+ else if(command.StartsWith("endpoint:")){
+  if(key!=""&&command.Substring(9).Trim().TrimEnd('/')!=host.TrimEnd('/'))message="Unpair this installation before changing servers.";
+  else
   try{
    SaveEndpoint(command.Substring(9));
    if(key!="")SyncSummaryNow().GetAwaiter().GetResult();
@@ -110,7 +146,7 @@ partial class InkAgent{
   var result=Call("v1/agents/pair",new{code=command.Substring(5),pc=Environment.MachineName}).GetAwaiter().GetResult();
   var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.LocalMachine);
   File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),encrypted);
-  key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
+  SaveEndpoint(host);key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
   try{SyncSummaryNow().GetAwaiter().GetResult();}catch{}
   }catch(AgentApiException aex){message=string.IsNullOrEmpty(aex.Message)?"Pairing rejected ("+aex.Code+")":aex.Message+" ("+aex.Code+")";}
   catch{message="Backend unreachable at "+host+". Check server and retry.";}

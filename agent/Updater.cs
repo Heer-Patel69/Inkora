@@ -21,7 +21,7 @@ class UpdateCheckResult {
 }
 
 static class Updater {
- public const string CurrentVersion = "0.4.3";
+ public const string CurrentVersion = "0.4.6";
  static readonly string userUpdateCfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InkOraAgent", "autoupdate.txt");
 
  public static bool AutoUpdateEnabled {
@@ -47,7 +47,7 @@ static class Updater {
  }
 
  public static async Task<UpdateCheckResult> CheckAsync(string baseEndpoint) {
-  var ep = string.IsNullOrWhiteSpace(baseEndpoint) ? "http://127.0.0.1:4178/" : baseEndpoint.TrimEnd('/') + "/";
+  var ep = string.IsNullOrWhiteSpace(baseEndpoint) ? "http://127.0.0.1:4175/" : baseEndpoint.TrimEnd('/') + "/";
   Uri baseUri;
   if (!Uri.TryCreate(ep, UriKind.Absolute, out baseUri) || !(baseUri.Scheme == "https" || (baseUri.Scheme == "http" && (baseUri.Host == "127.0.0.1" || baseUri.Host == "localhost")))) {
    return new UpdateCheckResult { currentVersion = CurrentVersion, error = "Update requires HTTPS or localhost endpoint." };
