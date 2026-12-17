@@ -188,8 +188,12 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
     const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function showPCs'})[route])
-    results.push(route+'='+r.status+'-'+ok)
+    results.push(route+'='+r.status+'-'+(ok&&(route!=='/app.js'||body.includes("el.closest('label')"))))
    }
+   const setup=await fetch(site+'/download/PrintFlixSetup.exe',{signal:AbortSignal.timeout(20000)})
+   results.push('installer='+(crypto.createHash('sha256').update(Buffer.from(await setup.arrayBuffer())).digest('hex')==='f1d471f305abf5619e53056050767c64bd7f2c438e90f0434cfaa66a9fca273d'))
+   const denied=await fetch(site+'/v1/agents/pair',{method:'POST',headers:{'X-InkOra':'agent'},body:'{}'})
+   results.push('invalidPairRejected='+(denied.status===403))
    console.log('Pilot smoke',results.join(' '))
   }catch(e){console.warn('Pilot smoke incomplete',e.name)}
  },25000).unref()

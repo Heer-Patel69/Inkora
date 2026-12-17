@@ -38,10 +38,11 @@ function hostedPage(route,id){
  if(route==='register'||route==='login'&&id==='register'){
 
   main.innerHTML=shopRegistration('')
-  main.querySelectorAll('.signupExtras,.signupReferral,[name="ownerName"],[name="ownerPhone"]').forEach(el=>(el.closest('.signupGrid')||el).remove())
+  main.querySelectorAll('.signupExtras,.signupReferral,[name="ownerName"],[name="ownerPhone"]').forEach(el=>(el.closest('label')||el).remove())
   main.querySelector('[name="termsAccepted"]').checked=false
   main.querySelector('#signupTitle').insertAdjacentHTML('afterend','<p>Your shop stays private until you publish your rates.</p>')
  }else if(route==='login'||route==='merchant'&&!s){
+  if(route==='merchant'&&id)afterLogin=()=>go('/merchant/'+encodeURIComponent(id))
   main.innerHTML=access(true,false,false)
   main.querySelectorAll('.accessForm details,.accessForm small,.accessForm .actions').forEach(el=>el.remove())
   main.querySelector('.accessForm').insertAdjacentHTML('beforeend',link('/register','Register a new shop','outline'))
