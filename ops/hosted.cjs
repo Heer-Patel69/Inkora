@@ -1,9 +1,15 @@
 // Hosted pilot. No local database, simulation endpoints or provider credentials.
 const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto')
 const qr=require('qrcode'),lucide=require('lucide')
+const catalog={pass:2900,extraPrinter:14900,extraAgent:9900,plans:[
+ {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000},
+ {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000},
+ {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000},
+ {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000}
+]}
 const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
-const site='https://printflix.printflix-inkora.workers.dev'
+const site='https://printflix.pages.dev'
 const origins=[process.env.RENDER_EXTERNAL_URL,site].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
 const assets={'/app.js':'text/javascript','/style.css':'text/css','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
@@ -60,13 +66,16 @@ async function handle(req,res){
   if(p==='/qr'){
    const slug=url.searchParams.get('shop')
    if(!/^shop-[a-f0-9]{32}$/.test(slug)||!(await directory(slug)).length)fail(404,'Shop not published.')
-   return send(await qr.toString(site+'/s/'+slug,{type:'svg',margin:4}),'image/svg+xml')
+   const target=site+'/s/'+slug
+   if(url.searchParams.get('format')==='png')return send(await qr.toBuffer(target,{width:1024,margin:4}),'image/png')
+   return send(await qr.toString(target,{type:'svg',margin:4}),'image/svg+xml')
   }
   if(p.startsWith('/v1/public/shops/')){
    const slug=p.slice('/v1/public/shops/'.length)
    const [item]=await directory(slug)
    if(!item)fail(404,'Shop unavailable.')
-   return send({...item,stableOrderPath:'/s/'+item.id,availableForOrdering:false})
+   const [counter]=await api('/rest/v1/rpc/pf_counter',{method:'POST',body:{p_slug:slug}})
+   return send({...item,...counter,stableOrderPath:'/s/'+item.id,availableForOrdering:false})
   }
   if(/^\/(api|v1|agent|download|pickup-qr)\//.test(p))fail(404,'Not available during pilot.')
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
@@ -85,8 +94,40 @@ async function handle(req,res){
  }
  if(p==='/api/state'){
   const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,name,address,pin,bw,color,published,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
-  const stock=own.length?await api('/rest/v1/rpc/pf_stock',{token,method:'POST',body:{}}):[]
-  return send({cloud:true,shop:own[0],stock,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog:{plans:[]},checkoutEnabled:false,integrations:{}})
+  const [stock,history,counters]=own.length?await Promise.all([
+   api('/rest/v1/rpc/pf_stock',{token,method:'POST',body:{}}),
+   api('/rest/v1/rpc/pf_recent_stock',{token,method:'POST',body:{}}),
+   api('/rest/v1/pf_counter_info?select=hours,notice,products,version&limit=1',{token})]):[[],[],[]]
+  const s=own[0],counter=counters[0]||{}
+  const shop=s?{...s,id:s.slug,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
+  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog,checkoutEnabled:false,integrations:{},experience:true})
+ }
+ if(p==='/api/counter'){
+  if(!token)fail(401,'Sign in first.')
+  const [s]=await api(shops+'?select=id&limit=1',{token})
+  if(!s)fail(403,'Shop required.')
+  const patch={}
+  if(b.hours){
+   if(!Array.isArray(b.hours)||b.hours.length!==7)fail(400,'Enter all seven days.')
+   const valid=/^([01][0-9]|2[0-3]):[0-5][0-9]$/
+   patch.hours=b.hours.map(h=>{
+    if(!valid.test(h.from)||!valid.test(h.to))fail(400,'Check opening times.')
+    return {from:h.from,to:h.to,closed:!!h.closed}
+   })
+   patch.notice=String(b.notice||'').slice(0,150)
+  }else{
+   if(!Array.isArray(b.products)||b.products.length>100)fail(400,'Check product list.')
+   patch.products=b.products.map(x=>{
+    if(!Number.isSafeInteger(x.price)||x.price<=0||x.price>10000000)fail(400,'Invalid product price.')
+    return {name:clean(x.name,1,60),price:x.price}
+   })
+  }
+  const v=Number(b.version||0)
+  if(!Number.isSafeInteger(v)||v<0)fail(400,'Invalid version.')
+  const rows=await api('/rest/v1/pf_counter_info'+(v?'?shop_id=eq.'+s.id+'&version=eq.'+v:''),{token,method:v?'PATCH':'POST',body:v?patch:{shop_id:s.id,...patch},headers:{Prefer:'return=representation'}})
+  if(rows.length!==1)fail(409,'Shop changed. Refresh before saving.')
+  res.setHeader('X-PrintFlix-Changed',s.id)
+  return send({ok:true})
  }
  if(p==='/v1/auth/shop/register'||p==='/v1/auth/shop/login'){
   const signup=p.endsWith('register'),email=clean(b.email,5,120).toLowerCase(),password=b.password
@@ -139,10 +180,10 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
  setTimeout(async()=>{
   try{
    const results=[]
-   for(const route of ['/readyz','/register','/api/state','/app.js']){
+   for(const route of ['/readyz','/register','/plans','/merchant','/api/state','/app.js']){
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
-    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function hostedPage'})[route])
+    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function hostedPage'})[route])
     results.push(route+'='+r.status+'-'+ok)
    }
    console.log('Pilot smoke',results.join(' '))
