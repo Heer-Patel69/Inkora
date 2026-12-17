@@ -32,6 +32,9 @@ function hostedPage(route,id){
    field('Colour per page (INR)','color',s.color/100,'type="number" min="0.01" step="0.01" max="1000" required')+
    '<label class="check"><input name="published" type="checkbox" '+(s.published?'checked':'')+'>Publish my shop name, address and rates on the public directory.</label>','Save shop settings'))+
    box('Shop QR code',s.published?'<img width="212" height="212" src="'+code+'" alt="Your shop QR code">'+link(url,'Open shop page','outline')+'<a class="dark" download="shop-qr.svg" href="'+code+'">Download QR</a>':'<p>Publish your shop to activate its permanent QR link.</p>')+'</div><p class="saBanner">Customer printing is paused. No files, payments or KYC documents are collected here.</p>'
+  main.innerHTML+=box('Stock at the counter',
+   (data.stock.length?data.stock.map(item=>row(esc(item.sku),esc(item.units))).join(''):'<p>Add the paper or supplies currently on hand.</p>')+
+   form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))
  }else if(route==='s'||route==='shop'){
   const shopInfo=shop(id)
   main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))

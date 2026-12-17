@@ -787,6 +787,9 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&key==='stock'){
+  await api('stock',b);await sync();render();toast('Stock updated');return
+ }
  if(key==='cloudSettings'){
   await api('cloudSettings',{...b,published:!!b.published})
   await sync();render();toast('Shop settings saved');return

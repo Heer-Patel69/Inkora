@@ -3,7 +3,8 @@ const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypt
 const qr=require('qrcode'),lucide=require('lucide')
 const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
-const origins=[process.env.RENDER_EXTERNAL_URL,process.env.PUBLIC_SITE].filter(Boolean)
+const site='https://printflix.printflix-inkora.workers.dev'
+const origins=[process.env.RENDER_EXTERNAL_URL,site].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
 const assets={'/app.js':'text/javascript','/style.css':'text/css','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
@@ -46,7 +47,7 @@ async function handle(req,res){
   if(p==='/qr'){
    const slug=url.searchParams.get('shop')
    if(!/^shop-[a-f0-9]{32}$/.test(slug)||!(await directory(slug)).length)fail(404,'Shop not published.')
-   return send(await qr.toString((process.env.PUBLIC_SITE||origin)+'/s/'+slug,{type:'svg',margin:4}),'image/svg+xml')
+   return send(await qr.toString(site+'/s/'+slug,{type:'svg',margin:4}),'image/svg+xml')
   }
   if(p.startsWith('/v1/public/shops/')){
    const slug=p.slice('/v1/public/shops/'.length)
@@ -71,7 +72,8 @@ async function handle(req,res){
  }
  if(p==='/api/state'){
   const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,name,address,pin,bw,color,published,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
-  return send({cloud:true,shop:own[0],shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog:{plans:[]},checkoutEnabled:false,integrations:{}})
+  const stock=own.length?await api('/rest/v1/rpc/pf_stock',{token,method:'POST',body:{}}):[]
+  return send({cloud:true,shop:own[0],stock,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog:{plans:[]},checkoutEnabled:false,integrations:{}})
  }
  if(p==='/v1/auth/shop/register'||p==='/v1/auth/shop/login'){
   const signup=p.endsWith('register'),email=clean(b.email,5,120).toLowerCase(),password=b.password
@@ -91,6 +93,15 @@ async function handle(req,res){
   setCookie(session,Math.min(3600,out.expires_in||3600))
   return send({shopName:s.name})
  }
+ if(p==='/api/stock'){
+  if(!token)fail(401,'Please sign in.')
+  const delta=Number(b.delta)
+  if(!Number.isSafeInteger(delta)||!delta||Math.abs(delta)>1000000||!/^[a-f0-9-]{36}$/.test(b.event))fail(400,'Check the quantity.')
+  try{
+   const changed=await api('/rest/v1/rpc/pf_move_stock',{token,method:'POST',body:{item:clean(b.item,1,60),delta,event:b.event}})
+   return send({changed})
+  }catch(e){if(e.code===409)fail(409,'Not enough stock. Check the balance.');throw e}
+ }
  if(p==='/api/cloudSettings'){
   if(!token)fail(401,'Please sign in.')
   const rate=x=>{const n=Math.round(Number(x)*100);if(!Number.isSafeInteger(n)||n<1||n>100000)fail(400,'Enter a valid rate.');return n}
@@ -106,4 +117,19 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
  const known=Number.isInteger(e.code)&&e.code>=400&&e.code<600
  res.writeHead(known?e.code:503,{'Content-Type':'application/json','Cache-Control':'no-store'})
  res.end(JSON.stringify({error:known?e.message:'Service temporarily unavailable. Please retry.'}))
-})).listen(Number(process.env.PORT||5000),'0.0.0.0')
+})).listen(Number(process.env.PORT||5000),'0.0.0.0',()=>{
+ if(!process.env.RENDER)return
+ // One bounded end-to-end readiness check on deployment. No user records or uploads.
+ setTimeout(async()=>{
+  try{
+   const results=[]
+   for(const route of ['/readyz','/register','/api/state','/app.js']){
+    const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
+    const body=await r.text()
+    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function hostedPage'})[route])
+    results.push(route+'='+r.status+'-'+ok)
+   }
+   console.log('Pilot smoke',results.join(' '))
+  }catch(e){console.warn('Pilot smoke incomplete',e.name)}
+ },25000).unref()
+})
