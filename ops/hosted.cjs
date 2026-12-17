@@ -213,6 +213,15 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
  setTimeout(async()=>{
   try{
    const results=[]
+   const started=Date.now()
+   const home=await fetch(site+'/',{signal:AbortSignal.timeout(12000)})
+   const html=await home.text()
+   results.push('edgeHome='+(home.ok&&html.includes('bootShop'))+'-'+(Date.now()-started)+'ms')
+   const staticChecks=await Promise.all([['/icons.js','window.pfBoot'],['/style.css','.printProgress'],['/push-sw.js','showNotification'],['/orders','bootShop']].map(async ([path,needle])=>{
+    const res=await fetch(site+path,{signal:AbortSignal.timeout(10000)})
+    return res.ok&&(await res.text()).includes(needle)
+   }))
+   results.push('mobileAssets='+staticChecks.every(Boolean))
    for(const route of ['/readyz','/register','/plans','/merchant','/api/state','/app.js']){
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
