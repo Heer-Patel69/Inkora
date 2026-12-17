@@ -6,16 +6,16 @@ function stopCamQr(){
  camStream?.getTracks().forEach(t=>t.stop())
  camStream=null;torchOn=false
  const v=dialog.querySelector?.('#qrVideo')
- if(v)v.srcObject=null
+ if(v){v.pause?.();v.srcObject=null}
  dialog.classList?.remove('qrScanner')
 }
 function shopCode(raw,origin){
  raw=String(raw||'').trim()
- if(/^[a-z0-9-]{2,40}$/i.test(raw))return raw.toLowerCase()
+ if(/^[a-z0-9-]{1,90}$/i.test(raw))return raw.toLowerCase()
  let u
  try{u=new URL(raw,origin)}catch{return null}
  if(u.origin!==origin||u.username||u.password||u.search||u.hash||!/^https?:$/.test(u.protocol))return null
- return /^\/(?:shop|s)\/([a-z0-9-]{2,40})\/?$/.exec(u.pathname)?.[1]||null
+ return /^\/(?:shop|s)\/([a-z0-9-]{1,90})\/?$/.exec(u.pathname)?.[1]||null
 }
 function qrMessage(message){
  const label=$('#qrStatus')
@@ -43,18 +43,21 @@ async function startScanner(facing='environment'){
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error()
  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280}}})
  if(!active()){stream.getTracks().forEach(tr=>tr.stop());return}
- camStream=stream;video.srcObject=stream;await video.play()
+ camStream=stream;video.muted=true;video.playsInline=true;video.srcObject=stream;await video.play()
  if(!active())return
  const track=stream.getVideoTracks()[0]
- const caps=track.getCapabilities?.()||{}
+ track.onended=()=>{if(active()){qrMessage('Camera stopped. Tap Retry to resume.');video.hidden=true}}
+ let caps={}
+ try{caps=track.getCapabilities?.()||{}}catch{}
  dialog.querySelector('[data-act="lightQr"]').hidden=!caps.torch
- const list=await navigator.mediaDevices.enumerateDevices().catch(()=>[])
+ const list=await navigator.mediaDevices.enumerateDevices?.().catch(()=>[])||[]
  if(!active())return
  dialog.querySelector('[data-act="flipQr"]').hidden=list.filter(d=>d.kind==='videoinput').length<2
  qrMessage(t('Point your camera at the PrintFlix shop QR.','कैमरा दुकान के PrintFlix QR पर रखें।','કૅમેરો દુકાનના PrintFlix QR સામે રાખો.'))
  let native
  try{if(window.BarcodeDetector)native=new BarcodeDetector({formats:['qr_code']})}catch{}
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
+ let lastBad='',retryAt=0
  async function read(){
  if(!active())return
  let raw
@@ -69,9 +72,15 @@ async function startScanner(facing='environment'){
  }
  }
  if(!active())return
- if(raw){
- try{await openShopUrl(raw,gen)}catch(e){if(active()){stopCamQr();qrMessage(e.message)}}
- return
+ if(raw&&(raw!==lastBad||Date.now()>=retryAt)){
+  try{
+   if(raw===location.origin+'/partners'){stopCamQr();dialog.close();go('/partners');return}
+   qrMessage('Opening shop…')
+   await openShopUrl(raw,gen);return
+  }catch(e){
+   if(!active())return
+   lastBad=raw;retryAt=Date.now()+4000;qrMessage(e.message+' Keep scanning or tap Retry.')
+  }
  }
  readTimer=setTimeout(()=>read().catch(()=>{if(active()){stopCamQr();qrMessage(t('Retry scanning','फिर स्कैन करें','ફરી સ્કેન કરો'))}}),260)
  }
@@ -89,4 +98,9 @@ async function toggleQrLight(button){
  torchOn=!torchOn;button.setAttribute('aria-pressed',String(torchOn))
 }
 window.addEventListener?.('pagehide',stopCamQr)
-document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&dialog.open&&$('#qrVideo')){stopCamQr();qrMessage(qrText('Tap Retry to restart the camera.','कैमरा दोबारा शुरू करें।','કૅમેરો ફરી શરૂ કરો.'))}})
+document.addEventListener?.('visibilitychange',()=>{
+ if(dialog.open&&$('#qrVideo')){
+  if(document.hidden){stopCamQr();qrMessage('Camera paused')}
+  else startScanner(cameraFacing)
+ }
+})

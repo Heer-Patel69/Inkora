@@ -46,6 +46,7 @@ async function appFetch(url,options){
 async function api(action,body={},printGroup='default'){
  if(window.inkPreview){if(action==='state'){const copy=structuredClone(window.inkPreview);if(!location.pathname.startsWith('/merchant'))delete copy.shop;return copy}throw Error('Read-only preview. Use the local pilot for this action.')}
  const r=await appFetch('/api/'+action,{method:'POST',headers:{'X-InkOra':'1',...(action==='upload'?{'X-InkOra-Shop':selected.id,'X-PrintFlix-Group':printGroup}:{})},body:body instanceof File?body:JSON.stringify(body)})
+ if(r.headers?.get&&!r.headers.get('content-type')?.includes('json'))throw Error('PrintFlix is reconnecting. Please retry in a moment.')
  const result=await r.json()
  if(result.error)throw Error(result.error)
  return result
@@ -60,7 +61,15 @@ function modal(title,html){
  dialog.scrollTop=0
  dialog.querySelector('input:not([type=hidden]),textarea,select')?.focus({preventScroll:true})
 }
-async function sync(){data=await api('state');shops=data.shops}
+async function sync(){
+ if(!data&&window.pfBoot){
+  data={...window.pfBoot,cloud:true,loading:true,orders:[],shops:[],queue:[],tickets:[],reviews:[],integrations:{},checkoutEnabled:false}
+  shops=data.shops
+  setTimeout(bootPublic,0)
+  return
+ }
+ data=await api('state');shops=data.shops
+}
 function go(url){
  if(dialog.open)dialog.close()
  pubMenuOpen=false;ownerMenuOpen=false
@@ -85,7 +94,7 @@ function cookiePanel(){
 function shell(){
  const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink'):link('/#near',icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
- $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>PrintFlix</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr('Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}</div></aside>`:'')
+ $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}${data.cloud?btn('cookies:open',icon('Cookie',18),'plain','aria-label="Cookie settings" title="Cookie settings"'):''}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>PrintFlix</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${data.cloud?btn('cookies:open',icon('Cookie',18)+' Cookie settings','plain'):''}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr('Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}</div></aside>`:'')
  $('footer').innerHTML=`<div class="wrap inkFooter">
   <div class="footerTop">
    <div class="footerBrandInfo">
@@ -105,7 +114,6 @@ function shell(){
   <div class="footerWordmark" aria-hidden="true">PrintFlix</div>
  </div>`
  if(data.cloud){
-  $('footer').insertAdjacentHTML('beforeend','<div class="wrap">'+btn('cookies:open','Cookie settings','outline')+'</div>')
   if(!['allow','deny'].includes(preferenceChoice())&&!$('.cookiePanel'))document.body?.insertAdjacentHTML('beforeend',cookiePanel())
  }
  main.id='mainContent';main.className='wrap'
@@ -223,14 +231,14 @@ function orders(id){
  const doneGrp=o.groups.filter(g=>g.done).length,grpProgress=o.groups.length>1?`${doneGrp} of ${o.groups.length} groups completed`:''
  const mLines=(o.items||[]).map(l=>row(esc(l.nameSnapshot)+' × '+l.quantity+' ('+tr(l.fulfillmentState)+')',money(l.lineTotalPaise))).join('')
  const partnerAfterCard=isPaidSubmitted?`<section class="panel stack partnerPostCard"><strong>Know a Xerox shop? Turn that connection into an opportunity.</strong><small>Refer a stationery or print shop near your college, help it get started, and earn commissions on eligible subscriptions under the program terms.</small><div class="actions"><a class="outline" href="/partners" target="_blank" rel="noopener noreferrer">Explore Partner Program →</a></div><small>Eligibility, verification and program terms apply.</small></section>`:''
- const details=`${timeline(o)}${grpProgress?`<small class="subtleNote">${esc(grpProgress)}${o.printsReadyAt&&o.status!=='Ready'?' · '+tr('Items being packed'):''}</small>`:''}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
+ const details=`${printStages.includes(o.status)?'':timeline(o)}${grpProgress?`<small class="subtleNote">${esc(grpProgress)}${o.printsReadyAt&&o.status!=='Ready'?' · '+tr('Items being packed'):''}</small>`:''}${summaryCards(o)}${row(esc(s.name),status(o.status))}<p>${esc(s.address)} · ${esc(s.pin)}</p>
  ${o.groups.map(g=>row(esc(g.groupRef||g.name)+' · '+g.pages+' '+tr('pages')+' · '+g.colour+' '+tr('Colour')+' · '+g.copies+'×',money(g.amount))).join('')}
  ${mLines}
  ${o.status==='Collected'?(o.reviewed?status('Reviewed'):btn('rate:'+id,'Write a review')):''}
  ${adjustments(o)}<hr>${row('Total',money(o.amount))}<div class="actions">${o.paid?btn('receipt:'+id,icon('FileText')+' Order receipt'):''}${o.trackToken?btn('copyTrack:'+o.trackToken,'Copy tracking link','outline'):''}</div>
  `
  if(compactPrint())return compactOrder(o,s,details)
- main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+box(canPay?'Review your order':tr('Order')+' #'+(o.displayNumber?o.displayNumber+' ('+o.id+')':o.id),`
+ main.innerHTML=link('/orders',icon('ChevronLeft')+' My orders','back')+printProgress(o.status)+box(canPay?'Review your order':tr('Order')+' #'+(o.displayNumber?o.displayNumber+' ('+o.id+')':o.id),`
  ${details}
  ${pendingRev?`<p>Waiting for shop owner approval (expires ${date(o.reviewExpiresAt||o.expires)}). You have not been charged yet.</p>`:canPay&&!data.checkoutEnabled?'<p>Checkout is paused. No payment has been taken.</p>':canPay?`<p>${tr("Reserved until")} ${date(o.expires)}</p><p>Pickup within 3 days of printing. Cancel before printing starts. Demo refunds have no fees.</p>${btn('pay:'+id,tr('Pay')+' '+money(o.amount)+' · '+tr('Demo'),'dark')}`:o.code?`<div class="code">Pickup code <strong>${o.code}</strong></div><p>${o.deadline?tr('Collect by')+' '+date(o.deadline):'Demo queue updates automatically. No physical prints will be made.'}</p>`:'<p>'+esc(o.reason||o.status)+'</p>'}
  ${canPay||pendingRev||o.status==='Queued'?btn('cancel:'+id,'Cancel order'):''}
@@ -350,7 +358,7 @@ function ownerNavigation(s){
  const ownerQuick=[[0,'Overview','LayoutDashboard'],[1,'Orders','ShoppingBag'],[8,'Queue','ClipboardList'],[2,'Printers','Printer']]
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
- const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
+ const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${data.cloud?btn('cookies:open',icon('Cookie',18)+' Cookie settings','plain'):''}${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
  return {tabIcons,ownerBottomNav,ownerDrawerHtml}
 }
 function renderMerchant(){
@@ -489,7 +497,7 @@ async function action(a){
  if(data.cloud){
   if(key==='login'&&!data.shop)return go('/login/owner')
   if(key==='cookies'){
-   if(i==='open'){if(!$('.cookiePanel'))document.body.insertAdjacentHTML('beforeend',cookiePanel());return}
+   if(i==='open'){if(pubMenuOpen){pubMenuOpen=false;shell()}if(ownerMenuOpen){ownerMenuOpen=false;render()}if(!$('.cookiePanel'))document.body.insertAdjacentHTML('beforeend',cookiePanel());return}
    if(!['allow','deny'].includes(i))return
    storeSet('pfCookieChoiceV1',i)
    if(i==='deny'){
@@ -724,6 +732,10 @@ async function action(a){
  const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
  await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
  }
+ if(key==='seeRewards')return $('#partnerRewards')?.scrollIntoView({block:'center',behavior:'smooth'})
+ if(key==='sampleStep'){$('#orderExample').innerHTML=orderExampleBody(+i);return}
+ if(key==='refreshState')return bootPublic()
+ if(key==='push')return pushAction(i)
  if(key==='scan')return void startScanner().catch(e=>toast(e.message))
  if(key==='retryQr')return void startScanner(cameraFacing)
  if(key==='flipQr')return void startScanner(cameraFacing==='environment'?'user':'environment')
@@ -822,7 +834,7 @@ async function action(a){
  else await api(key,{id:i})
  dialog.close();await sync()
  if(key==='connect'&&choice!=='Trial'){tab='Subscription';go('/merchant');return choosePlan(choice)}
- if(key==='logout'){stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;ownerPaymentsCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
+ if(key==='logout'){if(data.cloud&&data.shop)await disablePush().catch(()=>{});stopCamQr();localStorage.removeItem('inkGuest');shopSubCache=null;ownerPaymentsCache=null;qrDesignCache=null;qrDraft=null;qrPhotoDraft=null;waStatusCache=null;waToken='';waLoadedToken='';pubMenuOpen=false;ownerMenuOpen=false;ownerOffsets.clear();orderBucket='All';orderSearch='';orderStatus='All';composed=null;tab='Overview';draftShop=null;groups.flatMap(g=>g.files).forEach(f=>URL.revokeObjectURL(f.url));groups=[];choice='Trial';extras=2;mapView=false;return go('/')}
  render()
 }
 async function submit(f){
@@ -918,7 +930,7 @@ async function submit(f){
  return path.startsWith('/login')?go('/orders'):render()
  }
  if(key==='compose')return compose(f)
- if(key==='qrLink'){stopCamQr();try{await openShopUrl(b.url)}catch(e){qrMessage(e.message)}return}
+ if(key==='qrLink'){try{await openShopUrl(b.url)}catch(e){qrMessage(e.message)}return}
  if(key==='search'){query=b.q;cards();return $('#near').scrollIntoView({behavior:'smooth'})}
  if(key==='otp'){
  otp=b;const result=await api('otp',b)
@@ -942,7 +954,7 @@ document.onclick=e=>{
  if(!a||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
  e.preventDefault()
  if(a.tagName==='A'&&a.getAttribute('href')==='#partnerRewards')return $('#partnerRewards')?.scrollIntoView({block:'center',behavior:'smooth'})
- if(a.dataset.act==='close')return dialog.close()
+ if(a.dataset.act==='close'){if(dialog.querySelector?.('#qrVideo'))stopCamQr();return dialog.close()}
  if(a.dataset.act==='removePrinter'){
  a.closest('.device').remove();printerLimit();return
  }
@@ -1086,6 +1098,7 @@ document.onpointermove=e=>{
 }
 document.onpointercancel=document.onpointerup=()=>{if(sheetDrag){sheetDrag=null;drawGroups()}}
 dialog.addEventListener?.('close',()=>{
+ if(dialog.open)return
  stopCamQr()
  if(!dialog.open)dialog.innerHTML=''
 })
@@ -1105,4 +1118,3 @@ setInterval(async()=>{
  }catch{}
 },15000)
 run(async()=>{await sync();render()})
-

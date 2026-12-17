@@ -142,11 +142,12 @@ async function compose(f){
 async function openShopUrl(value,gen){
  const id=shopCode(value,location.origin)
  if(!id)throw Error(qrText('Invalid PrintFlix shop QR.','दुकान का QR अमान्य है।','દુકાનનો QR અમાન્ય છે.'))
- const targetPath='/s/'+id
- const resolved=window.inkPreview?shop(id):await v1Get('/v1/public/shops/'+encodeURIComponent(id)).catch(()=>null)
+ const legacy=/^shop-[a-f0-9]{32}$/.test(id)
+ const resolved=window.inkPreview?shop(id):data.cloud&&shop(id)||await v1Get('/v1/public/shops/'+encodeURIComponent(id)).catch(()=>null)
  if(gen!==undefined&&(gen!==cameraGeneration||!dialog.open))return
- if(!resolved||resolved.id!==id||resolved.banned)throw Error(qrText('Shop unavailable. Check your link or connection.','दुकान उपलब्ध नहीं है। लिंक या इंटरनेट जाँचें।','દુકાન ઉપલબ્ધ નથી. લિંક અથવા ઇન્ટરનેટ તપાસો.'))
- shops=shops.filter(x=>x.id!==id).concat(resolved);data.shops=shops
+ if(!resolved||(!legacy&&resolved.id!==id)||!/^[a-z0-9-]{1,90}$/.test(resolved.id)||resolved.banned)throw Error(qrText('Shop unavailable. Check your link or connection.','दुकान उपलब्ध नहीं है। लिंक या इंटरनेट जाँचें।','દુકાન ઉપલબ્ધ નથી. લિંક અથવા ઇન્ટરનેટ તપાસો.'))
+ const targetPath='/s/'+resolved.id
+ shops=shops.filter(x=>x.id!==resolved.id).concat(resolved);data.shops=shops
  stopCamQr()
  if(selected&&id!==selected.id&&groups.some(g=>g.files.length)){
   const nextShop=shop(id)?.name||id
@@ -158,4 +159,3 @@ function receipt(o){
  modal('Order receipt','<div class="stack receipt"><h3>PrintFlix · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'<a class="receiptPartner" href="https://printflix.pages.dev/partners" target="_blank" rel="noopener"><img src="/press.svg" width="88" height="60" alt=""><span><strong>Know a print shop?</strong><br>See what one referral could earn you.<br><b>printflix.pages.dev/partners</b></span></a></div>')
 }
 function adjustments(o){return (o.fee?row('Service fee',money(o.fee)):'')+(o.discount?row('Discount · '+esc(o.coupon),'−'+money(o.discount)):'')}
-

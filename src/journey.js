@@ -24,9 +24,9 @@ function journey(isPartner=false){
  '<div class="mockShop">'+icon('Printer',38)+'<div><strong>Ink tank 01</strong><small>A4 · '+tr('Colour')+'</small></div></div>'+row('Print queue','01')+'<div class="feed"><div></div></div>',
  '<div class="mockShop">'+icon('QrCode',44)+'<div><strong>'+tr('Scan to print')+'</strong><small>Campus Prints</small></div></div>'+row('Pickup code','6 8 2 4')+status('Ready for pickup')]
  return `<section class="stackTrack"><div class="storyPin">
- <div class="flowTop"><div><div class="eyebrow"><i></i>${tr(isPartner?'Partners':'Shop owner')}</div><h2>${tr(isPartner?'Help a shop get started':'Open your online counter')}</h2></div>${isPartner?btn('applyNow','Partner application '+icon('ArrowRight'),'dark'):link('/merchant','Register shop '+icon('ArrowRight'),'dark')}</div>
+ <div class="flowTop"><div><div class="eyebrow"><i></i>${tr(isPartner?'Partners':'Shop owner')}</div><h2>${tr(isPartner?'Help a shop get started':'Open your online counter')}</h2></div>${isPartner?btn(data.cloud?'seeRewards':'applyNow',(data.cloud?'See rewards ':'Partner application ')+icon('ArrowRight'),'dark'):link('/merchant','Register shop '+icon('ArrowRight'),'dark')}</div>
  <div class="scrub">${steps.map((s,i)=>btn('stage:'+i,'<i></i>','','aria-label="'+tr(s[1])+'"')).join('')}</div>
- <div class="flowWindow">${steps.map(([ic,h,d],i)=>`<article class="flowSlide${i===0?' showing':''}"><div class="flowArt">${i===1&&data.layoutVersion?'<img class="machine" src="/printer.webp" alt="">':''}<div><small>PrintFlix &nbsp; / &nbsp; ${tr('Demo')}</small>${demos[i]}</div></div><div class="flowText"><small>0${i+1} &nbsp; / &nbsp; 03</small><h3>${tr(h)}</h3><p>${tr(d)}</p></div></article>`).join('')}</div></div></section>`
+ <div class="flowWindow">${steps.map(([ic,h,d],i)=>`<article class="flowSlide${i===0?' showing':''}"><div class="flowArt">${isPartner?partnerScene(i):`${i===1&&data.layoutVersion?'<img class="machine" src="/printer.webp" alt="">':''}<div><small>PrintFlix &nbsp; / &nbsp; ${tr('Demo')}</small>${demos[i]}</div>`}</div><div class="flowText"><small>0${i+1} &nbsp; / &nbsp; 03</small><h3>${tr(h)}</h3><p>${tr(d)}</p></div></article>`).join('')}</div></div></section>`
 }
 function stepsPath(){
  const steps=[
@@ -108,3 +108,31 @@ function rewardTotal(){
  $('#rewardTotal').textContent=a.checkValidity()&&r.checkValidity()?money(Number(a.value)*20000+Math.round(Number(r.value)*10)):'—'
 }
 
+
+function partnerScene(i){
+ const scenes=[
+ `<rect x="79" y="58" width="242" height="164" rx="6" fill="#fff"/><rect x="95" y="96" width="210" height="100" fill="#c7f5ff"/><path d="M107 150l41-41m-20 45 22-22" stroke="#fff" stroke-width="8"/>
+ ${Array.from({length:6},(_,j)=>'<path transform="translate('+(59+47*j)+' 0)" d="M'+(19-8*j)+' 33h39L47 75a23.5 21 0 0 1-47 0Z" fill="'+['#ff4b96','#fff','#00c4ef','#fff','#ffce26','#fff'][j]+'"/>').join('')}
+ <path d="M47 249v-43q0-40 47-48l50 3q32 4 41 41l-5 47Z" fill="#02c5ed"/><path d="M354 249v-43q0-40-47-48l-50 3q-32 4-41 41l5 47Z" fill="#fc5298"/>
+ <path d="M92 146v27q20 20 37-1v-29" fill="#cf8263"/><path d="M307 146v27q-18 20-37-1v-29" fill="#ffc291"/>
+ <path d="M76 116q1-44 43-37 30 4 29 39l8 14-9 4q-1 32-33 23l-20-11" fill="#d89169"/>
+ <path d="M93 143q-36-12-23-52 7-20 36-20 32-17 46 13 4 19-44 15l-4 25q-22-17-11 19" fill="#192238"/>
+ <path d="M325 117q0-44-40-38-30 4-29 39l-8 14 9 4q1 32 33 23l20-11" fill="#ffc291"/>
+ <path d="M307 143q35-9 25-49-4-30-34-24-38-22-50 10-4 25 43 18l6 26q22-17 10 19" fill="#182239"/>
+ <path d="M132 117v4m138-4v4m-134 20q2 6 9 4m121-4q-2 6-9 4"/>
+ <path d="M96 210l34 23 53-34 19-2 9 22-66 39q-16 8-30 1l-36-19" fill="#00c7e9"/>
+ <path d="M304 210l-34 23-53-34-19-2-9 22 66 39q16 8 30 1l36-19" fill="#ff529b"/>
+ <path d="M168 207l29-15 23 7 16 20-26 16-23-10-5 5Z" fill="#d89169"/>
+ <path d="M233 208l-21-16-18 2-15 14q2 12 18 2l9-3 17 17 15-10" fill="#ffc291"/>
+ <path d="M180 96h40q15 0 15 14v16q0 14-16 14h-23l-15 11v-11q-15 0-15-15v-15q0-14 14-14Z" fill="#ffdb37"/><path d="M184 117h1m15 0h1m15 0h1" stroke-width="6"/>`,
+ `<rect x="76" y="49" width="252" height="160" rx="15" fill="#fff"/><path d="M76 80h252M153 209l-9 28h117l-12-28" fill="#c1d8e7"/><circle cx="96" cy="64" r="5" fill="#ff438c"/><circle cx="114" cy="64" r="5" fill="#ffd624"/><circle cx="132" cy="64" r="5" fill="#00c8ed"/>
+ <path d="M98 108h104m-104 30h104m-104 30h104"/><circle cx="130" cy="108" r="10" fill="#00caed"/><circle cx="178" cy="138" r="10" fill="#ff4e9d"/><circle cx="150" cy="168" r="10" fill="#ffdc38"/>
+ <g transform="translate(220 88) rotate(8 65 80)"><rect width="128" height="168" rx="17" fill="#192037"/><rect x="7" y="7" width="114" height="154" rx="11" fill="#fff"/><circle cx="64" cy="74" r="37" fill="#00c8ef"/><path d="M44 74l14 14 27-32" fill="none" stroke-width="8"/><path d="M40 130h50m-36 14h22"/></g>
+ <g transform="translate(44 157) rotate(-10)"><rect width="119" height="76" rx="12" fill="#ffdc37"/><path d="M0 21h119M15 57h40"/><circle cx="96" cy="48" r="11" fill="#ff448e"/></g>`,
+ `<path d="M80 246l18-135h202l20 135z" fill="#ff4991"/><path d="M157 121V79q1-65 44-65t44 65v42" fill="none" stroke-width="10"/>
+ <g transform="translate(115 59) rotate(-12) scale(1.4)"><rect width="80" height="94" rx="5" fill="white"/><path d="M13 18h54M13 30h31M13 76h54"/><path d="M14 62V46h10v16m10 0V37h10v25m10 0V50h10v12" fill="#00caeb"/></g><g transform="translate(214 39) rotate(12) scale(1.25)"><rect width="80" height="94" rx="5" fill="white"/><path d="M13 18h54M13 30h31M13 76h54"/></g>
+ <path d="M98 111l102 61 100-61 19 136H80Z" fill="#00c6e9"/><path d="M80 247l97-76q23-19 46 0l96 76" fill="#8ee7f6"/>
+ <g transform="rotate(8 296 178)"><rect x="253" y="112" width="91" height="148" rx="15" fill="white"/><path d="M286 125h25m-25 118h25"/><circle cx="299" cy="180" r="32" fill="#ffda28"/><path d="M281 179l13 13 22-28" stroke-width="7" fill="none"/></g>`
+ ]
+ return '<svg class="partnerScene" viewBox="0 0 400 300" aria-hidden="true"><ellipse cx="202" cy="265" rx="158" ry="13" fill="#101526" opacity=".13"/><g stroke="#121927" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">'+scenes[i]+'<path fill="#fff" d="M40 90q0 18 17 19-17 0-17 20 0-19-17-20 17-1 17-19ZM359 49q0 15 15 16-15 1-15 17 0-16-15-17 15-1 15-16Z"/></g></svg>'
+}

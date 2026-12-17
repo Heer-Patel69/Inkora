@@ -1,0 +1,11 @@
+const fs=require('node:fs'),{gzipSync}=require('node:zlib'),icons=require('lucide')
+const app=fs.readFileSync('public/app.js','utf8')
+const catalog=fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].trim()
+const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.stringify(require('../migrations').INITIAL_PLANS)+'}};'
+const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))
+const contents={'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
+for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
+ contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
+}
+const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSync(v,{level:9}).toString('base64')]))
+fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+fs.readFileSync('ops/pages.mjs','utf8'))

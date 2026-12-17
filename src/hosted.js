@@ -31,6 +31,10 @@ function watchOwner(id){
 // The hosted pilot exposes only operations backed by the hosted API.
 function hostedPage(route,id){
  const s=data.shop
+ if((data.loading||data.loadFailed)&&['merchant','shop','s'].includes(route)&&!s&&!shop(id)){
+  main.innerHTML=box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<progress aria-label="Loading shop"></progress>':btn('refreshState','Try again'))
+  return true
+ }
  watchOwner(route==='merchant'?s?.id:undefined)
 
  clearInterval(pcTimer)
@@ -70,7 +74,7 @@ function hostedPage(route,id){
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'printers':case 'devices':content=box('Connected PCs','<p>Monitor only. No print jobs are dispatched.</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+downloadPC();break
-  case 'settings':content=box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
+  case 'settings':content=box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'support':content=box('Support',link('/help','Help centre','dark')+link('/merchant/devices','Check agent connection','outline')+link('/download','Download Windows setup','outline'));break
   case 'subscription':content=box('Subscription',row('Current plan','Pilot')+'<p>Billing is paused.</p>'+link('/plans','Compare plans','dark'));break
   case 'analytics':content=box('Offline analytics','<p>Printer counters appear when reported. Walk-in order sync is paused.</p><div id="pcList" class="stack">Checking printers...</div>');break
@@ -84,7 +88,7 @@ function hostedPage(route,id){
   default:content=box('Counter setup',(s.published?link(url,'View published shop','outline'):'<p>Your shop is registered and private. Review the rates and publish to appear in search and enable your QR.</p>'+link('/merchant/pricing','Review rates and publish','dark'))+'<div class="stack" id="pcList">Checking connection...</div>')+'<div class="split">'+box('Your counter',row('Stock items',data.stock.length)+row('Products',products.length)+row('Black and white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/inventory','Update inventory','dark')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
   }
   const scroll=$('.dashboard aside')?.scrollTop||0
-  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions"><span class="roleChip">Owner</span>'+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   const side=$('.dashboard aside')
   if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
   if(!id||['overview','analytics','printers','devices'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
@@ -95,6 +99,8 @@ function hostedPage(route,id){
   if(shopInfo)main.insertAdjacentHTML('beforeend',partnerInvite())
   const target=main.querySelector('.panel')
   if(shopInfo&&target)v1Get('/v1/public/shops/'+id).then(x=>target.insertAdjacentHTML('beforeend',box('Business hours',esc(x.notice||'')+validHours(x.hours).map((h,i)=>row(days[i],h.closed?'Closed':h.from+' - '+h.to)).join(''))+box('Products',productList(x).map(p=>row(esc(p.name),money(p.price))).join('')||'No products listed'))).catch(()=>toast('Shop details unavailable'))
+ }else if(route==='orders'&&!id){
+  main.innerHTML=box('My orders','<p>Online orders are paused. Explore a sample pickup below.</p>')+'<div id="orderExample" class="stack">'+orderExampleBody(2)+'</div>'
  }else if(['admin','partner','track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
  document.title='PrintFlix · '+(main.querySelector('h1,h2')?.textContent||'Shop directory')
@@ -125,4 +131,52 @@ async function saveCounter(patch){
 
 function partnerInvite(){
  return '<section class="partnerInvite"><img width="150" height="127" src="/referral.svg" alt=""><div><small>PRINTFLIX PARTNERS</small><h2>Know a print shop?</h2><p>See what one referral could earn you.</p></div>'+link('/partners','See rewards '+icon('ArrowRight',17),'outline')+'</section>'
+}
+
+async function bootPublic(){
+ const initial=data
+ try{
+  const latest=await api('state')
+  if(data!==initial)return
+  data=latest;shops=data.shops
+ }catch{
+  if(data!==initial)return
+  data.loading=false;data.loadFailed=true
+ }
+ if(['/','/shops'].includes(location.pathname)){
+  if(!dialog.open&&!pubMenuOpen)shell()
+  if($('#results'))cards()
+ }else if(/^\/(merchant|shop|s)(\/|$)/.test(location.pathname))render()
+ else if(!pubMenuOpen&&!dialog.open)shell()
+}
+
+function supportsPush(){
+ return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window
+}
+async function disablePush(){
+ if(!supportsPush())return
+ const reg=await navigator.serviceWorker.getRegistration()
+ const sub=await reg?.pushManager.getSubscription()
+ if(sub){
+  try{await api('ownerPush',{action:'off',endpoint:sub.endpoint})}
+  finally{await sub.unsubscribe()}
+ }
+}
+async function pushAction(mode){
+ if(!data.shop)return
+ if(!supportsPush())return modal('Shop notifications','<p>Open PrintFlix in a browser with Web Push support. On iPhone, add it to your Home Screen first.</p>')
+ if(mode==='off'){await disablePush();dialog.close();return toast('Notifications off on this device')}
+ if(mode==='on'&&await Notification.requestPermission()!=='granted')return toast('Allow notifications in your browser settings to use alerts.')
+ const reg=await navigator.serviceWorker.register('/push-sw.js',{scope:'/'})
+ await navigator.serviceWorker.ready
+ let sub=await reg.pushManager.getSubscription()
+ if(mode==='on'){
+  const {publicKey}=await api('ownerPush',{action:'key'})
+  const key=Uint8Array.from(atob(publicKey.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+  await api('ownerPush',{action:'on',endpoint:sub.endpoint})
+  dialog.close();return toast('Shop alerts enabled')
+ }
+ const on=sub&&(await api('ownerPush',{action:'status',endpoint:sub.endpoint})).enabled
+ return modal('Shop notifications','<p>Get a device alert when stock, prices, products or business hours change. Order alerts will be available when checkout opens.</p>'+btn('push:'+(on?'off':'on'),on?'Turn off on this device':'Enable on this device','dark'))
 }

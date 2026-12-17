@@ -18,7 +18,7 @@ const assets={'/app.js':'text/javascript','/style.css':'text/css','/referral.svg
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
 async function api(route,{token,method='GET',body,headers={}}={}){
  const res=await fetch(db+route,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(11000)})
- if(res.status===204)return null
+ if(res.status===204||res.status===201&&headers.Prefer?.includes('return=minimal'))return null
  const data=await res.json()
  if(res.status===429)fail(429,'Too many attempts. Please wait before trying again.')
  if(!res.ok){
@@ -63,6 +63,7 @@ async function handle(req,res){
  if(['GET','HEAD'].includes(req.method)){
   if(p==='/healthz')return send({ok:true})
   if(p==='/readyz'){await directory('probe');return send({database:'connected',checkout:false})}
+  if(p==='/push-sw.js')return send(fs.readFileSync('public/push-sw.js'),'text/javascript')
   if(p==='/icons.js')return send('window.icons='+icons,'text/javascript')
   if(p==='/updates/windows.json'||p==='/v1/agents/update-manifest')return send(release)
   const old=p.match(/^\/(?:shop|s)\/(shop-[a-f0-9]{32})\/?$/)
@@ -122,6 +123,18 @@ async function handle(req,res){
   const shop=s?{...s,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
   return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
+ const push=id=>require('./push.cjs').channel(secret,api,token,id)
+ const changedShop=id=>{
+  res.setHeader('X-PrintFlix-Changed',id)
+  if(secret)push(id).notify().catch(()=>console.warn('Push delivery unavailable'))
+ }
+ if(p==='/api/ownerPush'){
+  if(!secret||!token)fail(401,'Sign in first.')
+  const [s]=await api(shops+'?select=id&limit=1',{token})
+  if(!s)fail(403,'Shop required.')
+  try{return send(await push(s.id).manage(b))}
+  catch{fail(400,'Unable to update notifications. Check browser permissions and try again.')}
+ }
  if(p==='/api/counter'){
   if(!token)fail(401,'Sign in first.')
   const [s]=await api(shops+'?select=id&limit=1',{token})
@@ -146,7 +159,7 @@ async function handle(req,res){
   if(!Number.isSafeInteger(v)||v<0)fail(400,'Invalid version.')
   const rows=await api('/rest/v1/pf_counter_info'+(v?'?shop_id=eq.'+s.id+'&version=eq.'+v:''),{token,method:v?'PATCH':'POST',body:v?patch:{shop_id:s.id,...patch},headers:{Prefer:'return=representation'}})
   if(rows.length!==1)fail(409,'Shop changed. Refresh before saving.')
-  res.setHeader('X-PrintFlix-Changed',s.id)
+  changedShop(s.id)
   return send({ok:true})
  }
  if(p==='/v1/auth/shop/register'||p==='/v1/auth/shop/login'){
@@ -174,7 +187,7 @@ async function handle(req,res){
   try{
    const changed=await api('/rest/v1/rpc/pf_move_stock',{token,method:'POST',body:{item:clean(b.item,1,60),delta,event:b.event}})
    const [s]=await api(shops+'?select=id&limit=1',{token})
-   if(s&&changed)res.setHeader('X-PrintFlix-Changed',s.id)
+   if(s&&changed)changedShop(s.id)
    return send({changed})
   }catch(e){if(e.code===409)fail(409,'Not enough stock. Check the balance.');throw e}
  }
@@ -185,7 +198,7 @@ async function handle(req,res){
   const user=await api(auth+'user',{token})
   const rows=await api(shops+'?owner_id=eq.'+encodeURIComponent(user.id)+'&version=eq.'+Number(b.version),{method:'PATCH',token,headers:{Prefer:'return=representation'},body:{bw:rate(b.bw),color:rate(b.color),published:b.published===true}})
   if(rows.length!==1)fail(409,'Shop changed. Reload before saving.')
-  res.setHeader('X-PrintFlix-Changed',rows[0].id)
+  changedShop(rows[0].id)
   return send({ok:true})
  }
  fail(403,'Unavailable during the pilot. No payment or order was created.')

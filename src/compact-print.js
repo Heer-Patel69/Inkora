@@ -106,7 +106,7 @@ function compactOrder(o,s,details){
  const locationLink=hasPoint(s)?externalMap(s):'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query='+encodeURIComponent(address)+'">'+icon('Navigation',16)+' Find shop</a>'
  const expanded=$('.pfOrder details')?.open
  main.innerHTML='<div class="pfOrder">'+compactHeader(link('/orders',icon('ChevronLeft')+'<span class="pfSr">My orders</span>','plain'),'Order status',s.name,btn('ticket:'+o.id,icon('CircleHelp'),'plain','aria-label="Get help"'))+
- `<section class="pfStatus"><div class="cmykDots"><i></i><i></i><i></i><i></i></div><h2>${esc(heading)}</h2><p>${esc(hint)}</p></section>
+ `${printProgress(o.status)||`<section class="pfStatus"><div class="cmykDots"><i></i><i></i><i></i><i></i></div><h2>${esc(heading)}</h2><p>${esc(hint)}</p></section>`}
  <section class="pfCard">
   <div class="row"><div><small>Order ID</small><strong>#${esc(o.displayNumber||o.id)}</strong></div><div><small>Total amount</small><strong>${money(o.amount)}</strong></div></div>
   <div class="pfPickup"><div><strong>${esc(s.name)}</strong>${locationLink}${phone?'<a class="outline" target="_blank" href="tel:+'+phone+'">'+icon('Phone',15)+' Call print shop</a>':btn('ticket:'+o.id,'Contact shop')}</div>
@@ -123,3 +123,16 @@ if(typeof matchMedia==='function')matchMedia('(max-width: 700px)').addEventListe
  if($('#shopBody')&&groups.some(g=>g.files.length))drawGroups()
  else if(path?.startsWith('/orders/'))orders(path.split('/')[2])
 })
+
+const printStages=['Placed','Queued','Printing','Ready','Collected']
+function printProgress(state){
+ const n=printStages.indexOf(state)
+ if(n<0)return ''
+ const title=['Order placed','Your order is in the queue','Your order is printing','Ready for pickup','Order collected'][n]
+ const hint=['The shop has received your order.','We’ll update this screen when printing starts.','Wait for the pickup confirmation before heading over.','Show your pickup code at the counter.','Thanks for printing with us.'][n]
+ return `<section class="printProgress phase${n}" aria-live="polite"><div class="printMotion">${icon(['ClipboardCheck','Clock','Printer','PackageCheck','CheckCheck'][n],36)}</div>
+ <h2>${title}</h2><p>${hint}</p><ol>${printStages.map((s,j)=>'<li '+(n===j?'aria-current="step"':'')+' class="'+(j<=n?'reached':'')+'"><i>'+(j<n?icon('Check',13):'')+'</i>'+s+'</li>').join('')}</ol></section>`
+}
+function orderExampleBody(n){
+ return printProgress(printStages[n])+box('Sample order details',row('Document','Class notes.pdf')+row('Print settings','A4 · B&W · 1 copy')+row('Pages','8')+'<div class="actions">'+btn('sampleStep:'+Math.max(0,n-1),'Previous','outline',n===0?'disabled':'')+btn('sampleStep:'+((n+1)%5),n===4?'Replay':'Next stage','dark')+'</div>')
+}
