@@ -113,7 +113,7 @@ function finishOwnerAccess(message){
 }
 
 function access(merchant,reg,allowSwitch,emp=false){
- const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
+ const remembered=JSON.parse(storeGet('inkGuest')||'{}')
  const title=emp?'Employee invite sign in':merchant?'Shop owner sign in':'Sign in to PrintFlix'
  const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
  if(reg)return shopRegistration(refPreset)

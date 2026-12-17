@@ -1,0 +1,9 @@
+{
+  "version": "0.4.8",
+  "channel": "pilot",
+  "setup": {
+    "url": "/download/PrintFlixSetup.exe",
+    "sha256": "45ecddbc7a5dbcbc4715d95db42b0594bf576e4439fac0cf793eb764bc9864d8"
+  },
+  "signature": "JBRGsu3QBYSL1IGsyXOa/ZlDTKT2Cc+jBEopN7QvgqFeOJNj/V4yaYWwRUFNDDFxqRv4lAkHtifIkR0pMurjl0aG8rzG0SY0lc6+HVbRHV8tLuuB4kB2YEqWkbGKxbdW/NMp7Es2+MehcY32BDd0We4MQ/8UDBagYN261Zn8YohMxpIo9bf45GCRI6qaTLoeJWtcgc532+ELqulswSRJLV9AOrWoAscPs7XxIT0XQ8lwk3JnOIdwqZ6E1mjoijSGPE6xArcJeg+WdJqN9/9Y0rqP/8xWUlYzhU6lBcrocV+b4hg2wCkgiNszFoyVA8v9KmDbskFSEcB/9rK6AuyPohoIJor33NLdsvjSoJf60C8on5HI1D4GSs7pMBUCEvsvHkcD5rPzO/nd9o8NDNMEf62EyF1Pe1TzEGlwrUvogmokvCb+8o7XqjSQP9y1FRZ7R6xkEegC34vWBLf2bM8kpBARwB/35EzOY6rTwhMSc3pmjOJuSmox6N78S6BfxFnA"
+}

@@ -70,7 +70,7 @@ function hostedPage(route,id){
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'printers':case 'devices':content=box('Connected PCs','<p>Monitor only. No print jobs are dispatched.</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+downloadPC();break
-  case 'settings':content=box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline'))+settings;break
+  case 'settings':content=box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'support':content=box('Support',link('/help','Help centre','dark')+link('/merchant/devices','Check agent connection','outline')+link('/download','Download Windows setup','outline'));break
   case 'subscription':content=box('Subscription',row('Current plan','Pilot')+'<p>Billing is paused.</p>'+link('/plans','Compare plans','dark'));break
   case 'analytics':content=box('Offline analytics','<p>Printer counters appear when reported. Walk-in order sync is paused.</p><div id="pcList" class="stack">Checking printers...</div>');break
@@ -105,7 +105,7 @@ let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows','<p>Install version 0.4.7 on the shop PC. Paste the code in Pair shop. PrintFlix selects the hosted server automatically.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+ return box('PrintFlix for Windows','<p>Install 0.4.8 once. The tray checks for signed updates at startup and every 15 minutes. Approve the Windows prompt to install. Paste the code in Pair shop. PrintFlix selects the hosted server automatically.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
 }
 async function showPCs(){
  const el=$('#pcList')

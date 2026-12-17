@@ -115,6 +115,7 @@ export default {
   const source=new URL(request.url)
   if(!['GET','POST','HEAD'].includes(request.method))return new Response('Method not supported',{status:405})
   if(request.headers.has('Origin')&&request.headers.get('Origin')!==source.origin)return new Response('Origin denied',{status:403})
+  if(source.pathname==='/v1/agents/update-manifest'&&request.method==='GET')source.pathname='/updates/windows.json'
   if(['/api/deviceStatus','/api/pairAgent','/api/disconnectAgent'].includes(source.pathname)||source.pathname.startsWith('/v1/agents/'))return deviceRoute(request,env,source.pathname)
   const url=new URL(upstream)
   url.pathname=source.pathname

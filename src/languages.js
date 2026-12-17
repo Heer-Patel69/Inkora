@@ -1,4 +1,8 @@
-let lang=globalThis.localStorage?.getItem('inkora-language')||'en'
+function preferenceChoice(){
+ try{return globalThis.localStorage?.getItem('pfCookieChoiceV1')}catch{return null}
+}
+let lang='en'
+if(preferenceChoice()==='allow')try{lang=localStorage.getItem('inkora-language')||'en'}catch{}
 if(!['en','gu','hi'].includes(lang))lang='en'
 const dictionary=new Map(`Find shops|દુકાનો શોધો|दुकानें खोजें
 My orders|મારા ઓર્ડર|मेरे ऑर्डर

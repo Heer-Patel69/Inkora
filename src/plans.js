@@ -42,8 +42,8 @@ function plans(dashboard=false){
       ? `<div class="saveNote">Per shop · Yearly option: ${money(yearlyPr.amountPaise)}/yr (<strong class="inlineGreen">Save ${money(yearlySavings)}</strong>)</div>`
       : '<div class="saveNote">Per registered shop location · Cancel any time before first debit</div>'
    const trialChargeDate=date(Date.now()+30*86400000)
-   const ctaLabel=isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
-   const ctaAttr=!isSupported?'disabled':''
+   const ctaLabel=data.cloud?'Billing paused':isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
+   const ctaAttr=data.cloud||!isSupported?'disabled':''
    return `<article class="tier ${CMYK_CSS[p.id]||''}">
    <div class="tierHead"><div class="row"><h3>${esc(name)}</h3>${p.badge?status(p.badge,true):''}</div>
    <div class="price">${pr?money(pr.amountPaise):'Unavailable'}<small>${pr?' / '+tr(cycle):''}</small></div>
@@ -55,7 +55,7 @@ function plans(dashboard=false){
       ? `<div><b>${waQuota.toLocaleString('en-IN')} outgoing messages / month</b> (resets monthly)</div><small>Sent by shop account (~${waEstOrders} est. orders at 3 alerts/order — illustrative capacity, not guaranteed order volume).</small>`
       : '<div><b>0 outgoing messages / month</b></div><small>Upgrade to Yellow or Key for WhatsApp alerts once Meta integration is active.</small>'}
    </div>
-   <div class="tierCtaWrap">${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}<small class="tierSubNote">Next debit ${trialChargeDate}: ${pr?money(pr.amountPaise):'—'} · Verified KYC required before commercial activation</small></div>
+   <div class="tierCtaWrap">${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}<small class="tierSubNote">${data.cloud?'Plan preview only':`Next debit ${trialChargeDate}: ${pr?money(pr.amountPaise):'—'} · Verified KYC required before commercial activation`}</small></div>
    <div class="included">${bullets.map(k=>renderEntitlementCheck(true,k)).join('')}${excluded.map(k=>renderEntitlementCheck(false,k)).join('')}</div>
    </article>`
   }).join('')
@@ -79,15 +79,15 @@ function plans(dashboard=false){
  const matrixGroups=buildComparisonMatrix(cList)
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'')).join('')}</div></div>
- <p>30-day plan-selected free trial starts on activation · One location per subscription · Online merchant fee 4% (pending approval) · Walk-ins 0% · Catalog v${pub?.plans?.[0]?.versionNumber||data.catalog.version}</p>
- <div class="panel row daPassTopBanner"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'D.A. Pass (Day Pass)')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location D.A. Pass · Unlimited walk-in & web queue for 24h · 0 WhatsApp alerts · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get D.A. Pass ('+money(dpPrice)+')','outline'):link('/register','Start 30-day free trial','outline')}</div>
+ <p>30-day plan-selected free trial starts on activation · One location per subscription · Online merchant fee 4% (pending approval) · Walk-ins 0% · ${data.cloud?'Plan preview. Billing, online orders and WhatsApp automation are paused.':'Catalog v'+(pub?.plans?.[0]?.versionNumber||data.catalog.version)}</p>
+ <div class="panel row daPassTopBanner"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'D.A. Pass (Day Pass)')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location D.A. Pass · Unlimited walk-in & web queue for 24h · 0 WhatsApp alerts · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get D.A. Pass ('+money(dpPrice)+')','outline'):link('/register',data.cloud?'Register shop':'Start 30-day free trial','outline')}</div>
  <div class="grid cmyk4">${cards}</div>
  <p>Extra printer ${money(data.catalog.extraPrinter)}/month · Extra PC ${money(data.catalog.extraAgent)}/month (Cyan &amp; Magenta only; Yellow &amp; Key include unlimited devices at one location).</p>
  <section class="calc"><div><h3>Monthly cost calculator</h3><p>How many active printers run at the same time?</p></div>
  <div class="stepper">${btn('slots:-1',icon('Minus'),'','aria-label="Remove printer"')}<strong id="slots">${extras}</strong>${btn('slots:1',icon('Plus'),'','aria-label="Add printer"')}</div>
  <div id="cost" aria-live="polite">${cost()}</div></section>
  ${matrixGroups}
- <h2>Included architecture &amp; protections</h2>
+ <h2>Plan features and protections</h2>
  <div class="features">${[
  ['QrCode','Your own shop link and QR','Stable shop URL /s/{slug} and branded A4 posters in EN/HI/GU.'],
  ['Printer','Unified print queue','Walk-in counter jobs and paid Web/QR/WhatsApp jobs in one synchronized queue.'],
@@ -107,14 +107,14 @@ function plans(dashboard=false){
 function buildComparisonMatrix(cList){
  if(!cList||!cList.length)return ''
  const groups=[
-  ['Printing',['1/2/Unlimited PCs & printers',(p)=>p.entitlements.unlimitedPrinters?'Unlimited':`${p.entitlements.maxAgents} PC / ${p.entitlements.maxPrinters} printer${p.entitlements.maxPrinters===1?'':'s'}`,'Unlimited print pages & orders',()=>true,'Web & QR ordering queue',()=>true]],
+  ['Printing',['PCs and printers',(p)=>p.entitlements.unlimitedPrinters?'Unlimited':`${p.entitlements.maxAgents} PC / ${p.entitlements.maxPrinters} printer${p.entitlements.maxPrinters===1?'':'s'}`,'Unlimited print pages & orders',()=>true,'Web & QR ordering queue',()=>true]],
   ['Management',['Staff accounts',(p)=>p.entitlements.unlimitedEmployees?'Unlimited':`${p.entitlements.maxEmployees||1}`,'Smart multi-printer routing',(p)=>(p.entitlements.features||[]).includes('smart_multi_printer')]],
   ['Analytics',['Offline analytics & payment ledger',()=>true,'Advanced profit & CSV exports',(p)=>(p.entitlements.features||[]).includes('analytics_reports')]],
   ['WhatsApp',['Direct WhatsApp chat-to-print',(p)=>Number(p.entitlements.waMonthlyQuota||0)>0,'Included monthly outgoing messages',(p)=>Number(p.entitlements.waMonthlyQuota||0)?Number(p.entitlements.waMonthlyQuota).toLocaleString('en-IN')+'/mo':'0 (Excluded)']],
   ['Support',['Standard support',()=>true,'Priority support & exam rush controls',(p)=>(p.entitlements.features||[]).includes('priority_support')]],
   ['Billing',['Online print merchant fee (pending)',()=>'4%','Offline walk-in platform fee',()=>'0%']]
  ]
- return `<details class="panel"><summary><strong>Full 4-Plan Comparison Table</strong> (Printing · Management · Analytics · WhatsApp · Support · Billing)</summary><div class="saTableWrap"><table class="saTable"><thead><tr><th>Category / Capability</th>${cList.map(p=>'<th>'+esc(p.name[lang]||p.name.en)+'</th>').join('')}</tr></thead><tbody>
+ return `<details open class="panel"><summary><strong>Full 4-Plan Comparison Table</strong> (Printing · Management · Analytics · WhatsApp · Support · Billing)</summary><div class="saTableWrap"><table class="saTable"><thead><tr><th>Category / Capability</th>${cList.map(p=>'<th>'+esc(p.name[lang]||p.name.en)+'</th>').join('')}</tr></thead><tbody>
  ${groups.map(([cat,spec])=>{
   let rows=''
   for(let k=0;k<spec.length;k+=2){

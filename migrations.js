@@ -1571,6 +1571,17 @@ const MIGRATIONS = [
         );
       `)
     }
+  },
+  {
+    version:15,
+    name:'pilot_upload_groups_and_reservations',
+    up(db) {
+      db.exec(`
+        ALTER TABLE upload_sessions ADD COLUMN print_group TEXT NOT NULL DEFAULT 'default';
+        CREATE INDEX IF NOT EXISTS idx_pending_uploads ON upload_sessions(expires_at,shop_id,sid,print_group) WHERE status='Initiated';
+        CREATE INDEX IF NOT EXISTS idx_attempt_mode ON print_attempts(shop_id,order_id,physical) WHERE stage='completed';
+      `)
+    }
   }
 ]
 

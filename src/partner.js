@@ -20,6 +20,17 @@ function partnerPage() {
     key: { monthlyPaise: 90000, yearlyPaise: 900000 }
   }
   const cr = data.publishedCatalog?.commissionRule || { tier1Pct: 10, tier2Pct: 15, pctBaseApproved: false }
+  if(data.cloud){
+   const rows=['Cyan','Magenta','Yellow','Key'].map(n=>{
+    const r=rw[n.toLowerCase()]
+    return '<tr><th scope="row">'+n+'</th><td>'+money(r.monthlyPaise)+'</td><td>'+money(r.yearlyPaise)+'</td></tr>'
+   }).join('')
+   return '<section class="joinInk"><div><div class="eyebrow"><i></i> PrintFlix Partner Program</div><h1>Help local shops get started.</h1><p>Earn a one-time reward when a shop you refer makes its first verified subscription payment. Applications and payouts are paused during the pilot.</p>'+link('/plans','Compare shop plans','dark')+'</div><img src="/press.svg" alt=""></section>'+
+   box('Your first-payment reward','<p>Read one column per shop. The billing cycle determines the reward.</p><table class="rewardTable"><thead><tr><th>Plan</th><th>Monthly plan</th><th>Yearly plan</th></tr></thead><tbody>'+rows+'</tbody></table><p>For example, two monthly Magenta signups and one yearly Cyan signup earn '+money(2*rw.magenta.monthlyPaise+rw.cyan.yearlyPaise)+' after payment verification. Free trials and day passes earn no reward.</p>')+
+   '<div class="split">'+box('When you can withdraw','<p>Complete partner KYC. Verified rewards have a seven-day hold and a minimum withdrawal of &#8377;500. PrintFlix charges no withdrawal fee. Provider fees and taxes may apply.</p>')+
+   box('Your role','<p>Help shops install the agent, set up printers and learn the dashboard. Handle assigned support requests and visits. Visits have no extra payout. Customer files and shop revenue stay private.</p>')+'</div>'+
+   box('Proposed percentage commission','<p>The proposed rate is 10% for shops 1 to 10 and 15% from shop 11 onwards. The first ten keep their original rate. The calculation basis is pending approval, so these percentages are excluded from the reward estimate.</p>')
+  }
   const portalBanner = data.partner
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
     : `<div class="panel row"><div><strong>${tr('Already a PrintFlix partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`

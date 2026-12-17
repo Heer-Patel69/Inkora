@@ -14,8 +14,8 @@ const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
 const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">PrintFlix','logo')
 const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
-const storeGet=k=>{try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
-const storeSet=(k,v)=>{try{if(typeof localStorage!=='undefined')localStorage.setItem(k,v)}catch{}}
+const storeGet=k=>{if(!mayStore(k))return null;try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
+const storeSet=(k,v)=>{if(!mayStore(k))return;try{if(typeof localStorage!=='undefined')localStorage.setItem(k,v)}catch{}}
 const storeDel=k=>{try{if(typeof localStorage!=='undefined')localStorage.removeItem(k)}catch{}}
 const savedShops=()=>{try{const a=JSON.parse(storeGet('inkSavedShops')||'[]');return Array.isArray(a)?a:[]}catch{return []}}
 const savedPrintPref=()=>{try{return JSON.parse(storeGet('inkPrintPref')||'null')}catch{return null}}
@@ -78,6 +78,10 @@ function refreshShops(){
  home()
  window.scrollBy({top:$('#near').getBoundingClientRect().top-y,behavior:'instant'})
 }
+function mayStore(k){return !data?.cloud||k==='pfCookieChoiceV1'||preferenceChoice()==='allow'}
+function cookiePanel(){
+ return '<section class="cookiePanel" role="region" aria-label="Cookie preferences"><strong>Cookies and local storage</strong><p>We use a necessary cookie to keep you signed in. With permission, this browser also remembers your language, saved shops and print preferences. You can change your choice in the footer. '+link('/privacy','Privacy policy')+'</p><div class="actions">'+btn('cookies:deny','Necessary only','outline')+btn('cookies:allow','Allow preferences','dark')+'</div></section>'
+}
 function shell(){
  const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink'):link('/#near',icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink')
  const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
@@ -97,9 +101,13 @@ function shell(){
    <div class="footerCol"><h4>Customer Legal</h4>${link('/terms','Terms')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/shipping-delivery','Fulfilment & Pickup')}${link('/payment-policy','Payments')}</div>
    <div class="footerCol"><h4>Trust &amp; Policies</h4>${link('/acceptable-use','Acceptable Use')}${link('/data-retention','Data Retention')}${link('/grievance','Grievance')}${link('/cookie-policy','Cookies')}${link('/legal','All Policies (v2.0)')}</div>
   </div>
-  <div class="footerMeta"><small>PrintFlix · Local demo · Customer checkout paused</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
+  <div class="footerMeta"><small>${data.cloud?'PrintFlix · Pilot':'PrintFlix · Local demo'} · Customer checkout paused</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
   <div class="footerWordmark" aria-hidden="true">PrintFlix</div>
  </div>`
+ if(data.cloud){
+  $('footer').insertAdjacentHTML('beforeend','<div class="wrap">'+btn('cookies:open','Cookie settings','outline')+'</div>')
+  if(!['allow','deny'].includes(preferenceChoice())&&!$('.cookiePanel'))document.body?.insertAdjacentHTML('beforeend',cookiePanel())
+ }
  main.id='mainContent';main.className='wrap'
 }
 function storefront(i){
@@ -480,6 +488,19 @@ async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
   if(key==='login'&&!data.shop)return go('/login/owner')
+  if(key==='cookies'){
+   if(i==='open'){if(!$('.cookiePanel'))document.body.insertAdjacentHTML('beforeend',cookiePanel());return}
+   if(!['allow','deny'].includes(i))return
+   storeSet('pfCookieChoiceV1',i)
+   if(i==='deny'){
+    for(const k of ['inkora-language','inkSavedShops','inkPrintPref','inkLastShopId','inkGuest'])storeDel(k)
+    try{Object.keys(localStorage).filter(k=>/^ink(Draft_|NotifSnd_|OwnerChecklistDismiss_)/.test(k)).forEach(storeDel)}catch{}
+   }else storeSet('inkora-language',lang)
+   $('.cookiePanel')?.remove()
+   if(path==='/'||path==='/shops')home()
+   return
+  }
+  if(key==='toggleSaveShop'&&preferenceChoice()!=='allow'){toast('Allow preferences to save shops on this browser.');return action('cookies:open')}
   if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return render()}
   if(key==='tab')return go('/merchant/'+cloudPaths[+i])
   if(key==='cloudPair'){
@@ -889,7 +910,7 @@ async function submit(f){
  if(key==='readiness'&&!data.layoutVersion)throw Error('Open the updated preview first.')
  if(key==='guest'){
  await api('guest',b)
- if(b.remember)localStorage.setItem('inkGuest',JSON.stringify({name:b.name,mobile:b.mobile}))
+ if(b.remember)storeSet('inkGuest',JSON.stringify({name:b.name,mobile:b.mobile}))
  else localStorage.removeItem('inkGuest')
  dialog.close();await sync()
  const next=afterLogin;afterLogin=null
@@ -1041,7 +1062,7 @@ document.onchange=e=>{
   fr.readAsDataURL(file)
   return
  }
- if(e.target.dataset.local){if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;localStorage.setItem('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
+ if(e.target.dataset.local){if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;storeSet('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
 let sheetDrag=null

@@ -30,7 +30,7 @@ class Desktop:Form{
  ComboBox period=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
  bool wide=false;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=8000};
- readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=1800000};
+ readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=900000};
  void Add(FlowLayoutPanel parent,string label,Action click){
  var b=Brand.Button(label);b.UseMnemonic=false;b.Click+=(s,e)=>click();
  if(parent==side){b.Width=185;b.AutoSize=false;b.BackColor=Color.FromArgb(34,41,53);b.ForeColor=Color.White;b.FlatAppearance.BorderSize=0;b.TextAlign=ContentAlignment.MiddleLeft;}
@@ -59,7 +59,7 @@ class Desktop:Form{
  FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{await RefreshData();timer.Start();updateTimer.Start();await CheckUpdatesAsync(false);};Go(0);
  }
  async Task CheckUpdatesAsync(bool manual){
-  if(updateChecking)return;
+  if(updateChecking||(!manual&&!Updater.AutoUpdateEnabled))return;
   updateChecking=true;
   try{
    var res=await Updater.CheckAsync(state.endpoint);
@@ -72,7 +72,8 @@ class Desktop:Form{
      tray.Visible=false;Application.Exit();return;
     }
    }
-   if(manual&&res.error!=null)MessageBox.Show("Update check failed: "+res.error,"PrintFlix");
+   if(manual&&res.available&&!autoUpdateStarted)MessageBox.Show("Printing is active. Updates resume when idle.","PrintFlix");
+   else if(manual&&res.error!=null)MessageBox.Show("Update check failed: "+res.error,"PrintFlix");
    else if(manual&&!res.available)MessageBox.Show("PrintFlix Agent is up to date (v"+Updater.CurrentVersion+").","PrintFlix");
   }catch(Exception ex){
    autoUpdateStarted=false;
@@ -164,7 +165,7 @@ class Desktop:Form{
  if(page==2)Table("Device|PC|Location|Status|Last seen UTC|Version|Printers",pcs);
  if(page==3)Table("Reference|Source|Status|Pages|Copies|UTC|Payment|Printer|Colour pages",jobs.Where(r=>String.Join(" ",r).IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0));
  if(page==4)Table("Job or PC|Printer|Action or alert|Output",problems);
- if(page==5)Table("Diagnostics|Details",new[]{new[]{"Computer",Environment.MachineName},new[]{"Plan PC slots",state.cap??"Unknown"},new[]{"Offline history",state.monitor??"Unknown"},new[]{"Updates","v"+Updater.CurrentVersion+" • "+(Updater.AutoUpdateEnabled?"Auto-update On (SHA-256 verified)":"Manual update only")+(updateInfo!=null&&updateInfo.available?" • v"+updateInfo.latestVersion+" available":"")},new[]{"Routing and disconnect","Open owner controls"},new[]{"Hardware status","Windows driver • unknown until reported"}});
+ if(page==5)Table("Diagnostics|Details",new[]{new[]{"Computer",Environment.MachineName},new[]{"Plan PC slots",state.cap??"Unknown"},new[]{"Offline history",state.monitor??"Unknown"},new[]{"Updates","v"+Updater.CurrentVersion+" • "+(Updater.AutoUpdateEnabled?"Auto-update On (signed releases)":"Manual update only")+(updateInfo!=null&&updateInfo.available?" • v"+updateInfo.latestVersion+" available":"")},new[]{"Routing and disconnect","Open owner controls"},new[]{"Hardware status","Windows driver • unknown until reported"}});
  }
  public static int Run(string[] args){
  Application.EnableVisualStyles();

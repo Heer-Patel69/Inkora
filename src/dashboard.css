@@ -113,3 +113,8 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 @media print{.dock{display:none!important}}
 
 .dashboard aside button.plain:hover{background:#233448;color:#fff} #cloudCode{width:100%;font-family:monospace;font-size:16px}
+
+.cookiePanel{position:fixed;z-index:5000;bottom:18px;left:18px;width:min(465px,calc(100vw - 36px));padding:21px;background:white;color:#141923;border:1px solid #d8dee5;border-top:4px solid #00bad9;border-radius:16px;box-shadow:0 12px 52px #09193130;font-size:16px;line-height:1.45;text-align:left}
+.cookiePanel p{font-size:14px;margin:8px 0 16px;color:#475463}.cookiePanel a{color:#006d83;text-decoration:underline}.cookiePanel .actions{display:flex;flex-wrap:wrap;gap:9px}.cookiePanel button{flex:auto;min-height:44px}
+.rewardTable{width:100%;border-collapse:collapse;text-align:left}.rewardTable td,.rewardTable th{padding:14px 8px;border-bottom:1px solid #e1e6ed}.rewardTable thead{background:#eff9fc}.rewardTable td{font-variant-numeric:tabular-nums;font-weight:600}.rewardTable th:not(:first-child),.rewardTable td{text-align:right}
+@media(max-width:640px){.cookiePanel{bottom:76px;max-height:65dvh;overflow:auto;padding:15px}.rewardTable{font-size:14px}.rewardTable td,.rewardTable th{padding:12px 4px}}

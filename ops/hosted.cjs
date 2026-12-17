@@ -9,6 +9,8 @@ const catalog={pass:2900,extraPrinter:14900,extraAgent:9900,plans:[
 ]}
 const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
+const release=require('./windows.json')
+const publishedCatalog={plans:require('../migrations').INITIAL_PLANS,integrationsAvailable:{whatsapp:false}}
 const site='https://printflix.pages.dev'
 const origins=[process.env.RENDER_EXTERNAL_URL,site].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
@@ -28,7 +30,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
  return data
 }
 const shops='/rest/v1/pf_shops',auth='/auth/v1/'
-const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_directory',{method:'POST',body:{p_slug:slug}})).map(s=>({...s,online:false,colour:true,wait:null,km:null}))
+const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_directory_named',{method:'POST',body:{p_slug:slug}})).map(s=>({...s,online:false,colour:true,wait:null,km:null}))
 const clean=(val,min,max)=>{if(typeof val!=='string'||val.trim().length<min||val.trim().length>max)fail(400,'Check the required fields.');return val.trim()}
 function profile(b){
  const pin=clean(b.pin,6,6)
@@ -62,6 +64,12 @@ async function handle(req,res){
   if(p==='/healthz')return send({ok:true})
   if(p==='/readyz'){await directory('probe');return send({database:'connected',checkout:false})}
   if(p==='/icons.js')return send('window.icons='+icons,'text/javascript')
+  if(p==='/updates/windows.json'||p==='/v1/agents/update-manifest')return send(release)
+  const old=p.match(/^\/(?:shop|s)\/(shop-[a-f0-9]{32})\/?$/)
+  if(old){
+   const [entry]=await directory(old[1])
+   if(entry){res.writeHead(302,{Location:'/s/'+entry.id});return res.end()}
+  }
   if(p==='/download/PrintFlixSetup.exe'){
    res.setHeader('Content-Disposition','attachment; filename="PrintFlixSetup.exe"')
    return send(fs.readFileSync('agent/PrintFlixSetup.exe'),'application/octet-stream')
@@ -69,8 +77,9 @@ async function handle(req,res){
   if(Object.hasOwn(assets,p))return send(fs.readFileSync('public'+p),assets[p])
   if(p==='/qr'){
    const slug=url.searchParams.get('shop')
-   if(!/^shop-[a-f0-9]{32}$/.test(slug)||!(await directory(slug)).length)fail(404,'Shop not published.')
-   const target=site+'/s/'+slug
+   const [entry]=slug&&/^[a-z0-9-]{1,90}$/.test(slug)?await directory(slug):[]
+   if(!entry)fail(404,'Shop not published.')
+   const target=site+'/s/'+entry.id
    if(url.searchParams.get('format')==='png')return send(await qr.toBuffer(target,{width:1024,margin:4}),'image/png')
    return send(await qr.toString(target,{type:'svg',margin:4}),'image/svg+xml')
   }
@@ -97,14 +106,14 @@ async function handle(req,res){
   return send({})
  }
  if(p==='/api/state'){
-  const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,name,address,pin,bw,color,published,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
+  const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,handle,name,address,pin,bw,color,published,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
   const [stock,history,counters]=own.length?await Promise.all([
    api('/rest/v1/rpc/pf_stock',{token,method:'POST',body:{}}),
    api('/rest/v1/rpc/pf_recent_stock',{token,method:'POST',body:{}}),
    api('/rest/v1/pf_counter_info?select=hours,notice,products,version&limit=1',{token})]):[[],[],[]]
   const s=own[0],counter=counters[0]||{}
-  const shop=s?{...s,id:s.slug,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
-  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog,checkoutEnabled:false,integrations:{},experience:true})
+  const shop=s?{...s,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
+  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  if(p==='/api/counter'){
   if(!token)fail(401,'Sign in first.')
@@ -188,12 +197,19 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
     const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function showPCs'})[route])
-    results.push(route+'='+r.status+'-'+(ok&&(route!=='/app.js'||body.includes('function ownerNavigation'))))
+    results.push(route+'='+r.status+'-'+(ok&&(route!=='/app.js'||body.includes('function cookiePanel'))))
    }
    const setup=await fetch(site+'/download/PrintFlixSetup.exe',{signal:AbortSignal.timeout(20000)})
-   results.push('installer='+(crypto.createHash('sha256').update(Buffer.from(await setup.arrayBuffer())).digest('hex')==='ece96175d8e35ebb92164bb993f09128b1bc1fe92c66f23676db309a4d46fcc5'))
+   results.push('installer='+(crypto.createHash('sha256').update(Buffer.from(await setup.arrayBuffer())).digest('hex')===release.setup.sha256))
    const denied=await fetch(site+'/v1/agents/pair',{method:'POST',headers:{'X-InkOra':'agent'},body:'{}'})
    results.push('invalidPairRejected='+(denied.status===403))
+   const m=await (await fetch(site+'/updates/windows.json')).json()
+   results.push('manifest='+(m.signature===release.signature))
+   const [published]=await directory()
+   if(published){
+    const q=await fetch(site+'/qr?shop='+published.id)
+    results.push('qr='+(q.ok&&q.headers.get('content-type').startsWith('image/svg')))
+   }
    console.log('Pilot smoke',results.join(' '))
   }catch(e){console.warn('Pilot smoke incomplete',e.name)}
  },25000).unref()

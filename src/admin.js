@@ -374,7 +374,7 @@ function downloadAgentPage(){
  const a=data.agent
  const isOwner=s&&data.shopRole!=='employee'
  return `<section class="panel stack">
-  <div class="eyebrow"><i></i> PrintFlix · Windows Agent (0.4.5 pilot)</div>
+  <div class="eyebrow"><i></i> PrintFlix · Windows Agent (0.4.8 pilot)</div>
   <h1>Download PrintFlix Desktop Agent</h1>
   <p>Connect your Windows 10/11 x64 shop PC to test physical output. Works as a background Windows Service with a desktop window and tray.</p>
   <div class="dlCards">
