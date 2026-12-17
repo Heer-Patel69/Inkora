@@ -8,7 +8,7 @@ function printTestHistory(a,isOwner){
  }).join('')
 }
 function testQueue(d,q,i,canTest){
- const detail=(!d.testProtocol?'Update this PC to agent 0.4.8':!d.online?'PC offline':q.ready?'Ready for a test':q.status==='Idle'?'Refresh printer status':q.status)
+ const detail=(!d.testProtocol?'Update this PC to agent 0.4.9':!d.online?'PC offline':q.ready?'Ready for a test':q.status==='Idle'?'Refresh printer status':q.status)
  return '<div class="order stack">'+row(esc(q.name),status(detail,q.ready))+
   '<small>'+esc(q.source||'Unverified')+' &middot; Device impressions &middot; '+esc(q.impressions??'Not reported')+'<br>Ink or toner &middot; '+esc(q.ink||'Not reported')+'</small>'+
   (canTest&&q.ready?btn('testPage:'+d.device+':'+i,'Print a test page','dark'):'')+'</div>'

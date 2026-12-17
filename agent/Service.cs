@@ -23,6 +23,8 @@ partial class InkAgent {
  stopping=false;
  var credential=Path.Combine(machineRoot,"device.dat");
  if(File.Exists(credential))key=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(credential),null,DataProtectionScope.LocalMachine));
+ if(System.Text.RegularExpressions.Regex.IsMatch(key,"^[a-f0-9]{76}$"))host=Brand.Site;
+ if(key==""&&new Uri(host).IsLoopback&&String.IsNullOrEmpty(Environment.GetEnvironmentVariable("INKORA_ENDPOINT")))host=Brand.Site;
  simulation=true;
  worker=Task.Run(async ()=>{Journal.Open(machineRoot);StartBridge();await Task.WhenAll(Loop(),Journal.Observe());});
  worker.ContinueWith(t=>Environment.Exit(1),TaskContinuationOptions.OnlyOnFaulted);

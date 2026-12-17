@@ -1,9 +1,9 @@
 {
-  "version": "0.4.8",
+  "version": "0.4.9",
   "channel": "pilot",
   "setup": {
     "url": "/download/PrintFlixSetup.exe",
-    "sha256": "45ecddbc7a5dbcbc4715d95db42b0594bf576e4439fac0cf793eb764bc9864d8"
+    "sha256": "4c28d929c1d021913767ca6c833bc9e5110b4b9c60388334d63db79a99f40c53"
   },
-  "signature": "JBRGsu3QBYSL1IGsyXOa/ZlDTKT2Cc+jBEopN7QvgqFeOJNj/V4yaYWwRUFNDDFxqRv4lAkHtifIkR0pMurjl0aG8rzG0SY0lc6+HVbRHV8tLuuB4kB2YEqWkbGKxbdW/NMp7Es2+MehcY32BDd0We4MQ/8UDBagYN261Zn8YohMxpIo9bf45GCRI6qaTLoeJWtcgc532+ELqulswSRJLV9AOrWoAscPs7XxIT0XQ8lwk3JnOIdwqZ6E1mjoijSGPE6xArcJeg+WdJqN9/9Y0rqP/8xWUlYzhU6lBcrocV+b4hg2wCkgiNszFoyVA8v9KmDbskFSEcB/9rK6AuyPohoIJor33NLdsvjSoJf60C8on5HI1D4GSs7pMBUCEvsvHkcD5rPzO/nd9o8NDNMEf62EyF1Pe1TzEGlwrUvogmokvCb+8o7XqjSQP9y1FRZ7R6xkEegC34vWBLf2bM8kpBARwB/35EzOY6rTwhMSc3pmjOJuSmox6N78S6BfxFnA"
+  "signature": "WkyH63WiYQj3tXQu9bSRTVmwGIADek1wbh6KyAACePzPoA58cUvkB6ReiHkP1D4JMcGbljAK5idZnBGM5KITWgumGkPLJqUfNPYv2TZukss/0du78Oe0cmnxeJ42HQi0B9GpW8kxjLdUQAg9bHccG66Lk0a7kEKoPSnzGXFy2ZYbhxdxswoTGqm7bE5Qc4UN/ucb80cN5OEQq7GWDpuIe1JUkkEFmkfz+nfX0cRocnW4w6kKOpO7WE6Urj/CaRFrl2XB0GPFUE5YUdWYK5VCCNqKQc9z+atWTRP+C6iFBNewg3H9Ern5+RU7L3uCINnvIlG/xca2yrUJQRmHAgZXIdXY5XPP1c02dQrivgdIrQNpgFMSY1xsxZpEoMzvsMV+smjxc7C25rbH5Op2PBO8fttM7Oc9vj/KbD7i9qGGsSeUaMiqPCOlhr18m0NjJDU9ai/1iORiaN3CsOeHgkjVQ8pOAHEyDllEbPeYd0Y29g6ekUR+Xa78gGyMOEvdTWfX"
 }

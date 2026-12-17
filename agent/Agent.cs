@@ -26,6 +26,7 @@ class AgentApiException:Exception {
 partial class InkAgent:ApplicationContext {
  static readonly string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent");
  static string vault=Path.Combine(root,"pair.dat");
+ static readonly object credentialLock=new object();
  static string host=LoadEndpoint();
  static string LoadEndpoint(){
   try{
@@ -97,11 +98,13 @@ partial class InkAgent:ApplicationContext {
  icon.Text="PrintFlix | "+msg.Substring(0,Math.Min(48,msg.Length));
  }
  static async Task<byte[]> Request(string op,object body,string pairingSite=null){
- using(var req=new HttpRequestMessage(HttpMethod.Post,(pairingSite??host)+(op.StartsWith("v1/")?op:"agent/"+op))){
- req.Headers.Add("X-InkOra","agent");
- if(pairingSite==null&&key!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
+ string target,authKey;lock(credentialLock){target=pairingSite??host;authKey=pairingSite==null?key:"";}
+ using(var req=new HttpRequestMessage(HttpMethod.Post,target+(op.StartsWith("v1/")?op:"agent/"+op))){
+ req.Headers.Add("X-InkOra","agent");req.Headers.UserAgent.ParseAdd("PrintFlix/"+Updater.CurrentVersion);
+ if(authKey!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",authKey);
  req.Content=new StringContent(new JavaScriptSerializer().Serialize(body),Encoding.UTF8,"application/json");
  using(var res=await http.SendAsync(req).ConfigureAwait(false)){
+ if(pairingSite==null&&authKey!=key)throw new OperationCanceledException("Pairing changed");
  var payload=await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
  if(!res.IsSuccessStatusCode){
   string code="",msg="HTTP "+(int)res.StatusCode;
@@ -117,12 +120,24 @@ partial class InkAgent:ApplicationContext {
  return payload;
  }}
  }
+ static string NetworkIssue(Exception ex){
+  var reason=ex.GetBaseException();
+  if(reason is System.Security.Authentication.AuthenticationException)return "HTTPS handshake failed. Check Windows date and certificates.";
+  if(reason is System.Net.Sockets.SocketException)return "Network error: "+((System.Net.Sockets.SocketException)reason).SocketErrorCode;
+  if(reason is System.Net.WebException)return "Network error: "+((System.Net.WebException)reason).Status;
+  if(reason is OperationCanceledException)return "Connection timed out. Retry with a fresh code.";
+  if(reason is UnauthorizedAccessException||reason is CryptographicException)return "Windows could not protect or save the pairing. Repair the service.";
+  if(reason is InvalidDataException)return "Unexpected server response. Check your network or try again.";
+  if(reason is IOException)return "I/O failure. Check the network and service storage.";
+  return "Pairing failed ("+reason.GetType().Name+"). Try again with a fresh code.";
+ }
  static string PairSite(string code){
   return System.Text.RegularExpressions.Regex.IsMatch(code.Trim(),@"^[A-Fa-f0-9]{32}$")?Brand.Site:host;
  }
  static async Task<Job> PairDevice(string code){
   code=code.Trim();
   var bytes=await Request("v1/agents/pair",new{code,pc=Environment.MachineName,version=Updater.CurrentVersion},PairSite(code)).ConfigureAwait(false);
+  if(bytes.Length==0||bytes[0]!=123)throw new InvalidDataException("Unexpected response from pairing service");
   var job=new JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(bytes));
   if(job==null||String.IsNullOrEmpty(job.secret))throw new InvalidDataException("Missing device credential");
   return job;
@@ -231,6 +246,7 @@ partial class InkAgent:ApplicationContext {
  int wait=2000;
  while(!stopping){
  try{
+ if(asService&&String.IsNullOrEmpty(Environment.GetEnvironmentVariable("INKORA_ENDPOINT"))&&new Uri(host).IsLoopback){await Task.Delay(3000);continue;}
  if(key==""){Status("Pair a shop from Device setup");await Task.Delay(2000);continue;}
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
@@ -287,6 +303,9 @@ partial class InkAgent:ApplicationContext {
  var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=async(s,e)=>{t.Stop();await Loop();};t.Start();
  }
  [STAThread] static int Main(string[] args){
+ // Legacy csc defaults can negotiate only obsolete TLS on older installations.
+ System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
+ System.Net.ServicePointManager.Expect100Continue=false;
  if(args.Length==1&&args[0]=="--service")return ServiceMain();
  if(args.Length==1&&args[0]=="--provision")return Provision();
  if(args.Length==1&&args[0]=="--test-job"){
@@ -314,4 +333,3 @@ partial class InkAgent:ApplicationContext {
  return 0;
  }
 }
-

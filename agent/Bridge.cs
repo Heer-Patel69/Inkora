@@ -98,7 +98,9 @@ partial class InkAgent{
  int backoff=10000;
  while(!stopping){
  try{
- if(key!=""){
+ if(key!=""&&new Uri(host).IsLoopback&&String.IsNullOrEmpty(Environment.GetEnvironmentVariable("INKORA_ENDPOINT"))){
+  last.stale=true;last.error="Old local pairing paused. Enter a new code from printflix.pages.dev/merchant/devices to switch to the live shop.";
+ }else if(key!=""&&!pairing){
  await SyncSummaryNow();
  backoff=10000;
  }
@@ -116,7 +118,7 @@ partial class InkAgent{
  last.error="Sync unavailable: backend unreachable at "+host;
  backoff=Math.Min(30000,backoff*2);
  }
- await Task.Delay(backoff+new Random().Next(250,900));
+ var previous=key;for(int elapsed=0;elapsed<backoff&&previous==key&&!stopping;elapsed+=500)await Task.Delay(500);
  }
  });
  Task.Run(delegate{
@@ -128,7 +130,7 @@ partial class InkAgent{
  while(!stopping)try{
  using(var p=new NamedPipeServerStream(PipeName,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,4096,4096,acl)){
  p.WaitForConnection();
- using(var timeout=new System.Threading.Timer(_=>p.Dispose(),null,15000,-1)){
+ using(var timeout=new System.Threading.Timer(_=>p.Dispose(),null,95000,-1)){
  var input=new BinaryReader(p);var output=new BinaryWriter(p);
  var command=input.ReadString();
  string message=null;
@@ -143,13 +145,22 @@ partial class InkAgent{
   }catch(Exception ex){message=ex.Message;}
  }else if(command.StartsWith("pair:")&&System.Text.RegularExpressions.Regex.IsMatch(command,@"^pair:[A-Za-z0-9]{6,32}$")){
   try{
+  pairing=true;
   var result=PairDevice(command.Substring(5)).GetAwaiter().GetResult();
   var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.LocalMachine);
-  File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),encrypted);
-  key="";SaveEndpoint(PairSite(command.Substring(5)));key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
-  try{SyncSummaryNow().GetAwaiter().GetResult();}catch{}
+  var file=Path.Combine(machineRoot,"device.dat");
+  var tmp=file+"."+Guid.NewGuid().ToString("N");
+  try{
+   File.WriteAllBytes(tmp,encrypted);
+   lock(credentialLock){
+    if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
+    SaveEndpoint(PairSite(command.Substring(5)));key=result.secret;
+    last=new Summary{paired=true,shop=result.shop,endpoint=host};
+   }
+  }finally{if(File.Exists(tmp))File.Delete(tmp);}
   }catch(AgentApiException aex){message=string.IsNullOrEmpty(aex.Message)?"Pairing rejected ("+aex.Code+")":aex.Message+" ("+aex.Code+")";}
-  catch{message="Backend unreachable at "+PairSite(command.Substring(5))+". Check server and retry.";}
+  catch(Exception ex){message=NetworkIssue(ex);}
+  finally{pairing=false;}
  }else if(command=="unpair"&&key!=""){
   key="";last=new Summary{paired=false,endpoint=host};
   try{File.Delete(Path.Combine(machineRoot,"device.dat"));}catch{}

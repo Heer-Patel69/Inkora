@@ -3,7 +3,7 @@ const app=fs.readFileSync('public/app.js','utf8')
 const catalog=fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].trim()
 const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.stringify(require('../migrations').INITIAL_PLANS)+'}};'
 const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))
-const contents={'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
+const contents={'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
 }

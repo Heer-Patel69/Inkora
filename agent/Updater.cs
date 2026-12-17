@@ -21,7 +21,7 @@ class UpdateCheckResult {
 }
 
 static class Updater {
- public const string CurrentVersion = "0.4.8";
+ public const string CurrentVersion = "0.4.9";
  static readonly string userUpdateCfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InkOraAgent", "autoupdate.txt");
 
  public static bool AutoUpdateEnabled {
@@ -49,7 +49,7 @@ static class Updater {
  public static async Task<UpdateCheckResult> CheckAsync(string baseEndpoint) {
   var baseUri=new Uri(Brand.Site);
   try {
-   using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(15) }) {
+   using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60) }) {
     var json = await client.GetStringAsync(baseUri + "updates/windows.json").ConfigureAwait(false);
     var m = new JavaScriptSerializer().Deserialize<UpdateManifest>(json);
     if (m == null || m.setup == null || string.IsNullOrEmpty(m.setup.url) || string.IsNullOrEmpty(m.setup.sha256)) {
@@ -84,7 +84,7 @@ static class Updater {
   }
   string tempExe = Path.Combine(Path.GetTempPath(), "PrintFlixSetup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
   byte[] bytes;
-  using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = 30000000 }) {
+  using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(120), MaxResponseContentBufferSize = 30000000 }) {
    bytes = await client.GetByteArrayAsync(dlUri).ConfigureAwait(false);
   }
   string actualSha = Sha256Hex(bytes);

@@ -513,7 +513,7 @@ async function action(a){
   if(key==='tab')return go('/merchant/'+cloudPaths[+i])
   if(key==='cloudPair'){
    const {code}=await api('pairAgent')
-   return modal('Pair this PC','<p>In PrintFlix 0.4.7 choose Pair shop and paste this code within five minutes. This code works once.</p><input id="cloudCode" readonly value="'+esc(code)+'" aria-label="Pairing code">'+btn('copyCloud','Copy code','dark'))
+   return modal('Pair this PC','<p>In PrintFlix 0.4.9 choose Pair shop and paste this code within five minutes. This code works once.</p><input id="cloudCode" readonly value="'+esc(code)+'" aria-label="Pairing code">'+btn('copyCloud','Copy code','dark'))
   }
   if(key==='copyCloud'){
    const el=$('#cloudCode');el.select()

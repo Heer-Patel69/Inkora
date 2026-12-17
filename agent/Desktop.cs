@@ -26,7 +26,7 @@ class Desktop:Form{
  Label title=new Label(),note=new Label(),foot=new Label();
  FlowLayoutPanel actions=new FlowLayoutPanel(),side=new FlowLayoutPanel();
  DataGridView grid=new DataGridView();
- TextBox code=new TextBox{Width=180,MaxLength=32},filter=new TextBox{Width=180};
+ TextBox code=new TextBox{Width=285,MaxLength=64},filter=new TextBox{Width=180};
  ComboBox period=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
  bool wide=false;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=8000};
@@ -56,7 +56,7 @@ class Desktop:Form{
  var menu=new ContextMenuStrip();menu.Items.Add("Open PrintFlix",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
  tray=new NotifyIcon{Icon=Icon,Visible=true,Text="PrintFlix",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
- FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{await RefreshData();timer.Start();updateTimer.Start();await CheckUpdatesAsync(false);};Go(0);
+ FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{updateTimer.Start();var initial=CheckUpdatesAsync(false);await RefreshData();timer.Start();await initial;};Go(0);
  }
  async Task CheckUpdatesAsync(bool manual){
   if(updateChecking||(!manual&&!Updater.AutoUpdateEnabled))return;
@@ -80,17 +80,38 @@ class Desktop:Form{
    if(manual)MessageBox.Show("Auto-update error: "+ex.Message,"PrintFlix");
   }finally{updateChecking=false;Draw();}
  }
+ void TestLocalPage(){
+  try{
+   using(var doc=new System.Drawing.Printing.PrintDocument())
+   using(var choose=new PrintDialog{UseEXDialog=true,Document=doc,AllowSomePages=false,AllowSelection=false}){
+    doc.DocumentName="PrintFlix - one page diagnostic";
+    if(choose.ShowDialog(this)!=DialogResult.OK)return;
+    doc.PrinterSettings.Copies=1;
+    if(!doc.PrinterSettings.IsValid)throw new InvalidOperationException();
+    doc.PrintPage+=(s,e)=>{
+     using(var face=new Font("Segoe UI",16)){
+      e.Graphics.DrawString("PrintFlix  |  Printer test",face,Brushes.Black,65,75);
+      e.Graphics.DrawString("One page   /   "+DateTime.Now.ToString("g"),face,Brushes.Black,65,120);
+     }
+     e.Graphics.DrawLine(Pens.Black,65,170,550,170);
+     e.HasMorePages=false;
+    };
+    doc.Print();
+    MessageBox.Show("Sent to the Windows queue. Check the paper output at the printer.","PrintFlix");
+   }
+  }catch(Exception ex){MessageBox.Show("Test page failed: "+ex.Message,"PrintFlix");}
+ }
  void Go(int n){
  page=n;title.Text=nav[n];actions.Controls.Clear();
  for(int i=0;i<nav.Length;i++){side.Controls[i+1].BackColor=i==n?Brand.Cyan:Color.FromArgb(34,41,53);side.Controls[i+1].ForeColor=i==n?Brand.Ink:Color.White;}
  if(n==0||n==2||n==5){
   actions.Controls.Add(new Label{Text="Enter pairing code:",AutoSize=true,Margin=new Padding(0,9,6,0),ForeColor=Brand.Ink});
   actions.Controls.Add(code);
-  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the pairing code from Website -> Device setup.","PrintFlix");return;}if(state.paired&&MessageBox.Show("Replace this PC pairing with the new shop?","PrintFlix",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RefreshData("pair:"+v);});
+  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(!System.Text.RegularExpressions.Regex.IsMatch(v,"^[A-Fa-f0-9]{32}$")){MessageBox.Show("Paste all 32 characters from PrintFlix > Device setup > Pair a Windows PC.","PrintFlix");return;}if(state.paired&&MessageBox.Show("Replace this PC pairing with the new shop?","PrintFlix",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RefreshData("pair:"+v);});
   if(state.paired&&(n==0||n==2))Add(actions,"Disconnect shop",async()=>await RefreshData("unpair"));
  }
- if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide){
-  Add(actions,"Test page",Web);
+ if(n==1){Add(actions,"Print test page",TestLocalPage);Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide){
+
   Add(actions,"Enable history",()=>{
    if(MessageBox.Show("Enable the Windows PrintService Operational log for future page estimates? Windows may retain document names and usernames locally. PrintFlix sends only job counts, times and printer identifiers.","Windows print history",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
    try{Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"wevtutil.exe"),"sl Microsoft-Windows-PrintService/Operational /e:true"){UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden});}
@@ -101,9 +122,7 @@ class Desktop:Form{
  if(n==3)actions.Controls.Add(filter);
  if(n==4||n==5)Add(actions,"Owner controls",Web);
  if(n==5){
-  var epBox=new TextBox{Width=240,Text=string.IsNullOrEmpty(state.endpoint)?Brand.Site:state.endpoint};
-  actions.Controls.Add(epBox);
-  Add(actions,"Save endpoint",async()=>await RefreshData("endpoint:"+epBox.Text.Trim()));
+  actions.Controls.Add(new Label{AutoSize=true,Text="Live server: printflix.pages.dev",Margin=new Padding(4,10,6,0)});
   Add(actions,"Check & update",async()=>await CheckUpdatesAsync(true));
   Add(actions,Updater.AutoUpdateEnabled?"Auto-update: On":"Auto-update: Off",()=>{Updater.AutoUpdateEnabled=!Updater.AutoUpdateEnabled;Go(5);});
   if(state.paired)Add(actions,"Disconnect PC",async()=>await RefreshData("unpair"));
@@ -112,6 +131,7 @@ class Desktop:Form{
  Add(actions,"Refresh",async()=>await RefreshData());Draw();
  }
  async Task RefreshData(string command="status"){
+ if(running&&command!="status"){for(int i=0;i<100&&running;i++)await Task.Delay(100);if(running){MessageBox.Show("Still reading Windows printers. Retry pairing in a moment.");return;}}
  if(running)return;running=true;bool prior=state.paired;issue="";
  try{
  var next=await Task.Run(()=>{using(var p=new NamedPipeClientStream(".",InkAgent.PipeName,PipeDirection.InOut,PipeOptions.None,TokenImpersonationLevel.Identification)){
