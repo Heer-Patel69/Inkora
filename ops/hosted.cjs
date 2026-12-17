@@ -14,7 +14,7 @@ const publishedCatalog={plans:require('../migrations').INITIAL_PLANS,integration
 const site='https://printflix.pages.dev'
 const origins=[process.env.RENDER_EXTERNAL_URL,site].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
-const assets={'/app.js':'text/javascript','/style.css':'text/css','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
+const assets={'/app.js':'text/javascript','/style.css':'text/css','/referral.svg':'image/svg+xml','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
 async function api(route,{token,method='GET',body,headers={}}={}){
  const res=await fetch(db+route,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(11000)})
@@ -80,6 +80,13 @@ async function handle(req,res){
    const [entry]=slug&&/^[a-z0-9-]{1,90}$/.test(slug)?await directory(slug):[]
    if(!entry)fail(404,'Shop not published.')
    const target=site+'/s/'+entry.id
+   if(url.searchParams.get('poster')==='1'){
+    const format=url.searchParams.get('format')||'svg'
+    if(!['svg','png','pdf'].includes(format))fail(400,'Unsupported poster format.')
+    const file=await require('./poster.cjs').poster(entry,site,format)
+    if(format!=='svg')res.setHeader('Content-Disposition','attachment; filename="PrintFlix-'+entry.id+'.'+format+'"')
+    return send(file,{svg:'image/svg+xml',png:'image/png',pdf:'application/pdf'}[format])
+   }
    if(url.searchParams.get('format')==='png')return send(await qr.toBuffer(target,{width:1024,margin:4}),'image/png')
    return send(await qr.toString(target,{type:'svg',margin:4}),'image/svg+xml')
   }
@@ -197,7 +204,7 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
     const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function showPCs'})[route])
-    results.push(route+'='+r.status+'-'+(ok&&(route!=='/app.js'||body.includes('function cookiePanel'))))
+    results.push(route+'='+r.status+'-'+(ok&&(route!=='/app.js'||body.includes('function partnerInvite'))))
    }
    const setup=await fetch(site+'/download/PrintFlixSetup.exe',{signal:AbortSignal.timeout(20000)})
    results.push('installer='+(crypto.createHash('sha256').update(Buffer.from(await setup.arrayBuffer())).digest('hex')===release.setup.sha256))
@@ -207,7 +214,10 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
    results.push('manifest='+(m.signature===release.signature))
    const [published]=await directory()
    if(published){
-    const q=await fetch(site+'/qr?shop='+published.id)
+    const q=await fetch(site+'/qr?shop='+published.id+'&poster=1')
+    const pdf=await fetch(site+'/qr?shop='+published.id+'&poster=1&format=pdf')
+    const pdfBytes=Buffer.from(await pdf.arrayBuffer())
+    results.push('posterPDF='+(pdf.ok&&pdfBytes.subarray(0,4).toString()==='%PDF')+'-'+pdfBytes.length)
     results.push('qr='+(q.ok&&q.headers.get('content-type').startsWith('image/svg')))
    }
    console.log('Pilot smoke',results.join(' '))

@@ -33,7 +33,8 @@ for(const pathname of ['/','/plans','/help','/partners','/register','/login/owne
  assert.ok(run('main.innerHTML.length')>100,pathname)
  if(pathname.startsWith('/merchant'))assert.ok(run('main.innerHTML').includes('tab:19'))
  if(pathname==='/plans')assert.match(run('main.innerHTML'),/Full 4-Plan Comparison/)
- if(pathname==='/partners')assert.match(run('main.innerHTML'),/first-payment reward/)
+ if(pathname==='/partners'){assert.match(run('main.innerHTML'),/Reward per referred shop/);assert.match(run('main.innerHTML'),/Estimate your rewards/)}
+ if(pathname==='/merchant/qr')assert.match(run('main.innerHTML'),/Download A4 PDF/)
  console.log(pathname,'ok')
 }
 

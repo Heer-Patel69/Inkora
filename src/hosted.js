@@ -62,7 +62,7 @@ function hostedPage(route,id){
   const qr=box('Shop QR code',s.published?'<img width="216" height="216" src="'+code+'" alt="Your shop QR code"><small style="overflow-wrap:anywhere">https://printflix.pages.dev'+url+'</small><div class="actions">'+link(url,'Open shop','outline')+'<a class="dark" download="PrintFlix.svg" href="'+code+'">SVG</a><a class="dark" download="PrintFlix.png" href="'+code+'&amp;format=png">PNG</a></div>':'<p>Publish your shop to activate its permanent QR link.</p>'+link('/merchant/pricing','Set rates and publish','dark'))
   let content
   switch(id){
-  case 'qr':content=qr;break
+  case 'qr':content=s.published?'<div class="posterStudio"><img class="posterProof" src="'+code+'&amp;poster=1" alt="Printable counter poster for '+esc(s.name)+' with shop and partner QR codes">'+box('Shop QR poster','<p>Display this A4 poster at the counter. The large code opens your shop. The smaller code explains partner rewards.</p><a class="dark" download href="'+code+'&amp;poster=1&amp;format=pdf">Download A4 PDF</a><a class="outline" download href="'+code+'&amp;poster=1&amp;format=png">Download poster PNG</a>'+link(url,'Open shop page','outline')+'<small>Need just the shop code?</small><div class="actions"><a class="outline" download="PrintFlix.svg" href="'+code+'">SVG</a><a class="outline" download="PrintFlix.png" href="'+code+'&amp;format=png">PNG</a></div>')+'</div>':qr;break
   case 'pricing':content=settings;break
   case 'hours':content=schedule({...s,hours:validHours(s.hours)});break
   case 'inventory':content=box('Stock at the counter',
@@ -92,6 +92,7 @@ function hostedPage(route,id){
   const shopInfo=shop(id)
   main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
 
+  if(shopInfo)main.insertAdjacentHTML('beforeend',partnerInvite())
   const target=main.querySelector('.panel')
   if(shopInfo&&target)v1Get('/v1/public/shops/'+id).then(x=>target.insertAdjacentHTML('beforeend',box('Business hours',esc(x.notice||'')+validHours(x.hours).map((h,i)=>row(days[i],h.closed?'Closed':h.from+' - '+h.to)).join(''))+box('Products',productList(x).map(p=>row(esc(p.name),money(p.price))).join('')||'No products listed'))).catch(()=>toast('Shop details unavailable'))
  }else if(['admin','partner','track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
@@ -120,4 +121,8 @@ async function showPCs(){
 async function saveCounter(patch){
  await api('counter',{...patch,version:data.counter.version||0})
  await sync();render();toast('Shop updated')
+}
+
+function partnerInvite(){
+ return '<section class="partnerInvite"><img width="150" height="127" src="/referral.svg" alt=""><div><small>PRINTFLIX PARTNERS</small><h2>Know a print shop?</h2><p>See what one referral could earn you.</p></div>'+link('/partners','See rewards '+icon('ArrowRight',17),'outline')+'</section>'
 }

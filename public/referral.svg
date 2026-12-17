@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220">
+<defs>
+ <pattern id="rDots" width="7" height="7" patternUnits="userSpaceOnUse"><circle r="1.5" cx="2" cy="2" fill="#00bfdf"/></pattern>
+ <linearGradient id="horn" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset=".7" stop-color="#effaff"/><stop offset=".71" stop-color="#a4ebf9"/></linearGradient>
+</defs>
+<circle cx="122" cy="111" r="97" fill="url(#rDots)"/>
+<g fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<g transform="rotate(-23 125 110)">
+<path fill="#ffd328" d="M60 115h32l-4 59q-16 12-30 0z"/><path d="M63 145h16m-16 11h15"/>
+<rect x="24" y="80" width="86" height="51" rx="19" fill="#02c7ea"/>
+<path d="M39 96h15m-15 11h15"/>
+<path fill="url(#horn)" d="M74 79q44 0 108-42v138q-64-42-108-42z"/>
+<path fill="#ff4195" d="M68 78h13v56H68z"/>
+<ellipse cx="183" cy="106" rx="28" ry="70" fill="#ff4095"/>
+<ellipse cx="185" cy="106" rx="17" ry="54" fill="#172338"/>
+<path fill="#ffda36" d="M169 85q23 0 23 21t-23 21q-4-21 0-42z"/>
+<path stroke="#ffda36" stroke-width="7" d="M222 105h26m-29-19 20-13m-20 51 21 11"/>
+</g>
+<path fill="#ffda36" d="M48 23q1 21 22 22-20 2-22 22-2-20-22-22 20-1 22-22Z"/>
+<path fill="#00c7eb" d="M201 158q1 16 17 17-16 2-17 17-2-15-18-17 16-1 18-17Z"/>
+<path stroke="#ff4195" d="M92 25l6 14 12-11 7 13M23 165l-6 11m17 0-4 12"/>
+</g></svg>
