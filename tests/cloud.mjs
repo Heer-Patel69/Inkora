@@ -24,10 +24,11 @@ const run=s=>vm.runInContext(s,context)
 run('window.icons={}')
 run(fs.readFileSync('public/app.js','utf8').replace('run(async()=>{await sync();render()})',''))
 run(fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].replace('{pass','data={catalog:{pass')+',cloud:true,stock:[],counter:{},stockHistory:[],orders:[],queue:[],tickets:[],reviews:[],integrations:{},shops:[{id:"test",slug:"test",name:"Test",address:"Address",pin:"123456",bw:100,color:500,published:true}]};shops=data.shops')
-for(const pathname of ['/','/plans','/help','/partners','/register','/login/owner','/download','/s/test','/merchant','/merchant/qr','/merchant/inventory','/merchant/devices','/merchant/hours','/merchant/products']){
+for(const pathname of ['/','/plans','/help','/partners','/register','/login/owner','/download','/s/test','/merchant','/merchant/qr','/merchant/inventory','/merchant/devices','/merchant/hours','/merchant/products',...run('cloudPaths').map(k=>'/merchant/'+k)]){
  context.location.pathname=pathname
  if(pathname==='/merchant')run('data.shop=shops[0]')
  run('main.innerHTML=""; render()')
  assert.ok(run('main.innerHTML.length')>100,pathname)
+ if(pathname.startsWith('/merchant'))assert.ok(run('main.innerHTML').includes('tab:19'))
  console.log(pathname,'ok')
 }

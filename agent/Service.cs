@@ -34,11 +34,11 @@ partial class InkAgent {
  var code=Microsoft.VisualBasic.Interaction.InputBox("Enter a fresh five-minute code from Device setup. Only owner-authorized test pages use paper.","PrintFlix service pairing","",-1,-1);
  if(String.IsNullOrWhiteSpace(code))return 2;
  try{
- var response=Call("pair",new {code,version=Updater.CurrentVersion,name="Windows service"}).GetAwaiter().GetResult();
- SaveEndpoint(host);
+ var response=PairDevice(code).GetAwaiter().GetResult();
+ SaveEndpoint(PairSite(code));
  File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),ProtectedData.Protect(Encoding.UTF8.GetBytes(response.secret),null,DataProtectionScope.LocalMachine));
  return 0;
- }catch{MessageBox.Show("Pairing failed. Check the local backend and generate a new code.");return 1;}
+ }catch{MessageBox.Show("Pairing failed. Check the internet connection and generate a new code.");return 1;}
  }
  static partial class Journal {
  [DllImport("winsqlite3.dll",CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Unicode,ExactSpelling=true)]

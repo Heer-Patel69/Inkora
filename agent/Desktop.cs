@@ -37,7 +37,7 @@ class Desktop:Form{
  parent.Controls.Add(b);
  }
  void Open(){Show();WindowState=FormWindowState.Normal;Activate();}
- void Web(){var baseEp=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4175/":state.endpoint;Process.Start(baseEp+"merchant");}
+ void Web(){Process.Start(Brand.Site+"merchant/devices");}
  Desktop(){
  Text="PrintFlix  •  Print manager";Icon=Brand.Logo;Font=new Font("Segoe UI",10);BackColor=Color.White;
  AutoScaleMode=AutoScaleMode.Dpi;Size=new Size(1100,680);MinimumSize=new Size(800,520);StartPosition=FormStartPosition.CenterScreen;
@@ -85,7 +85,7 @@ class Desktop:Form{
  if(n==0||n==2||n==5){
   actions.Controls.Add(new Label{Text="Enter pairing code:",AutoSize=true,Margin=new Padding(0,9,6,0),ForeColor=Brand.Ink});
   actions.Controls.Add(code);
-  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the pairing code from Website -> Device setup.","PrintFlix");return;}await RefreshData("pair:"+v);code.Clear();});
+  Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(string.IsNullOrEmpty(v)){MessageBox.Show("Enter the pairing code from Website -> Device setup.","PrintFlix");return;}if(state.paired&&MessageBox.Show("Replace this PC pairing with the new shop?","PrintFlix",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RefreshData("pair:"+v);});
   if(state.paired&&(n==0||n==2))Add(actions,"Disconnect shop",async()=>await RefreshData("unpair"));
  }
  if(n==1){Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide){
@@ -100,13 +100,13 @@ class Desktop:Form{
  if(n==3)actions.Controls.Add(filter);
  if(n==4||n==5)Add(actions,"Owner controls",Web);
  if(n==5){
-  var epBox=new TextBox{Width=240,Text=string.IsNullOrEmpty(state.endpoint)?"http://127.0.0.1:4175/":state.endpoint};
+  var epBox=new TextBox{Width=240,Text=string.IsNullOrEmpty(state.endpoint)?Brand.Site:state.endpoint};
   actions.Controls.Add(epBox);
   Add(actions,"Save endpoint",async()=>await RefreshData("endpoint:"+epBox.Text.Trim()));
   Add(actions,"Check & update",async()=>await CheckUpdatesAsync(true));
   Add(actions,Updater.AutoUpdateEnabled?"Auto-update: On":"Auto-update: Off",()=>{Updater.AutoUpdateEnabled=!Updater.AutoUpdateEnabled;Go(5);});
   if(state.paired)Add(actions,"Disconnect PC",async()=>await RefreshData("unpair"));
-  Add(actions,"Support",()=>{var ep=string.IsNullOrEmpty(state.endpoint)?"http://localhost:4175/":state.endpoint;Process.Start(ep+"help");});
+  Add(actions,"Support",()=>Process.Start(Brand.Site+"help"));
  }
  Add(actions,"Refresh",async()=>await RefreshData());Draw();
  }

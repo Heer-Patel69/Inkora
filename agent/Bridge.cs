@@ -143,13 +143,13 @@ partial class InkAgent{
   }catch(Exception ex){message=ex.Message;}
  }else if(command.StartsWith("pair:")&&System.Text.RegularExpressions.Regex.IsMatch(command,@"^pair:[A-Za-z0-9]{6,32}$")){
   try{
-  var result=Call("v1/agents/pair",new{code=command.Substring(5),pc=Environment.MachineName}).GetAwaiter().GetResult();
+  var result=PairDevice(command.Substring(5)).GetAwaiter().GetResult();
   var encrypted=ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.LocalMachine);
   File.WriteAllBytes(Path.Combine(machineRoot,"device.dat"),encrypted);
-  SaveEndpoint(host);key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
+  key="";SaveEndpoint(PairSite(command.Substring(5)));key=result.secret;last=new Summary{paired=true,shop=result.shop,endpoint=host};
   try{SyncSummaryNow().GetAwaiter().GetResult();}catch{}
   }catch(AgentApiException aex){message=string.IsNullOrEmpty(aex.Message)?"Pairing rejected ("+aex.Code+")":aex.Message+" ("+aex.Code+")";}
-  catch{message="Backend unreachable at "+host+". Check server and retry.";}
+  catch{message="Backend unreachable at "+PairSite(command.Substring(5))+". Check server and retry.";}
  }else if(command=="unpair"&&key!=""){
   key="";last=new Summary{paired=false,endpoint=host};
   try{File.Delete(Path.Combine(machineRoot,"device.dat"));}catch{}

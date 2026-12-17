@@ -112,4 +112,4 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 }
 @media print{.dock{display:none!important}}
 
-.cloudTabs{display:none}.dashboard aside a{display:flex;align-items:center;gap:12px;padding:13px;color:white}.dashboard aside a.dark{background:#087e98}@media(max-width:1000px){.cloudTabs{display:flex;overflow:auto;gap:12px;padding:8px 0}.cloudTabs a{white-space:nowrap;display:flex;align-items:center;gap:6px}.cloudTabs+.dashboard aside{display:none}.cloudTabs+.dashboard{display:block}}
+.dashboard aside button.plain:hover{background:#233448;color:#fff} #cloudCode{width:100%;font-family:monospace;font-size:16px}

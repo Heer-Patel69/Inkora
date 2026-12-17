@@ -45,7 +45,7 @@ partial class InkAgent:ApplicationContext {
   }catch{}
   // Keep the original demo server for already paired installations.
   bool legacy=Environment.GetCommandLineArgs().Contains("--legacy-tray")||File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"InkOraPilot","device.dat"))||File.Exists(vault);
-  return legacy?"http://127.0.0.1:4178/":"http://127.0.0.1:4175/";
+  return legacy?"http://127.0.0.1:4178/":Brand.Site;
  }
  static void SaveEndpoint(string raw){
   Uri u;
@@ -96,10 +96,10 @@ partial class InkAgent:ApplicationContext {
  info.Text=msg;
  icon.Text="PrintFlix | "+msg.Substring(0,Math.Min(48,msg.Length));
  }
- static async Task<byte[]> Request(string op,object body){
- using(var req=new HttpRequestMessage(HttpMethod.Post,host+(op.StartsWith("v1/")?op:"agent/"+op))){
+ static async Task<byte[]> Request(string op,object body,string pairingSite=null){
+ using(var req=new HttpRequestMessage(HttpMethod.Post,(pairingSite??host)+(op.StartsWith("v1/")?op:"agent/"+op))){
  req.Headers.Add("X-InkOra","agent");
- if(key!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
+ if(pairingSite==null&&key!="")req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",key);
  req.Content=new StringContent(new JavaScriptSerializer().Serialize(body),Encoding.UTF8,"application/json");
  using(var res=await http.SendAsync(req).ConfigureAwait(false)){
  var payload=await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
@@ -116,6 +116,16 @@ partial class InkAgent:ApplicationContext {
  }}
  return payload;
  }}
+ }
+ static string PairSite(string code){
+  return System.Text.RegularExpressions.Regex.IsMatch(code.Trim(),@"^[A-Fa-f0-9]{32}$")?Brand.Site:host;
+ }
+ static async Task<Job> PairDevice(string code){
+  code=code.Trim();
+  var bytes=await Request("v1/agents/pair",new{code,pc=Environment.MachineName,version=Updater.CurrentVersion},PairSite(code)).ConfigureAwait(false);
+  var job=new JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(bytes));
+  if(job==null||String.IsNullOrEmpty(job.secret))throw new InvalidDataException("Missing device credential");
+  return job;
  }
  static async Task<Job> Call(string op,object body){
  var bytes=await Request(op,body).ConfigureAwait(false);
@@ -245,11 +255,11 @@ partial class InkAgent:ApplicationContext {
  var code=Microsoft.VisualBasic.Interaction.InputBox("Enter the 5-minute code from Device setup","Pair PrintFlix Agent","",-1,-1);
  if(String.IsNullOrWhiteSpace(code)||busy){pairing=false;return;}
  try{
- var result=await Call("pair",new {code,pc=Environment.MachineName});
- SaveEndpoint(host);
+ var result=await PairDevice(code);
+ SaveEndpoint(PairSite(code));
  File.WriteAllBytes(vault,ProtectedData.Protect(Encoding.UTF8.GetBytes(result.secret),null,DataProtectionScope.CurrentUser));
  key=result.secret;simulation=true;connected=null;Status("Paired with "+result.shop);
- }catch{MessageBox.Show("Could not pair. Check the code and local server.");}
+ }catch{MessageBox.Show("Could not pair. Check the code and internet connection.");}
  finally{pairing=false;}
  }
  InkAgent(){
@@ -266,14 +276,14 @@ partial class InkAgent:ApplicationContext {
  }
  var menu=new ContextMenuStrip();
  info=new ToolStripMenuItem("Starting PrintFlix"){Enabled=false};menu.Items.Add(info);
- menu.Items.Add("Open dashboard",null,(s,e)=>System.Diagnostics.Process.Start(host+"merchant"));
+ menu.Items.Add("Open dashboard",null,(s,e)=>System.Diagnostics.Process.Start(Brand.Site+"merchant"));
  pairButton=new ToolStripMenuItem("Pair shop",null,Pair);menu.Items.Add(pairButton);
  var pause=new ToolStripMenuItem("Pause");pause.Click+=(s,e)=>{paused=!paused;pause.Text=paused?"Resume":"Pause";};menu.Items.Add(pause);
  menu.Items.Add("Installed printers",null,(s,e)=>MessageBox.Show(String.Join(Environment.NewLine,PrinterSettings.InstalledPrinters.Cast<string>()),"Windows printers"));
  menu.Items.Add("Map printers",null,(s,e)=>MapPrinters());
  menu.Items.Add("Exit",null,(s,e)=>{if(busy){MessageBox.Show("Wait until the current group finishes.");return;}stopping=true;icon.Visible=false;icon.Dispose();ExitThread();});
  icon=new NotifyIcon{Icon=SystemIcons.Application,Visible=true,Text="PrintFlix Agent",ContextMenuStrip=menu};
- icon.DoubleClick+=(s,e)=>System.Diagnostics.Process.Start(host+"merchant");
+ icon.DoubleClick+=(s,e)=>System.Diagnostics.Process.Start(Brand.Site+"merchant");
  var t=new System.Windows.Forms.Timer{Interval=200};t.Tick+=async(s,e)=>{t.Stop();await Loop();};t.Start();
  }
  [STAThread] static int Main(string[] args){

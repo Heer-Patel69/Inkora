@@ -49,8 +49,10 @@ function hostedPage(route,id){
 
  }else if(route==='download')main.innerHTML=downloadPC()
  else if(route==='merchant'){
-  const nav=[['overview','Overview','LayoutDashboard'],['qr','Shop QR code','QrCode'],['inventory','Inventory','Package'],['products','Products','ShoppingBag'],['pricing','Printers & pricing','SlidersHorizontal'],['hours','Business hours','Clock'],['devices','Device setup','Monitor'],['printers','Printers','Printer'],['queue','Print queue','ClipboardList'],['orders','Orders','ShoppingBag']]
-  const links=nav.map(([k,t,i])=>link('/merchant/'+k,icon(i)+t,(id||'overview')===k?'dark':'plain')).join('')
+  if(!tabs.includes('Inventory'))tabs.push('Inventory')
+  tab=tabs[cloudPaths.indexOf(id)]||tabs[0]
+  const {tabIcons,ownerBottomNav,ownerDrawerHtml}=ownerNavigation(s)
+  const links=tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i])+tr(t),tab===t?'dark':'plain')).join('')
   const products=productList(data.counter)
   const url='/s/'+s.slug,code='/qr?shop='+s.slug
   const settings=box('A4 rates', '<p>'+esc(s.address)+' &middot; '+esc(s.pin)+'</p>'+form('cloudSettings',
@@ -68,11 +70,24 @@ function hostedPage(route,id){
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'printers':case 'devices':content=box('Connected PCs','<p>Monitor only. No print jobs are dispatched.</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+downloadPC();break
-  case 'queue':case 'orders':content=box('Orders','Online checkout and dispatch are paused.');break
-  default:content='<div class="split">'+box('Your counter',row('Stock items',data.stock.length)+row('Products',products.length)+row('Black and white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/inventory','Update inventory','dark')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
+  case 'settings':content=box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline'))+settings;break
+  case 'support':content=box('Support',link('/help','Help centre','dark')+link('/merchant/devices','Check agent connection','outline')+link('/download','Download Windows setup','outline'));break
+  case 'subscription':content=box('Subscription',row('Current plan','Pilot')+'<p>Billing is paused.</p>'+link('/plans','Compare plans','dark'));break
+  case 'analytics':content=box('Offline analytics','<p>Printer counters appear when reported. Walk-in order sync is paused.</p><div id="pcList" class="stack">Checking printers...</div>');break
+  case 'profit':content=box('Profit report','<p>No sales synced. Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
+  case 'team':content=box('Team',row(esc(s.name),'Owner')+'<p>Staff invitations are paused in this pilot.</p>');break
+  case 'kyc':content=box('KYC & payouts','Identity uploads and bank payouts are paused. No documents are required.');break
+  case 'coupons':content=box('Coupons','Discounts are unavailable while checkout is paused.');break
+  case 'whatsapp':content=box('WhatsApp','<p>Automated messages are paused.</p>'+(s.published?'<a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(s.name+' https://printflix.pages.dev'+url)+'">Share shop link</a>':link('/merchant/pricing','Publish to share your shop','outline')));break
+  case 'payments':content=box('Payments','<p>Payment collection is paused. No payments have been processed here.</p>'+link('/merchant/kyc','KYC & payouts','outline'));break
+  case 'queue':case 'orders':content=box(esc(tab),'<p>Online checkout and dispatch are paused.</p>'+link('/merchant/printers','Check printer status','outline'));break
+  default:content=box('Counter setup',(s.published?link(url,'View published shop','outline'):'<p>Your shop is registered and private. Review the rates and publish to appear in search and enable your QR.</p>'+link('/merchant/pricing','Review rates and publish','dark'))+'<div class="stack" id="pcList">Checking connection...</div>')+'<div class="split">'+box('Your counter',row('Stock items',data.stock.length)+row('Products',products.length)+row('Black and white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/inventory','Update inventory','dark')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
   }
-  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1>'+status(s.published?'Published':'Private',s.published)+'</div><nav class="cloudTabs">'+links+'</nav><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'
-  if(['printers','devices'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
+  const scroll=$('.dashboard aside')?.scrollTop||0
+  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions"><span class="roleChip">Owner</span>'+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  const side=$('.dashboard aside')
+  if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
+  if(!id||['overview','analytics','printers','devices'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
  }else if(route==='s'||route==='shop'){
   const shopInfo=shop(id)
   main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
@@ -85,11 +100,12 @@ function hostedPage(route,id){
  return true
 }
 
+const cloudPaths='overview orders printers analytics payments subscription settings support queue pricing hours qr coupons profit devices kyc team whatsapp products inventory'.split(' ')
 let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows','<p>Install version 0.4.6 on the shop PC. In Settings &amp; support use <strong>https://printflix.pages.dev</strong> as the server. Changing servers requires pairing again.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+link('/merchant/devices','Device setup','outline'))
+ return box('PrintFlix for Windows','<p>Install version 0.4.7 on the shop PC. Paste the code in Pair shop. PrintFlix selects the hosted server automatically.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
 }
 async function showPCs(){
  const el=$('#pcList')

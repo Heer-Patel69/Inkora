@@ -337,15 +337,19 @@ function merchant(){
  if(active&&active.offsetTop+active.offsetHeight>side.scrollTop+side.clientHeight)side.scrollTop=active.offsetTop+active.offsetHeight-side.clientHeight
  if(active&&active.offsetTop<side.scrollTop)side.scrollTop=active.offsetTop
 }
-function renderMerchant(){
- const s=data.shop
- if(!s)return pitch()
- const isEmp=data.shopRole==='employee',lc=data.lifecycle||{}
- const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail','Package']
+function ownerNavigation(s){
+ const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail','Package','Package']
  const ownerQuick=[[0,'Overview','LayoutDashboard'],[1,'Orders','ShoppingBag'],[8,'Queue','ClipboardList'],[2,'Printers','Printer']]
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
  const ownerDrawerHtml=ownerMenuOpen?`<button type="button" class="drawerBackdrop" data-act="toggleOwnerMenu" aria-label="Close shop menu"></button><aside class="ownerDrawer" aria-label="Shop menu"><div class="drawerHead"><div><strong>${esc(s.name)}</strong><small>${esc(tr(tab))}</small></div>${btn('toggleOwnerMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="ownerDrawerList">${tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i]||'CircleCheck',18)+'<span>'+tr(t)+'</span>',tab===t?'dark':'plain')).join('')}</div></aside>`:''
+ return {tabIcons,ownerBottomNav,ownerDrawerHtml}
+}
+function renderMerchant(){
+ const s=data.shop
+ if(!s)return pitch()
+ const isEmp=data.shopRole==='employee',lc=data.lifecycle||{}
+ const {tabIcons,ownerBottomNav,ownerDrawerHtml}=ownerNavigation(s)
  const nArr=notifList()
  const notifDrawerHtml=notifDrawerOpen?`<button type="button" class="drawerBackdrop" data-act="toggleNotifDrawer" aria-label="Close notifications"></button><aside class="ownerDrawer" aria-label="Notifications"><div class="drawerHead"><div><strong>Notifications</strong><small>${nArr.filter(n=>!n.readAt).length} unread</small></div>${btn('toggleNotifDrawer',icon('X',20),'plain drawerClose','aria-label="Close"')}</div><div class="ownerDrawerList">${nArr.length?nArr.slice(0,25).map(n=>`<div class="order stack">${row(esc(n.type),status(n.readAt?'Read':'New',!n.readAt))}<small>${date(n.createdAt)} ${n.payload?.orderRef?'· #'+esc(n.payload.orderRef):''}</small>${!n.readAt?btn('markNotifRead:'+n.eventId,'Mark read','outline'):''}</div>`).join(''):'<p>No notifications yet.</p>'}</div></aside>`:''
  startNotifStream(s.id)
@@ -476,7 +480,17 @@ async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
   if(key==='login'&&!data.shop)return go('/login/owner')
-  if(key==='cloudPair')return modal('Single-use pairing code','<p>Enter in PrintFlix on your shop PC within five minutes.</p><strong style="overflow-wrap:anywhere">'+esc((await api('pairAgent')).code)+'</strong>')
+  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return render()}
+  if(key==='tab')return go('/merchant/'+cloudPaths[+i])
+  if(key==='cloudPair'){
+   const {code}=await api('pairAgent')
+   return modal('Pair this PC','<p>In PrintFlix 0.4.7 choose Pair shop and paste this code within five minutes. This code works once.</p><input id="cloudCode" readonly value="'+esc(code)+'" aria-label="Pairing code">'+btn('copyCloud','Copy code','dark'))
+  }
+  if(key==='copyCloud'){
+   const el=$('#cloudCode');el.select()
+   try{await navigator.clipboard.writeText(el.value);toast('Code copied')}catch{toast('Press Ctrl+C to copy')}
+   return
+  }
   if(key==='unpairPC'){if(confirm('Disconnect this PC?')){await api('disconnectAgent',{id:i});await showPCs()}return}
   if(key==='removeProduct')return saveCounter({products:productList(data.counter).filter((_,n)=>n!==+i)})
  }
@@ -793,6 +807,10 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&key==='margin'){
+  const gross=b.bw*data.shop.bw+b.color*data.shop.color
+  $('#marginResult').textContent='Job total '+money(gross)+' / Estimated margin '+money(gross-Math.round(b.cost*100));return
+ }
  if(data.cloud&&key==='hours')return saveCounter({notice:b.notice,hours:days.map((_,i)=>({from:b['from'+i],to:b['to'+i],closed:!!b['off'+i]}))})
  if(data.cloud&&key==='addProduct')return saveCounter({products:[...productList(data.counter),{name:b.name,price:Math.round(Number(b.price)*100)}]})
  if(data.cloud&&key==='stock'){
@@ -811,6 +829,7 @@ async function submit(f){
  }
  if(key==='shopRegisterForm'){
   const res=await v1Send('/v1/auth/shop/register','POST',{...b,termsAccepted:!!b.termsAccepted})
+  if(res.verify&&data.cloud){go('/login/owner');const email=main.querySelector('[name=email]');if(email)email.value=b.email;main.querySelector('.accessForm').insertAdjacentHTML('afterbegin','<p class="saBanner">Confirm your email, then return to this tab and sign in to finish setting up your shop. If the email opens localhost, close that tab and sign in here.</p>');return}
   if(res.verify){go('/login/owner');return modal('Check your email','<p>Confirm your email using the Supabase link, then return here to sign in. Your shop will be private.</p>'+btn('close','Got it'))}
   try{await sync()}catch{throw Error('Shop registered. Reconnect and sign in with your email to open the dashboard.')}
   return finishOwnerAccess('Welcome '+res.shopName+'!')
