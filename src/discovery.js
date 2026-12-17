@@ -47,7 +47,7 @@ function shopCard(s){
  const d=distance(s),isSaved=savedShops().includes(s.id)
  return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
  <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${geo&&d!=null?' · ~'+Number(d.toFixed(1))+' km (approx.)':!hasPoint(s)?' · <small>Location pin not set</small>':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
- <div class="row">${status(s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
+ <div class="row">${status(s.preview?'Preview only':s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
  <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }

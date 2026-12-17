@@ -7,9 +7,10 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js tests/legal_payments.js tests/p0_upgrades.js tests/scan.js tests/api-contract.js tests/v11_prd_suite.js tests/prd_v1_rev1.js tests/prd_v3.js tests/prd_v33.js",
+    "test": "node --test tests/api.js tests/views.js tests/storage.js tests/agent.js tests/sa01.js tests/so01.js tests/cw01.js tests/partner.js tests/auth_pricing.js tests/trd.js tests/legal_payments.js tests/p0_upgrades.js tests/scan.js tests/api-contract.js tests/v11_prd_suite.js tests/prd_v1_rev1.js tests/prd_v3.js tests/prd_v33.js tests/pilot-v6.js",
     "agent": "node agent-launch.js",
     "build": "node build.js",
+    "pages:build": "node build.js && node ops/build-pages.cjs",
     "preview:build": "node build.js && node build-preview.cjs"
   },
   "dependencies": {

@@ -28,27 +28,95 @@ function inclusions(i){
  items.unshift(['No platform commission during trial','One queue for online and walk-in jobs','Add extra printers for ₹149 each per month'][i])
  return '<div class="included"><b>'+tr('Included features')+'</b>'+items.map(t=>'<div>'+icon('Check',16)+'<span>'+tr(t)+'</span></div>').join('')+(i<2?'<div class="excluded">'+icon('Minus',16)+tr('No extra printer slots')+'</div>':'')+'</div><small class="charge">'+tr(i?'Online transaction charges are separate. Final rate pending.':'Only gateway charges apply to online orders.')+'</small>'
 }
-function access(merchant,reg,allowSwitch,emp=false){
- const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
- const title=emp?'Employee invite sign in':merchant?(reg?'Register your print shop':'Shop owner sign in'):'Sign in to PrintFlix'
- const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
- const shopRegForm=form('shopRegisterForm',
-  field('Shop business name','shopName','','required minlength="2" maxlength="60" placeholder="e.g. Campus Prints"')+
-  field('Street address','address','','required minlength="3" maxlength="120" placeholder="Building, road, landmark"')+
-  '<div class="two">'+field('City / Town','city','','required minlength="2" maxlength="60"')+field('State','state','','required minlength="2" maxlength="60" placeholder="Gujarat"')+'</div>'+
-  '<div class="two">'+field('PIN code','pin','','required pattern="[0-9]{6}" inputmode="numeric" maxlength="6"')+field('Owner full name','ownerName','','required minlength="2" maxlength="65"')+'</div>'+
-  '<div class="two">'+field('Owner mobile (+91)','ownerPhone','','required pattern="[6-9][0-9]{9}" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"')+field('Email address','email','','required type="email" autocomplete="email" placeholder="shop@example.com"')+'</div>'+
-  field('Create password (min 8 chars)','password','','required type="password" minlength="8" autocomplete="new-password"')+
-  `<div class="row refInputRow">${field('Partner referral code (optional)','partnerCode',refPreset,'id="regPartnerCode" maxlength="12" placeholder="Optional partner code"')}${btn('validateRefBtn','Verify code','outline')}</div><div id="refStatusNote"></div>`+
-  '<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>I agree to PrintFlix <a href="/terms" target="_blank">Terms</a>, <a href="/shop-agreement" target="_blank">Merchant Agreement</a> &amp; <a href="/privacy" target="_blank">Privacy</a> (v2.0)</span></label>',
-  'Register shop '+icon('ArrowRight')
- )+`<details><summary>Demo / Quick Email OTP Registration</summary>${form('otp',
+function shopRegistration(refPreset){
+ const otpForm=form('otp',
   field('Email address','login','','required type="email" autocomplete="email" placeholder="shop@example.com"')+
   field('Shop name','name')+field('Partner code (optional)','partnerCode',refPreset,'maxlength="10"')+
   field('Address with city','address')+field('PIN code','pin','','required pattern="[0-9]{6}"')+
   '<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required><span>Accept Terms &amp; Privacy</span></label>',
   'Get demo OTP '+icon('ArrowRight')
- )}</details>`
+ )
+ return `<div class="shopSignup">
+  <aside class="signupBrand">
+   ${logo}
+   <div class="signupStory">
+    <div class="artWrap"><img src="/press.svg" width="550" height="370" alt=""></div>
+    <p>Run your print counter from one screen.</p>
+    <span>Manage online orders, walk-ins and printers together.</span>
+   </div>
+   <div class="signupSwatches" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  </aside>
+  <section class="signupContent" aria-labelledby="signupTitle">
+   <div class="signupInner">
+    <div class="signupNav">${link('/merchant',icon('ChevronLeft',16)+' Back','signupBack')}<span>Already registered? ${link('/login/owner','Sign in')}</span></div>
+    <h1 id="signupTitle">Register your print shop</h1>
+    <form id="shopRegisterForm">
+     <fieldset>
+      <legend>${icon('Store',18)} Shop details</legend>
+      <div class="signupGrid">
+       ${field('Shop name','shopName','','required minlength="2" maxlength="60" autocomplete="organization" placeholder="e.g. Campus Prints"')}
+       ${field('Street address','address','','required minlength="3" maxlength="120" autocomplete="address-line1" placeholder="Building, road, landmark"')}
+      </div>
+      <div class="signupGrid signupLocation">
+       ${field('City / Town','city','','required minlength="2" maxlength="60" autocomplete="address-level2"')}
+       ${field('State','state','','required minlength="2" maxlength="60" autocomplete="address-level1"')}
+       ${field('PIN code','pin','','required pattern="[0-9]{6}" autocomplete="postal-code" inputmode="numeric" maxlength="6"')}
+      </div>
+     </fieldset>
+     <fieldset>
+      <legend>${icon('CircleUserRound',18)} Owner account</legend>
+      <div class="signupGrid">
+       ${field('Full name','ownerName','','required minlength="2" maxlength="65" autocomplete="name"')}
+       ${field('Mobile number (+91)','ownerPhone','','required type="tel" pattern="[6-9][0-9]{9}" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="10-digit number"')}
+       ${field('Email address','email','','required type="email" autocomplete="username" maxlength="120" placeholder="shop@example.com"')}
+       ${field('Create password','password','','required type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"')}
+      </div>
+     </fieldset>
+     <details class="signupReferral" ${refPreset?'open':''}>
+      <summary>Have a partner referral code?</summary>
+      <div class="row refInputRow">${field('Partner code','partnerCode',refPreset,'id="regPartnerCode" maxlength="12" autocomplete="off"')}${btn('validateRefBtn','Verify code','outline')}</div>
+      <div id="refStatusNote" role="status"></div>
+     </details>
+     <label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required>
+      <span>I agree to the <a href="/terms" target="_blank">Terms</a>, <a href="/shop-agreement" target="_blank">Merchant Agreement</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span>
+     </label>
+     <button class="dark" type="submit">Register shop ${icon('ArrowRight',18)}</button>
+    </form>
+    <details class="signupExtras"><summary>Trial details and other sign-in options</summary>
+     <p>Choose Cyan, Magenta, Yellow, or Key after sign-in to start your 30-day free trial. Complete KYC before accepting live payments.</p>
+     <div>${link('/login/employee','Employee login')}${link('/partners','Partner login')}${link('/login/customer','Customer sign in')}</div>
+     <details><summary>Demo registration with email OTP</summary>${otpForm}</details>
+    </details>
+   </div>
+  </section>
+ </div>`
+}
+
+function dismissAccess(){
+ if(dialog.open)dialog.close()
+ dialog.innerHTML=''
+}
+
+function finishOwnerAccess(message){
+ const next=afterLogin
+ afterLogin=null
+ dismissAccess()
+ tab='Overview'
+ // Replace the completed form so Back cannot reopen a submitted registration.
+ if(path==='/register'||path.startsWith('/login/')){
+  history.replaceState({y:0},'','/merchant')
+  render()
+  window.scrollTo(0,0)
+ }else go('/merchant')
+ if(message)toast(message)
+ if(next)return next()
+}
+
+function access(merchant,reg,allowSwitch,emp=false){
+ const remembered=typeof localStorage==='undefined'?{}:JSON.parse(localStorage.getItem('inkGuest')||'{}')
+ const title=emp?'Employee invite sign in':merchant?'Shop owner sign in':'Sign in to PrintFlix'
+ const refPreset=typeof URLSearchParams!=='undefined'&&typeof location!=='undefined'?new URLSearchParams(location.search||'').get('ref')||'':''
+ if(reg)return shopRegistration(refPreset)
  const shopLoginForm=form('shopPasswordLogin',
   field('Shop email address','email','','required type="email" autocomplete="email" placeholder="shop@example.com"')+
   field('Password','password','','required type="password" minlength="8" autocomplete="current-password"'),
@@ -57,10 +125,16 @@ function access(merchant,reg,allowSwitch,emp=false){
 
  return `<div class="access"><section><div class="brandMini"><img src="/logo.svg" alt="PrintFlix"><span>PrintFlix</span></div><h2>${tr(merchant||emp?'Run your print counter from one screen.':'Where should your print updates go?')}</h2><div class="artWrap"><img class="art" src="/press.svg" alt="PrintFlix print workspace illustration"></div><p>${tr(merchant||emp?'Manage online orders, connected printers and recorded walk-in printing.':'Track orders, check pickup codes and view receipts.')}</p></section><div class="accessForm stack">
  ${allowSwitch?'<div class="toggle">'+btn('access:customer','Customer',merchant||emp?'':'activeView')+btn('access:owner','Shop owner',merchant||emp?'activeView':'')+'</div>':''}
- <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>Add your name and mobile number for pickup. Unverified mobile is never used as an identity credential. <a href="/privacy" target="_blank">Privacy</a> &amp; <a href="/terms" target="_blank">Terms</a></small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):`<small>Choose Cyan, Magenta, Yellow, or Key after sign-in to start your 30-day free trial. KYC is required before commercial go-live &amp; payouts.</small>${reg?shopRegForm:shopLoginForm}`}
- ${merchant||emp?'<div class="actions">'+btn(reg?'access:owner':'access:register',reg?'Already registered? Sign in':'New shop? Register here','plain')+btn('access:employee','Employee login','plain')+link('/partners','Partner login','plain')+'</div>':''}</div></div>`
+ <h2>${tr(title)}</h2>${emp?form('acceptInvite',field('Single-use invite token','token','','required')+'<small>Ask your shop owner under Team for an employee invite token.</small>','Accept invite'):!merchant?form('guest',field('Your name','name',data.guestName||remembered.name,'required minlength="2" maxlength="70" autocomplete="name"')+field('Mobile number (+91)','mobile',data.phone||remembered.mobile,'required pattern="[6-9][0-9]{9}" inputmode="numeric"')+'<small>Add your name and mobile number for pickup. Unverified mobile is never used as an identity credential. <a href="/privacy" target="_blank">Privacy</a> &amp; <a href="/terms" target="_blank">Terms</a></small><label class="check"><input type="checkbox" name="remember">Remember on this browser</label>','Continue')+(remembered.name||remembered.mobile||data.phone?btn('forgetGuest','Forget saved details','plain'):''):`<small>Choose Cyan, Magenta, Yellow, or Key after sign-in to start your 30-day free trial. KYC is required before commercial go-live &amp; payouts.</small>${shopLoginForm}`}
+ ${merchant||emp?'<div class="actions">'+btn('access:register','New shop? Register here','plain')+btn('access:employee','Employee login','plain')+link('/partners','Partner login','plain')+'</div>':''}</div></div>`
 }
 function login(merchant=false,next,reg=false,emp=false){
+ if(reg){
+  dismissAccess()
+  go('/register')
+  afterLogin=next
+  return
+ }
  afterLogin=next
  modal('',access(merchant,reg,!next,emp))
 }

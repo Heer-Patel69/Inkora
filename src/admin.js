@@ -34,7 +34,7 @@ async function v1Get(url){
 
 async function v1Send(url,method,body){
  if(window.inkPreview)throw Error('Read-only preview. Use the local pilot for this action.')
- const r=await fetch(url,{method,headers:{'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
+ const r=await appFetch(url,{method,headers:{'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
  const res=await r.json()
  if(!r.ok||res.error)throw Error(res.error||'Request failed ('+r.status+')')
  return res
@@ -42,7 +42,7 @@ async function v1Send(url,method,body){
 
 function saLoadKey(sec){
  const f=saFilters
- return sec+'|'+f.q+'|'+f.status+'|'+f.plan+'|'+f.days+'|'+f.from+'|'+f.to+'|'+f.simErr+'|'+saSelectedShop+'|'+saSelectedPlan
+ return sec+'|'+(f.kycRole||'')+'|'+(f.kycStatus||'')+'|'+f.q+'|'+f.status+'|'+f.plan+'|'+f.days+'|'+f.from+'|'+f.to+'|'+f.simErr+'|'+saSelectedShop+'|'+saSelectedPlan
 }
 
 function saEndpoint(sec){
@@ -53,7 +53,7 @@ function saEndpoint(sec){
   return '/v1/admin/overview?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to)+(f.simErr?'&simulateProviderError=1':'')
  }
  if(sec==='shops')return '/v1/admin/shops?q='+encodeURIComponent(f.q)+'&status='+encodeURIComponent(f.status)+'&plan='+encodeURIComponent(f.plan)
- if(sec==='kyc')return '/v1/admin/kyc?role='+encodeURIComponent(f.plan||'all')+'&status='+encodeURIComponent(f.status||'all')
+ if(sec==='kyc')return '/v1/admin/kyc?role='+encodeURIComponent(f.kycRole||'all')+'&status='+encodeURIComponent(f.kycStatus||'all')
  if(sec==='orders')return '/v1/admin/orders?q='+encodeURIComponent(f.q)+'&status='+encodeURIComponent(f.status)
  if(sec==='plans')return '/v1/admin/plans'
  if(sec==='devices')return '/v1/admin/devices'
@@ -68,24 +68,30 @@ function saEndpoint(sec){
  return '/v1/admin/overview'
 }
 
+let saRequest=0
 async function saRefresh(force=false){
  const k=saLoadKey(saSection)
  if(!force&&saKey===k&&saCache)return
- saKey=k
+ const request=++saRequest
+ saKey=k;saCache=null
  try{
   const payload=await v1Get(saEndpoint(saSection))
   let detail=null
   if(saSection==='shops'&&saSelectedShop)detail=await v1Get('/v1/admin/shops/'+encodeURIComponent(saSelectedShop)).catch(()=>null)
+  if(request!==saRequest||k!==saLoadKey(saSection))return
   saCache={ok:true,payload,detail}
  }catch(e){
+  if(request!==saRequest||k!==saLoadKey(saSection))return
   saCache={ok:false,error:e.message}
  }
- if(location.pathname.startsWith('/admin'))adminRender()
+ if(data.admin&&location.pathname.startsWith('/admin'))adminRender()
 }
 
 function admin(section){
+ saDrawerOpen=false
  saSection=SA_NAV.some(x=>x[0]===section)?section:'overview'
  if(!data.admin){
+  saRequest++;saKey='';saCache=null
   main.classList.add('narrow')
   main.innerHTML=box('Admin access',
    form('admin',field('Local administrator key','secret','','type="password" required autocomplete="off"'),'Sign in')+
@@ -154,25 +160,45 @@ function renderSaSection(sec,p,detail){
  </div>`
 }
 
+function kycLabel(status){
+ return ({Verified:'Approved',NeedsAction:'Needs action',UnderReview:'Under review',NotStarted:'Not started'})[status]||status
+}
+
+async function saveKycDecision(id,action,userReason='',internalNote=''){
+ const expected={approve:'Verified',resubmit:'NeedsAction',reject:'Rejected'}[action]
+ if(!expected)throw Error('Choose a valid KYC decision.')
+ const decision=await v1Send('/v1/admin/kyc/'+encodeURIComponent(id)+'/decision','POST',{action,userReason,internalNote})
+ if(decision.id!==id||decision.status!==expected)throw Error('Unexpected KYC result. Refresh the queue to confirm the status.')
+ if(dialog.open)dialog.close()
+ // A failed refresh should not prompt a second submission of a saved decision.
+ saCache=null
+ const refreshed=await Promise.allSettled([sync(),saRefresh(true)])
+ const label=action==='approve'?'KYC approved':action==='reject'?'KYC rejected':'Resubmission requested'
+ const stale=refreshed.some(r=>r.status==='rejected')||!saCache?.ok
+ toast(label+(stale?'. Refresh to load the latest status.':''))
+}
+
 function saKycHtml(p){
  const c=p.counts||{total:0,pending:0,verified:0,rejected:0}
  const filters=`<div class="saFilters">
-  <label>Role<select id="saKycRole"><option value="all" ${saFilters.plan==='all'||!saFilters.plan?'selected':''}>All</option><option value="shop" ${saFilters.plan==='shop'?'selected':''}>Shop Owners</option><option value="partner" ${saFilters.plan==='partner'?'selected':''}>Partners</option></select></label>
-  <label>Status<select id="saKycStatus"><option value="all" ${saFilters.status==='all'||!saFilters.status?'selected':''}>All</option>${['Pending','Submitted','UnderReview','Verified','Rejected','NeedsAction'].map(x=>`<option value="${x}" ${saFilters.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label>Role<select id="saKycRole"><option value="all" ${saFilters.kycRole==='all'||!saFilters.kycRole?'selected':''}>All</option><option value="shop" ${saFilters.kycRole==='shop'?'selected':''}>Shop Owners</option><option value="partner" ${saFilters.kycRole==='partner'?'selected':''}>Partners</option></select></label>
+  <label>Status<select id="saKycStatus"><option value="all" ${saFilters.kycStatus==='all'||!saFilters.kycStatus?'selected':''}>All</option>${['Pending','Submitted','UnderReview','Verified','Rejected','NeedsAction'].map(x=>`<option value="${x}" ${saFilters.kycStatus===x?'selected':''}>${kycLabel(x)}</option>`).join('')}</select></label>
   ${btn('saApplyKycFilter','Filter','dark')}
  </div>`
  const viewLink=(fid,lbl)=>fid?`<a class="outline" href="/v1/admin/kyc/${esc(fid)}/view" target="_blank" rel="noopener">${esc(lbl)}</a>`:''
  return box(`KYC verification queue (${c.total})`,
-  `<div class="actions" style="margin-bottom:10px">${status('Pending/Review: '+c.pending,c.pending===0)}${status('Verified: '+c.verified,true)}${status('Rejected/Resubmit: '+c.rejected,false)}</div>
-  <p><small>Authorized KYC review access is logged. Raw Aadhaar &amp; PAN remain masked; evidence opens via short-lived no-store view. When live provider KYC switch is enabled, Admin approval alone never marks payment-provider settlement ready.</small></p>
+  `<div class="actions" style="margin-bottom:10px">${status('Pending/Review: '+c.pending,c.pending===0)}${status('Approved: '+c.verified,true)}${status('Rejected/Resubmit: '+c.rejected,false)}</div>
+  <p><small>Authorized KYC review access is logged. Raw Aadhaar &amp; PAN remain masked; evidence opens via short-lived no-store view. Approve saves your decision immediately. Payment provider verification is separate.</small></p>
   ${filters}
   <div class="saTableWrap"><table class="saTable saMobCards"><thead><tr><th>Applicant</th><th>Role &amp; Verification</th><th>Masked PAN / ID / Payout</th><th>Evidence</th><th>Status</th><th>Decision</th></tr></thead><tbody>
   ${(p.items||[]).map(k=>`<tr><td data-label="Applicant"><strong>${esc(k.displayName)}</strong><br><small>${esc(k.ownerId)} · ${esc(k.maskedContact)}</small></td>
   <td data-label="Role">${esc(k.ownerType)} · rev ${k.revision}<br><small>Mobile: ${k.mobileVerified?'✓':'—'} · Email: ${k.emailVerified?'✓':'—'}</small></td>
   <td data-label="Details"><small>PAN: ${esc(k.panMasked||'—')} · ${esc(k.idType)} ••${esc(k.idLast4||'—')}</small><br><small>${esc(k.bankMasked||k.upiMasked||'—')} (${esc(k.ifsc||'-')})</small></td>
-  <td data-label="Evidence" class="actions">${viewLink(k.evidence?.panFileId,'PAN')}${viewLink(k.evidence?.idFrontFileId,'ID Front')}${viewLink(k.evidence?.idBackFileId,'ID Back')}${viewLink(k.evidence?.selfieFileId,'Selfie')||'<small>Metadata only</small>'}</td>
-  <td data-label="Status"><span class="saTag ${k.status==='Verified'?'ok':['Rejected','NeedsAction'].includes(k.status)?'bad':'warn'}">${esc(k.status)}</span><br><small>Provider: ${esc(k.providerStatus)}</small>${k.rejectionReason?'<br><small>Reason: '+esc(k.rejectionReason)+'</small>':''}</td>
-  <td data-label="Decision" class="actions">${saHasPerm('kyc:write')?btn('saKycModal:'+k.id+':approve','Approve','dark')+btn('saKycModal:'+k.id+':resubmit','Resubmit','outline')+btn('saKycModal:'+k.id+':reject','Reject','outline'):''}</td></tr>`).join('')||'<tr><td colspan="6">No KYC submissions yet.</td></tr>'}</tbody></table></div>`
+  <td data-label="Evidence"><div class="kycActions">${viewLink(k.evidence?.panFileId,'PAN')}${viewLink(k.evidence?.idFrontFileId,'ID Front')}${viewLink(k.evidence?.idBackFileId,'ID Back')}${viewLink(k.evidence?.selfieFileId,'Selfie')||'<small>Metadata only</small>'}</div></td>
+  <td data-label="Status"><span class="saTag ${k.status==='Verified'?'ok':['Rejected','NeedsAction'].includes(k.status)?'bad':'warn'}">${esc(kycLabel(k.status))}</span><br><small>Provider: ${esc(k.providerStatus)}</small>${k.rejectionReason?'<br><small>Reason: '+esc(k.rejectionReason)+'</small>':''}</td>
+  <td data-label="Decision"><div class="kycActions">${saHasPerm('kyc:write')?
+   (k.status==='Verified'?'':btn('saKycApprove:'+esc(k.id),'Approve','dark'))+
+   btn('saKycModal:'+esc(k.id)+':resubmit','Request changes','outline')+btn('saKycModal:'+esc(k.id)+':reject','Reject','outline'):''}</div></td></tr>`).join('')||'<tr><td colspan="6">No KYC submissions yet.</td></tr>'}</tbody></table></div>`
  )
 }
 
@@ -348,9 +374,9 @@ function downloadAgentPage(){
  const a=data.agent
  const isOwner=s&&data.shopRole!=='employee'
  return `<section class="panel stack">
-  <div class="eyebrow"><i></i> PrintFlix · Windows Agent (0.4.3 pilot)</div>
+  <div class="eyebrow"><i></i> PrintFlix · Windows Agent (0.4.5 pilot)</div>
   <h1>Download PrintFlix Desktop Agent</h1>
-  <p>Connect your Windows 10/11 x64 shop PC to accept online print queues automatically. Works as a background Windows Service with a desktop window and tray.</p>
+  <p>Connect your Windows 10/11 x64 shop PC to test physical output. Works as a background Windows Service with a desktop window and tray.</p>
   <div class="dlCards">
    <article class="order stack">
     <strong>Windows desktop + service + tray · unsigned test build</strong>
@@ -361,13 +387,13 @@ function downloadAgentPage(){
   </div>
   <div class="order stack">
    <h3>Pairing instructions</h3>
-   <p>1. Keep the PrintFlix server running on this computer (<code>http://localhost:4178</code>).</p>
+   <p>1. Keep the PrintFlix server running on this computer at <code>${esc(location.origin)}</code>. Check Settings &amp; support in the agent and use this same endpoint.</p>
    <p>2. ${s?(isOwner?btn('agentCode','Generate 5-minute pairing code','dark'):'Sign in as the shop owner to generate a pairing code.'):link('/merchant','Open Shop owner → Device setup','dark')}</p>
    <p>3. Run <b>PrintFlixSetup.exe</b> and enter the single-use code within 5 minutes.</p>
    ${lastPairCode&&lastPairCode.expires>Date.now()?`<div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Valid for 5 minutes · ${btn('copyPairCode','Copy code')}</small>`:''}
    ${a?`<p>Current connected PCs: <b>${(a.devices||[]).length}</b></p>`:''}
   </div>
-  <small>Note: Builds are unsigned local pilots. Physical printing is OFF by default until the shop enables it in the agent configuration.</small>
+  <small>Note: Builds are unsigned local pilots. Open Device setup, select your Windows queue and authorize one test page. Customer printing is paused.</small>
  </section>`
 }
 
@@ -414,20 +440,43 @@ async function handleAdminAction(key,i,j){
  if(key==='empRevoke'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/'+encodeURIComponent(i)+'/revoke','POST',{reason:'Revoked in dashboard'});await sync();merchant();toast('Employee revoked');return true}
  if(key==='markOffCash'||key==='markOffUpi'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/offline-sales/'+encodeURIComponent(i)+'/mark-paid','POST',{paymentMethod:key==='markOffCash'?'Cash':'UPI'});await sync();merchant();toast('Marked paid');return true}
  if(key==='testPage'){
-  modal('Test page setup',form('runTestPage','<input type="hidden" name="idx" value="'+(i||'0')+'"><p>Sends a labeled test job for printer slot #'+(Number(i||0)+1)+'. Simulated in demo mode unless physical printing is explicitly enabled.</p><label class="check"><input type="checkbox" name="consent" required>I confirm this printer is ready for a setup test page</label>','Run test page'))
+  const d=data.agent.devices.find(d=>d.device===i),q=d?.local?.[Number(j)]
+  if(!q?.ready)throw Error('Refresh Device setup and select an idle printer.')
+  const slots=data.shop.printers.map((p,n)=>p.active?'<option value="'+n+'">'+esc(p.name)+'</option>':'').join('')
+  if(!slots)throw Error('Enable a printer in Printers & pricing first.')
+  const allow=data.sortingSettings?.smartMarkEnabled
+  modal('Print one A4 test page',form('runTestPage',
+   '<input type="hidden" name="request" value="'+crypto.randomUUID()+'"><input type="hidden" name="device" value="'+esc(i)+'"><input type="hidden" name="queue" value="'+esc(q.name)+'"><input type="hidden" name="identity" value="'+esc(q.identity)+'">'+
+   '<label>Shop printer for this test<select name="idx">'+slots+'</select></label>'+row('Windows queue',esc(q.name))+
+   '<p>One black and white sheet. This test uses a sample page and does not create a sale.</p>'+
+   (allow?'<label class="check"><input type="checkbox" name="markConsent">Add SmartMark in the bottom right. Leave unchecked for a clean page.</label>':'<small>SmartMark is off in sorting settings.</small>')+
+   '<label class="check"><input type="checkbox" name="consent" required>I authorize this printer to use paper and ink now.</label>','Print 1 test page'))
+  return true
+ }
+ if(key==='testReview'){
+  const t=data.agent.tests.find(t=>t.id===i)
+  modal('Check the printed page',form('reviewTestPage',
+    '<input type="hidden" name="testId" value="'+esc(i)+'"><p>'+esc(t.queue)+' &middot; '+(t.mark?'Look for S-'+esc(i)+' at the bottom right.':'Check the clean page.')+'</p>'+
+    '<label>Result<select name="result" required><option value="">Select the result</option>'+(t.started?'<option value="printed">Printed correctly</option>':'')+'<option value="no_output">No paper printed</option><option value="problem">Page or mark incorrect</option></select></label>'+
+    '<label class="check"><input type="checkbox" required name="checked">I checked the printer and the Windows queue is clear.</label>','Save result'))
   return true
  }
  if(key==='saReload'){await saRefresh(true);return true}
  if(key==='saDays'){saFilters.days=Number(i);await saRefresh(true);return true}
  if(key==='saSimErr'){saFilters.simErr=!saFilters.simErr;await saRefresh(true);return true}
  if(key==='saApplyFilter'){saFilters.q=$('#saQ')?.value||'';saFilters.status=$('#saStatus')?.value||'';await saRefresh(true);return true}
- if(key==='saApplyKycFilter'){saFilters.plan=$('#saKycRole')?.value||'all';saFilters.status=$('#saKycStatus')?.value||'all';await saRefresh(true);return true}
+ if(key==='saApplyKycFilter'){saFilters.kycRole=$('#saKycRole')?.value||'all';saFilters.kycStatus=$('#saKycStatus')?.value||'all';await saRefresh(true);return true}
+ if(key==='saKycApprove'){
+  await saveKycDecision(i,'approve')
+  return true
+ }
  if(key==='saKycModal'){
-  modal('KYC Review: '+esc(j),form('saKycReviewForm',
+  if(!['reject','resubmit'].includes(j))throw Error('Choose a valid KYC decision.')
+  const title=j==='reject'?'Reject KYC':'Request KYC changes'
+  modal(title,form('saKycReviewForm',
    '<input type="hidden" name="id" value="'+esc(i)+'"><input type="hidden" name="action" value="'+esc(j)+'">'+
-   field(j==='approve'?'Optional verification note':'User-facing reason (required — visible to applicant)','userReason',j==='approve'?'Verified KYC evidence':'','minlength="'+(j==='approve'?'0':'4')+'" '+(j==='approve'?'':'required'))+
-   field('Internal reviewer note (private — hidden from applicant)','internalNote','',''),
-   'Confirm '+esc(j)
+   field('Reason shown to the applicant','userReason','','required minlength="4"')+
+   field('Private note for reviewers (optional)','internalNote','',''),title
   ))
   return true
  }
@@ -505,7 +554,13 @@ async function handleAdminSubmit(key,b,f){
  if(key==='inviteEmp'){const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/employees/invite','POST',{name:b.name,email:b.email,reportsView:!!b.reportsView});await sync();merchant();modal('Employee invite token','<p>Share this single-use invite token with <b>'+esc(res.email)+'</b> to sign in under Owner → Employee login:</p><div class="code"><strong>'+esc(res.inviteToken)+'</strong></div>');return true}
  if(key==='addOfflineEvent'){await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/offline-events','POST',{eventId:'manual-'+Date.now(),pages:+b.pages,copies:+b.copies,color:b.mode==='Colour'?true:b.mode==='B&W'?false:null});await sync();merchant();toast('Offline print recorded');return true}
  if(key==='reqWithdraw'){const w=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/withdrawals/request','POST',{amountPaise:Math.round(Number(b.rupees)*100),reason:b.reason});await sync();merchant();toast(w.status+': '+w.note);return true}
- if(key==='runTestPage'){const res=await v1Send('/v1/shops/'+encodeURIComponent(data.shop.id)+'/printers/'+encodeURIComponent(b.idx)+'/test-page','POST',{consent:!!b.consent});dialog.close();toast(res.status+': '+res.message);return true}
+ if(key==='runTestPage'||key==='reviewTestPage'){
+  const base='/v1/shops/'+encodeURIComponent(data.shop.id)
+  const res=key==='runTestPage'
+   ?await v1Send(base+'/printers/'+encodeURIComponent(b.idx)+'/test-page','POST',{authorization:'TEST_PRINT',consent:!!b.consent,request:b.request,markConsent:!!b.markConsent,device:b.device,queue:b.queue,identity:b.identity})
+   :await v1Send(base+'/printer-tests/'+encodeURIComponent(b.testId)+'/resolve','POST',{checked:!!b.checked,result:b.result})
+  dialog.close();await sync();merchant();toast('Test '+res.id+' · '+res.status);return true
+ }
  if(key==='saShopBan'){await v1Send('/v1/admin/shops/'+encodeURIComponent(b.id)+'/'+b.op,'POST',{reason:b.reason});await sync();await saRefresh(true);toast('Shop updated');return true}
  if(key==='saShopSub'){await v1Send('/v1/admin/shops/'+encodeURIComponent(b.id)+'/subscription-changes','POST',{action:b.action,planId:b.planId,days:+b.days,reason:b.reason,requiresProviderPayment:b.action==='schedule_change'});await sync();await saRefresh(true);toast('Subscription updated');return true}
  if(key==='saCreatePlan'){await v1Send('/v1/admin/plans','POST',{slug:b.slug,name:{en:b.nameEn},prices:[{cycle:'monthly',amountPaise:+b.pMonthly,visible:true}],entitlements:{maxPrinters:+b.maxPrinters,maxAgents:+b.maxAgents,maxEmployees:1,unlimitedPages:true,unlimitedOrders:true,features:['online_queue','walkin_tracking']},reason:b.reason});dialog.close();saSelectedPlan=b.slug;await saRefresh(true);toast('Draft created');return true}
@@ -529,7 +584,7 @@ async function handleAdminSubmit(key,b,f){
  if(key==='saCmdForm'){await v1Send('/v1/admin/devices/'+encodeURIComponent(b.id)+'/commands','POST',{command:b.command,reason:b.reason});dialog.close();await saRefresh(true);toast('Command queued');return true}
  if(key==='saPartnerForm'){await v1Send('/v1/admin/partners/'+encodeURIComponent(b.id)+'/approve','POST',{status:b.status,reason:b.reason});dialog.close();await sync();await saRefresh(true);toast('Updated');return true}
  if(key==='saAssignTaskForm'){await v1Send('/v1/admin/partner-tasks','POST',{partnerId:b.partnerId,shopId:b.shopId,priority:b.priority,title:b.title,description:b.description});await sync();await saRefresh(true);toast('Service task assigned');return true}
- if(key==='saKycReviewForm'){await v1Send('/v1/admin/kyc/'+encodeURIComponent(b.id)+'/decision','POST',{action:b.action,userReason:b.userReason,internalNote:b.internalNote});dialog.close();await sync();await saRefresh(true);toast('KYC decision recorded');return true}
+ if(key==='saKycReviewForm'){await saveKycDecision(b.id,b.action,b.userReason,b.internalNote);return true}
  if(key==='saRefFix'){await v1Send('/v1/admin/partners/'+encodeURIComponent(b.shopId)+'/referral','POST',{partnerId:b.partnerId||null,reason:b.reason});await sync();await saRefresh(true);toast('Referral updated');return true}
  if(key==='saTicketForm'){await v1Send('/v1/admin/support/'+encodeURIComponent(b.id),'PATCH',{status:b.status,priority:b.priority,category:b.category,reply:b.reply,note:b.note,reason:'Support update'});dialog.close();await saRefresh(true);toast('Ticket saved');return true}
  if(key==='saInviteStaff'){await v1Send('/v1/admin/team','POST',{name:b.name,email:b.email,role:b.role,passcode:b.passcode,reason:b.reason});await saRefresh(true);toast('Staff invited');return true}

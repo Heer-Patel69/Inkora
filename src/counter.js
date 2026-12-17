@@ -119,6 +119,6 @@ async function poster(type){
  }finally{URL.revokeObjectURL(url)}
 }
 function setupPanel(s){
- return box('Device setup',row('Shop details',status('Ready'))+row('Subscription',status(s.until>Date.now()?'Active':'Not activated',s.until>Date.now()))+row('Active printers',s.printers.filter(p=>p.active).length)+'<p>Simulation only. Connect the demo device to try the queue. A Windows agent is needed for physical printing.</p>'+(!s.until?btn('connect','Connect demo device','dark'):'')+btn('tab:2','Printer settings')+btn('tab:9','Printers & pricing')+btn('tab:11','Shop QR code'))
+ return box('Device setup',row('Shop details',status('Ready'))+row('Subscription',status(s.until>Date.now()?'Active':'Not activated',s.until>Date.now()))+row('Active printers',s.printers.filter(p=>p.active).length)+'<p>Choose the Windows queue above for an owner test. Check the paper before confirming.</p>'+btn('tab:2','Printer settings')+btn('tab:9','Printers & pricing')+btn('tab:11','Shop QR code'))
 }
 

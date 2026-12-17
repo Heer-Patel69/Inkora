@@ -146,6 +146,7 @@ async function choosePlan(id){
  choice=id
  if(!data.shop)return login(true,()=>choosePlan(id),true)
  if(id==='Trial')return
+ if(!data.checkoutEnabled)return modal('Plan preview','<p>Subscriptions and AutoPay are paused. You can still pair a PC in Device setup for an owner test.</p>'+btn('close','Close'))
  if(id==='DayPass'){
   const q=await v1Send('/v1/billing/quotes','POST',{planId:'daypass',cycle:'day_pass'})
   return modal('Review Day Pass',form('renew','<input type="hidden" name="quoteId" value="'+esc(q.id)+'"><input type="hidden" name="event" value="'+esc(crypto.randomUUID())+'">'+row('Plan','Day Pass · 24 hours')+row('Total',money(q.amountPaise))+'<small>Local simulation only. No money charged. ₹0 partner commission.</small>','Simulate activation'))

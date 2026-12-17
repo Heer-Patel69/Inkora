@@ -331,9 +331,9 @@ footer{background:linear-gradient(180deg,#f7f9fc 0%,#eef3f8 100%);border-top:1px
 .refInputRow label{flex:1}
 
 /* UX-01 Responsive Landscape Onboarding Dialog & Mobile Fit */
-dialog:has(.access){width:min(1120px,calc(100vw - 64px));max-width:none;max-height:min(760px,calc(100vh - 48px));padding:0;overflow:hidden;display:flex;flex-direction:column}
-dialog:has(.access)>.row:first-child{margin:0;padding:12px 18px;border-bottom:1px solid var(--line);background:#fff;flex:none}
-dialog:has(.access) .access{display:grid;grid-template-columns:minmax(300px,40%) minmax(0,60%);min-height:0;flex:1;overflow:hidden;border:0;border-radius:0;box-shadow:none;margin:0}
+dialog[open]:has(.access){width:min(1120px,calc(100vw - 64px));max-width:none;max-height:min(760px,calc(100vh - 48px));padding:0;overflow:hidden;display:flex;flex-direction:column}
+dialog[open]:has(.access)>.row:first-child{margin:0;padding:12px 18px;border-bottom:1px solid var(--line);background:#fff;flex:none}
+dialog[open]:has(.access) .access{display:grid;grid-template-columns:minmax(300px,40%) minmax(0,60%);min-height:0;flex:1;overflow:hidden;border:0;border-radius:0;box-shadow:none;margin:0}
 .access{background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;display:grid;grid-template-columns:minmax(280px,40%) minmax(0,60%);align-items:stretch}
 .access>section{background:linear-gradient(155deg,#e4f9ff 0%,#f7fdff 100%);padding:28px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
 .access>section .brandMini{display:inline-flex;align-items:center;gap:8px;font:700 22px "Inter","Segoe UI",sans-serif;color:var(--ink)}
@@ -343,8 +343,8 @@ dialog:has(.access) .access{display:grid;grid-template-columns:minmax(300px,40%)
 .accessForm{padding:24px 28px;overflow-y:auto;max-height:100%;gap:12px}
 .accessForm .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:1023px){
- dialog:has(.access){width:min(96vw,740px);max-height:calc(100vh - 32px)}
- dialog:has(.access) .access,.access{grid-template-columns:1fr;overflow-y:auto}
+ dialog[open]:has(.access){width:min(96vw,740px);max-height:calc(100vh - 32px)}
+ dialog[open]:has(.access) .access,.access{grid-template-columns:1fr;overflow-y:auto}
  .access>section{padding:16px 18px;flex-direction:row;text-align:left;justify-content:flex-start}
  .access>section .artWrap{display:none}
  .accessForm{padding:18px;overflow-y:visible}
@@ -384,3 +384,106 @@ dialog:has(.access) .access{display:grid;grid-template-columns:minmax(300px,40%)
 .bundleRow{border:1px solid #dde6ee;border-radius:10px;padding:10px;display:grid;gap:6px;background:#fafcfe}
 #mapnotice{bottom:10px;left:10px;background:#fff;padding:8px 12px;border-radius:10px;border:1px solid #d4dde6;font-size:13px;display:flex;align-items:center;gap:8px;z-index:10;box-shadow:0 4px 12px #0002}
 @media(max-width:480px){.merchCard{flex:0 0 76%}}
+
+/* Shop registration is a page. Keep one scroll area and a stable brand panel. */
+body:has(main>.shopSignup)>:is(header,footer){display:none}
+body:has(main>.shopSignup){background:white}
+main.wrap:has(>.shopSignup){width:100%;max-width:none;margin:0;padding:0}
+.shopSignup{
+ --signup-space:clamp(16px,2.6vh,32px);
+ display:grid;grid-template-columns:36% minmax(0,1fr);
+ min-height:100vh;min-height:100dvh;color:var(--ink);background:#fff
+}
+.signupBrand{
+ position:sticky;top:0;height:100vh;height:100dvh;min-height:470px;
+ padding:clamp(26px,3.3vw,68px);display:flex;flex-direction:column;justify-content:space-between;
+ background:radial-gradient(ellipse at 0 20%,#cdf7ff 0%,transparent 65%),linear-gradient(150deg,#e3faff,#effaff 70%,#fff4cd)
+}
+.signupBrand .logo{align-self:flex-start;font-size:clamp(25px,2vw,34px);letter-spacing:-.055em}
+.signupBrand .logo img{width:1.3em;height:1.3em}
+.signupStory{width:min(100%,480px);margin:auto;text-align:left}
+.signupStory img{display:block;width:100%;height:auto;max-height:36vh;object-fit:contain;margin:0 auto clamp(20px,4vh,52px)}
+.signupStory p{font-size:clamp(28px,2.65vw,50px);font-weight:710;line-height:1.09;letter-spacing:-.05em;margin:0;text-wrap:balance;color:var(--ink)}
+.signupStory span{display:block;margin-top:16px;color:#455764;font-size:clamp(15px,1.12vw,19px);line-height:1.55;max-width:36ch}
+.signupSwatches{display:flex;gap:6px}
+.signupSwatches i{width:21px;height:7px;background:var(--blue);border-radius:2px}
+.signupSwatches i:nth-child(2){background:#ff3988}
+.signupSwatches i:nth-child(3){background:#ffd421}
+.signupSwatches i:last-child{background:var(--ink)}
+.signupContent{min-width:0;display:flex;padding:clamp(24px,4vh,64px) clamp(34px,5vw,112px)}
+.signupInner{max-width:880px;width:100%;min-width:0;margin:auto}
+.signupNav,.signupBack,.signupExtras>div{display:flex;align-items:center;gap:6px}
+.signupNav{justify-content:space-between;color:var(--sub);font-size:14px;line-height:1.5}
+.signupNav a,.signupExtras a,.shopSignup .check a{font-weight:600;color:#075c76}
+.signupNav a:hover,.signupExtras a:hover,.shopSignup .check a{text-decoration:underline;text-underline-offset:3px}
+.shopSignup #signupTitle{font-size:clamp(30px,2.6vw,46px);font-weight:700;letter-spacing:-.05em;line-height:1.12;margin:var(--signup-space) 0}
+#shopRegisterForm{display:grid;gap:var(--signup-space);grid-template-columns:minmax(0,1fr)}
+#shopRegisterForm fieldset{min-width:0;border:0;margin:0;padding:0}
+#shopRegisterForm legend{display:flex;align-items:center;gap:9px;font-size:17px;color:#1a2531;font-weight:650;letter-spacing:-.025em;padding:0 0 13px}
+#shopRegisterForm legend svg{color:#007f9c}
+#shopRegisterForm fieldset+fieldset{border-top:1px solid #e4e9ef}
+#shopRegisterForm fieldset+fieldset legend{padding-right:16px}
+.signupGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.signupLocation{margin-top:14px;grid-template-columns:1.1fr 1fr .8fr}
+#shopRegisterForm label{gap:6px;font-size:14px;font-weight:560;line-height:1.35}
+#shopRegisterForm input:not([type=checkbox]){background:#fff;padding:11px 13px;min-height:46px;border:1px solid #ccd5dc;border-radius:10px;font-size:16px;line-height:1.3;box-shadow:0 1px 2px #192f4210}
+#shopRegisterForm input::placeholder{color:#78838e;font-size:14px}
+#shopRegisterForm input:focus-visible{outline:3px solid #b9f1fc;outline-offset:0;border-color:#007d9f}
+.shopSignup summary{cursor:pointer;font-size:14px;line-height:1.5;font-weight:580;color:#17536a}
+.signupReferral .refInputRow{margin-top:12px}
+.signupReferral #refStatusNote:not(:empty){margin-top:8px}
+#shopRegisterForm .check{flex-direction:row;align-items:flex-start;gap:10px;min-height:0;color:#414954;line-height:1.5;font-weight:400}
+#shopRegisterForm .check input{margin:1px 0 0;width:18px;height:18px;min-height:18px;flex:none}
+#shopRegisterForm>button{min-height:50px;font-size:16px;border-radius:12px;gap:10px}
+#shopRegisterForm[aria-busy=true]>button{cursor:wait}
+#shopRegisterForm .error{margin:0;font-size:14px;line-height:1.45;color:#a22242}
+.signupExtras{margin-top:18px;font-size:14px}
+.signupExtras>summary{color:var(--sub);font-size:13px;font-weight:450}
+.signupExtras>div{gap:18px;flex-wrap:wrap;margin:14px 0}
+.signupExtras p,.signupExtras form{margin-top:12px;font-size:14px}
+@media(max-height:800px) and (min-width:901px){
+ .shopSignup{--signup-space:16px}
+ .signupContent{padding-block:22px}
+ .signupGrid{row-gap:10px}
+ .signupLocation{margin-top:10px}
+ #shopRegisterForm legend{padding-bottom:9px}
+ #shopRegisterForm input:not([type=checkbox]){min-height:42px;padding-block:8px}
+ #shopRegisterForm>button{min-height:46px}
+ .signupExtras{margin-top:12px}
+}
+@media(max-width:900px){
+ .shopSignup{display:block;--signup-space:22px}
+ .signupBrand{position:static;min-height:0;height:auto;padding:18px 5%;flex-direction:row;align-items:center}
+ .signupStory{display:none}
+ .signupBrand .logo{font-size:24px}
+ .signupContent{padding:24px 5% 40px}
+ .signupSwatches i{width:15px;height:6px}
+}
+@media(max-width:580px){
+ .shopSignup{--signup-space:18px}
+ .signupNav{font-size:13px}
+ .shopSignup #signupTitle{font-size:28px}
+ .signupGrid{grid-template-columns:1fr;gap:13px}
+ .signupLocation{grid-template-columns:minmax(0,1fr) minmax(104px,.75fr);margin-top:13px}
+ .signupLocation label:first-child{grid-column:1/-1}
+ #shopRegisterForm .check{font-size:13px}
+ .signupReferral .refInputRow{flex-wrap:nowrap;align-items:flex-end}
+ .signupReferral button{padding:0 12px}
+ .signupExtras>div{gap:12px}
+}
+
+/* A closed dialog must stay hidden even if a nested form changes its layout. */
+dialog:not([open]){display:none!important}
+dialog[open]:not(:has(.access)){max-height:90dvh;overflow-y:auto;overscroll-behavior:contain}
+dialog[open]:not(:has(.access))>.row:first-child{position:sticky;top:-26px;background:white;z-index:3;padding-block:6px}
+dialog[open] form[aria-busy=true] button:disabled{cursor:wait}
+dialog[open] [role=alert]{color:#9f1239;margin:0;line-height:1.45}
+.kycActions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-width:140px}
+.kycActions :is(button,a){padding:8px 12px;min-height:36px;font-size:13px}
+.kycEdit summary{cursor:pointer;font-weight:600}
+.kycEdit[open]>p{margin:12px 0 16px}
+
+.pcQueues>.order{flex:1 1 300px;min-width:0;background:white;overflow-wrap:anywhere}
+.pcQueues>.order>.row{align-items:flex-start;flex-wrap:wrap;gap:8px}
+.pcQueues>.order .badge{white-space:normal}
+#runTestPage .row,#reviewTestPage p{overflow-wrap:anywhere}

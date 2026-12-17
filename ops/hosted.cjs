@@ -1,0 +1,109 @@
+// Hosted pilot. No local database, simulation endpoints or provider credentials.
+const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto')
+const qr=require('qrcode'),lucide=require('lucide')
+const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
+if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
+const origins=[process.env.RENDER_EXTERNAL_URL,process.env.PUBLIC_SITE].filter(Boolean)
+const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
+const assets={'/app.js':'text/javascript','/style.css':'text/css','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
+const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
+async function api(route,{token,method='GET',body,headers={}}={}){
+ const res=await fetch(db+route,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(11000)})
+ if(res.status===204)return null
+ const data=await res.json()
+ if(res.status===429)fail(429,'Too many attempts. Please wait before trying again.')
+ if(!res.ok){
+  if(res.status===401||res.status===403)fail(401,'Session expired. Sign in again.')
+  if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
+  if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
+  fail(503,'Database unavailable. Please try again.')
+ }
+ return data
+}
+const shops='/rest/v1/pf_shops',auth='/auth/v1/'
+const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_directory',{method:'POST',body:{p_slug:slug}})).map(s=>({...s,online:false,colour:true,wait:null,km:null}))
+const clean=(val,min,max)=>{if(typeof val!=='string'||val.trim().length<min||val.trim().length>max)fail(400,'Check the required fields.');return val.trim()}
+function profile(b){
+ const pin=clean(b.pin,6,6)
+ if(!/^\d{6}$/.test(pin))fail(400,'Check your PIN code.')
+ return {name:clean(b.shopName,2,60),address:[clean(b.address,3,120),clean(b.city,2,60),clean(b.state,2,60)].join(', '),pin}
+}
+async function handle(req,res){
+ const url=new URL(req.url,'http://localhost'),p=url.pathname
+ const send=(v,type='application/json',code=200)=>{res.writeHead(code,{'Content-Type':type});res.end(type==='application/json'?JSON.stringify(v):v)}
+ res.setHeader('Cache-Control','private, no-store')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Referrer-Policy','no-referrer')
+ res.setHeader('X-Frame-Options','DENY')
+ res.setHeader('X-Robots-Tag','noindex')
+ res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+ const origin=origins.includes(req.headers.origin)?req.headers.origin:origins[0]
+ if(['GET','HEAD'].includes(req.method)){
+  if(p==='/healthz')return send({ok:true})
+  if(p==='/readyz'){await directory('probe');return send({database:'connected',checkout:false})}
+  if(p==='/icons.js')return send('window.icons='+icons,'text/javascript')
+  if(Object.hasOwn(assets,p))return send(fs.readFileSync('public'+p),assets[p])
+  if(p==='/qr'){
+   const slug=url.searchParams.get('shop')
+   if(!/^shop-[a-f0-9]{32}$/.test(slug)||!(await directory(slug)).length)fail(404,'Shop not published.')
+   return send(await qr.toString((process.env.PUBLIC_SITE||origin)+'/s/'+slug,{type:'svg',margin:4}),'image/svg+xml')
+  }
+  if(p.startsWith('/v1/public/shops/')){
+   const slug=p.slice('/v1/public/shops/'.length)
+   const [item]=await directory(slug)
+   if(!item)fail(404,'Shop unavailable.')
+   return send({...item,stableOrderPath:'/s/'+item.id,availableForOrdering:false})
+  }
+  if(/^\/(api|v1|agent|download|pickup-qr)\//.test(p))fail(404,'Not available during pilot.')
+  return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
+ }
+ if(req.method!=='POST'||req.headers['x-inkora']!=='1'||(req.headers.origin&&!origins.includes(req.headers.origin)))fail(403,'Request denied.')
+ let n=0,chunks=[]
+ for await(const c of req){n+=c.length;if(n>10000)fail(413,'Request too large.');chunks.push(c)}
+ let b
+ try{b=JSON.parse(Buffer.concat(chunks))}catch{fail(400,'Invalid request.')}
+ const token=req.headers.cookie?.match(/(?:^|; *)__Host-pf=([a-zA-Z0-9._-]+)/)?.[1]
+ const setCookie=(value,age)=>res.setHeader('Set-Cookie','__Host-pf='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age)
+ if(p==='/api/logout'){
+  setCookie('',0)
+  if(token)await api(auth+'logout?scope=local',{token,method:'POST'}).catch(()=>{})
+  return send({})
+ }
+ if(p==='/api/state'){
+  const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,name,address,pin,bw,color,published,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
+  return send({cloud:true,shop:own[0],shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog:{plans:[]},checkoutEnabled:false,integrations:{}})
+ }
+ if(p==='/v1/auth/shop/register'||p==='/v1/auth/shop/login'){
+  const signup=p.endsWith('register'),email=clean(b.email,5,120).toLowerCase(),password=b.password
+  if(typeof password!=='string'||password.length<8||password.length>128)fail(400,'Use a password of 8 to 128 characters.')
+  if(signup&&b.termsAccepted!==true)fail(400,'Accept the shop terms first.')
+  const initial=signup?profile(b):null
+  const out=await api(auth+(signup?'signup':'token?grant_type=password'),{method:'POST',body:{email,password,...(signup?{data:{shop:initial}}:{})}})
+  if(!out.access_token)return send({verify:true})
+  const session=out.access_token
+  let [s]=await api(shops+'?select=name&limit=1',{token:session})
+  if(!s){
+   const details=initial||out.user?.user_metadata?.shop
+   if(!details)fail(409,'Complete registration first.')
+   const {name,address,pin}=details
+   ;[s]=await api(shops,{token:session,method:'POST',body:{name,address,pin},headers:{Prefer:'return=representation'}})
+  }
+  setCookie(session,Math.min(3600,out.expires_in||3600))
+  return send({shopName:s.name})
+ }
+ if(p==='/api/cloudSettings'){
+  if(!token)fail(401,'Please sign in.')
+  const rate=x=>{const n=Math.round(Number(x)*100);if(!Number.isSafeInteger(n)||n<1||n>100000)fail(400,'Enter a valid rate.');return n}
+  if(!Number.isSafeInteger(+b.version))fail(400,'Missing version.')
+  const user=await api(auth+'user',{token})
+  const rows=await api(shops+'?owner_id=eq.'+encodeURIComponent(user.id)+'&version=eq.'+Number(b.version),{method:'PATCH',token,headers:{Prefer:'return=representation'},body:{bw:rate(b.bw),color:rate(b.color),published:b.published===true}})
+  if(rows.length!==1)fail(409,'Shop changed. Reload before saving.')
+  return send({ok:true})
+ }
+ fail(403,'Unavailable during the pilot. No payment or order was created.')
+}
+http.createServer((req,res)=>handle(req,res).catch(e=>{
+ const known=Number.isInteger(e.code)&&e.code>=400&&e.code<600
+ res.writeHead(known?e.code:503,{'Content-Type':'application/json','Cache-Control':'no-store'})
+ res.end(JSON.stringify({error:known?e.message:'Service temporarily unavailable. Please retry.'}))
+})).listen(Number(process.env.PORT||5000),'0.0.0.0')

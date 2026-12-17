@@ -1,0 +1,76 @@
+@media(max-width:700px){
+ html:has(.pfCompact,.pfOrder){scrollbar-gutter:auto;scroll-padding-bottom:110px}
+ body:has(.pfCompact,.pfOrder){background:#f3f6f9}
+ body:has(.pfCompact,.pfOrder)>:is(header,footer),.shopShell:has(.pfCompact)>:not(#shopBody){display:none}
+ main.wrap:has(.pfCompact,.pfOrder){width:100%;max-width:100%;padding:0 14px;margin:0 auto}
+ .shopShell:has(.pfCompact),#shopBody.pfCompact{margin:0;padding:0}
+ #shopBody.pfCompact .editor{margin:0;padding:0 0 calc(104px + env(safe-area-inset-bottom))}
+ #shopBody.pfCompact :is(#groups,.split),.pfSettings,.pfOrder,.pfCard{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+ .pfOrder,.pfCompact{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+ .pfOrder{padding-bottom:42px}
+ .pfTop,.pfCaption,.pfBottom,.pfAdd,.pfPreview,.pfThumb,.pfToggle,.pfPickup .maplink{display:flex;align-items:center;justify-content:center}
+ .pfTop{gap:10px;min-height:66px;margin:0 -14px;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line)}
+ .pfTop>div,.pfCaption strong{flex:1;min-width:0}
+ .pfTop h2,.pfCompact .pfTop h2{font-size:18px;margin:0;letter-spacing:-.5px}
+ :is(.pfCompact,.pfOrder) small{display:block;color:var(--sub);font-size:12px;line-height:1.5}
+ .pfCaption strong,.pfTop small,.pfItem strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ :is(.pfCompact,.pfOrder) .plain{min-height:40px;padding:3px;font-size:13px}
+ .pfTop>.plain,.pfCaption>.plain,.pfPreview>.plain{min-width:36px;display:grid;place-items:center}
+ .pfAdd{min-height:46px;gap:5px;font-weight:650;font-size:14px;flex-direction:row;border-radius:12px;border:1px solid #0798b9;color:#006782;background:#edfbff;cursor:pointer}
+ .pfAdd:focus-within{outline:3px solid #007b98}
+ .pfTop .pfAdd{padding:0 12px;min-height:38px;color:var(--ink);background:var(--blue);border:none}
+ .pfPreview{min-height:160px;height:clamp(168px,28svh,290px);gap:20px;margin-top:5px}
+ .pfSheet,.pfSheet:hover{height:100%;padding:0;border-radius:3px;aspect-ratio:210/297;background:white;box-shadow:0 7px 20px #1b294315,0 1px 4px #1b29430c}
+ .pfThumb{flex-direction:column;gap:8px;width:100%;height:100%;color:#536574;overflow:hidden}
+ .pfThumb img{width:100%;height:100%;object-fit:contain}
+ .pfCaption{gap:12px;width:min(100%,430px);margin:auto}
+ .pfCaption b{background:#d4f6ff;border-radius:40px;padding:5px 11px;color:#005b71;font-size:12px}
+ .pfCard,.pfCompact .editor #quote{padding:16px;background:white;border-radius:17px;border:1px solid #e2e8ed;box-shadow:0 2px 5px #12202b04}
+ .pfCard>.row{gap:8px;flex-wrap:nowrap}
+ .pfCard .qty{width:122px;gap:0;height:40px;flex:none;background:var(--ink);border-radius:12px}
+ .pfCard .qty button,.pfCard .qty input{color:white;min-width:0;width:40px;height:40px;min-height:40px;background:transparent;padding:0}
+ .pfCard .qty input{font-size:16px}
+ .pfToggle{background:none;gap:10px;padding:0;justify-content:start;min-height:38px;font-weight:500;border:none;font-size:14px}
+ .pfToggle i{border:1px solid #8895a2;width:19px;height:19px;display:grid;place-items:center;border-radius:5px;flex:none}
+ .pfToggle[aria-pressed=true] i{background:var(--blue);border-color:var(--blue)}
+ .pfCard [data-file]{border-top:1px solid #edf1f5;padding-top:8px}
+ .pfCard [data-file] .plain,.pfBottom .plain{color:#006981;text-decoration:underline;text-underline-offset:3px}
+ .pfCard [data-file] label{margin-top:10px}
+ .pfCard .optionCard{padding:11px 4px;font-size:13px;gap:5px}
+ .pfCard .choices{gap:6px}
+ .pfCard .optionCard small{font-size:11px}
+ .pfCompact #quote .pfBottom{position:fixed;inset:auto 0 0;z-index:15;min-height:82px;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:white;border-top:1px solid #e3eaf0;box-shadow:0 -6px 20px #1b29430b}
+ .pfBottom strong{display:block;font-size:21px;letter-spacing:-.7px}
+ .pfBottom .dark{min-height:48px;margin-left:auto;flex:1;max-width:60%;padding:10px 12px;border-radius:13px;font-size:15px}
+ .pfCompact #quote{scroll-margin-top:18px}
+ .pfCompact #quote>.row{gap:8px}
+ .pfItem{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;align-items:center}
+ .pfItem+.pfItem{border-top:1px solid var(--line);padding-top:12px}
+ .pfItem .pfThumb{height:76px;box-shadow:0 1px 6px #18253224}
+ .pfItem>div:last-child{display:grid;gap:3px}
+ .pfItem .outline,.pfItem .plain{font-size:13px;min-height:34px;padding:5px 8px}
+ .pfItem .plain{color:#a12350}
+ .pfStatus{text-align:center;padding:26px 16px;border-radius:18px;background:linear-gradient(125deg,#d1f6ff,#e5fbff 65%,#fff3c4);border:1px solid #b5e5ee}
+ .pfStatus .cmykDots{display:inline-flex;margin-bottom:8px}
+ .pfStatus h2{font-size:22px;letter-spacing:-.7px;margin:0}
+ .pfStatus p,.pfOrder .pfCard p{font-size:14px;color:#475869;line-height:1.5;margin:6px 0 0}
+ .pfOrder .pfCard>.row:first-child strong{font-size:17px}
+ .pfOrder .pfCard>.row:first-child>div:last-child{text-align:right}
+ .pfPickup{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+ .pfPickup>div:first-child{display:grid;gap:8px;flex:1}
+ .pfPickup>div:last-child:not(:only-child){text-align:center;font-size:20px}
+ .pfPickup img{display:block}
+ .pfOrder :is(.outline,.maplink){font-size:13px;gap:6px;padding:9px 10px;border-radius:12px;min-height:42px}
+ .pfOrder .maplink{background:var(--mint);color:#00586c;font-weight:650}
+ .pfOrder .row .outline{flex:1}
+ .pfOrder summary{cursor:pointer;font-weight:650}
+ .pfOrder details[open] summary{margin-bottom:14px}
+ .pfOrder details[open]>*{margin-block:10px}
+ .pfSr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ @media(max-width:360px){
+  .pfCompact #quote .pfBottom{gap:6px;padding-inline:10px}
+  .pfBottom .dark,.pfToggle{font-size:13px}
+  .pfBottom strong{font-size:18px}
+  .pfCard{padding:12px}
+ }
+}

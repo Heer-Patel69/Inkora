@@ -5,19 +5,19 @@ function mobileDock(){
 function storeHeader(s){
  const isSaved=savedShops().includes(s.id)
  const waBadge=s.whatsapp?.connected&&s.whatsapp?.waUrl?`<a class="badge waBadge" target="_blank" rel="noopener" href="${esc(s.whatsapp.waUrl)}">WhatsApp</a>`:''
- return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.online?'Online':'Offline',s.online)}${waBadge}${btn('toggleSaveShop:'+s.id,isSaved?'★ '+tr('Saved'):'☆ '+tr('Save'),'outline'+(isSaved?' savedBtn':''),'aria-pressed="'+(isSaved?'true':'false')+'"')}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
+ return `<div class="shophero"><div>${link('/',icon('ChevronLeft',16)+' '+tr('All shops'),'shopReturn')}<h1 translate="no">${esc(s.name)}</h1><p>${esc(s.address)} · ${esc(s.pin)}</p></div><div class="actions">${status(s.preview?'Preview only':s.online?'Online':'Offline',s.online)}${waBadge}${btn('toggleSaveShop:'+s.id,isSaved?'★ '+tr('Saved'):'☆ '+tr('Save'),'outline'+(isSaved?' savedBtn':''),'aria-pressed="'+(isSaved?'true':'false')+'"')}${btn('scan',icon('QrCode',15)+' '+tr('Scan QR'),'outline')}${externalMap(s)}</div></div>${locationDetails(s)}`
 }
 function customerHome(){
  const d=selected?loadShopDraft(selected.id):null
  const fCount=d?d.groups.reduce((n,g)=>n+(g.files?.length||0),0):0
  const draftCard=d?`<section class="draftResumeCard"><div><span class="retTag ready">${tr('Unfinished draft')}</span><strong>${fCount} ${fCount===1?'file':'files'} waiting (${esc(d.groups[0]?.mode||'B&W')} · ${(d.groups[0]?.layout?.nup||1)}-up)</strong><small>${tr('Saved locally — unsubmitted uploads remain active up to 30 minutes.')}</small></div><div class="actions">${btn('restoreDraft:'+selected.id,tr('Resume print'),'dark')}${btn('discardDraft:'+selected.id,tr('Discard'),'outline')}</div></section>`:''
- return `${draftCard}<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>Upload & print</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
+ return `${selected?.preview?'<div class="saBanner"><strong>Estimate only</strong> &middot; Customer orders are paused. Use a sample file to preview settings.</div>':''}${draftCard}<section class="toolsGrid"><label class="drop leadingUpload"><span><strong>${selected?.preview?'Preview a file':'Upload & print'}</strong><small>PDF · JPG · PNG</small><b>${icon('Upload',18)} ${tr('Choose files')}</b></span><img src="/press.svg" alt=""><input type="file" data-upload="0" multiple accept=".pdf,.png,.jpg,.jpeg" aria-label="Upload files"></label>
  ${toolsList.slice(1).map(([id,ic,label,note])=>btn('studio:'+id,icon(ic,27)+'<span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>','toolTile')).join('')}</section>
  ${typeof merchSliderHtml==='function'?merchSliderHtml():''}
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
  <div class="panel row partnerCtaBanner"><div><strong>Know a print shop? Earn by referring it.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become a PrintFlix Partner','outline')}</div>
- <small class="disclaimer">Demo printing only. Use test files. Unsubmitted uploads expire in 30 minutes. Files are deleted after simulated printing.</small>`
+ <small class="disclaimer">Preview only. Use sample files. Customer checkout is paused. Unsubmitted files expire in 30 minutes.</small>`
 }
 function pressOption(key,label,active,sub='',img='',atts=''){
  return btn(key,img+'<strong>'+tr(label)+'</strong>'+(sub?'<small>'+sub+'</small>':''),'optionCard'+(active?' marked':''),'aria-pressed="'+active+'" '+atts)

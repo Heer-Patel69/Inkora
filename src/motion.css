@@ -59,9 +59,9 @@
 .excluded,.excluded svg{color:#656c76}.excluded svg{background:#edf0f5}
 .tier .charge{font-size:13px;padding:10px 0;border-top:1px dashed #a5b4be}
 .tier p{min-height:3em}.planNote{min-height:4.5em}.tier>.row{min-height:32px}
-dialog:has(.access){width:min(94vw,850px);padding:0;border:0;position:fixed}
-dialog:has(.access)>.row{position:absolute;right:10px;top:9px;z-index:1}
-dialog:has(.access)>.row button{background:white;min-height:34px;border-radius:50%;width:34px}
+dialog[open]:has(.access){width:min(94vw,850px);padding:0;border:0;position:fixed}
+dialog[open]:has(.access)>.row{position:absolute;right:10px;top:9px;z-index:1}
+dialog[open]:has(.access)>.row button{background:white;min-height:34px;border-radius:50%;width:34px}
 .access{display:grid;grid-template-columns:46% 54%;background:white;overflow:hidden;border-radius:20px}
 main>.access{max-width:900px;margin:6vh auto;box-shadow:0 12px 55px #14374c16;border:1px solid var(--line)}
 .access section{padding:35px;background:radial-gradient(circle at 95% 10%,#ffdef2,transparent 45%),linear-gradient(145deg,#cbf6ff,#e2faff 60%,#fff1bc);display:flex;flex-direction:column;justify-content:center;gap:18px}

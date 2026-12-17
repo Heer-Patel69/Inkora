@@ -1,4 +1,18 @@
 let orderChannel='Online',proofUrl
+function printTestHistory(a,isOwner){
+ return (a.tests||[]).slice().reverse().map(t=>{
+  const review=t.stage==='Review'&&isOwner
+  return '<div class="order stack">'+row('Test '+esc(t.id),status(t.stage,t.stage==='Confirmed'))+
+    '<strong>'+esc(t.queue)+'</strong><small>'+date(t.created)+' &middot; A4 &middot; '+(t.mark?'SmartMark S-'+esc(t.id):'Clean print')+'</small>'+
+    '<p>'+esc(t.reason)+'</p>'+(review?btn('testReview:'+t.id,'Check paper output','dark'):'')+'</div>'
+ }).join('')
+}
+function testQueue(d,q,i,canTest){
+ const detail=(!d.testProtocol?'Update this PC to agent 0.4.5':!d.online?'PC offline':q.ready?'Ready for a test':q.status==='Idle'?'Refresh printer status':q.status)
+ return '<div class="order stack">'+row(esc(q.name),status(detail,q.ready))+
+  '<small>'+esc(q.source||'Unverified')+' &middot; Device impressions &middot; '+esc(q.impressions??'Not reported')+'<br>Ink or toner &middot; '+esc(q.ink||'Not reported')+'</small>'+
+  (canTest&&q.ready?btn('testPage:'+d.device+':'+i,'Print a test page','dark'):'')+'</div>'
+}
 function agentPanel(compact){
  const a=data.agent
  if(!a)return ''
@@ -11,23 +25,24 @@ function agentPanel(compact){
  const codeBanner=lastPairCode&&lastPairCode.expires>Date.now()?`<div class="order stack"><div class="code"><strong>${esc(lastPairCode.code)}</strong></div><small>Single-use pairing code (5 min) · ${btn('copyPairCode','Copy code')}</small></div>`:''
  const pcList=(a.devices||[]).map(d=>{
   const sid=String(d.device||'').slice(0,8)
-  const localP=(d.local||[]).filter(q=>!['Busy','Unknown'].includes(q.status))
-  return `<div class="pcCard"><div class="row"><div><strong>${esc(d.pc||d.kind||'Shop PC')}</strong><small class="pcMeta">${sid?esc(sid)+' · ':''}v${esc(d.version||'—')} · ${(d.local?.length??0)} printers</small></div><div class="actions">${status(d.online?'Online':'Offline',d.online)}${isOwner?btn('removePC:'+d.device,'Remove','outline'):''}</div></div>${localP.length?`<div class="pcQueues">${localP.map(q=>status(esc(q.name)+' · '+esc(q.status),false)).join('')}</div>`:''}</div>`
+  const localP=d.local||[]
+  return `<div class="pcCard"><div class="row"><div><strong>${esc(d.pc||d.kind||'Shop PC')}</strong><small class="pcMeta">${sid?esc(sid)+' · ':''}v${esc(d.version||'—')} · ${(d.local?.length??0)} printers</small></div><div class="actions">${status(d.online?'Online':'Offline',d.online)}${isOwner?btn('removePC:'+d.device,'Remove','outline'):''}</div></div>${localP.length?`<div class="pcQueues">${localP.map((q,i)=>testQueue(d,q,i,!compact&&isOwner&&a.testEnabled&&data.ownerAuthenticated)).join('')}</div>`:''}</div>`
  }).join('')
  const ac=data.agentCounters
  const cntBox=ac?`<div class="saKpis" style="margin:10px 0">
   <div class="saKpi"><small>Today / Lifetime Orders</small><strong>${ac.today.ordersReceived} / ${ac.lifetime.ordersReceived}</strong><span>Online: ${ac.today.completedJobs} done · ${ac.today.failedJobs} fail</span></div>
   <div class="saKpi"><small>Pending / Printing Now</small><strong>${ac.today.pendingJobs} pending · ${ac.today.printingJobs} printing</strong><span>Sync: ${ac.lastTelemetrySyncAt?date(ac.lastTelemetrySyncAt):'Standby'}</span></div>
-  <div class="saKpi"><small>Total Pages (Today / Lifetime)</small><strong>${ac.today.totalPagesPrinted}p / ${ac.lifetime.totalPagesPrinted}p</strong><span>Offline observed: ${ac.lifetime.offlineObservedJobs} jobs</span></div>
-  <div class="saKpi"><small>Physical Sheets (Duplex &amp; N-up)</small><strong>${ac.today.physicalSheets} / ${ac.lifetime.physicalSheets}</strong><span>${esc(ac.spoolerCaveat)}</span></div>
+  <div class="saKpi"><small>Estimated sides (today / lifetime)</small><strong>${ac.today.totalPagesPrinted}p / ${ac.lifetime.totalPagesPrinted}p</strong><span>Offline observed: ${ac.lifetime.offlineObservedJobs} jobs</span></div>
+  <div class="saKpi"><small>Estimated sheets (duplex &amp; N-up)</small><strong>${ac.today.physicalSheets} / ${ac.lifetime.physicalSheets}</strong><span>${esc(ac.spoolerCaveat)}</span></div>
  </div>`:''
  return box('PrintFlix Agent',row(icon('Monitor',20)+' Windows ('+(a.devices||[]).length+' / '+capLabel+' PCs)',status(a.paired?label:'Not paired',a.online))+
  dlBar+
- pcList+
+ (!compact?'<div class="saBanner"><strong>Physical printer test</strong><p>'+(!a.testEnabled?'Local testing is disabled.':!data.ownerAuthenticated?'Sign out and sign back in with your shop password to authorize a test.':'Use an idle A4 printer with a verified IPP identity. If status is unknown, check Wi-Fi, Windows printer settings and IPP. Customer printing is paused.')+'</p></div>':'')+
+ printTestHistory(a,isOwner)+pcList+
  cntBox+
  (a.device?row('Last heartbeat',a.lastSeen?date(a.lastSeen):'Waiting')+row('Configured printers',data.shop.printers.length):'')+
- (a.paired?row(a.physical?'Live Windows queue':'Demo mode',a.count+' jobs processed'):'<p>Install PrintFlixSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
- (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Generate pairing code':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+(data.shop.printers?.length?btn('testPage:0','Test page','outline'):'')+'</div>')+
+ (a.paired?row('Customer checkout','Paused'):'<p>Install PrintFlixSetup.exe on your counter PC, then enter the pairing code.</p>')+codeBanner+jobs+
+ (compact?btn('tab:14','Device setup'):'<div class="actions">'+(isOwner?btn('agentCode',a.paired?'Generate pairing code':'Get pairing code','dark',a.jobs.length?'disabled':''):'')+(isOwner&&a.paired&&!(a.devices||[]).length?btn('agentOff','Disconnect','outline',a.jobs.length?'disabled':''):'')+'</div>')+
  (a.paired?'<small class="subtleNote">To re-pair this PC or link another counter PC, generate a pairing code and enter it in the PrintFlix Agent desktop window (Overview or Settings).</small>':''))
 }
 function sheetSvgPreview(g,i){
@@ -100,6 +115,7 @@ function layoutChoices(g,i){
  <div class="actions layoutFoot">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview A4','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply all','outline'):''}${btn('resetLayout:'+i,'Reset','outline')}</div></details>`
 }
 function whatsappPanel(s){
+ if(!data.checkoutEnabled)return box('WhatsApp',status('Not connected',false)+'<p>WhatsApp ordering and outgoing messages are paused. No Meta credentials are needed during this pilot.</p>'+btn('tab:11','Shop QR code'))
  const wa=waStatusCache?.shopId===s.id?waStatusCache:null,isOwner=data.shopRole!=='employee'
  const lastSync=wa?.inboundEvents?.[0]?.created_at
  return box('WhatsApp Business Cloud API',`<p><small>Official Meta WhatsApp Business Platform onboarding only. Print orders arriving via WhatsApp share this shop's single print queue and require verified online payment only (zero cash, no assumed free message quota).</small></p>
@@ -142,13 +158,13 @@ function financeCards(s,list){
  return '<section class="finance">'+[['Online sales',sum(list.filter(o=>o.paid&&o.status!=='Refunded'))],['Walk-in estimate',sum(s.offline||[])],['Refunds',sum(list.filter(o=>o.status==='Refunded'))]].map(([k,n])=>'<article><small>'+tr(k)+'</small><strong>'+money(n)+'</strong></article>').join('')+'</section>'+btn('tab:15',icon('Wallet')+' KYC & payouts')
 }
 function payoutPanel(s,list){
- const isOwner=data.shopRole!=='employee',k=ownerKycCache?.shopId===s.id?ownerKycCache:(data.kyc||data.overview?.kyc||null)
+ const isOwner=data.shopRole!=='employee',k=data.kyc||data.overview?.kyc||null
  const kStatus=k?.status||'NotStarted'
  const ws=data.withdrawalSummary||{pendingSettlementPaise:0,availablePaise:0,reservedPaise:0,completedPaise:0,failedPaise:0,withdrawals:data.withdrawals||[]}
  const wList=ws.withdrawals||data.withdrawals||[]
  return box('Merchant KYC & Commercial Activation',
   `<div class="saKpis">
-   <div class="saKpi"><small>Onboarding &amp; KYC state (rev ${k?.revision||1})</small><strong>${esc(data.onboardingStatus||'Registered')} · ${esc(kStatus)}</strong><span>Email: ${k?.emailVerified!==false?'Verified':'Pending'} · Mobile: ${k?.mobileVerified?'Verified':'Pending'}</span></div>
+   <div class="saKpi"><small>Onboarding &amp; KYC state (rev ${k?.revision||1})</small><strong>${esc(data.onboardingStatus||'Registered')} · ${esc(kycLabel(kStatus))}</strong><span>Email: ${k?.emailVerified!==false?'Verified':'Pending'} · Mobile: ${k?.mobileVerified?'Verified':'Pending'}</span></div>
    <div class="saKpi"><small>Online payments collection</small><strong>${k?.onlinePaymentsReady?'Enabled':'Disabled (KYC/Route pending)'}</strong><span>${kStatus==='Verified'?'Admin KYC verified':'Requires Verified KYC'}</span></div>
    <div class="saKpi"><small>Settlement payout capability</small><strong>${k?.settlementReady?'Active':'Suspended / Pending'}</strong></div>
   </div>
@@ -157,7 +173,7 @@ function payoutPanel(s,list){
   ${k?.providerAccountId?row('Linked Route account ID',esc(k.providerAccountId)):''}
   ${(k?.requiredActions||[]).length?`<div class="saBanner"><strong>Required actions:</strong> ${k.requiredActions.map(esc).join(', ')}</div>`:''}
   ${isOwner&&kStatus==='Verified'&&!s.commercialActive?`<div class="actions">${btn('commercialActivateBtn','Activate commercial go-live','dark')}</div>`:''}
-  ${isOwner?form('ownerKycForm',
+  ${isOwner?(kStatus==='Verified'?'<details class="kycEdit"><summary>Update verified KYC details</summary><p>Submitting changes sends your details for another review.</p>':'')+form('ownerKycForm',
    '<input type="hidden" name="panFileId" value="'+esc(k?.panFileId||'')+'">'+
    '<input type="hidden" name="idFrontFileId" value="'+esc(k?.idFrontFileId||'')+'">'+
    '<input type="hidden" name="idBackFileId" value="'+esc(k?.idBackFileId||'')+'">'+
@@ -179,7 +195,7 @@ function payoutPanel(s,list){
    field('IFSC code','ifsc',k?.ifsc||'','maxlength="11" placeholder="HDFC0001234"')+
    '<label class="check"><input type="checkbox" name="consentAccepted" value="true" checked required><span>I authorize PrintFlix encrypted KYC verification &amp; provider onboarding (raw Aadhaar is never stored unmasked).</span></label>',
    'Save & Submit KYC Profile'
-  ):'<p>Only the verified shop owner can edit KYC or payout bank details.</p>'}`)+
+  )+(kStatus==='Verified'?'</details>':''):'<p>Only the verified shop owner can edit KYC or payout bank details.</p>'}`)+
  box('Withdrawals & Settlement Balance (₹0 PrintFlix minimum)',
   `<div class="saKpis">
    <div class="saKpi"><small>Pending settlement (T+1 / Unverified)</small><strong>${money(ws.pendingSettlementPaise||0)}</strong></div>
