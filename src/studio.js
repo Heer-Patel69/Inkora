@@ -155,7 +155,7 @@ async function openShopUrl(value,gen){
  dialog.close();go(targetPath)
 }
 function receipt(o){
- modal('Order receipt','<div class="stack receipt"><h3>PrintFlix · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'</div>')
+ modal('Order receipt','<div class="stack receipt"><h3>PrintFlix · '+esc(shop(o.shop).name)+'</h3>'+row('#'+o.id,date(o.paid))+o.groups.map(g=>row(esc(g.name)+' · '+g.pages+' '+tr('pages'),money(g.amount))).join('')+adjustments(o)+row('Total',money(o.amount))+row('Order status',tr(o.status))+'<small>Demo receipt · No money collected</small>'+btn('printReceipt',icon('Printer')+' Print / Save PDF','dark')+'<a class="receiptPartner" href="https://printflix.pages.dev/partners" target="_blank" rel="noopener"><img src="/press.svg" width="88" height="60" alt=""><span><strong>Know a print shop?</strong><br>See what one referral could earn you.<br><b>printflix.pages.dev/partners</b></span></a></div>')
 }
 function adjustments(o){return (o.fee?row('Service fee',money(o.fee)):'')+(o.discount?row('Discount · '+esc(o.coupon),'−'+money(o.discount)):'')}
 

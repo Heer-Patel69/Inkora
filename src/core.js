@@ -941,7 +941,7 @@ document.onclick=e=>{
  const a=e.target.closest('a,button[data-act]')
  if(!a||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
  e.preventDefault()
- if(a.getAttribute('href')==='#partnerRewards')return $('#partnerRewards')?.scrollIntoView({block:'center',behavior:'smooth'})
+ if(a.tagName==='A'&&a.getAttribute('href')==='#partnerRewards')return $('#partnerRewards')?.scrollIntoView({block:'center',behavior:'smooth'})
  if(a.dataset.act==='close')return dialog.close()
  if(a.dataset.act==='removePrinter'){
  a.closest('.device').remove();printerLimit();return

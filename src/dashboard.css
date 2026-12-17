@@ -125,3 +125,5 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 .partnerInvite{background:#101827;color:white;display:flex;gap:24px;align-items:center;padding:24px 36px;border-radius:20px;margin:24px 0 80px}
 .partnerInvite small{color:#64eaff;font-weight:800;letter-spacing:2px}.partnerInvite h2{margin:6px 0;font-size:clamp(24px,3vw,36px);color:white}.partnerInvite p{color:#eef6ff;margin:0}.partnerInvite a.outline{margin-left:auto;color:#101827;background:#ffdb39;border:0}
 @media(max-width:840px){.posterStudio{grid-template-columns:1fr;padding:12px;gap:14px}.partnerInvite{padding:22px;gap:13px;flex-wrap:wrap}.partnerInvite img{width:92px;height:auto}.partnerInvite a.outline{margin-left:0}}
+
+.receiptPartner{display:flex;gap:14px;padding:16px;border:1px solid #b4dce5;background:#effcff;color:#101827;border-radius:15px;align-items:center;break-inside:avoid;font-size:14px}.receiptPartner strong{font-size:18px}.receiptPartner b{color:#006379}

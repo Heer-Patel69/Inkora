@@ -47,7 +47,7 @@ function hostedPage(route,id){
   main.querySelectorAll('.accessForm details,.accessForm small,.accessForm .actions').forEach(el=>el.remove())
   main.querySelector('.accessForm').insertAdjacentHTML('beforeend',link('/register','Register a new shop','outline'))
 
- }else if(route==='download')main.innerHTML=downloadPC()
+ }else if(route==='download')main.innerHTML=downloadPC()+partnerInvite()
  else if(route==='merchant'){
   if(!tabs.includes('Inventory'))tabs.push('Inventory')
   tab=tabs[cloudPaths.indexOf(id)]||tabs[0]
