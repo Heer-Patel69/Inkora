@@ -1,6 +1,37 @@
+let liveOwner,liveSocket,liveTimer
+function watchOwner(id){
+ if(liveOwner===id)return
+ liveOwner=id
+ clearTimeout(liveTimer)
+ liveSocket?.close()
+ if(!id||typeof WebSocket==='undefined')return
+ const refresh=async()=>{
+  if(liveOwner!==id||document.hidden||busy||dialog.open)return
+  const dirty=Array.from(main.querySelectorAll('input')).some(i=>i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==i.defaultValue)
+  if(dirty)return toast('Shop changed in another tab. Reload to see the latest values.')
+  const latest=await api('state')
+  if(liveOwner!==id||busy||dialog.open)return
+  data=latest;shops=data.shops;render()
+ }
+ const connect=()=>{
+  if(liveOwner!==id)return
+  const socket=new WebSocket('wss://'+location.host+'/live')
+  liveSocket=socket
+  socket.onmessage=event=>{if(event.data==='refresh')refresh().catch(()=>toast('Refresh unavailable'))}
+  socket.onclose=()=>{
+   if(liveOwner!==id||liveSocket!==socket)return
+   liveTimer=setTimeout(async()=>{
+    try{await refresh()}catch{}
+    if(liveOwner===id)connect()
+   },60000+Math.random()*30000)
+  }
+ }
+ connect()
+}
 // The hosted pilot exposes only operations backed by the hosted API.
 function hostedPage(route,id){
  const s=data.shop
+ watchOwner(route==='merchant'?s?.id:undefined)
  $('header').innerHTML='<div class="wrap bar">'+logo+'<div class="actions">'+languageMenu()+
   (s?link('/merchant','My shop','outline')+btn('logout','Sign out','dark'):link('/login/owner','Sign in','outline')+link('/register','Register shop','dark'))+'</div></div>'
  $('footer').innerHTML='<div class="wrap inkFooter"><div class="footerMeta"><small>PrintFlix &middot; Pilot</small><div class="actions">'+link('/terms','Terms')+link('/privacy','Privacy')+link('/shop-agreement','Shop agreement')+'</div></div></div>'

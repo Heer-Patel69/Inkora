@@ -39,6 +39,19 @@ async function handle(req,res){
  res.setHeader('X-Robots-Tag','noindex')
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  const origin=origins.includes(req.headers.origin)?req.headers.origin:origins[0]
+ const secret=process.env.PRINTFLIX_ORIGIN_SECRET
+ if(secret&&p!=='/healthz'){
+  const candidate=Buffer.from(req.headers['x-printflix-origin']||'')
+  const expected=Buffer.from(secret)
+  if(candidate.length!==expected.length||!crypto.timingSafeEqual(candidate,expected))fail(403,'Use the PrintFlix site.')
+ }
+ const token=req.headers.cookie?.match(/(?:^|; *)__Host-pf=([a-zA-Z0-9._-]+)/)?.[1]
+ if(p==='/api/tenant'&&req.method==='GET'){
+  if(!token||!secret)fail(401,'Sign in required.')
+  const [s]=await api(shops+'?select=id&limit=1',{token})
+  if(!s)fail(403,'Owner required.')
+  return send({tenant:s.id})
+ }
  if(['GET','HEAD'].includes(req.method)){
   if(p==='/healthz')return send({ok:true})
   if(p==='/readyz'){await directory('probe');return send({database:'connected',checkout:false})}
@@ -63,7 +76,7 @@ async function handle(req,res){
  for await(const c of req){n+=c.length;if(n>10000)fail(413,'Request too large.');chunks.push(c)}
  let b
  try{b=JSON.parse(Buffer.concat(chunks))}catch{fail(400,'Invalid request.')}
- const token=req.headers.cookie?.match(/(?:^|; *)__Host-pf=([a-zA-Z0-9._-]+)/)?.[1]
+
  const setCookie=(value,age)=>res.setHeader('Set-Cookie','__Host-pf='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age)
  if(p==='/api/logout'){
   setCookie('',0)
@@ -99,6 +112,8 @@ async function handle(req,res){
   if(!Number.isSafeInteger(delta)||!delta||Math.abs(delta)>1000000||!/^[a-f0-9-]{36}$/.test(b.event))fail(400,'Check the quantity.')
   try{
    const changed=await api('/rest/v1/rpc/pf_move_stock',{token,method:'POST',body:{item:clean(b.item,1,60),delta,event:b.event}})
+   const [s]=await api(shops+'?select=id&limit=1',{token})
+   if(s&&changed)res.setHeader('X-PrintFlix-Changed',s.id)
    return send({changed})
   }catch(e){if(e.code===409)fail(409,'Not enough stock. Check the balance.');throw e}
  }
@@ -109,6 +124,7 @@ async function handle(req,res){
   const user=await api(auth+'user',{token})
   const rows=await api(shops+'?owner_id=eq.'+encodeURIComponent(user.id)+'&version=eq.'+Number(b.version),{method:'PATCH',token,headers:{Prefer:'return=representation'},body:{bw:rate(b.bw),color:rate(b.color),published:b.published===true}})
   if(rows.length!==1)fail(409,'Shop changed. Reload before saving.')
+  res.setHeader('X-PrintFlix-Changed',rows[0].id)
   return send({ok:true})
  }
  fail(403,'Unavailable during the pilot. No payment or order was created.')
