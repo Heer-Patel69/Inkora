@@ -28,9 +28,9 @@ function partnerPage() {
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
     : `<div class="panel row"><div><strong>${tr('Already a PrintFlix partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
 
-  return `<section class="joinInk pfGsapItem" data-stagger="0"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Program')}</div><h1>Become a PrintFlix Partner — Refer Shops. Earn Rewards. Provide Local Support.</h1><p>Refer nearby print shops, guide setup and software onboarding, and attend assigned local service requests under transparent commission rules.</p><div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div></div>${data.cloud?partnerScene(0):'<img src="/press.svg" alt="">'}</section>
-  ${portalBanner}
-  ${typeof partnerHeroBenefitsVisual==='function'?partnerHeroBenefitsVisual():''}
+  return `<section class="joinInk referralLead pfGsapItem" data-stagger="0"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Program')}</div><h1>Help local print shops get online.</h1><p>Introduce a shop, set up its price list and help the owner share a QR code. A referral qualifies when the shop makes its first verified plan payment.</p><small>Applications are open. Payouts are paused during the pilot.</small><div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div></div><div class="refProof"><small>PARTNER FIELD GUIDE &nbsp; / &nbsp; 01–03</small><h2>From introduction to referral</h2>${[['Store','Meet the owner','Explain the listing and ask permission.'],['QrCode','Set up the counter','Check hours, A4 prices and the QR link.'],['BadgeCheck','Check eligibility','Trials and day passes do not qualify.']].map(([i,t,d])=>`<div>${icon(i,24)}<span><strong>${t}</strong>${d}</span></div>`).join('')}</div></section>
+  ${data.cloud?'':portalBanner}
+  
   ${box(tr('Commission & payout rules'), `
    <div id="partnerRewards"><h3>Reward per referred shop</h3><p>One reward for the first verified payment. Read the column for the shop’s billing cycle. Free trials and day passes earn no reward.</p>
    <table class="rewardTable"><thead><tr><th scope="col">Plan</th><th scope="col">Monthly plan</th><th scope="col">Yearly plan</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -43,8 +43,8 @@ function partnerPage() {
     <p><small>Partners onboard referred shops, assist counter &amp; printer setup, explain the PrintFlix dashboard, attend assigned service tasks, visit shops when necessary, and troubleshoot or escalate unresolved issues to PrintFlix support. These service duties are covered within your partner commission — no separate visit payout applies. Do not promise unagreed fixed response-time SLAs. Customer print files and shop printing revenue remain strictly private.</small></p>
    </div>
   `)}
-  ${benefits()}${journey(true)}
-  ${data.cloud?`<div id="partnerApply" class="partnerApply pfGsapItem" data-stagger="1">${box('Apply as a PrintFlix partner', form('joinProgram',
+  ${benefits()}
+  ${data.cloud?`<div id="partnerApply" class="partnerApply" data-stagger="1">${box('Apply as a PrintFlix partner', form('joinProgram',
     `<p>${tr('Submit your details to join the PrintFlix Partner Program. Our team reviews applications and helps you onboard shops in your city.')}</p>` +
     field('Your name', 'applicant', '', 'required minlength="2" maxlength="65"') +
     field('City', 'place', '', 'required minlength="2" maxlength="65"') +

@@ -174,42 +174,19 @@ function shopAutoCardVisual(idx){
 }
 function forShopsShowcase(){
  const cards=[
-  ['Auto File Sorting','No WhatsApp downloads','Clean upload groups with page counts and print modes pre-checked.'],
-  ['Windows Agent Sync','Auto-reads local printers','Connects your counter PC, reads ink/impressions, and stays paired automatically.'],
-  ['Queue & Pickup Codes','Zero counter confusion','Visual order stages from queued to ready with distinct pickup labels.'],
-  ['Live Rates & Stock','Always up to date','One permanent QR poster and simple ream counter visible from your phone.']
+  ['Publish your shop','Set your hours, address and A4 rates. Customers can check them before leaving home.','Store'],
+  ['Put up your QR poster','Print a poster for the counter. The same link shows your latest rates.','QrCode'],
+  ['Keep track of supplies','Record paper deliveries and usage as stock changes. Check your inventory from your phone.','Layers'],
+  ['Connect your Windows PC','Pair the agent to read available printer counters. Online dispatch stays paused during the pilot.','Printer']
  ]
  return `<div class="pfForShops">
-  <section class="pfStory pfShopVisualHero pfGsapItem" data-stagger="0">
-   <div>
-    <small>PRINTFLIX · FOR PRINT SHOPS</small>
-    <h1>${tr('Your counter, automated visually.')}</h1>
-    <p>${tr('See every file, printer status, paper ream and rate on one clear screen — built for quick counter scanning without long manuals.')}</p>
-    <div class="actions">${link('/register',tr('Register your shop'),'dark')}${link('/download',tr('Download Agent'),'outline')}${link('/login/owner',tr('Sign in'),'plain')}</div>
-   </div>
-   <div class="pfHeroStage">${forShopsHeroSvg()}</div>
-  </section>
-  <section class="pfVisualSection">
-   <div class="pfSectionHead pfGsapItem" data-stagger="0">
-    <div class="eyebrow"><i></i> ${tr('What automates for you')}</div>
-    <h2>${tr('Built for busy print counters')}</h2>
-   </div>
-   <div class="pfAutoGrid">${cards.map(([t,tag,desc],i)=>`<article class="pfAutoCard pfGsapItem" data-stagger="${i+1}"><div class="pfAutoArt">${shopAutoCardVisual(i)}</div><span class="pfChip">${tr(tag)}</span><h3>${tr(t)}</h3><p>${tr(desc)}</p></article>`).join('')}</div>
-  </section>
-  ${journey(false)}
-  <section class="pfStory pfRestockBand pfGsapItem" data-stagger="1">
-   <div>${partnerScene(1)}</div>
-   <div>
-    <small>QR + STOCK + PROFIT</small>
-    <h2>${tr('One poster at the counter. Live stock in your pocket.')}</h2>
-    <div class="pfVisualBullets">
-     <div><b>01</b><span>${tr('Change A4 rates once — your counter QR updates everywhere automatically.')}</span></div>
-     <div><b>02</b><span>${tr('Track A4 reams, ink and B&W vs Colour job margins from mobile.')}</span></div>
-     <div><b>03</b><span>${tr('0% PrintFlix fee on counter tracking. Customer checkout stays paused during pilot.')}</span></div>
-    </div>
-    <div class="actions">${link('/plans',tr('Compare plans'),'outline')}${link('/register',tr('Start free shop setup'),'dark')}</div>
-   </div>
-  </section>
+  <section class="pfGuide"><div><small>PRINTFLIX / FOR SHOPS</small><h1>One QR for your print counter.</h1>
+ <p>Give customers a price list they can check on their phone. Change rates and hours without replacing the poster.</p>
+ <div class="actions">${link('/register',tr('Register your shop'),'dark')}${link('/login/owner',tr('Sign in'),'outline')}</div>
+ </div><div class="pfTicket"><small>EXAMPLE · A4 PRICE LIST</small><h2>Campus Prints</h2>${row('Black & white','₹1.50')}${row('Colour','₹8')}${row('Mon – Sat','9 am – 7 pm')}<div class="pfStrip"></div></div></section>
+ <section class="pfManual"><div><small>OWNER GUIDE</small><h2>Set up your counter</h2><p>Start with your listing. You can add a PC later.</p>${link('/download','Download Windows agent','outline')}</div>
+ <div>${cards.map(([t,d,i],n)=>`<details ${n===0?'open':''}><summary>0${n+1} ${icon(i,22)} ${tr(t)}</summary><p>${tr(d)}</p></details>`).join('')}</div></section>
+  <div class="actions">${link('/plans','Compare plans','outline')}${link('/register','Register shop','dark')}</div>
  </div>`
 }
 function partnerHeroBenefitsVisual(){
@@ -247,3 +224,4 @@ function partnerScene(i){
  ]
  return '<svg class="partnerScene" viewBox="0 0 400 300" aria-hidden="true"><ellipse cx="202" cy="265" rx="158" ry="13" fill="#101526" opacity=".13"/><g stroke="#121927" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">'+scenes[i]+'<path fill="#fff" d="M40 90q0 18 17 19-17 0-17 20 0-19-17-20 17-1 17-19ZM359 49q0 15 15 16-15 1-15 17 0-16-15-17 15-1 15-16Z"/></g></svg>'
 }
+

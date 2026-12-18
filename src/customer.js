@@ -112,3 +112,11 @@ function updateShopTab(next){
  merchant()
 }
 
+
+function counterEstimate(s){
+ return ` <section><small>A4 PRINTING · PER PAGE</small><h2>Estimate your print cost</h2>
+ <div class="pfRates"><label>Black &amp; white <strong>${money(s.bw)}</strong><input type="number" min="0" max="9999" value="1" data-rate="${Number(s.bw)}"></label>
+ <label>Colour <strong>${money(s.color)}</strong><input type="number" min="0" max="9999" value="0" data-rate="${Number(s.color)}"></label></div>
+ <div class="row">Estimated total <output aria-live="polite">${money(s.bw)}</output></div>
+ <p>Enter page counts for single-sided prints. Confirm the final cost at the counter.</p></section>`
+}

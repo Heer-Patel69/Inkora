@@ -55,3 +55,8 @@ for(let i=0;i<3;i++){
  scan.stopCamQr()
 }
 assert.equal(active,3);assert.equal(stops,3);assert.equal(count,3)
+
+assert.equal(new Set([0,1,2,3,4].map(n=>run('stageDrawing('+n+')'))).size,5)
+assert.match(run('forShopsShowcase()'),/pfTicket[\s\S]*pfManual/)
+assert.match(run("publicCounter({id:'demo',name:'Test',address:'Shop',pin:'123456',bw:200,color:1000})"),/data-rate="200"[\s\S]*data-rate="1000"/)
+assert.match(run("data.stock=[];ownerSnapshot({bw:200,color:1000},[])"),/merchant\/devices/)

@@ -45,6 +45,7 @@ function hostedPage(route,id){
   setupGsapMotion?.();return true
  }
  if(route==='for-shops'){
+  document.title='PrintFlix · For shops'
   main.innerHTML=forShopsShowcase()
   setupJourney();setupGsapMotion?.();return true
  }
@@ -94,7 +95,7 @@ function hostedPage(route,id){
   case 'whatsapp':content=box('WhatsApp','<p>Automated messages are paused.</p>'+(s.published?'<a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(s.name+' https://printflix.pages.dev'+url)+'">Share shop link</a>':link('/merchant/pricing','Publish to share your shop','outline')));break
   case 'payments':content=box('Payments','<p>Payment collection is paused. No payments have been processed here.</p>'+link('/merchant/kyc','KYC & payouts','outline'));break
   case 'queue':case 'orders':content=box(esc(tab),'<p>Online checkout and dispatch are paused.</p>'+link('/merchant/printers','Check printer status','outline'));break
-  default:content=box('Counter setup',(s.published?link(url,'View published shop','outline'):'<p>Your shop is registered and private. Review the rates and publish to appear in search and enable your QR.</p>'+link('/merchant/pricing','Review rates and publish','dark'))+'<div class="stack" id="pcList">Checking connection...</div>')+'<div class="split">'+box('Your counter',row('Stock items',data.stock.length)+row('Products',products.length)+row('Black and white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/inventory','Update inventory','dark')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
+  default:content=ownerSnapshot(s,products)+box('Counter setup',(s.published?link(url,'View published shop','outline'):'<p>Your shop is registered and private. Review the rates and publish to appear in search and enable your QR.</p>'+link('/merchant/pricing','Review rates and publish','dark'))+'<div class="stack" id="pcList">Checking connection...</div>')+'<div class="split">'+box('Counter tools',link('/merchant/inventory','Update inventory','dark')+link('/merchant/products','Manage products','outline')+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
   }
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
@@ -104,13 +105,17 @@ function hostedPage(route,id){
   if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
   const shopInfo=shop(id)
-  main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+externalMap(shopInfo)+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
+  main.innerHTML=shopInfo?publicCounter(shopInfo):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
 
   if(shopInfo)main.insertAdjacentHTML('beforeend',partnerInvite())
-  const target=main.querySelector('.panel')
-  if(shopInfo&&target)v1Get('/v1/public/shops/'+id).then(x=>target.insertAdjacentHTML('beforeend',box('Business hours',esc(x.notice||'')+validHours(x.hours).map((h,i)=>row(days[i],h.closed?'Closed':h.from+' - '+h.to)).join(''))+box('Products',productList(x).map(p=>row(esc(p.name),money(p.price))).join('')||'No products listed'))).catch(()=>toast('Shop details unavailable'))
+  const target=main.querySelector('#counterDetails')
+  if(shopInfo&&target)v1Get('/v1/public/shops/'+encodeURIComponent(id)).then(x=>{
+   const products=productList(x)
+   target.innerHTML=locationDetails({notice:x.notice,hours:validHours(x.hours)})+
+    (products.length?box('At the counter',products.map(p=>row(esc(p.name),money(p.price))).join('')):'')
+  }).catch(()=>target.textContent='Hours and products are unavailable. Check with the shop.')
  }else if(route==='orders'&&!id){
-  main.innerHTML=box('My orders','<p>Online orders are paused. Explore a sample pickup below.</p>')+'<div id="orderExample" class="stack">'+orderExampleBody(2)+'</div>'
+  main.innerHTML='<div class="pfHeading"><small>TRACKING DEMO</small><h1>My orders</h1><p>Online orders are paused. Follow a sample order from placement to pickup.</p></div>'+'<div id="orderExample" class="stack">'+orderExampleBody(2)+'</div>'
  }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
  document.title='PrintFlix · '+(main.querySelector('h1,h2')?.textContent||'Shop directory')
@@ -228,4 +233,22 @@ async function cloudForm(key,b,f){
  if(key==='staffSend'){f.remove();return toast('Campaign submitted to Brevo')}
  if(key==='savePin'){await sync();render();return toast('Map updated')}
  if(key==='joinProgram')main.innerHTML=box('Application received','<p>Thanks for applying. Your details are with PrintFlix for review.</p>'+link('/partners','Back to partner program','dark'))
+}
+
+function publicCounter(s){
+ return `<div class="shopShell">${storeHeader({...s,online:false,hours:null,notice:''})}
+ <div class="pfCounter">
+ ${counterEstimate(s)}
+ <section><small>VISIT THE SHOP</small><h2>Plan your visit</h2><p>Online printing is paused. Pickup time is unavailable.</p>
+ <div id="counterDetails">Loading hours and products…</div></section></div>${mobileDock()}</div>`
+}
+document.addEventListener?.('input',e=>{
+ if(!e.target.matches?.('.pfRates input'))return
+ const area=e.target.closest('section'),fields=[...area.querySelectorAll('[data-rate]')]
+ area.querySelector('output').textContent=fields.every(f=>f.validity.valid)?money(fields.reduce((sum,f)=>sum+Number(f.value)*Number(f.dataset.rate),0)):'Use whole pages, 0–9999'
+})
+function ownerSnapshot(s,products){
+ const list=[['pricing','A4 rates',money(s.bw)+' / '+money(s.color)],['inventory','Stock items',data.stock.length],['products','Products',products.length],['qr','Shop QR',s.published?'View poster':'Private']]
+ return `<section class="pfSnapshot"><small>OWNER OVERVIEW</small><h2>Today at the counter</h2><div class="pfStats">${list.map(([path,label,value])=>link('/merchant/'+path,'<span>'+label+'</span><strong>'+value+'</strong>','pfMetric')).join('')}</div>
+ <div class="actions">${[['queue','Print queue'],['orders','Orders'],['hours','Opening hours'],['profit','Estimate profit'],['devices','Device setup'],['analytics','Printer activity']].map(([p,t])=>link('/merchant/'+p,t,'outline')).join('')}</div></section>`
 }

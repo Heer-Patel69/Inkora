@@ -157,7 +157,7 @@ function drawGroups(){
  if(!groups.some(g=>g.files.length)){
  markConsent=false;step='options';groups=[{...newGroup(),name:tr('Group')+' 1'}]
  body.className=''
- body.innerHTML=customerHome()
+ body.innerHTML=customerHome()+'<details class="panel"><summary>Estimate A4 printing costs</summary>'+counterEstimate(selected)+'</details>'
  return
  }
  saveShopDraft()
@@ -487,6 +487,7 @@ function render(){
  else if(route==='track')trackView(id)
  else if(route==='register')main.innerHTML=access(true,true,true,false)
  else if(route==='login')main.innerHTML=access(id==='owner'||id==='register',id==='register',true,id==='employee')
+ else if(route==='for-shops')main.innerHTML=forShopsShowcase()
  else if(route==='partners'){main.innerHTML=partnerPage()+mobileDock();setupJourney();setupGsapMotion?.()}
  else if(route==='partner')main.innerHTML=partnerPortal()
  else if(route==='plans')main.innerHTML=plans()+mobileDock()
@@ -1144,3 +1145,4 @@ setInterval(async()=>{
  }catch{}
 },15000)
 run(async()=>{await sync();render()})
+

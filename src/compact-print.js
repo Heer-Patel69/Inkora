@@ -130,9 +130,21 @@ function printProgress(state){
  if(n<0)return ''
  const title=['Order placed','Your order is in the queue','Your order is printing','Ready for pickup','Order collected'][n]
  const hint=['The shop has received your order.','We’ll update this screen when printing starts.','Wait for the pickup confirmation before heading over.','Show your pickup code at the counter.','Thanks for printing with us.'][n]
- return `<section class="printProgress phase${n}" aria-live="polite"><div class="printMotion">${icon(['ClipboardCheck','Clock','Printer','PackageCheck','CheckCheck'][n],36)}</div>
+ return `<section class="printProgress phase${n}" aria-live="polite"><div class="pfScene" aria-hidden="true">${stageDrawing(n)}</div><small>STEP 0${n+1} / 05</small>
  <h2>${title}</h2><p>${hint}</p><ol>${printStages.map((s,j)=>'<li '+(n===j?'aria-current="step"':'')+' class="'+(j<=n?'reached':'')+'"><i>'+(j<n?icon('Check',13):'')+'</i>'+s+'</li>').join('')}</ol></section>`
 }
 function orderExampleBody(n){
  return printProgress(printStages[n])+box('Sample order details',row('Document','Class notes.pdf')+row('Print settings','A4 · B&W · 1 copy')+row('Pages','8')+'<div class="actions">'+btn('sampleStep:'+Math.max(0,n-1),'Previous','outline',n===0?'disabled':'')+btn('sampleStep:'+((n+1)%5),n===4?'Replay':'Next stage','dark')+'</div>')
+}
+
+function stageDrawing(n){
+ const paper='<rect width="68" height="86" rx="6" fill="white"/><path d="M13 39h42M13 51h42M13 63h22"/><path stroke="#009bb8" stroke-width="8" d="M13 20h23"/>'
+ const art=[
+  '<g transform="translate(83 20)">'+paper+'</g><g class="pfMoving"><circle cx="151" cy="84" r="21" fill="#34dbb1"/><path d="M141 84l7 7 14-15"/></g>',
+  '<g transform="translate(48 33)">'+paper+'</g><g transform="translate(82 24)">'+paper+'</g><g class="pfMoving"><g transform="translate(116 15)">'+paper+'</g></g>',
+  '<rect x="85" y="12" width="70" height="48" fill="white"/><rect x="60" y="37" width="120" height="54" rx="10" fill="#10c5e3"/><circle cx="163" cy="51" r="4" fill="#ffda41"/><path d="M78 71h84"/><g class="pfMoving"><path fill="white" d="M86 72h68v42H86z"/><path d="M98 86h44m-44 12h26"/></g>',
+  '<path fill="#ffce36" d="M59 46h122v62H59z"/><g class="pfMoving"><g transform="translate(86 12)">'+paper+'</g></g><path fill="#ffe483" d="M59 50l61 34 61-34v61H59z"/>',
+  '<g class="pfMoving"><rect x="76" y="42" width="88" height="70" rx="9" fill="#fc89bb"/><path d="M101 53V35a19 19 0 0 1 38 0v18"/><path d="M102 77l12 12 24-25" stroke-width="6"/></g>'
+ ]
+ return '<svg viewBox="0 0 240 140" width="240" height="140" stroke="#132235" stroke-width="3" stroke-linejoin="round" fill="none"><ellipse cx="120" cy="123" rx="76" ry="6" stroke="none" fill="#13223518"/>'+art[n]+'</svg>'
 }

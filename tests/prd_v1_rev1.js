@@ -464,7 +464,7 @@ test('PRD Rev 1.0 AC1–AC12: Onboarding, Pricing/Rewards, Referrals, Slabs, Ser
   assert.ok(plansHtml.indexOf('tierCtaWrap') < plansHtml.indexOf('class="included"'), 'Start 30-day free trial CTA must precede features list')
 
   const partnerHtml = vm.runInContext('partnerPage()', domCtx)
-  assert.ok(partnerHtml.includes('Become a PrintFlix Partner — Refer Shops. Earn Rewards. Provide Local Support.'))
+  assert.ok(partnerHtml.includes('<h1>Help local print shops get online.</h1>') && partnerHtml.includes('id="partnerApply"') && partnerHtml.includes('id="partnerRewards"'))
   assert.equal(partnerHtml.includes('399'), false, 'Obsolete ₹399 estimator default must not appear')
 
   const custHtml = vm.runInContext('selected = shops[0]; customerHome()', domCtx)
