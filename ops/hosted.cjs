@@ -25,6 +25,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
   if(res.status===401||res.status===403)fail(401,'Session expired. Sign in again.')
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
   if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
+  if(data.code==='P0001'&&route.includes('/rpc/pf_'))fail(409,'Operation unavailable. Check limits, status or current rates and try again.')
   fail(503,'Database unavailable. Please try again.')
  }
  return data
@@ -96,7 +97,8 @@ async function handle(req,res){
    const [item]=await directory(slug)
    if(!item)fail(404,'Shop unavailable.')
    const [counter]=await api('/rest/v1/rpc/pf_counter',{method:'POST',body:{p_slug:slug}})
-   return send({...item,...counter,stableOrderPath:'/s/'+item.id,availableForOrdering:false})
+   const ordering=await api('/rest/v1/rpc/pf_order_availability',{method:'POST',body:{p_slug:slug}}).catch(()=>null)
+   return send({...item,...counter,stableOrderPath:'/s/'+item.id,ordering,availableForOrdering:!!ordering?.payAtShop})
   }
   if(/^\/(api|v1|agent|download|pickup-qr)\//.test(p))fail(404,'Not available during pilot.')
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
@@ -106,6 +108,28 @@ async function handle(req,res){
  for await(const c of req){n+=c.length;if(n>10000)fail(413,'Request too large.');chunks.push(c)}
  let b
  try{b=JSON.parse(Buffer.concat(chunks))}catch{fail(400,'Invalid request.')}
+
+ const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
+ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+ if(p==='/api/counterRequest'){
+  if(!['yes','no'].includes(b.color)||!uuid(b.request)||!uuid(b.tracking)||typeof b.slug!=='string'||!Number.isSafeInteger(Number(b.pages))||!Number.isSafeInteger(Number(b.copies))||!Number.isSafeInteger(Number(b.version)))fail(400,'Check your print preferences.')
+  return send(await rpc('pf_create_counter_request',{p_slug:b.slug,p_request:b.request,p_tracking:b.tracking,p_pages:Number(b.pages),p_copies:Number(b.copies),p_color:b.color==='yes',p_version:Number(b.version)}))
+ }
+ if(p==='/api/counterTrack'){
+  if(!uuid(b.tracking))fail(400,'Check the tracking code.')
+  const order=await rpc('pf_track_counter',{p_tracking:b.tracking,p_cancel:b.cancel==='yes'})
+  if(!order)fail(404,'Request not found.');return send(order)
+ }
+ if(p==='/api/counterSettings'){
+  if(!token)fail(401,'Sign in first.')
+  return send(await rpc('pf_save_order_settings',{p_enabled:b.enabled==='on',p_open:b.open==='on',p_pages:Number(b.maxPages),p_paise:Math.round(Number(b.maxValue)*100),p_minutes:Number(b.expiryMinutes)},token))
+ }
+ if(p==='/api/counterAction'){
+  if(!token)fail(401,'Sign in first.')
+  if(b.action==='cash'&&!/^\d{1,4}(\.\d{1,2})?$/.test(String(b.amount)))fail(400,'Enter the exact cash amount.')
+  if(!uuid(b.order)||!['accept','reject','cash','ready','collect'].includes(b.action))fail(400,'Invalid action.')
+  return send(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):null},token))
+ }
 
  if(p==='/api/businessContact'){
   if(!secret||!req.headers.origin||b.website||b.consent!=='yes')fail(400,'Check your enquiry and consent.')
@@ -143,7 +167,8 @@ async function handle(req,res){
   const s=own[0],counter=counters[0]||{}
   const pin=s?(await api('/rest/v1/rpc/pf_my_pin',{method:'POST',token,body:{}}))[0]:null
   const shop=s?{...s,...pin,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
-  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
+  const [orderSettings,counterOrders]=s?await Promise.all([rpc('pf_my_order_settings',{},token).catch(()=>null),rpc('pf_owner_counter_requests',{},token).catch(()=>null)]):[null,[]]
+  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)
  const changedShop=id=>{

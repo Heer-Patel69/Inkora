@@ -863,6 +863,7 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&['counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
  if(data.cloud&&key==='businessContact')return submitBusiness(b,f)
  if(data.cloud&&['staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)
  if(data.cloud&&key==='margin'){
@@ -999,7 +1000,7 @@ document.onsubmit=e=>{
  const f=e.target
  return run(async()=>{
   const popup=dialog.contains(f)
-  const displayError=popup||/^(staff|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
+  const displayError=popup||/^(counter|staff|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
   f.querySelector('[role=alert]')?.remove()
   const button=e.submitter||f.querySelector('button[type=submit],button:not([type])')
   if(button)button.disabled=true

@@ -1,0 +1,54 @@
+// Hosted counter request workflow. No uploaded files, online charges or automatic printer submissions.
+const counterStates={COUNTER_PENDING:'Waiting for shop approval',COUNTER_ACCEPTED:'Accepted — pay at the counter',COUNTER_CASH_CONFIRMED:'Cash recorded — manual printing',COUNTER_READY:'Ready for pickup (shop confirmed)',COUNTER_COLLECTED:'Collected',COUNTER_EXPIRED:'Expired',COUNTER_CANCELLED:'Cancelled'}
+const counterState=o=>counterStates[o.state]||'Status unavailable'
+const counterData=()=>Array.isArray(data.counterOrders)?data.counterOrders:[]
+function counterSettings(){
+ const o=data.orderSettings
+ if(!o)return box('Counter ordering','Settings unavailable. '+btn('refreshState','Retry','outline'))
+ return box('Pay at Shop', '<p>'+esc(o.available?'Counter requests are available.':'Counter requests are unavailable.')+' Online payment and automatic dispatch remain unavailable. KYC is not needed for manual cash requests.</p>'+form('counterSettings','<label class="check"><input name="open" type="checkbox" '+(o.open?'checked':'')+'>Accept customers now (shop open)</label><label class="check"><input name="enabled" type="checkbox" '+(o.enabled?'checked':'')+'>Enable Pay at Shop requests</label>'+field('Maximum printed sides (pages × copies)','maxPages',o.maxPages,'type="number" min="1" max="500" required')+field('Maximum estimated order (₹)','maxValue',o.maxPaise/100,'type="number" min="1" max="2000" step="0.01" required')+field('Unpaid request expiry (minutes)','expiryMinutes',o.expiryMinutes,'type="number" min="15" max="1440" required')+'<small>Approval and cash confirmation are always required. Customers bring their document to your counter.</small>','Save ordering settings'))
+}
+function counterIntake(s,settings){
+ if(!settings)return box('Ordering unavailable','Unable to check this shop. '+btn('refreshState','Retry','outline'))
+ if(!settings.payAtShop)return '<p>'+(!settings?.open?'Shop is closed or not taking requests.':'This shop is not accepting counter requests.')+' Online payment is unavailable.</p>'
+ const req=crypto.randomUUID(),track=crypto.randomUUID()
+ return box('Request prints · Pay at Shop','<p>Bring your file to the shop. This reserves a counter request only; no file is uploaded or printed automatically. You will pay the shop after it checks your pages and accepts the request.</p>'+form('counterRequest','<input type="hidden" name="slug" value="'+esc(s.id)+'"><input type="hidden" name="version" value="'+esc(s.version)+'"><input type="hidden" name="request" value="'+req+'"><input type="hidden" name="tracking" value="'+track+'">'+field('Estimated document pages','pages',1,'type="number" min="1" max="'+settings.maxPages+'" required')+field('Copies','copies',1,'type="number" min="1" max="20" required')+'<label>Print colour<select name="color"><option value="no">Black and white</option><option value="yes">Colour</option></select></label><small>Maximum '+settings.maxPages+' printed sides, '+money(settings.maxPaise)+' per request. Expires in '+settings.expiryMinutes+' minutes unless cash confirmed.</small>','Request pickup'))
+}
+function counterTracking(o,key){
+ const q=o.quote||{}
+ const phase={COUNTER_PENDING:'Placed',COUNTER_ACCEPTED:'Queued',COUNTER_READY:'Ready',COUNTER_COLLECTED:'Collected'}[o.state]
+ return (phase?'<div class="pfScene" aria-hidden="true">'+stageDrawing(printStages.indexOf(phase))+'</div>':'')+box(counterState(o),row('Order ID',esc(o.id))+row('Estimated amount',money(q.totalPaise))+row('Printed sides',esc(q.totalPages))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):row('Unpaid expiry',date(o.expires_at)))+'<p>Bring your file to the counter. Keep this private tracking code:</p><code style="overflow-wrap:anywhere">'+esc(key)+'</code>'+form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'">','Refresh status')+(['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state)?form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="cancel" value="yes">','Cancel unpaid request'):'')+link('/orders','Track another request','outline'))
+}
+function counterOwnerOrders(activeOnly=false){
+ if(!Array.isArray(data.counterOrders))return box('Counter requests','Order data unavailable. '+btn('refreshState','Retry','outline'))
+ const orders=counterData().filter(o=>!activeOnly||['COUNTER_PENDING','COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED','COUNTER_READY'].includes(o.state))
+ return box(activeOnly?'Active counter queue':'Pay at Shop requests','<p>Latest 100 counter requests. Cash and print status are independent. No automatic printer assignment.</p>'+btn('refreshState','Refresh requests','outline')+(orders.map(o=>{
+ const q=o.quote, action=(a,label,extras='')=>form('counterAction','<input type="hidden" name="order" value="'+esc(o.id)+'"><input type="hidden" name="action" value="'+a+'">'+extras,label)
+ let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected'):''
+ return '<article class="panel stack"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.id)+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies')+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
+ }).join('')||(activeOnly?'<p>No active requests among the latest 100.</p>':'<p>No counter requests yet. Enable Pay at Shop and share your QR.</p>')))
+}
+function counterSummary(){
+ if(!Array.isArray(data.counterOrders))return box('Counter activity','Order data unavailable. '+btn('refreshState','Retry','outline'))
+ const all=counterData(),paid=all.filter(o=>o.payment==='CASH_RECORDED'),unpaid=all.filter(o=>['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state))
+ return box('Counter activity · latest 100 requests',row('Requests',all.length)+row('Awaiting payment / approval',unpaid.length)+row('Recorded cash',money(paid.reduce((n,o)=>n+o.quote.totalPaise,0)))+row('Outstanding estimate',money(unpaid.reduce((n,o)=>n+o.quote.totalPaise,0)))+row('Ready / collected',all.filter(o=>['COUNTER_READY','COUNTER_COLLECTED'].includes(o.state)).length)+link('/merchant/orders','View requests','outline'))
+}
+async function recoveryForm(key,b,f){
+ const result=await api(key,b)
+ if(!f.isConnected)return
+ if(key==='counterTrack'||key==='counterRequest'){main.innerHTML=counterTracking(result,b.tracking);return}
+ if(key==='staffSetControl'){toast('Control updated');return staffScreen()}
+ await sync();render();toast('Counter updated')
+}
+async function staffControlPanel(el){
+ try{const x=await api('staffControls');if(!el.isConnected)return
+ const features=x.flags.filter(v=>v.scope==='global')
+ const opts=(items)=>items.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join('')
+ el.innerHTML=box('Operational controls',features.map(v=>row(esc(v.feature.replaceAll('_',' ')),v.enabled?'Enabled':'Disabled')).join('')+form('staffSetControl','<label>Scope<select name="scope">'+opts([['global','All shops'],...x.shops.map(s=>[s.id,s.name])])+'</select></label><label>Feature<select name="feature">'+opts(features.map(v=>[v.feature,v.feature.replaceAll('_',' ')]))+'</select></label><label>Set<select name="enabled"><option value="no">Disable</option><option value="yes">Enable</option></select></label><small>Shop overrides cannot bypass a global restriction. Fraud suspension is a separate restriction. Unapproved financial and dispatch features cannot be enabled.</small>','Save control')+x.flags.filter(v=>v.scope!=='global').map(v=>row(esc(x.shops.find(s=>s.id===v.scope)?.name||v.scope)+' · '+esc(v.feature),v.enabled?'Enabled':'Disabled')).join(''))
+ }catch{if(el.isConnected)el.textContent='Controls unavailable. Reload and sign in again.'}
+}
+
+function cashHistory(){
+ if(!Array.isArray(data.counterOrders))return ''
+ const cash=counterData().filter(o=>o.payment==='CASH_RECORDED')
+ return box('Cash receipts · latest 100 requests',cash.map(o=>'<article>'+row(esc(date(o.cash_received_at)),money(o.quote.totalPaise))+'<small style="overflow-wrap:anywhere">'+esc(o.id)+'</small></article>').join('')||'<p>No recorded cash in these requests.</p>')
+}

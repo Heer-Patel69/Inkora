@@ -57,6 +57,8 @@ exports.staff=async({p,b,api,req,res,fail,send,secret})=>{
  }
  const token=current?.token
  await verify(token)
+ if(p==='/api/staffControls')return send(await post('/rest/v1/rpc/pf_staff_controls',{},token))
+ if(p==='/api/staffSetControl')return send(await post('/rest/v1/rpc/pf_staff_set_control',{p_scope:b.scope,p_feature:b.feature,p_enabled:b.enabled==='yes'},token))
  const table='/rest/v1/pf_partner_applications'
  if(p==='/api/staffDraft'){
   if(typeof b.subject!=='string'||!b.subject.trim()||b.subject.length>160||typeof b.body!=='string'||!b.body.trim()||b.body.length>8000||b.effective&&!/^\d{4}-\d{2}-\d{2}$/.test(b.effective))fail(400,'Check draft fields.')

@@ -66,7 +66,8 @@ function hostedPage(route,id){
   if(!tabs.includes('Inventory'))tabs.push('Inventory')
   tab=tabs[cloudPaths.indexOf(id)]||tabs[0]
   const {tabIcons,ownerBottomNav,ownerDrawerHtml}=ownerNavigation(s)
-  const links=tabs.map((t,i)=>btn('tab:'+i,icon(tabIcons[i])+tr(t),tab===t?'dark':'plain')).join('')
+  const groups=[['Business overview',['overview','orders','queue']],['Printing operations',['printers','pricing','devices','analytics']],['Finance',['payments','profit','subscription','kyc']],['Shop management',['products','inventory','hours','qr','coupons','whatsapp']],['Administration',['team','settings','support']]]
+  const links=groups.map(([label,paths])=>'<small style="display:block;padding:12px 14px;color:#b5c3d1">'+label+'</small>'+paths.map(path=>{const i=cloudPaths.indexOf(path),t=tabs[i];return btn('tab:'+i,icon(tabIcons[i])+tr(t),tab===t?'dark':'plain')}).join('')).join('')
   const products=productList(data.counter)
   const url='/s/'+s.slug,code='/qr?shop='+s.slug
   const settings=box('A4 rates', '<p>'+esc(s.address)+' &middot; '+esc(s.pin)+'</p>'+form('cloudSettings',
@@ -92,11 +93,16 @@ function hostedPage(route,id){
   case 'team':content=box('Team',row(esc(s.name),'Owner')+'<p>Staff invitations are paused in this pilot.</p>');break
   case 'kyc':content=box('KYC & payouts','Identity uploads and bank payouts are paused. No documents are required.');break
   case 'coupons':content=box('Coupons','Discounts are unavailable while checkout is paused.');break
-  case 'whatsapp':content=box('WhatsApp','<p>Automated messages are paused.</p>'+(s.published?'<a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(s.name+' https://printflix.pages.dev'+url)+'">Share shop link</a>':link('/merchant/pricing','Publish to share your shop','outline')));break
+  case 'whatsapp':content=box('WhatsApp','<p>WhatsApp automation is disabled. Sharing a link does not connect a business account.</p>'+(s.published?'<a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(s.name+' https://printflix.pages.dev'+url)+'">Share shop link</a>':link('/merchant/pricing','Publish to share your shop','outline')));break
   case 'payments':content=box('Payments','<p>Payment collection is paused. No payments have been processed here.</p>'+link('/merchant/kyc','KYC & payouts','outline'));break
   case 'queue':case 'orders':content=box(esc(tab),'<p>Online checkout and dispatch are paused.</p>'+link('/merchant/printers','Check printer status','outline'));break
   default:content=ownerSnapshot(s,products)+box('Counter setup',(s.published?link(url,'View published shop','outline'):'<p>Your shop is registered and private. Review the rates and publish to appear in search and enable your QR.</p>'+link('/merchant/pricing','Review rates and publish','dark'))+'<div class="stack" id="pcList">Checking connection...</div>')+'<div class="split">'+box('Counter tools',link('/merchant/inventory','Update inventory','dark')+link('/merchant/products','Manage products','outline')+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
   }
+  if(id==='orders'||id==='queue')content=counterOwnerOrders(id==='queue')+(id==='queue'?box('Automatic print queue','Dispatch disabled. Counter requests never create automatic print jobs.'):'')
+  if(id==='settings'||id==='pricing')content=counterSettings()+content
+  if(id==='payments')content=counterSummary()+cashHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.')
+  if(id==='subscription')content=box('Subscription',row('Current entitlement','Pilot')+row('Monthly plans','₹99 · ₹499 · ₹1,199 · ₹1,999')+row('Paid billing','Disabled')+row('Trial / next billing date','Not configured')+row('AutoPay mandate','Not configured')+link('/plans','Compare plan features and pricing','outline'))
+  if(!id||id==='overview')content=counterSummary()+content+counterSettings()
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   const side=$('.dashboard aside')
@@ -111,11 +117,11 @@ function hostedPage(route,id){
   const target=main.querySelector('#counterDetails')
   if(shopInfo&&target)v1Get('/v1/public/shops/'+encodeURIComponent(id)).then(x=>{
    const products=productList(x)
-   target.innerHTML=locationDetails({notice:x.notice,hours:validHours(x.hours)})+
+   target.innerHTML=counterIntake(x,x.ordering)+locationDetails({notice:x.notice,hours:validHours(x.hours)})+
     (products.length?box('At the counter',products.map(p=>row(esc(p.name),money(p.price))).join('')):'')
-  }).catch(()=>target.textContent='Hours and products are unavailable. Check with the shop.')
+  }).catch(()=>target.innerHTML='Could not load ordering or hours. '+btn('refreshState','Retry','outline'))
  }else if(route==='orders'&&!id){
-  main.innerHTML='<div class="pfHeading"><small>TRACKING DEMO</small><h1>My orders</h1><p>Online orders are paused. Follow a sample order from placement to pickup.</p></div>'+'<div id="orderExample" class="stack">'+orderExampleBody(2)+'</div>'
+  main.innerHTML=box('My orders','<p>Enter the private tracking code shown when you requested Pay at Shop.</p>'+form('counterTrack',field('Tracking code','tracking','','required maxlength="36"'),'Track request'))+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
  }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
  document.title='PrintFlix · '+(main.querySelector('h1,h2')?.textContent||'Shop directory')
@@ -136,7 +142,7 @@ async function showPCs(){
   const {devices}=await api('deviceStatus')
   el.innerHTML=devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
-   (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unknown')+row('Ink',esc(q.ink))).join('')||'<small>No fresh printer readings</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'No paired PCs.'
+   (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'No paired PCs.'
  }catch{el.textContent='Connection check failed. Retrying...'}
 }
 async function saveCounter(patch){
@@ -157,6 +163,7 @@ async function bootPublic(){
  }catch{
   if(data!==initial)return
   data.loading=false;data.loadFailed=true
+  if(data.shop){toast('Refresh failed. Showing the last loaded data.');return}
  }
  if(['/','/shops'].includes(location.pathname)){
   if(!dialog.open&&!pubMenuOpen)shell()
@@ -216,6 +223,7 @@ async function staffScreen(){
   staffExpiry=setTimeout(()=>staffGate(),Math.max(0,x.until-Date.now()))
   main.innerHTML='<div class="row"><h1>PrintFlix admin</h1>'+btn('staffReset','Sign out','outline')+'</div>'+box('Partner applications',x.applications.map(v=>'<article class="panel stack"><strong>'+esc(v.name)+' · '+esc(v.city)+'</strong><span>'+esc(v.email)+' · '+esc(v.status)+'</span><div class="actions">'+btn('review:'+v.id+':Shortlisted','Shortlist','dark')+btn('review:'+v.id+':Declined','Decline','outline')+'</div></article>').join('')||'No applications yet.')+
   compliancePanel(x)+' '+box('Bulk email',form('staffPreview',field('Subject','subject','','required maxlength="100"')+'<label>Message<textarea name="message" required maxlength="2500" placeholder="Short, clear announcement for PrintFlix shops or partners"></textarea></label><div class="pfPresetRow"><small>Quick button preset:</small>'+btn('mailPreset:View plans:/plans','View plans','outline')+btn('mailPreset:For print shops:/for-shops','For shops','outline')+btn('mailPreset:Apply as partner:/partners','Partners','outline')+btn('mailPreset:Find shops:/','Find shops','outline')+'</div><div class="two">'+field('Button text','label','View plans','required maxlength="40"')+field('PrintFlix link','url','https://printflix.pages.dev/plans','required')+'</div>','Preview email')+'<div id="mailProof" class="pfMailProof"></div>'+(x.sending?'<div id="mailConfirm"></div>':'<p>Drafts only. Sending requires a connected Brevo key and an opted-in PrintFlix list.</p>'))
+  main.insertAdjacentHTML('beforeend','<div id="staffControls">Checking operational controls…</div>');staffControlPanel($('#staffControls'))
  }catch{if(main.firstChild===marker)staffGate()}
 }
 async function cloudForm(key,b,f){
@@ -239,8 +247,8 @@ function publicCounter(s){
  return `<div class="shopShell">${storeHeader({...s,online:false,hours:null,notice:''})}
  <div class="pfCounter">
  ${counterEstimate(s)}
- <section><small>VISIT THE SHOP</small><h2>Plan your visit</h2><p>Online printing is paused. Pickup time is unavailable.</p>
- <div id="counterDetails">Loading hours and products…</div></section></div>${mobileDock()}</div>`
+ <section><small>VISIT THE SHOP</small><h2>Plan your visit</h2>
+ <div id="counterDetails">Checking ordering and hours…</div></section></div>${mobileDock()}</div>`
 }
 document.addEventListener?.('input',e=>{
  if(!e.target.matches?.('.pfRates input'))return

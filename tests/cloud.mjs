@@ -50,8 +50,21 @@ for(const pathname of ['/about','/contact','/marketplace','/terms','/privacy','/
  console.log(pathname,'ok')
 }
 const values=new Map()
+run('data.orderSettings={enabled:true,open:true,maxPages:100,maxPaise:50000,expiryMinutes:60,available:true};data.counterOrders=[]')
+assert.match(run('counterSettings()'),/Enable Pay at Shop requests/)
+assert.match(run('counterIntake({id:"test",version:1},{payAtShop:true,maxPages:100,maxPaise:50000,expiryMinutes:60})'),/Bring your file to the shop/)
+assert.doesNotMatch(run('counterIntake({id:"test"},{payAtShop:false,open:true})'),/counterRequest/)
+assert.match(run('counterOwnerOrders()'),/No counter requests yet/)
+assert.match(run('counterTracking({id:"abc",state:"COUNTER_PENDING",payment:"AWAITING_CASH",quote:{totalPaise:200,totalPages:1},expires_at:"2026-12-19T00:00:00Z"},"test-code")'),/Cancel unpaid request/)
 context.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k),removeItem:k=>values.delete(k)}
 run("storeSet('inkSavedShops','blocked')")
 assert.equal(values.size,0)
 run("storeSet('pfCookieChoiceV1','allow'); storeSet('inkSavedShops','ok')")
 assert.equal(values.get('inkSavedShops'),'ok')
+
+assert.equal(run('new Set(cloudPaths).size'),20)
+assert.match(run('data.counterOrders=null;counterSummary()'),/unavailable/)
+assert.match(run('counterIntake({},null)'),/Retry/)
+assert.match(run("data.counterOrders=[{state:'COUNTER_COLLECTED',id:'paid-order',payment:'CASH_RECORDED',quote:{totalPaise:450},cash_received_at:'2026-12-18T00:00:00Z'}];cashHistory()"),/paid-order/)
+assert.doesNotMatch(run('counterOwnerOrders(true)'),/paid-order/)
+assert.match(run('counterOwnerOrders(false)'),/paid-order/)
