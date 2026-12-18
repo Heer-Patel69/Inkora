@@ -528,6 +528,16 @@ function legalPage(slug = '', secParam = '') {
     ? 'all'
     : (doc.sections.some(s => String(s.n) === String(legalActiveSection)) ? String(legalActiveSection) : '1')
 
+  if(data?.cloud)return `<section class="pfPolicy">
+   <div class="pfPolicyHead">
+    <small>PrintFlix · ${esc(({en:'Legal & Privacy',hi:'नीतियाँ और गोपनीयता',gu:'નીતિઓ અને ગોપનીયતા'})[L])}</small>
+    <h1>${esc(doc.title[L])}</h1>
+    <div class="pfPolicyMeta"><span>v${esc(LEGAL_META.shortVersion)}</span><span>${esc(LEGAL_META.effectiveDate)}</span><span>${doc.sections.length} ${esc(({en:'sections',hi:'अनुभाग',gu:'કલમો'})[L])}</span></div>
+    <p>${esc(LEGAL_META.status[L])}</p>
+    <label class="pfPolicySelectLabel">${esc(({en:'Switch document',hi:'दस्तावेज़ बदलें',gu:'દસ્તાવેજ બદલો'})[L])}<select id="policySelect">${LEGAL_PAGES.map(p=>'<option value="'+esc(p.route)+'" '+(p.slug===doc.slug?'selected':'')+'>'+esc(p.title[L])+'</option>').join('')}</select></label>
+   </div>
+   <div class="pfPolicyList">${doc.sections.map((s,idx)=>{const isOpen=secParam?(activeSec===String(s.n)||activeSec==='all'):idx===0;return '<details '+(isOpen?'open':'')+'><summary><span>'+esc(s.heading[L])+'</span></summary><div class="pfPolicyBody">'+renderLegalSectionBody(s,L)+'</div></details>'}).join('')}</div>
+  </section>`
   const docNav = `<div class="legalDocsBar">${LEGAL_PAGES.map(p =>
     link(p.route, `<span class="saTag">${esc(p.id)}</span> ${esc(p.title[L])}`, p.slug === doc.slug ? 'dark' : 'outline')
   ).join('')}</div>`

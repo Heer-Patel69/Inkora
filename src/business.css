@@ -1,0 +1,23 @@
+.pfBizHero,.pfContact{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:clamp(24px,5vw,78px);margin:24px 0;padding:clamp(20px,5vw,72px);border-radius:26px;background:#f1f9fa}
+.pfBizHero h1,.pfContact h1{font-size:clamp(32px,5vw,70px);line-height:1.03;letter-spacing:-.045em;margin:12px 0 18px}
+.pfBizHero p,.pfBizSection>p,.pfBizFounder p,.pfContact p{font-size:clamp(16px,1.5vw,20px);line-height:1.65;max-width:66ch}
+.pfBizHero img{width:100%;max-height:320px;object-fit:contain}
+.pfBizHero small{color:#006578;font-weight:800;letter-spacing:.07em}
+.pfBizCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:24px 0}
+.pfBizCards article,.pfBizFounder{border:1px solid #dce2e7;padding:clamp(20px,3.5vw,42px);border-radius:22px;background:white}
+.pfBizCards h3{font-size:24px;margin:12px 0}.pfBizCards p{line-height:1.65;color:#394654}
+.pfBizSection{padding:clamp(20px,4vw,56px) 0}.pfBizSection h2,.pfBizFounder h2{font-size:clamp(26px,3vw,43px)}
+.pfBizIcon{display:grid;place-items:center;width:70px;height:70px;background:#d6f7fd;border-radius:17px;color:#00677d}.pfBizIcon.pink{background:#ffe4ee;color:#a82260}
+.pfBenefits{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pfContact{align-items:start}.pfContact form{min-width:0}.pfContact textarea{resize:vertical;min-height:120px}
+.pfIdentity{overflow-wrap:anywhere;line-height:1.5}.pfIdentity address{font-style:normal;max-width:52ch}.pfIdentity a{text-decoration:underline;text-underline-offset:3px}
+.pfTrap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.pfSuccess{background:#e2f6ea;padding:18px;border-radius:12px;color:#174c32}
+.pfBizNotice p{line-height:1.75;max-width:75ch}.pfBizNotice .pfIdentity{border-top:1px solid #dce2e7;margin:22px 0;padding:20px 0}
+.pfFootIdentity{display:flex;justify-content:space-between;align-items:start;gap:24px;padding:20px 0;border-bottom:1px solid #dce2e7}
+.pfFootIdentity strong{font-size:clamp(30px,5vw,56px);letter-spacing:-.05em}
+.pfFootGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px;padding:32px 0}
+.pfFootGrid section{display:flex;flex-direction:column;gap:10px;min-width:0}.pfFootGrid a{color:#394654;line-height:1.5}.pfFootGrid h4{margin:0 0 8px;color:#10141b}
+@media(max-width:900px){.pfBenefits,.pfFootGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.pfBizHero,.pfContact,.pfBizCards{grid-template-columns:minmax(0,1fr)}.pfBizHero img{max-height:200px}.pfContact{padding:16px}.pfFootIdentity{flex-direction:column}.pfFootGrid{gap:24px 16px}.pfFootGrid section:last-child{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pfFootGrid section:last-child h4{grid-column:1/-1}.pfBizHero .actions,.pfFootIdentity .actions{flex-wrap:wrap}}
+@media(prefers-reduced-motion:no-preference){.pfBizHero>*,.pfBizCards article{animation:pfReveal .45s ease-out both}}

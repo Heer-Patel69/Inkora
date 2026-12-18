@@ -1,7 +1,7 @@
 let mapView=false,focusShop='',viewport,resizeMap,mapGen=0
 const tileStates=new Map()
 const hasPoint=s=>Number.isFinite(Number(s?.lat))&&Number.isFinite(Number(s?.lon))&&s?.lat!==null&&s?.lon!==null&&(Number(s.lat)!==0||Number(s.lon)!==0)
-const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon)+'">'+icon('Navigation',15)+' '+tr('Open directions')+'</a>':''
+const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon)+'">'+icon('Navigation',15)+' '+tr('Open directions')+'</a>':s?.address?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query='+encodeURIComponent(s.address+' '+(s.pin||''))+'">Find address on OpenStreetMap</a>':''
 function disposeMap(){mapGen++;resizeMap?.disconnect?.();resizeMap=null;tileStates.clear()}
 function retentionBar(){
  const favIds=savedShops(),lastId=storeGet('inkLastShopId'),pref=savedPrintPref()
@@ -58,14 +58,15 @@ function cards(){
  const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(favSet.has(b.id)-favSet.has(a.id))||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
  const points=list.filter(hasPoint)
  if(!points.some(s=>s.id===focusShop))focusShop=points[0]?.id||''
- const map=mapView&&points.length
- const nextKey=points.map(p=>p.id+':'+p.lat+':'+p.lon).join('|')
+ const map=mapView
+ const mapCenterPoints=points.length?points:[{id:'default-center',name:'Ahmedabad, Gujarat',lat:23.0225,lon:72.5714,bw:0,online:false,fallback:true}]
+ const nextKey=mapCenterPoints.map(p=>p.id+':'+p.lat+':'+p.lon).join('|')
  const keepVp=!!(viewport&&viewport.pointsKey===nextKey&&$('#atlas'))
  $('#results').innerHTML=`<div class="context">${icon('MapPin',16)} ${esc(query.trim()||(geo?tr('Current location'):tr('Ahmedabad, Gujarat')))} <b>·</b> ${list.length} ${tr('shops')} <small>${data.cloud?'Pilot':'Demo'}</small>${query||geo?btn('clear','Clear','plain'):''}</div>
- ${mapView&&!map&&list.length?'<p>Map coordinates unavailable for these shops.</p>':''}
+ ${mapView&&!points.length&&list.length?'<p class="mapFallbackNote">No shop pins placed yet. Browse OpenStreetMap below or select a shop to view its address.</p>':''}
  <div class="${map?'maplayout':''}">${map?'<div id="atlas" aria-label="Shop locations"><div id="tiles"></div><div id="pins"></div><div class="controls">'+btn('zoom:1','+','','aria-label="Zoom in"')+btn('zoom:-1','−','','aria-label="Zoom out"')+btn('fit',icon('LocateFixed'),'','aria-label="Fit shops"')+'</div><div id="mapinfo"></div><div id="mapnotice" hidden><span>'+tr('Map unavailable. Browse shops by address.')+'</span> '+btn('retryMap',tr('Retry map'),'outline')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>':''}
  <div class="grid">${list.map(shopCard).join('')}</div></div>${list.length?'':box('No matching shops',`<p>${query.trim()?'No shops match “'+esc(query.trim())+'”.':'No shops match this filter.'}${filter!=='All shops'?' Active filter: <strong>'+esc(tr(filter))+'</strong>.':''}</p>${btn('clear','Show all shops','dark')}`)}`
- if(map)mountMap(points,keepVp,nextKey)
+ if(map)mountMap(mapCenterPoints,keepVp,nextKey)
 }
 function projected(s,z){
  const scale=256*2**z,lat=Math.max(-85,Math.min(85,Number(s.lat)))*Math.PI/180
@@ -143,21 +144,100 @@ function paintMap(){
  }
  for(const img of [...tiles.children])if(!keep.has(img))img.remove()
  updateMapNotice(visibleKeys)
- $('#pins').innerHTML=points.map(s=>{
+ $('#pins').innerHTML=points.filter(s=>!s.fallback).map(s=>{
   const [px,py]=projected(s,z)
-  const compact=points.some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
+  const compact=points.filter(p=>!p.fallback).some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
   return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
  }).join('')
- const s=shop(focusShop)||points[0]
+ const realPoints=points.filter(s=>!s.fallback)
+ const s=shop(focusShop)||realPoints[0]
  if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
+ else $('#mapinfo').innerHTML='<div><strong>OpenStreetMap</strong><br><small>'+tr('Drag or zoom to explore')+'</small></div>'
+}
+function unproject(px,py,z){
+ const scale=256*2**z,lon=(px/scale)*360-180,n=Math.PI-2*Math.PI*(py/scale),lat=180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n)))
+ return [Math.max(-85,Math.min(85,lat)),Math.max(-180,Math.min(180,lon))]
+}
+let ownerMapVp=null
+function updateOwnerMapFromInputs(){
+ const f=$('#savePin'),el=$('#ownerAtlas')
+ if(!f||!el||!ownerMapVp)return
+ const lat=Number(f.elements.lat?.value),lon=Number(f.elements.lon?.value)
+ if(Number.isFinite(lat)&&Number.isFinite(lon)&&(lat!==0||lon!==0)){
+  ownerMapVp.pinLat=lat;ownerMapVp.pinLon=lon
+  const [px,py]=projected({lat,lon},ownerMapVp.z)
+  ownerMapVp.x=px;ownerMapVp.y=py
+ }
+ paintOwnerMap()
+}
+function paintOwnerMap(){
+ const el=$('#ownerAtlas'),tiles=$('#ownerTiles'),pins=$('#ownerPins')
+ if(!el||!tiles||!ownerMapVp||typeof Image==='undefined'||typeof document?.getElementById!=='function')return
+ const {x,y,z,pinLat,pinLon}=ownerMapVp
+ const ew=Math.max(280,el.clientWidth||520),eh=Math.max(220,el.clientHeight||260)
+ const l=x-ew/2,t=y-eh/2,keep=new Set()
+ for(let i=Math.floor(l/256);i<(l+ew)/256;i++)for(let j=Math.floor(t/256);j<(t+eh)/256;j++){
+  if(i<0||j<0||Math.max(i,j)>=2**z)continue
+  const key='otile-'+z+'-'+i+'-'+j
+  let img=document.getElementById(key)
+  if(!img){img=new Image(256,256);img.alt='';img.id=key;img.draggable=false;img.referrerPolicy='strict-origin-when-cross-origin';img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png';tiles.append(img)}
+  img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
+ }
+ for(const img of [...tiles.children])if(!keep.has(img))img.remove()
+ if(Number.isFinite(pinLat)&&Number.isFinite(pinLon)){
+  const [px,py]=projected({lat:pinLat,lon:pinLon},z)
+  pins.innerHTML='<span class="pin picked ownerPinDot" style="left:'+(px-l)+'px;top:'+(py-t)+'px">'+icon('MapPin',15)+' Shop pin</span>'
+  const lnk=$('#ownerOsmLink');if(lnk)lnk.href='https://www.openstreetmap.org/?mlat='+pinLat.toFixed(6)+'&mlon='+pinLon.toFixed(6)+'#map=17/'+pinLat.toFixed(6)+'/'+pinLon.toFixed(6)
+ }else pins.innerHTML=''
+}
+function mountOwnerMapPicker(s){
+ const el=$('#ownerAtlas'),f=$('#savePin')
+ if(!el||!f||typeof Image==='undefined')return
+ const has=hasPoint(s)
+ const initLat=has?Number(s.lat):23.0225,initLon=has?Number(s.lon):72.5714,z=has?16:12
+ const [x,y]=projected({lat:initLat,lon:initLon},z)
+ ownerMapVp={x,y,z,pinLat:has?initLat:null,pinLon:has?initLon:null}
+ paintOwnerMap()
+ let drag=null,moved=false
+ el.onpointerdown=e=>{
+  if(e.target.closest('button,a'))return
+  drag=[e.clientX,e.clientY,ownerMapVp.x,ownerMapVp.y];moved=false
+  el.setPointerCapture?.(e.pointerId)
+ }
+ el.onpointermove=e=>{
+  if(!drag)return
+  const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+  if(Math.abs(dx)>4||Math.abs(dy)>4)moved=true
+  $('#ownerTiles').style.transform=$('#ownerPins').style.transform='translate('+dx+'px,'+dy+'px)'
+ }
+ el.onpointercancel=el.onpointerup=e=>{
+  if(!drag)return
+  const dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+  ownerMapVp.x=drag[2]-dx;ownerMapVp.y=drag[3]-dy;drag=null
+  $('#ownerTiles').style.transform=$('#ownerPins').style.transform=''
+  if(!moved){
+   const r=el.getBoundingClientRect(),ew=Math.max(280,el.clientWidth||520),eh=Math.max(220,el.clientHeight||260)
+   const px=ownerMapVp.x-ew/2+(e.clientX-r.left),py=ownerMapVp.y-eh/2+(e.clientY-r.top)
+   const [lat,lon]=unproject(px,py,ownerMapVp.z)
+   ownerMapVp.pinLat=lat;ownerMapVp.pinLon=lon
+   if(f.elements.lat)f.elements.lat.value=lat.toFixed(6)
+   if(f.elements.lon)f.elements.lon.value=lon.toFixed(6)
+   toast('Pinned on OpenStreetMap — click Save map pin')
+  }
+  paintOwnerMap()
+ }
+ f.elements?.lat?.addEventListener?.('change',updateOwnerMapFromInputs)
+ f.elements?.lon?.addEventListener?.('change',updateOwnerMapFromInputs)
 }
 function positionMap(key,i){
  if(!viewport)return
  if(key==='retryMap'){for(const el of [...($('#tiles')?.children||[])])el.remove();tileStates.clear();return paintMap()}
  if(key==='fit')return viewport.fit()
- if(key==='zoom'){
-  const z=Math.min(18,Math.max(2,viewport.z+Number(i)))
-  viewport.x*=2**(z-viewport.z);viewport.y*=2**(z-viewport.z);viewport.z=z
+ if(key==='zoom'||key==='ownerMapZoom'){
+  const vp=key==='ownerMapZoom'?ownerMapVp:viewport;if(!vp)return
+  const z=Math.min(18,Math.max(2,vp.z+Number(i)))
+  vp.x*=2**(z-vp.z);vp.y*=2**(z-vp.z);vp.z=z
+  if(key==='ownerMapZoom')return paintOwnerMap()
  }else{
   focusShop=i
   const s=shop(i)

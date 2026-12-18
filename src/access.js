@@ -138,4 +138,3 @@ function login(merchant=false,next,reg=false,emp=false){
  afterLogin=next
  modal('',access(merchant,reg,!next,emp))
 }
-

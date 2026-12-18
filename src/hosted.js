@@ -39,6 +39,15 @@ function hostedPage(route,id){
 
  clearInterval(pcTimer)
  if(location.hostname==='printflix.printflix-inkora.workers.dev'){location.replace('https://printflix.pages.dev'+location.pathname+location.search+location.hash);return true}
+ if(route==='admin'){staffScreen();return true}
+ if(route==='partner'){
+  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div>'+partnerScene(0)+'<small>PRINTFLIX PARTNERS</small><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
+  setupGsapMotion?.();return true
+ }
+ if(route==='for-shops'){
+  main.innerHTML=forShopsShowcase()
+  setupJourney();setupGsapMotion?.();return true
+ }
  if(route==='register'||route==='login'&&id==='register'){
 
   main.innerHTML=shopRegistration('')
@@ -74,7 +83,7 @@ function hostedPage(route,id){
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'printers':case 'devices':content=box('Connected PCs','<p>Monitor only. No print jobs are dispatched.</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+downloadPC();break
-  case 'settings':content=box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
+  case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'support':content=box('Support',link('/help','Help centre','dark')+link('/merchant/devices','Check agent connection','outline')+link('/download','Download Windows setup','outline'));break
   case 'subscription':content=box('Subscription',row('Current plan','Pilot')+'<p>Billing is paused.</p>'+link('/plans','Compare plans','dark'));break
   case 'analytics':content=box('Offline analytics','<p>Printer counters appear when reported. Walk-in order sync is paused.</p><div id="pcList" class="stack">Checking printers...</div>');break
@@ -92,16 +101,17 @@ function hostedPage(route,id){
   const side=$('.dashboard aside')
   if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
   if(!id||['overview','analytics','printers','devices'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
+  if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
   const shopInfo=shop(id)
-  main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
+  main.innerHTML=shopInfo?box(esc(shopInfo.name),'<p>'+esc(shopInfo.address)+' &middot; '+esc(shopInfo.pin)+'</p>'+externalMap(shopInfo)+row('A4 black and white',money(shopInfo.bw))+row('A4 colour',money(shopInfo.color))+'<p>Online printing is paused. Pickup time is unavailable.</p>'+link('/','All shops','outline')):box('Shop unavailable','<p>This link is invalid or the shop is private.</p>'+link('/','All shops','dark'))
 
   if(shopInfo)main.insertAdjacentHTML('beforeend',partnerInvite())
   const target=main.querySelector('.panel')
   if(shopInfo&&target)v1Get('/v1/public/shops/'+id).then(x=>target.insertAdjacentHTML('beforeend',box('Business hours',esc(x.notice||'')+validHours(x.hours).map((h,i)=>row(days[i],h.closed?'Closed':h.from+' - '+h.to)).join(''))+box('Products',productList(x).map(p=>row(esc(p.name),money(p.price))).join('')||'No products listed'))).catch(()=>toast('Shop details unavailable'))
  }else if(route==='orders'&&!id){
   main.innerHTML=box('My orders','<p>Online orders are paused. Explore a sample pickup below.</p>')+'<div id="orderExample" class="stack">'+orderExampleBody(2)+'</div>'
- }else if(['admin','partner','track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
+ }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
  document.title='PrintFlix · '+(main.querySelector('h1,h2')?.textContent||'Shop directory')
  return true
@@ -179,4 +189,43 @@ async function pushAction(mode){
  }
  const on=sub&&(await api('ownerPush',{action:'status',endpoint:sub.endpoint})).enabled
  return modal('Shop notifications','<p>Get a device alert when stock, prices, products or business hours change. Order alerts will be available when checkout opens.</p>'+btn('push:'+(on?'off':'on'),on?'Turn off on this device':'Enable on this device','dark'))
+}
+
+function mapSettings(s){
+ const coord='type="number" step="any" required'
+ const osmHref=hasPoint(s)?'https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon):'https://www.openstreetmap.org/'
+ return box('Shop map pin','<p>Click on OpenStreetMap to drop your shop pin, or use your phone GPS at the counter. Published shops show this exact pin to customers.</p><div id="ownerAtlas" class="ownerAtlas" aria-label="Pick shop location on OpenStreetMap"><div id="ownerTiles"></div><div id="ownerPins"></div><div class="controls">'+btn('ownerMapZoom:1','+','','aria-label="Zoom in"')+btn('ownerMapZoom:-1','−','','aria-label="Zoom out"')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>'+form('savePin','<div class="actions">'+btn('pinHere',icon('LocateFixed',16)+' Use current location','outline')+'<a id="ownerOsmLink" class="maplink" target="_blank" rel="noopener noreferrer" href="'+osmHref+'">'+icon('Navigation',15)+' Preview on OpenStreetMap</a></div><div class="two">'+field('Latitude','lat',s.lat??'',coord+' min="-85" max="85"')+field('Longitude','lon',s.lon??'',coord+' min="-180" max="180"')+'</div>','Save map pin')+(hasPoint(s)?btn('clearPin','Remove pin','plain'):''))
+}
+let staffExpiry
+function staffGate(code=false){
+ if(location.pathname.split('/')[1]!=='admin')return
+ main.innerHTML='<div class="pfGate">'+box('Restricted access',code?form('staffVerify','<p>If authorised, enter the emailed code within five minutes.</p>'+field('One-time code','code','','type="password" inputmode="numeric" maxlength="10" autocomplete="off" required'),'Verify')+btn('staffReset','Start again','plain'):form('staffStart',field('Administrator email','email','','type="email" required'),'Send sign-in code'))+'</div>'
+}
+async function staffScreen(){
+ clearTimeout(staffExpiry)
+ main.innerHTML='<progress aria-label="Checking access"></progress>'
+ const marker=main.firstChild
+ try{
+  const x=await api('staffView')
+  if(main.firstChild!==marker)return
+  staffExpiry=setTimeout(()=>staffGate(),Math.max(0,x.until-Date.now()))
+  main.innerHTML='<div class="row"><h1>PrintFlix admin</h1>'+btn('staffReset','Sign out','outline')+'</div>'+box('Partner applications',x.applications.map(v=>'<article class="panel stack"><strong>'+esc(v.name)+' · '+esc(v.city)+'</strong><span>'+esc(v.email)+' · '+esc(v.status)+'</span><div class="actions">'+btn('review:'+v.id+':Shortlisted','Shortlist','dark')+btn('review:'+v.id+':Declined','Decline','outline')+'</div></article>').join('')||'No applications yet.')+
+  compliancePanel(x)+' '+box('Bulk email',form('staffPreview',field('Subject','subject','','required maxlength="100"')+'<label>Message<textarea name="message" required maxlength="2500" placeholder="Short, clear announcement for PrintFlix shops or partners"></textarea></label><div class="pfPresetRow"><small>Quick button preset:</small>'+btn('mailPreset:View plans:/plans','View plans','outline')+btn('mailPreset:For print shops:/for-shops','For shops','outline')+btn('mailPreset:Apply as partner:/partners','Partners','outline')+btn('mailPreset:Find shops:/','Find shops','outline')+'</div><div class="two">'+field('Button text','label','View plans','required maxlength="40"')+field('PrintFlix link','url','https://printflix.pages.dev/plans','required')+'</div>','Preview email')+'<div id="mailProof" class="pfMailProof"></div>'+(x.sending?'<div id="mailConfirm"></div>':'<p>Drafts only. Sending requires a connected Brevo key and an opted-in PrintFlix list.</p>'))
+ }catch{if(main.firstChild===marker)staffGate()}
+}
+async function cloudForm(key,b,f){
+ if(key==='staffVerify')f.reset()
+ const result=await api(key,b)
+ if(!f.isConnected)return
+ if(key==='staffDraft'){toast('Draft saved');return staffScreen()}
+ if(key==='staffStart')return staffGate(true)
+ if(key==='staffVerify')return staffScreen()
+ if(key==='staffPreview'){
+  $('#mailProof').innerHTML=result.html.replace('href="{{ unsubscribe }}"','aria-disabled="true"')
+  if($('#mailConfirm'))$('#mailConfirm').innerHTML=form('staffSend','<label class="check"><input type="checkbox" name="confirm" value="yes" required>Send this preview to the opted-in PrintFlix list</label>','Send campaign')
+  return
+ }
+ if(key==='staffSend'){f.remove();return toast('Campaign submitted to Brevo')}
+ if(key==='savePin'){await sync();render();return toast('Map updated')}
+ if(key==='joinProgram')main.innerHTML=box('Application received','<p>Thanks for applying. Your details are with PrintFlix for review.</p>'+link('/partners','Back to partner program','dark'))
 }

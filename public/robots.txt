@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin
+Disallow: /merchant
+Disallow: /api/
+Disallow: /login
+Sitemap: https://printflix.pages.dev/sitemap.xml

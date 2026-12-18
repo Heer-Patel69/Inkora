@@ -30,7 +30,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
  return data
 }
 const shops='/rest/v1/pf_shops',auth='/auth/v1/'
-const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_directory_named',{method:'POST',body:{p_slug:slug}})).map(s=>({...s,online:false,colour:true,wait:null,km:null}))
+const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_directory_map',{method:'POST',body:{p_slug:slug}})).map(s=>({...s,online:false,colour:true,wait:null,km:null}))
 const clean=(val,min,max)=>{if(typeof val!=='string'||val.trim().length<min||val.trim().length>max)fail(400,'Check the required fields.');return val.trim()}
 function profile(b){
  const pin=clean(b.pin,6,6)
@@ -107,6 +107,27 @@ async function handle(req,res){
  let b
  try{b=JSON.parse(Buffer.concat(chunks))}catch{fail(400,'Invalid request.')}
 
+ if(p==='/api/businessContact'){
+  if(!secret||!req.headers.origin||b.website||b.consent!=='yes')fail(400,'Check your enquiry and consent.')
+  const email=clean(b.email,5,120).toLowerCase(),category=clean(b.category,2,40)
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!['Merchant onboarding','Supplier','Distribution','Payment and refund','Technical support','Grievance','Data deletion','General'].includes(category))fail(400,'Check your email and enquiry type.')
+  const accepted=await api('/rest/v1/rpc/pf_submit_contact',{method:'POST',body:{person:clean(b.name,2,80),address:email,topic:category,detail:clean(b.message,10,1500),consent:true}})
+  if(!accepted)fail(429,'Too many enquiries. Please try later or contact us by phone.')
+  return send({})
+ }
+ if(p.startsWith('/api/staff'))return require('./staff.cjs').staff({p,api,b,fail,req,res,send,secret})
+ if(p==='/api/joinProgram'){
+  if(!b.agreed)fail(400,'Please review the partner terms.')
+  await api('/rest/v1/rpc/pf_apply_partner',{method:'POST',body:{applicant:clean(b.applicant,2,65),place:clean(b.place,2,65),contact:clean(b.email,5,120),agreed:true}})
+  return send({})
+ }
+ if(p==='/api/savePin'){
+  if(!token)fail(401,'Sign in first.')
+  const latitude=Number(b.lat),longitude=Number(b.lon)
+  if(!b.clear&&(!String(b.lat??'').trim()||!String(b.lon??'').trim()||!(Math.abs(latitude)<=85&&Math.abs(longitude)<=180&&(latitude||longitude))))fail(400,'Check the map coordinates.')
+  await api('/rest/v1/rpc/pf_save_pin',{token,method:'POST',body:b.clear?{latitude:null,longitude:null}:{latitude,longitude}})
+  return send({})
+ }
  const setCookie=(value,age)=>res.setHeader('Set-Cookie','__Host-pf='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age)
  if(p==='/api/logout'){
   setCookie('',0)
@@ -120,7 +141,8 @@ async function handle(req,res){
    api('/rest/v1/rpc/pf_recent_stock',{token,method:'POST',body:{}}),
    api('/rest/v1/pf_counter_info?select=hours,notice,products,version&limit=1',{token})]):[[],[],[]]
   const s=own[0],counter=counters[0]||{}
-  const shop=s?{...s,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
+  const pin=s?(await api('/rest/v1/rpc/pf_my_pin',{method:'POST',token,body:{}}))[0]:null
+  const shop=s?{...s,...pin,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
   return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)

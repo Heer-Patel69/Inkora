@@ -24,12 +24,13 @@ function partnerPage() {
     const r=rw[n.toLowerCase()]
     return '<tr><th scope="row">'+n+'</th><td>'+money(r.monthlyPaise)+'</td><td>'+money(r.yearlyPaise)+'</td></tr>'
    }).join('')
-  const portalBanner = data.cloud ? '<div class="panel row"><div><strong>PrintFlix Partner Program</strong><br><small>Applications and payouts are paused during the pilot.</small></div>'+link('/plans','Compare plans','outline')+'</div>' : data.partner
+  const portalBanner = data.cloud ? '<div class="panel row"><div><strong>PrintFlix Partner Program</strong><br><small>Applications are open. Payouts are paused during the pilot.</small></div>'+link('/plans','Compare plans','outline')+'</div>' : data.partner
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
     : `<div class="panel row"><div><strong>${tr('Already a PrintFlix partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
 
-  return `<section class="joinInk"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Program')}</div><h1>Become a PrintFlix Partner — Refer Shops. Earn Rewards. Provide Local Support.</h1><p>Refer nearby print shops, guide setup and software onboarding, and attend assigned local service requests under transparent commission rules.</p><div class="actions">${data.cloud?'<a class="dark" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div></div><img src="/press.svg" alt=""></section>
+  return `<section class="joinInk pfGsapItem" data-stagger="0"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Program')}</div><h1>Become a PrintFlix Partner — Refer Shops. Earn Rewards. Provide Local Support.</h1><p>Refer nearby print shops, guide setup and software onboarding, and attend assigned local service requests under transparent commission rules.</p><div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div></div>${data.cloud?partnerScene(0):'<img src="/press.svg" alt="">'}</section>
   ${portalBanner}
+  ${typeof partnerHeroBenefitsVisual==='function'?partnerHeroBenefitsVisual():''}
   ${box(tr('Commission & payout rules'), `
    <div id="partnerRewards"><h3>Reward per referred shop</h3><p>One reward for the first verified payment. Read the column for the shop’s billing cycle. Free trials and day passes earn no reward.</p>
    <table class="rewardTable"><thead><tr><th scope="col">Plan</th><th scope="col">Monthly plan</th><th scope="col">Yearly plan</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -43,7 +44,14 @@ function partnerPage() {
    </div>
   `)}
   ${benefits()}${journey(true)}
-  ${data.cloud?'':`<div id="partnerApply" class="partnerApply">${box('Partner application', form('partner',
+  ${data.cloud?`<div id="partnerApply" class="partnerApply pfGsapItem" data-stagger="1">${box('Apply as a PrintFlix partner', form('joinProgram',
+    `<p>${tr('Submit your details to join the PrintFlix Partner Program. Our team reviews applications and helps you onboard shops in your city.')}</p>` +
+    field('Your name', 'applicant', '', 'required minlength="2" maxlength="65"') +
+    field('City', 'place', '', 'required minlength="2" maxlength="65"') +
+    field('Email', 'email', '', 'required type="email" maxlength="120"') +
+    `<label class="check"><input type="checkbox" required name="agreed"> I agree to the ${link('/partner-agreement', 'partner terms')}</label>`,
+    'Submit partner application'
+  ))}</div>`:`<div id="partnerApply" class="partnerApply">${box('Partner application', form('partner',
     `<p>${tr('Review the commission rules, duties, KYC requirement, and ₹500 minimum withdrawal above before signing up. Pending partners require Super Admin approval before activating referrals.')}</p>` +
     field('Your full name', 'name', '', 'required minlength="2" maxlength="65"') +
     field(tr('Mobile number (+91)'), 'phone', '', 'required inputmode="numeric" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile"') +

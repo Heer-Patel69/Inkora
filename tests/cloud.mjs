@@ -38,6 +38,17 @@ for(const pathname of ['/','/plans','/help','/partners','/register','/login/owne
  console.log(pathname,'ok')
 }
 
+for(const pathname of ['/about','/contact','/marketplace','/terms','/privacy','/refund-policy','/shipping-policy','/printing-policy','/subscription-policy','/merchant-agreement','/settlement-policy','/partner-terms','/grievance','/data-deletion','/acceptable-use','/security','/wholesale-policy']){
+ context.location.pathname=pathname
+ run('main.innerHTML=""; render()')
+ assert.match(run('main.innerHTML'),/<h1>/,pathname)
+ assert.match(get('footer').innerHTML,/Heer Dipakkumar/)
+ assert.match(get('footer').innerHTML,/printflix1036@gmail.com/)
+ assert.doesNotMatch(get('footer').innerHTML,/href="\/admin"/)
+ if(pathname==='/contact')assert.match(run('main.innerHTML'),/businessContact.*consent/s)
+ if(pathname==='/marketplace')assert.match(run('main.innerHTML'),/Coming soon/i)
+ console.log(pathname,'ok')
+}
 const values=new Map()
 context.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k),removeItem:k=>values.delete(k)}
 run("storeSet('inkSavedShops','blocked')")

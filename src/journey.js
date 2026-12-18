@@ -109,6 +109,117 @@ function rewardTotal(){
 }
 
 
+function setupGsapMotion(){
+ if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return
+ const els=$$('.pfGsapItem')
+ if(!els.length)return
+ const reduce=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches
+ if(reduce||typeof IntersectionObserver==='undefined'){
+  els.forEach(el=>el.classList.add('in'))
+  return
+ }
+ const io=new IntersectionObserver(entries=>{
+  for(const en of entries){
+   if(!en.isIntersecting)continue
+   const el=en.target
+   el.style.transitionDelay=(Number(el.dataset.stagger||0)*95)+'ms'
+   el.classList.add('in')
+   io.unobserve(el)
+  }
+ },{threshold:0.12,rootMargin:'0px 0px -24px 0px'})
+ els.forEach(el=>io.observe(el))
+}
+function forShopsHeroSvg(){
+ return `<svg class="pfHeroFlowSvg" viewBox="0 0 460 320" aria-hidden="true">
+  <defs><linearGradient id="pfFlowGrad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#00c4ec"/><stop offset="50%" stop-color="#ff4394"/><stop offset="100%" stop-color="#ffcf15"/></linearGradient></defs>
+  <rect x="20" y="34" width="112" height="202" rx="22" fill="#10141b"/>
+  <rect x="28" y="46" width="96" height="178" rx="15" fill="#ffffff"/>
+  <rect x="40" y="64" width="72" height="44" rx="10" fill="#dff9ff" stroke="#00a6cc" stroke-width="2"/>
+  <path d="M56 80h40M56 92h26" stroke="#07566f" stroke-width="4" stroke-linecap="round"/>
+  <rect x="40" y="120" width="72" height="28" rx="8" fill="#ffe4f0"/>
+  <rect x="40" y="158" width="72" height="28" rx="8" fill="#fff3be"/>
+  <circle cx="76" cy="202" r="10" fill="#00c4ec"/>
+  <path class="pfInkDash" d="M138 135 C 185 135, 190 94, 232 94" fill="none" stroke="url(#pfFlowGrad)" stroke-width="5" stroke-linecap="round" stroke-dasharray="10 8"/>
+  <path class="pfInkDash" d="M276 168 L 276 202" fill="none" stroke="#00c4ec" stroke-width="5" stroke-linecap="round" stroke-dasharray="8 7"/>
+  <g class="pfFloatSlow">
+   <rect x="220" y="42" width="198" height="126" rx="18" fill="#ffffff" stroke="#10141b" stroke-width="3"/>
+   <rect x="236" y="58" width="84" height="18" rx="9" fill="#d9f8ff"/>
+   <circle cx="394" cy="67" r="7" fill="#0cb16b"/>
+   <rect x="236" y="90" width="166" height="28" rx="9" fill="#f3f7fa" stroke="#d5e1ea" stroke-width="1.5"/>
+   <path d="M248 104h68" stroke="#10141b" stroke-width="4" stroke-linecap="round"/>
+   <rect x="342" y="97" width="48" height="14" rx="7" fill="#ff4394"/>
+   <rect x="236" y="126" width="166" height="28" rx="9" fill="#f3f7fa" stroke="#d5e1ea" stroke-width="1.5"/>
+   <path d="M248 140h54" stroke="#10141b" stroke-width="4" stroke-linecap="round"/>
+   <rect x="342" y="133" width="48" height="14" rx="7" fill="#ffcf15"/>
+  </g>
+  <g class="pfPrinterAnim">
+   <rect x="228" y="198" width="178" height="82" rx="16" fill="#00c4ec" stroke="#10141b" stroke-width="3"/>
+   <rect x="252" y="182" width="130" height="22" rx="5" fill="#ffffff" stroke="#10141b" stroke-width="3"/>
+   <circle cx="252" cy="220" r="6" fill="#ffcf15" stroke="#10141b" stroke-width="2"/>
+   <circle cx="270" cy="220" r="6" fill="#ff4394" stroke="#10141b" stroke-width="2"/>
+   <rect class="pfPrintedSheet" x="260" y="248" width="114" height="54" rx="5" fill="#ffffff" stroke="#10141b" stroke-width="3"/>
+   <path d="M276 266h82M276 279h56" stroke="#8092a3" stroke-width="3.5" stroke-linecap="round"/>
+   <rect x="334" y="284" width="32" height="12" rx="4" fill="#10141b"/>
+  </g>
+ </svg>`
+}
+function shopAutoCardVisual(idx){
+ const cards=[
+  `<svg viewBox="0 0 260 150" aria-hidden="true"><rect x="18" y="24" width="96" height="96" rx="16" fill="#fff0f6" stroke="#ff4394" stroke-width="2.5"/><path d="M36 52h60M36 72h42M36 92h54" stroke="#d4558d" stroke-width="4" stroke-linecap="round"/><path d="M40 44l52 52M92 44L40 96" stroke="#c9185b" stroke-width="3.5" stroke-linecap="round" opacity=".55"/><path class="pfInkDash" d="M120 72h26" stroke="#10141b" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="5 5"/><rect x="150" y="20" width="92" height="110" rx="16" fill="#ffffff" stroke="#10141b" stroke-width="2.5"/><rect x="164" y="36" width="64" height="18" rx="6" fill="#00c4ec"/><rect x="164" y="64" width="64" height="18" rx="6" fill="#ffcf15"/><rect x="164" y="92" width="44" height="18" rx="6" fill="#e6f9f0" stroke="#0cb16b" stroke-width="1.8"/></svg>`,
+  `<svg viewBox="0 0 260 150" aria-hidden="true"><rect x="26" y="22" width="124" height="84" rx="12" fill="#10141b"/><rect x="34" y="30" width="108" height="68" rx="7" fill="#ffffff"/><circle cx="126" cy="44" r="6" fill="#0cb16b"/><path d="M46 48h58M46 64h44M46 80h70" stroke="#009ec2" stroke-width="4" stroke-linecap="round"/><rect x="16" y="106" width="144" height="14" rx="7" fill="#d3dde6" stroke="#10141b" stroke-width="2"/><path class="pfInkDash" d="M156 64h26" stroke="#00c4ec" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 5"/><rect x="184" y="54" width="58" height="58" rx="12" fill="#00c4ec" stroke="#10141b" stroke-width="2.5"/><rect x="195" y="36" width="36" height="20" rx="4" fill="#fff" stroke="#10141b" stroke-width="2.5"/><rect class="pfPrintedSheet" x="196" y="98" width="34" height="32" rx="4" fill="#fff" stroke="#10141b" stroke-width="2.5"/></svg>`,
+  `<svg viewBox="0 0 260 150" aria-hidden="true"><rect x="28" y="24" width="204" height="102" rx="18" fill="#ffffff" stroke="#10141b" stroke-width="2.5"/><circle cx="64" cy="60" r="14" fill="#00c4ec"/><circle cx="130" cy="60" r="14" fill="#ff4394"/><circle cx="196" cy="60" r="14" fill="#ffcf15"/><path d="M78 60h38M144 60h38" stroke="#10141b" stroke-width="3" stroke-dasharray="4 4"/><rect x="52" y="92" width="156" height="20" rx="10" fill="#f0f5f8"/><rect x="150" y="95" width="54" height="14" rx="7" fill="#10141b"/></svg>`,
+  `<svg viewBox="0 0 260 150" aria-hidden="true"><rect x="28" y="20" width="88" height="110" rx="12" fill="#ffffff" stroke="#10141b" stroke-width="2.5"/><rect x="38" y="30" width="68" height="12" rx="6" fill="#00c4ec"/><rect x="46" y="52" width="52" height="52" rx="6" fill="#10141b"/><rect x="54" y="60" width="14" height="14" fill="#fff"/><rect x="76" y="60" width="14" height="14" fill="#fff"/><rect x="54" y="82" width="14" height="14" fill="#fff"/><rect x="136" y="34" width="96" height="96" rx="16" fill="#fff8d6" stroke="#e4b200" stroke-width="2.5"/><rect x="150" y="90" width="68" height="16" rx="5" fill="#fff" stroke="#10141b" stroke-width="2"/><rect x="150" y="72" width="68" height="16" rx="5" fill="#fff" stroke="#10141b" stroke-width="2"/><rect x="150" y="54" width="68" height="16" rx="5" fill="#00c4ec" stroke="#10141b" stroke-width="2"/></svg>`
+ ]
+ return cards[idx%cards.length]
+}
+function forShopsShowcase(){
+ const cards=[
+  ['Auto File Sorting','No WhatsApp downloads','Clean upload groups with page counts and print modes pre-checked.'],
+  ['Windows Agent Sync','Auto-reads local printers','Connects your counter PC, reads ink/impressions, and stays paired automatically.'],
+  ['Queue & Pickup Codes','Zero counter confusion','Visual order stages from queued to ready with distinct pickup labels.'],
+  ['Live Rates & Stock','Always up to date','One permanent QR poster and simple ream counter visible from your phone.']
+ ]
+ return `<div class="pfForShops">
+  <section class="pfStory pfShopVisualHero pfGsapItem" data-stagger="0">
+   <div>
+    <small>PRINTFLIX · FOR PRINT SHOPS</small>
+    <h1>${tr('Your counter, automated visually.')}</h1>
+    <p>${tr('See every file, printer status, paper ream and rate on one clear screen — built for quick counter scanning without long manuals.')}</p>
+    <div class="actions">${link('/register',tr('Register your shop'),'dark')}${link('/download',tr('Download Agent'),'outline')}${link('/login/owner',tr('Sign in'),'plain')}</div>
+   </div>
+   <div class="pfHeroStage">${forShopsHeroSvg()}</div>
+  </section>
+  <section class="pfVisualSection">
+   <div class="pfSectionHead pfGsapItem" data-stagger="0">
+    <div class="eyebrow"><i></i> ${tr('What automates for you')}</div>
+    <h2>${tr('Built for busy print counters')}</h2>
+   </div>
+   <div class="pfAutoGrid">${cards.map(([t,tag,desc],i)=>`<article class="pfAutoCard pfGsapItem" data-stagger="${i+1}"><div class="pfAutoArt">${shopAutoCardVisual(i)}</div><span class="pfChip">${tr(tag)}</span><h3>${tr(t)}</h3><p>${tr(desc)}</p></article>`).join('')}</div>
+  </section>
+  ${journey(false)}
+  <section class="pfStory pfRestockBand pfGsapItem" data-stagger="1">
+   <div>${partnerScene(1)}</div>
+   <div>
+    <small>QR + STOCK + PROFIT</small>
+    <h2>${tr('One poster at the counter. Live stock in your pocket.')}</h2>
+    <div class="pfVisualBullets">
+     <div><b>01</b><span>${tr('Change A4 rates once — your counter QR updates everywhere automatically.')}</span></div>
+     <div><b>02</b><span>${tr('Track A4 reams, ink and B&W vs Colour job margins from mobile.')}</span></div>
+     <div><b>03</b><span>${tr('0% PrintFlix fee on counter tracking. Customer checkout stays paused during pilot.')}</span></div>
+    </div>
+    <div class="actions">${link('/plans',tr('Compare plans'),'outline')}${link('/register',tr('Start free shop setup'),'dark')}</div>
+   </div>
+  </section>
+ </div>`
+}
+function partnerHeroBenefitsVisual(){
+ const steps=[
+  ['01','Introduce PrintFlix','Show local shop owners how files, prices and QR work visually.'],
+  ['02','Pair PC & Print Poster','Help configure A4 rates, open hours and hang their permanent QR.'],
+  ['03','Track Verified Rewards','Transparent monthly/yearly slabs plus progressive commissions.']
+ ]
+ return `<section class="pfPartnerSteps">${steps.map(([num,title,desc],i)=>`<article class="pfPartnerStepCard pfGsapItem" data-stagger="${i}"><div class="pfStepArt">${partnerScene(i)}</div><span class="pfChip">${num}</span><h3>${tr(title)}</h3><p>${tr(desc)}</p></article>`).join('')}</section>`
+}
 function partnerScene(i){
  const scenes=[
  `<rect x="79" y="58" width="242" height="164" rx="6" fill="#fff"/><rect x="95" y="96" width="210" height="100" fill="#c7f5ff"/><path d="M107 150l41-41m-20 45 22-22" stroke="#fff" stroke-width="8"/>

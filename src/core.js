@@ -1,3 +1,4 @@
+if(location.hash?.includes('access_token='))history.replaceState(null,'',location.pathname+location.search)
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const icon=(name,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]||[]).map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+esc(v)+'"').join(' ')+'/>').join('')+'</svg>'
@@ -11,7 +12,8 @@ const form=(id,body,submit)=>`<form class="stack" id="${id}">${body}<button clas
 const box=(title,body)=>`<section class="panel stack"><h2>${title}</h2>${body}</section>`
 const status=(v,good=true)=>`<span class="badge ${good?'':'grey'}">${esc(v)}</span>`
 const row=(l,r)=>`<div class="row"><span>${l}</span><strong>${r}</strong></div>`
-const logo=link('/','<img width="40" height="40" src="/logo.svg" alt="">PrintFlix','logo')
+const logoMark=(size=38)=>'<svg class="pfLogoMark" width="'+size+'" height="'+size+'" aria-hidden="true" viewBox="0 0 48 48" stroke="#10141b" stroke-width="2.7" stroke-linejoin="round"><path class="tileY" fill="#ffcf15" d="M3 31 24 20 45 31 24 43Z"/><path class="tileM" fill="#ff4394" d="M3 23 24 12 45 23 24 35Z"/><path class="tileC" fill="#00c7ef" d="M3 15 24 4 45 15 24 27Z"/></svg>'
+const logo=link('/',logoMark(38)+'<span class="pfBrandMorph">PrintFlix</span>','logo')
 const dialog=$('dialog'),main=$('main')
 let data,path,shops,selected,sort='Nearest',filter='All shops',query='',geo,toastTimer,otp,afterLogin,groups=[],draftShop,tab='Overview',busy=false
 const storeGet=k=>{if(!mayStore(k))return null;try{return typeof localStorage!=='undefined'?localStorage.getItem(k):null}catch{return null}}
@@ -73,12 +75,17 @@ async function sync(){
 function go(url){
  if(dialog.open)dialog.close()
  pubMenuOpen=false;ownerMenuOpen=false
- if(url==='/#near'){if(path!=='/'&&path!=='/shops')history.pushState({y:0},'','/'),render();setTimeout(()=>$('#near')?.scrollIntoView({behavior:'smooth'}),20);return}
- if(url===location.pathname){render();return}
+ if(!url)return
+ if(url.startsWith('#')){document.getElementById(url.slice(1))?.scrollIntoView({block:'center',behavior:'smooth'});return}
+ const [rawPath,hashPart]=url.split('#')
+ const cleanPath=rawPath||'/'
+ if(cleanPath==='/'&&hashPart==='near'){if(path!=='/'&&path!=='/shops')history.pushState({y:0},'','/'),render();setTimeout(()=>$('#near')?.scrollIntoView({behavior:'smooth'}),20);return}
+ if(cleanPath===location.pathname){render();if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),30);return}
  history.replaceState({y:scrollY},'',location.href)
  history.pushState({y:0},'',url)
  render()
- window.scrollTo({top:0,behavior:'instant'})
+ if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),40)
+ else window.scrollTo({top:0,behavior:'instant'})
 }
 if(typeof history!=='undefined')history.scrollRestoration='manual'
 window.onpopstate=e=>{if(dialog.open){stopCamQr();dialog.close()}render();window.scrollTo({top:e.state?.y||0,behavior:'instant'})}
@@ -93,27 +100,27 @@ function cookiePanel(){
 }
 function shell(){
  const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink'):link('/#near',icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink')
- const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
- $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}${data.cloud?btn('cookies:open',icon('Cookie',18),'plain','aria-label="Cookie settings" title="Cookie settings"'):''}</nav><div class="actions">${curShopLink}${languageMenu()}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>PrintFlix</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${data.cloud?btn('cookies:open',icon('Cookie',18)+' Cookie settings','plain'):''}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr('Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}</div></aside>`:'')
+ const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${data.cloud?link('/for-shops','For shops',path==='/for-shops'?'on':''):''}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
+ $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions"><div class="wideLang">${languageMenu()}</div>${data.cloud?'':curShopLink}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>PrintFlix</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${languageMenu()}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr(data.cloud?'Apply as a partner':'Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}${data.cloud?btn('cookies:open',icon('Cookie',16)+' Cookie settings','plain drawerCookie'):''}</div></aside>`:'')
  $('footer').innerHTML=`<div class="wrap inkFooter">
   <div class="footerTop">
    <div class="footerBrandInfo">
     <div class="footerBrandTitle"><span class="cmykDots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>PrintFlix</strong></div>
     <p>Online print queue, live Windows agent sync, and transparent GST billing built for local print shops across India.</p>
    </div>
-   <div class="footerQuickActions">${link('/merchant',icon('Store',16)+' Shop owner','outline')}${link('/download',icon('Download',16)+' Download Agent','outline')}${link('/admin',icon('Shield',16)+' Admin','outline')}</div>
+   <div class="footerQuickActions">${link('/merchant',icon('Store',16)+' Shop owner','outline')}${link('/download',icon('Download',16)+' Download Agent','outline')}</div>
   </div>
   <div class="footerGrid">
    <div class="footerCol"><h4>Explore</h4>${link('/','Find shops')}${link('/orders','My orders')}${link('/plans','Plans & pricing')}${link('/help','How it works')}${link('/contact','Contact')}</div>
-   <div class="footerCol"><h4>For Shops</h4>${link('/merchant','Shop owner dashboard')}${link('/download','Download Agent')}${link('/shop-agreement','Shop Agreement')}${link('/subscription-policy','Subscriptions')}</div>
-   <div class="footerCol"><h4>Partners &amp; Admin</h4>${link('/partners','Partner Program')}${link('/partner','Partner Portal')}${link('/partner-agreement','Partner Terms')}${link('/about','About')}${link('/admin','Admin')}</div>
-   <div class="footerCol"><h4>Customer Legal</h4>${link('/terms','Terms')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/shipping-delivery','Fulfilment & Pickup')}${link('/payment-policy','Payments')}</div>
-   <div class="footerCol"><h4>Trust &amp; Policies</h4>${link('/acceptable-use','Acceptable Use')}${link('/data-retention','Data Retention')}${link('/grievance','Grievance')}${link('/cookie-policy','Cookies')}${link('/legal','All Policies (v2.0)')}</div>
+   <div class="footerCol"><h4>For Shops</h4>${data.cloud?link('/for-shops','Shop guide'):''}${link('/merchant','Shop owner dashboard')}${link('/download','Download Agent')}${link('/shop-agreement','Shop Agreement')}${link('/subscription-policy','Subscriptions')}</div>
+   <div class="footerCol"><h4>Partners</h4>${link('/partners','Partner Program')}${link('/partner',data.cloud?'Apply as a partner':'Partner Portal')}${link('/partner-agreement','Partner Terms')}${link('/about','About')}</div>
+   <div class="footerCol"><h4>Policies</h4>${link('/legal','All policies')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/grievance','Grievance')}</div>
   </div>
   <div class="footerMeta"><small>${data.cloud?'PrintFlix · Pilot':'PrintFlix · Local demo'} · Customer checkout paused</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
   <div class="footerWordmark" aria-hidden="true">PrintFlix</div>
  </div>`
  if(data.cloud){
+  $('footer').innerHTML=businessFooter()
   if(!['allow','deny'].includes(preferenceChoice())&&!$('.cookiePanel'))document.body?.insertAdjacentHTML('beforeend',cookiePanel())
  }
  main.id='mainContent';main.className='wrap'
@@ -471,7 +478,8 @@ function render(){
  path=location.pathname
  shell()
  const [_,route,id,subId]=path.split('/')
- if(data.cloud&&hostedPage(route,id))return
+ if(data.cloud&&businessPage(route,id)){document.title='PrintFlix · '+(main.querySelector('h1')?.textContent||'Business');return}
+ if(data.cloud&&hostedPage(route,id)){if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout);return}
  if(route!=='register'&&route!=='login')afterLogin=null
  if(!route||route==='shops')home()
  else if(route==='shop'||route==='s')builder(shop(id))
@@ -479,15 +487,15 @@ function render(){
  else if(route==='track')trackView(id)
  else if(route==='register')main.innerHTML=access(true,true,true,false)
  else if(route==='login')main.innerHTML=access(id==='owner'||id==='register',id==='register',true,id==='employee')
- else if(route==='partners'){main.innerHTML=partnerPage()+mobileDock();setupJourney()}
+ else if(route==='partners'){main.innerHTML=partnerPage()+mobileDock();setupJourney();setupGsapMotion?.()}
  else if(route==='partner')main.innerHTML=partnerPortal()
  else if(route==='plans')main.innerHTML=plans()+mobileDock()
  else if(route==='download')main.innerHTML=downloadAgentPage()
  else if(route==='merchant')merchant()
  else if(route==='admin')admin(id)
  else if(route==='help')main.innerHTML=helpPage()+mobileDock()
- else if(route==='legal')main.innerHTML=legalPage(id,subId||'')+mobileDock()
- else if(DIRECT_LEGAL_ROUTES[route])main.innerHTML=legalPage(DIRECT_LEGAL_ROUTES[route].doc,id||DIRECT_LEGAL_ROUTES[route].sec||'1')+mobileDock()
+ else if(route==='legal')main.innerHTML=legalPage(id,subId||'')
+ else if(DIRECT_LEGAL_ROUTES[route])main.innerHTML=legalPage(DIRECT_LEGAL_ROUTES[route].doc,id||DIRECT_LEGAL_ROUTES[route].sec||'1')
  else missing()
  if(typeof requestAnimationFrame==='function')requestAnimationFrame(motionLayout)
  document.title='PrintFlix · '+tr(route==='merchant'&&data.shop?tab:main.querySelector('h1,h2')?.textContent||'Find shops')
@@ -495,6 +503,20 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
+  if(key==='contactReview'){await api('staffContactReview',{id:i,status:j});return staffScreen()}
+  if(key==='staffReset'){staffGate();return api('staffEnd')}
+  if(key==='review'){await api('staffReview',{id:i,status:j});return staffScreen()}
+  if(key==='clearPin'){await api('savePin',{clear:true});await sync();return render()}
+  if(key==='pinHere'){
+   const f=$('#savePin')
+   if(!navigator.geolocation)return toast('Please enter coordinates manually.')
+   return navigator.geolocation.getCurrentPosition(({coords})=>{f.elements.lat.value=coords.latitude.toFixed(6);f.elements.lon.value=coords.longitude.toFixed(6);updateOwnerMapFromInputs?.()},()=>toast('Location unavailable. Enter coordinates manually.'),{timeout:12000,enableHighAccuracy:true})
+  }
+  if(key==='mailPreset'){
+   const [,presetLabel,presetPath]=a.split(':'),f=$('#staffPreview')
+   if(f&&presetLabel&&presetPath){f.elements.label.value=presetLabel;f.elements.url.value='https://printflix.pages.dev'+presetPath;toast('Button preset updated')}
+   return
+  }
   if(key==='login'&&!data.shop)return go('/login/owner')
   if(key==='cookies'){
    if(i==='open'){if(pubMenuOpen){pubMenuOpen=false;shell()}if(ownerMenuOpen){ownerMenuOpen=false;render()}if(!$('.cookiePanel'))document.body.insertAdjacentHTML('beforeend',cookiePanel());return}
@@ -702,7 +724,7 @@ async function action(a){
  return
  }
  if(key==='stage')return seekStage(i)
- if(key==='applyNow')return $('#partnerApply').scrollIntoView({block:'center'})
+ if(key==='applyNow')return $('#partnerApply')?.scrollIntoView({block:'center',behavior:'smooth'})
  if(key==='ticker'){
  const paused=$('.ribbon').classList.toggle('still'),control=$('[data-act=ticker]')
  control.innerHTML=icon(paused?'Play':'Pause',16)
@@ -762,7 +784,7 @@ async function action(a){
  if(key==='toggleCoupon'){await api('toggleCoupon',{code:i});await sync();merchant();return}
  if(key==='addTier')return $('#tiers').insertAdjacentHTML('beforeend',tier())
  if(key==='view'){mapView=i==='1';return refreshShops()}
- if(['focus','zoom','fit','pin','retryMap'].includes(key))return positionMap(key,i)
+ if(['focus','zoom','ownerMapZoom','fit','pin','retryMap'].includes(key))return positionMap(key,i)
  if(key==='plan')return choosePlan(i)
  if(key==='cycle'){cycle=i;return render()}
  if(key==='slots'){extras=Math.max(1,extras+Number(i));$('#slots').textContent=extras;$('#cost').innerHTML=cost();return}
@@ -840,6 +862,8 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&key==='businessContact')return submitBusiness(b,f)
+ if(data.cloud&&['staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)
  if(data.cloud&&key==='margin'){
   const gross=b.bw*data.shop.bw+b.color*data.shop.color
   $('#marginResult').textContent='Job total '+money(gross)+' / Estimated margin '+money(gross-Math.round(b.cost*100));return
@@ -951,9 +975,10 @@ async function run(fn){
 }
 document.onclick=e=>{
  const a=e.target.closest('a,button[data-act]')
- if(!a||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
+ if(!a||/^(tel:|mailto:)/i.test(a.getAttribute?.('href')||'')||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
+ if(a.tagName==='A'&&/^https?:/i.test(a.getAttribute?.('href')||'')&&a.origin!==location.origin)return
  e.preventDefault()
- if(a.tagName==='A'&&a.getAttribute('href')==='#partnerRewards')return $('#partnerRewards')?.scrollIntoView({block:'center',behavior:'smooth'})
+ if(a.tagName==='A'&&['#partnerRewards','#partnerApply'].includes(a.getAttribute('href')))return $(a.getAttribute('href'))?.scrollIntoView({block:'start',behavior:'smooth'})
  if(a.dataset.act==='close'){if(dialog.querySelector?.('#qrVideo'))stopCamQr();return dialog.close()}
  if(a.dataset.act==='removePrinter'){
  a.closest('.device').remove();printerLimit();return
@@ -973,7 +998,7 @@ document.onsubmit=e=>{
  const f=e.target
  return run(async()=>{
   const popup=dialog.contains(f)
-  const displayError=popup||f.getAttribute('id')==='shopRegisterForm'
+  const displayError=popup||/^(staff|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
   f.querySelector('[role=alert]')?.remove()
   const button=e.submitter||f.querySelector('button[type=submit],button:not([type])')
   if(button)button.disabled=true
@@ -1042,6 +1067,7 @@ document.oninput=({target:t})=>{
  if(t.dataset.prop==='mode')drawGroups();else quote()
 }
 document.onchange=e=>{
+ if(e.target.id==='policySelect')return go(e.target.value)
  if(e.target.dataset.layoutAck!==undefined){groups[e.target.dataset.layoutAck].layoutAck=e.target.checked;return}
  if(e.target.dataset.markConsent!==undefined){markConsent=!!e.target.checked;return}
  if(e.target.dataset.prodMedia&&e.target.files?.[0]&&data.shop){
