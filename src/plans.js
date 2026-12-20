@@ -200,7 +200,10 @@ function switchPlanCycle(next){
  const amounts=()=>$$('.plans [data-plan-amount]')
  const from=amounts().map(el=>Number(el.dataset.planAmount))
  cycle=next
- render()
+ // Keep the page and its scroll position intact while the visible amounts change.
+ const current=$('.plans')
+ if(current&&location.pathname==='/plans')current.outerHTML=plans()
+ else render()
  $('.plans [aria-pressed=true]')?.focus({preventScroll:true})
  if(typeof requestAnimationFrame!=='function'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
  const prices=amounts(),start=performance.now()

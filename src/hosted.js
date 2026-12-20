@@ -242,7 +242,8 @@ function publicCounter(s){
  return `<div class="shopShell">${storeHeader({...s,online:!!s.ordering?.payAtShop,hours:null,notice:''})}
  <div class="pfCounter pfPublicOrder">
  <section>${counterIntake(s,s.ordering)}${link('/orders','Track a request '+icon('ArrowRight',16),'pfInline')}</section>
- <div class="stack">${counterEstimate(s)}
+ <div class="stack">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+
+ '<details><summary>Calculate a mixed print estimate</summary>'+counterEstimate(s)+'<small>This calculator is separate from your order.</small></details>')}
  ${box('Visit the shop',locationDetails({notice:s.notice,hours:hours.length?hours:null})+(hours.length?'':'<p>Hours have not been listed.</p>')+externalMap(s))}
  ${items.length?box('At the counter',items.map(p=>row(esc(p.name),money(p.price))).join('')):''}</div></div></div>`
 

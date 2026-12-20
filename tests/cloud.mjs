@@ -113,5 +113,5 @@ for(const section of run('cloudPaths')){
  const html=run('render();main.innerHTML')
  assert.ok(html.includes('data-section="'+section+'"'))
  assert.doesNotMatch(html,/NaN|Invalid Date/,section)
- for(const marker of ({analytics:['counterWalkin','Recent walk-ins'],payments:['Walk-in UPI','exportReport:payments'],orders:['pfOrderFilter','Accept request'],queue:['In the queue now'],overview:['₹8 unpaid estimate','10 B&amp;W · 1 colour','Taking Pay at Shop orders'],profit:['Estimate earnings'],whatsapp:['wa.me'],coupons:['Test a discount'],kyc:['Payout approval'],team:['Device access']})[section]||[])assert.ok(html.includes(marker),section+' '+marker)
+ for(const marker of ({analytics:['counterWalkin','Recent walk-ins'],payments:['Walk-in UPI','exportReport:payments'],orders:['pfOrderFilter','Accept request'],queue:['In the queue now'],overview:['₹8 unpaid estimate','10 B&amp;W · 1 colour','Requests by day','Requested print sides','Taking Pay at Shop orders'],profit:['Estimate earnings'],whatsapp:['wa.me'],coupons:['Test a discount'],kyc:['Payout approval'],team:['Device access']})[section]||[])assert.ok(html.includes(marker),section+' '+marker)
 }

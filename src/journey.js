@@ -157,9 +157,9 @@ function forShopsHeroSvg(){
    <rect x="252" y="182" width="130" height="22" rx="5" fill="#ffffff" stroke="#10141b" stroke-width="3"/>
    <circle cx="252" cy="220" r="6" fill="#ffcf15" stroke="#10141b" stroke-width="2"/>
    <circle cx="270" cy="220" r="6" fill="#ff4394" stroke="#10141b" stroke-width="2"/>
-   <rect class="pfPrintedSheet" x="260" y="248" width="114" height="54" rx="5" fill="#ffffff" stroke="#10141b" stroke-width="3"/>
+   <g class="pfPrintedSheet"><rect x="260" y="248" width="114" height="54" rx="5" fill="#ffffff" stroke="#10141b" stroke-width="3"/>
    <path d="M276 266h82M276 279h56" stroke="#8092a3" stroke-width="3.5" stroke-linecap="round"/>
-   <rect x="334" y="284" width="32" height="12" rx="4" fill="#10141b"/>
+   <rect x="334" y="284" width="32" height="12" rx="4" fill="#10141b"/></g>
   </g>
  </svg>`
 }

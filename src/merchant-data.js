@@ -18,6 +18,7 @@ function counterBanner(s){
  const open=s.published&&c?.available
  return `<div class="pfStatusBar"><div>${icon('Store',23)}<span><b>${note}</b><small>${s.published?'Public listing':'Private listing'} · ${c?.maxPages?c.maxPages+' sides per order · '+money(c.maxPaise)+' limit':'Check order limits'}</small></span></div>
  <div class="actions">${s.published?link('/s/'+encodeURIComponent(s.slug),'Open shop '+icon('ArrowUpRight',16),'outline'):''}
+ ${link('/merchant/analytics','Record walk-in','outline')}
  ${open?link('/merchant/qr','Share QR','dark'):link(r?.withinHours===false?'/merchant/hours':'/merchant/pricing','Review settings','dark')}</div></div>`
 }
 function activeQueue(){
@@ -33,7 +34,7 @@ function reportBody(view){
  const peak=Math.max(1,...days.map(value))
  const cards=walk?[
   ['Walk-ins',t.walkins,'Completed jobs','analytics','ShoppingBag'],['Cash',money(t.cash),'Walk-ins','payments','Wallet'],
-  ['UPI',money(t.upi),'Walk-ins','payments','Smartphone'],['Printed sides',bw+col,'Manually logged','analytics','Printer']
+  ['UPI',money(t.upi),'Walk-ins','payments','Smartphone'],['Printed sides',bw+col,bw+' B&W · '+col+' colour','analytics','Printer']
  ]:[
   ['Sales recorded',money(t.total),money(t.qr)+' QR cash','payments','Wallet'],
   ['QR requests',t.requests,t.collected+' collected · '+t.lost+' cancelled or expired','orders','ShoppingBag'],
@@ -45,14 +46,23 @@ function reportBody(view){
  ${reportCards(cards)}
  <div class="pfDeskGrid"><section class="panel stack"><div class="row"><h3>${walk?'Walk-in sales':'Sales by day'}</h3>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>
  <small>${days[0].day} – ${days.at(-1).day} · IST</small>
- <div class="pfChart">${days.map(d=>`<div title="${d.day} · ${money(value(d))}"><i style="height:${100*value(d)/peak}%"></i></div>`).join('')}</div>
+ <div class="pfChart" ${days.some(value)?'':'hidden'}>${days.map(d=>`<div title="${d.day} · ${money(value(d))}"><i style="height:${100*value(d)/peak}%"></i></div>`).join('')}</div>
  ${!days.some(value)?'<small>No receipts recorded in this period.</small>':''}
  <details><summary>Daily breakdown</summary>${days.slice().reverse().map(d=>row(d.day,money(value(d)))).join('')}</details>
  </section><section class="panel stack"><h3>Receipts</h3>
  ${walk?'':row('QR cash · '+t.paid+' paid',money(t.qr))}${row('Walk-in cash',money(t.cash))}${row('Walk-in UPI',money(t.upi))}
  ${row('Total received',money(walk?t.cash+t.upi:t.total))}
  <small>Receipts use payment dates. Sides count completed walk-ins${walk?'':' and QR orders marked ready'}. Printer meters are separate.</small></section></div>
+ ${view==='overview'?requestTrends(days):''}
  ${view==='profit'?marginPeriod(t):''}`
+}
+function requestTrends(days){
+ const peak=Math.max(1,...days.map(d=>d.requests||0))
+ const bars=days.map(d=>`<div title="${d.day} · ${d.requests||0} requests"><i style="height:${100*(d.requests||0)/peak}%"></i></div>`).join('')
+ const names=days.map(d=>d.day.slice(5).split('-').reverse().join('/'))
+ return `<div class="pfDeskGrid"><section class="panel stack"><div class="row"><h3>Requests by day</h3><small>${names[0]} – ${names.at(-1)} · IST</small></div>
+ ${days.some(d=>d.requests)?'<div class="pfChart">'+bars+'</div><details><summary>Daily request counts</summary>'+days.map(d=>row(d.day,d.requests||0)).join('')+'</details>':'<p>No QR requests for this period.</p>'+link('/merchant/qr','Open shop QR','outline')}
+ </section><section class="panel stack pfMix"><h3>Requested print sides</h3><small>Latest 100 requests · all dates</small>${Array.isArray(data.counterOrders)?counterMix(counterData()):'Requests unavailable'}</section></div>`
 }
 function reportPanel(view){
  return data.report?.daily?.length?'<section id="pfReport" class="stack pfActivity" data-view="'+view+'">'+reportBody(view)+'</section>':
@@ -143,8 +153,8 @@ function watchInbox(section,s){
  if(!['overview','orders','queue'].includes(section))return
  const dash=$('#dash')
  let checking=false
- inboxTimer=setInterval(async()=>{
-  if(!dash.isConnected){clearInterval(inboxTimer);return}
+ const timer=inboxTimer=setInterval(async()=>{
+  if(!dash.isConnected){clearInterval(timer);return}
   if(document.hidden||busy||dialog.open||checking)return
   checking=true
   try{

@@ -241,6 +241,10 @@ main .pfDesk{gap:20px}
 .plans .tier .price{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;line-height:1.14;font-size:clamp(32px,3.1vw,51px);font-variant-numeric:tabular-nums}
 .plans .tier .price small{line-height:1.4;letter-spacing:0;margin:0;font-size:15px}
 .plans .tier .saveNote strong{display:inline}
+@media(min-width:1161px){
+ .plans .cmyk4 .tier:has(.tierHead){display:grid;grid-template-rows:subgrid;grid-row:span 4;align-items:start}
+ .plans .tierHead{height:100%}.plans .tier .waPill{align-self:stretch}
+}
 .plans .tier .included{display:grid;gap:7px}
 .plans .tier .featRow{opacity:1;font-size:14px;line-height:1.46}
 .plans .tier h4{margin:9px 0 2px;font-size:16px;letter-spacing:-.02em}
@@ -269,6 +273,8 @@ main .pfDesk{gap:20px}
 .pfDesk #dash .pfSwitch button{font-size:13px;min-height:36px;padding:6px 11px}
 .pfSwitch [aria-pressed=true]{background:#111822;color:white}
 #pfReport>.row{margin-bottom:0;flex-wrap:wrap}
+.pfHeroFlowSvg .pfPrintedSheet{transform-box:fill-box;transform-origin:center top}
+.pfChart[hidden]{display:none}
 .pfChart{display:flex;gap:1%;height:148px;background:repeating-linear-gradient(to top,#dce4eb 0 1px,transparent 1px 36px)}
 .pfChart>div{flex:1;display:flex;justify-content:center;align-items:end}
 .pfChart i{display:block;max-width:54px;width:86%;border-radius:6px 6px 0 0;background:linear-gradient(#00c4ec,#0094b5);transform-origin:bottom}
@@ -287,7 +293,7 @@ main .pfDesk{gap:20px}
 @media(max-width:650px){
  .pfBenefitGrid,.pfOrderFilter{grid-template-columns:1fr}
  .pfForShops .pfCover h1{font-size:clamp(32px,8.6vw,45px)}
- .pfPlans,.plans .panel,.pfDesk #dash>*{min-width:0}
+ .plans,.plans .panel,.pfDesk #dash>*{min-width:0}
  .plans>.row .toggle{max-width:100%;display:flex;width:100%;flex-wrap:wrap;height:auto}
  .plans>.row .toggle button{padding:10px 6px;flex:auto;font-size:14px}
  .plans .cmyk4 .tier{padding:24px}.plans .tier .price{font-size:42px}
