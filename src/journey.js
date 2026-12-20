@@ -194,7 +194,7 @@ function forShopsShowcase(){
  </div><div class="pfArt">${forShopsHeroSvg()}</div></section>
  <section class="pfBenefits"><span class="pfKicker"><i></i>Available today</span><h2>One busy counter, four fewer things to juggle.</h2>
  <div class="pfBenefitGrid">${benefits.map(([art,h,p],i)=>`<article class="pfGsapItem" data-stagger="${i}"><div>${shopAutoCardVisual(art)}</div><h3>${tr(h)}</h3><p>${tr(p)}</p></article>`).join('')}</div></section>
- <section class="pfManual"><div><span class="pfKicker"><i></i>How it works</span><h2>From a scan to a pickup</h2><p>Customers bring their file to your shop. You check it and print manually.</p>${link('/download','Download Windows agent','outline')}</div>
+ <section class="pfManual"><div><span class="pfKicker"><i></i>How it works</span><h2>From a scan to a pickup</h2><p>Customers upload selected pages or bring a file. Review the request and print at your counter.</p>${link('/download','Download Windows agent','outline')}</div>
  <div class="pfSteps">${[['Set up once','Add your rates and opening hours. Publish your shop, enable Pay at Shop and display the QR poster.'],['Review each request','The customer chooses pages, copies and colour. Check the estimate in Orders and accept or decline.'],['Print and hand over','Check the file, record cash received, print and mark the order ready. Confirm collection at handover.']].map(([t,p],i)=>`<article><b>0${i+1}</b><div><h3>${t}</h3><p>${p}</p></div></article>`).join('')}</div></section>
  <section class="pfBenefits pfRoadmap"><span class="pfKicker"><i></i>Future updates</span><h2>What’s planned for your shop</h2>
  <p>These features are in development. Availability, approvals and dates are still open.</p>

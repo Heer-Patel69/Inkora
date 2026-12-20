@@ -7,5 +7,9 @@ const contents={'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8
 for(const name of ['sitemap.xml','robots.txt','index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
 }
+// Install the pinned browser renderer with npm install --prefix ops/pdf-preview --omit=optional --ignore-scripts
+const pdfRoot=require('node:path').dirname(require.resolve('pdfjs-dist/package.json',{paths:[__dirname+'/pdf-preview']}))
+for(const name of ['pdf.min.mjs','pdf.worker.min.mjs'])contents['/'+name]=fs.readFileSync(pdfRoot+'/build/'+name)
+contents['/pdfjs-license.txt']=fs.readFileSync(pdfRoot+'/LICENSE')
 const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSync(v,{level:9}).toString('base64')]))
-fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+fs.readFileSync('ops/pages.mjs','utf8'))
+fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))

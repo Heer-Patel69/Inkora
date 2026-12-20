@@ -108,6 +108,7 @@ async function handle(req,res){
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
  }
  if(req.method!=='POST'||req.headers['x-inkora']!=='1'||(req.headers.origin&&!origins.includes(req.headers.origin)))fail(403,'Request denied.')
+ if(p==='/api/documentOrder')return require('./print-files.cjs').prepare(req,res,directory,secret)
  let n=0,chunks=[]
  for await(const c of req){n+=c.length;if(n>10000)fail(413,'Request too large.');chunks.push(c)}
  let b
@@ -115,6 +116,24 @@ async function handle(req,res){
 
  const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+ if(p==='/api/documentCommit'){
+  const args=require('./print-files.cjs').verify(b.ticket,secret)
+  return send(await rpc('pf_create_document_request',args))
+ }
+ if(p==='/api/documentRead'){
+  if(!token||!uuid(b.order))fail(403,'Owner required.')
+  const object=await rpc('pf_counter_file',{p_order:b.order,p_cleanup:false},token)
+  if(!object)fail(403,'Document unavailable or expired.')
+  res.setHeader('X-PF-Object',object)
+  return send({})
+ }
+ async function afterOrder(order,tracking){
+  if(order?.documentMode==='UPLOADED'&&['COUNTER_READY','COUNTER_COLLECTED','COUNTER_CANCELLED','COUNTER_EXPIRED'].includes(order.state)){
+   const object=await rpc('pf_counter_file',{p_order:order.id,p_cleanup:true,p_tracking:tracking||null},tracking?undefined:token).catch(()=>null)
+   if(object)res.setHeader('X-PF-Object',object)
+  }
+  return send(order)
+ }
  if(p==='/api/counterInbox'){
   if(!token)fail(401,'Sign in first.')
   const [own,counterOrders,report,orderSettings]=await Promise.all([
@@ -138,7 +157,12 @@ async function handle(req,res){
  if(p==='/api/counterTrack'){
   if(!uuid(b.tracking))fail(400,'Check the tracking code.')
   const order=await rpc('pf_track_counter',{p_tracking:b.tracking,p_cancel:b.cancel==='yes'})
-  if(!order)fail(404,'Request not found.');return send(order)
+  if(!order)fail(404,'Request not found.');return afterOrder(order,b.tracking)
+ }
+ if(p==='/api/counterPolicy'){
+  const limit=Math.round(Number(b.limit)*100)
+  if(!token||!['auto','risk','manual'].includes(b.mode)||!Number.isSafeInteger(limit)||limit<100||limit>200000)fail(400,'Check the acceptance settings.')
+  return send(await rpc('pf_accept_policy',{p_mode:b.mode,p_limit:limit},token))
  }
  if(p==='/api/counterSettings'){
   if(!token)fail(401,'Sign in first.')
@@ -148,7 +172,7 @@ async function handle(req,res){
   if(!token)fail(401,'Sign in first.')
   if(b.action==='cash'&&!/^\d{1,4}(\.\d{1,2})?$/.test(String(b.amount)))fail(400,'Enter the exact cash amount.')
   if(!uuid(b.order)||!['accept','reject','cash','ready','collect'].includes(b.action))fail(400,'Invalid action.')
-  return send(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):null},token))
+  return afterOrder(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):null},token))
  }
 
  if(p==='/api/businessContact'){

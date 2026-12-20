@@ -504,6 +504,7 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
+  if(key==='doc')return documentAction(i,j)
   if(key==='contactReview'){await api('staffContactReview',{id:i,status:j});return staffScreen()}
   if(key==='staffReset'){staffGate();return api('staffEnd')}
   if(key==='review'){await api('staffReview',{id:i,status:j});return staffScreen()}
@@ -870,7 +871,7 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
- if(data.cloud&&['counterWalkin','counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
+ if(data.cloud&&['counterPolicy','counterWalkin','counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
  if(data.cloud&&key==='businessContact')return submitBusiness(b,f)
  if(data.cloud&&['staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)
  if(data.cloud&&key==='margin'){
@@ -1076,6 +1077,7 @@ document.oninput=({target:t})=>{
  if(t.dataset.prop==='mode')drawGroups();else quote()
 }
 document.onchange=e=>{
+ if(e.target.hasAttribute('data-documents'))return run(()=>addDocuments([...e.target.files]))
  if(e.target.id==='policySelect')return go(e.target.value)
  if(e.target.dataset.layoutAck!==undefined){groups[e.target.dataset.layoutAck].layoutAck=e.target.checked;return}
  if(e.target.dataset.markConsent!==undefined){markConsent=!!e.target.checked;return}

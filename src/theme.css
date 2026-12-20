@@ -302,3 +302,17 @@ main .pfDesk{gap:20px}
  .pfDesk #dash .two,.pfPublicOrder .two{grid-template-columns:minmax(0,1fr)}
  .pfDesk #dash .pfTotal span{font-size:13px;flex-wrap:wrap}
 }
+
+.pfPick,.pfPaper,.pfDocPay{display:flex;align-items:center;justify-content:center;border-radius:17px;background:#ebfaff;padding:20px;gap:12px}
+.pfPick{position:relative;cursor:pointer;flex-direction:column;border:2px dashed #0097b6;max-width:100%;text-align:center}
+.pfPick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pfPick:focus-within{outline:3px solid #006d82}
+.pfPaper{background:linear-gradient(120deg,#dbf7ff,#fff1f6);height:285px}
+.pfPaper canvas{max-height:100%;max-width:100%;box-shadow:0 5px 15px #15233525}
+#documentCart article{display:grid;gap:12px;overflow-wrap:anywhere;min-width:0}
+#documentCart .row{flex-wrap:wrap;padding:4px 0;border:none}
+#documentCart .pfDocPay{position:sticky;bottom:5px;background:#151c27;color:white;justify-content:space-between;flex-wrap:wrap;z-index:2}
+.pfDocPay button{background:#62e2fa;color:#091726}
+#documentCart output{font-size:18px;font-weight:700}
+#documentCart [role=alert]{color:#a41848;overflow-wrap:anywhere}
+@media(max-width:600px){#documentCart .pfDocPay{padding:12px}#documentCart .pfDocPay button{width:100%}}

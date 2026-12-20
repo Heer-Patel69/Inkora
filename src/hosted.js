@@ -30,6 +30,7 @@ function watchOwner(id){
 }
 // The hosted pilot exposes only operations backed by the hosted API.
 function hostedPage(route,id){
+ if(documentDraft&&(!['shop','s'].includes(route)||documentDraft.shop.id!==id)){releaseDraft(documentDraft);documentDraft=null}
  const s=data.shop
  if((data.loading||data.loadFailed)&&['merchant','shop','s'].includes(route)&&!s&&!shop(id)){
   main.innerHTML=box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress>':btn('refreshState','Try again'))
@@ -95,7 +96,7 @@ function hostedPage(route,id){
   case 'team':case 'kyc':case 'whatsapp':case 'subscription':case 'support':content=shopTools(id,s,products);break
   default:content=ownerSnapshot(s,products,qr)
   }
-  if(id==='settings'||id==='pricing')content=counterSettings()+content
+  if(id==='settings'||id==='pricing')content=counterSettings()+acceptanceSettings()+content
   const section=cloudPaths.includes(id)?id:'overview'
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
@@ -113,6 +114,11 @@ function hostedPage(route,id){
    if(!target.isConnected)return
    document.title='PrintFlix · '+x.name
    target.innerHTML=publicCounter(x)+partnerInvite()
+   if(x.ordering?.payAtShop){
+    documentDraft??={shop:x,items:[],duplex:false,request:crypto.randomUUID(),tracking:crypto.randomUUID()}
+    documentDraft.shop=x
+    drawDocuments()
+   }
   }).catch(()=>{if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
  }else if(route==='orders'&&!id){
   main.innerHTML=box('My orders','<p>Enter the private tracking code shown when you requested Pay at Shop.</p>'+form('counterTrack',field('Tracking code','tracking','','required maxlength="36"'),'Track request'))+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
