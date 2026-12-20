@@ -25,13 +25,17 @@ async function api(route,{token,method='GET',body,headers={}}={}){
   if(res.status===401||res.status===403)fail(401,'Session expired. Sign in again.')
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
   if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
-  if(data.code==='P0001'&&route.includes('/rpc/pf_'))fail(409,'Operation unavailable. Check limits, status or current rates and try again.')
+  if(data.code==='P0001'&&route.includes('/rpc/pf_')){
+   const messages=new Map([['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
+   fail(409,messages.get(data.message)||'Operation unavailable. Check limits, status or current rates and try again.')
+  }
   fail(503,'Database unavailable. Please try again.')
  }
  return data
 }
 const shops='/rest/v1/pf_shops',auth='/auth/v1/'
-const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_directory_map',{method:'POST',body:{p_slug:slug}})).map(s=>({...s,online:false,colour:true,wait:null,km:null}))
+const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_shop_cards',{method:'POST',body:{p_slug:slug}}))
+ .map(s=>({...s,online:s.ordering?.payAtShop===true,colour:true,wait:null,km:null}))
 const clean=(val,min,max)=>{if(typeof val!=='string'||val.trim().length<min||val.trim().length>max)fail(400,'Check the required fields.');return val.trim()}
 function profile(b){
  const pin=clean(b.pin,6,6)
@@ -97,8 +101,8 @@ async function handle(req,res){
    const [item]=await directory(slug)
    if(!item)fail(404,'Shop unavailable.')
    const [counter]=await api('/rest/v1/rpc/pf_counter',{method:'POST',body:{p_slug:slug}})
-   const ordering=await api('/rest/v1/rpc/pf_order_availability',{method:'POST',body:{p_slug:slug}}).catch(()=>null)
-   return send({...item,...counter,stableOrderPath:'/s/'+item.id,ordering,availableForOrdering:!!ordering?.payAtShop})
+   const ordering=item.ordering
+   return send({...item,...counter,version:item.version,stableOrderPath:'/s/'+item.id,ordering,availableForOrdering:!!ordering?.payAtShop})
   }
   if(/^\/(api|v1|agent|download|pickup-qr)\//.test(p))fail(404,'Not available during pilot.')
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
@@ -111,6 +115,22 @@ async function handle(req,res){
 
  const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+ if(p==='/api/counterInbox'){
+  if(!token)fail(401,'Sign in first.')
+  const [own,counterOrders,report,orderSettings]=await Promise.all([
+   api(shops+'?select=id&limit=1',{token}),rpc('pf_owner_counter_requests',{},token),
+   rpc('pf_owner_report',{},token),rpc('pf_my_order_settings',{},token)])
+  if(!own.length)fail(403,'Owner account required.')
+  return send({tenant:own[0].id,counterOrders,report,orderSettings})
+ }
+ if(p==='/api/counterWalkin'){
+  if(!token)fail(401,'Sign in first.')
+  const mono=Number(b.mono),colour=Number(b.colour),amount=Math.round(Number(b.amount)*100)
+  if(!uuid(b.event)||![mono,colour].every(n=>Number.isInteger(n)&&n>=0&&n<=100000)||mono+colour<1||
+   !/^\d{1,7}(\.\d{1,2})?$/.test(String(b.amount))||amount<1||amount>100000000||
+   !['cash','upi'].includes(b.method)||b.confirm!=='yes')fail(400,'Check the print counts, amount and receipt confirmation.')
+  return send(await rpc('pf_log_walkin',{p_event:b.event,p_mono:mono,p_colour:colour,p_amount:amount,p_method:b.method},token))
+ }
  if(p==='/api/counterRequest'){
   if(!['yes','no'].includes(b.color)||!uuid(b.request)||!uuid(b.tracking)||typeof b.slug!=='string'||!Number.isSafeInteger(Number(b.pages))||!Number.isSafeInteger(Number(b.copies))||!Number.isSafeInteger(Number(b.version)))fail(400,'Check your print preferences.')
   return send(await rpc('pf_create_counter_request',{p_slug:b.slug,p_request:b.request,p_tracking:b.tracking,p_pages:Number(b.pages),p_copies:Number(b.copies),p_color:b.color==='yes',p_version:Number(b.version)}))
@@ -167,8 +187,12 @@ async function handle(req,res){
   const s=own[0],counter=counters[0]||{}
   const pin=s?(await api('/rest/v1/rpc/pf_my_pin',{method:'POST',token,body:{}}))[0]:null
   const shop=s?{...s,...pin,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
-  const [orderSettings,counterOrders]=s?await Promise.all([rpc('pf_my_order_settings',{},token).catch(()=>null),rpc('pf_owner_counter_requests',{},token).catch(()=>null)]):[null,[]]
-  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
+  const [orderSettings,counterOrders,report]=s?await Promise.all([
+   rpc('pf_my_order_settings',{},token).catch(()=>null),
+   rpc('pf_owner_counter_requests',{},token).catch(()=>null),
+   rpc('pf_owner_report',{},token).catch(()=>null)
+  ]):[null,[],null]
+  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings,report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)
  const changedShop=id=>{

@@ -9,9 +9,18 @@ function counterSettings(){
 }
 function counterIntake(s,settings){
  if(!settings)return box('Ordering unavailable','Unable to check this shop. '+btn('refreshState','Retry','outline'))
- if(!settings.payAtShop)return '<p>'+(!settings?.open?'Shop is closed or not taking requests.':'This shop is not accepting counter requests.')+' Online payment is unavailable.</p>'
+ if(!settings.payAtShop){
+  const why={closed:'The shop has closed its counter.',hours:'The shop is outside its opening hours. Check the schedule before visiting.',opt_out:'This shop has not enabled Pay at Shop.',paused:'New requests are temporarily paused.'}
+  return box('Orders unavailable',esc(why[settings.reason]||'This shop is not taking requests right now.')+btn('refreshState','Check again','outline'))
+ }
  const req=crypto.randomUUID(),track=crypto.randomUUID()
- return box('Request prints · Pay at Shop','<p>Bring your file to the shop. This reserves a counter request only; no file is uploaded or printed automatically. You will pay the shop after it checks your pages and accepts the request.</p>'+form('counterRequest','<input type="hidden" name="slug" value="'+esc(s.id)+'"><input type="hidden" name="version" value="'+esc(s.version)+'"><input type="hidden" name="request" value="'+req+'"><input type="hidden" name="tracking" value="'+track+'">'+field('Estimated document pages','pages',1,'type="number" min="1" max="'+settings.maxPages+'" required')+field('Copies','copies',1,'type="number" min="1" max="20" required')+'<label>Print colour<select name="color"><option value="no">Black and white</option><option value="yes">Colour</option></select></label><small>Maximum '+settings.maxPages+' printed sides, '+money(settings.maxPaise)+' per request. Expires in '+settings.expiryMinutes+' minutes unless cash confirmed.</small>','Request pickup'))
+ return '<span class="pfKicker"><i></i>A4 printing</span><h2>Order prints</h2><p>Bring your file to the shop. Pay at the counter after the owner checks your document. This request does not upload a file.</p>'+form('counterRequest',`
+  <input type="hidden" name="slug" value="${esc(s.id)}"><input type="hidden" name="version" value="${esc(s.version)}"><input type="hidden" name="request" value="${req}"><input type="hidden" name="tracking" value="${track}">
+  <div class="two">${field('Document pages','pages',1,'type="number" min="1" max="'+Number(settings.maxPages)+'" required')}${field('Copies','copies',1,'type="number" min="1" max="20" required')}</div>
+  <label>Print colour<select name="color"><option value="no" data-unit="${Number(s.bw)}">Black and white · ${money(s.bw)} / side</option><option value="yes" data-unit="${Number(s.color)}">Colour · ${money(s.color)} / side</option></select></label>
+  <div class="pfReceipt">${row('Payment','Pay at Shop')}<div class="row">Estimated total <output aria-live="polite" data-max="${Number(settings.maxPaise)}">${money(s.bw)}</output></div></div>
+  <small>Up to ${Number(settings.maxPages)} printed sides and ${money(settings.maxPaise)}. Unpaid requests expire in ${Number(settings.expiryMinutes)} minutes.</small>`,'Place order · Pay at Shop')
+
 }
 function counterTracking(o,key){
  const q=o.quote||{}
@@ -21,10 +30,10 @@ function counterTracking(o,key){
 function counterOwnerOrders(activeOnly=false){
  if(!Array.isArray(data.counterOrders))return box('Counter requests','Order data unavailable. '+btn('refreshState','Retry','outline'))
  const orders=counterData().filter(o=>!activeOnly||['COUNTER_PENDING','COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED','COUNTER_READY'].includes(o.state))
- return box(activeOnly?'Active counter queue':'Pay at Shop requests','<p>Latest 100 counter requests. Cash and print status are independent. No automatic printer assignment.</p>'+btn('refreshState','Refresh requests','outline')+(orders.map(o=>{
+ return box(activeOnly?'Active counter queue':'Pay at Shop requests','<p>Latest 100 counter requests. Cash and print status are independent. No automatic printer assignment.</p>'+btn('refreshState','Refresh requests','outline')+(orders.length?ordersToolbar(activeOnly):'')+(orders.map(o=>{
  const q=o.quote, action=(a,label,extras='')=>form('counterAction','<input type="hidden" name="order" value="'+esc(o.id)+'"><input type="hidden" name="action" value="'+a+'">'+extras,label)
  let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected'):''
- return '<article class="panel stack pfCounterRow"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.id)+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies')+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
+ return '<article class="panel stack pfCounterRow" data-state="'+esc(o.state)+'" data-order="'+esc(o.id)+'"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.id)+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies')+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
  }).join('')||(activeOnly?'<p>No active requests among the latest 100.</p>':'<p>No counter requests yet. Check Pay at Shop settings and share your QR.</p>')))
 }
 function counterSummary(){
@@ -68,7 +77,7 @@ function counterSummary(){
 async function recoveryForm(key,b,f){
  const result=await api(key,b)
  if(!f.isConnected)return
- if(key==='counterTrack'||key==='counterRequest'){main.innerHTML=counterTracking(result,b.tracking);return}
+ if(key==='counterTrack'||key==='counterRequest'){main.innerHTML='<div class="pfTracking">'+counterTracking(result,b.tracking)+'</div>';window.scrollTo({top:0});return}
  if(key==='staffSetControl'){toast('Control updated');return staffScreen()}
  await sync();render();toast('Counter updated')
 }
@@ -93,3 +102,15 @@ function counterMix(orders){
  if(!total)return '<p>Print preferences will appear here when requests arrive.</p>'+link('/merchant/orders','View requests '+icon('ArrowRight',16),'pfInline')
  return '<div class="pfRatio" aria-hidden="true"><i style="width:'+100*bw/total+'%"></i></div>'+row('Black and white',bw)+row('Colour',colour)+'<small>Excludes expired and cancelled requests. These are estimates.</small>'
 }
+
+document.addEventListener?.('input',e=>{
+ const f=e.target.closest?.('#counterRequest')
+ if(!f)return
+ const output=f.querySelector('output'),pages=f.elements.pages,copies=f.elements.copies
+ const total=Number(pages.value)*Number(copies.value)
+ const paise=total*Number(f.elements.color.selectedOptions[0].dataset.unit)
+ pages.setCustomValidity('')
+ const exceeded=total>Number(pages.max)||paise>Number(output.dataset.max)
+ if(exceeded)pages.setCustomValidity('Reduce pages or copies to fit the shop limit.')
+ output.textContent=exceeded?'Above shop limit':pages.validity.valid&&copies.validity.valid?money(paise):'Check pages and copies'
+})

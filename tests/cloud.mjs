@@ -83,3 +83,35 @@ const partners=run('partnerPage()')
 for(const expected of ['partnerScene','stackTrack','rewardTotal','partnerApply','joinProgram','partnerRewards','Payouts are paused'])assert.ok(partners.includes(expected),expected)
 assert.equal((partners.match(/class="flowSlide/g)||[]).length,3)
 assert.match(run("businessPage('about');main.innerHTML"),/pfAbout.*press\.svg.*mission.*Heer Dipakkumar/s)
+
+for(const [name,base] of [['Monthly',9900],['Yearly',99000],['Lifetime',198000]]){
+ const html=run('cycle="'+name+'";plans()')
+ assert.ok(html.includes('data-plan-amount="'+base+'"'))
+ assert.equal((html.match(/<h4>Not included/g)||[]).length,4)
+ assert.match(html,/Remote management/)
+ assert.match(html,/Advanced|Priority/)
+ const cards=html.split('<div class="grid cmyk4">')[1].split('</article>').slice(0,4)
+ assert.equal(cards.length,4)
+ if(name==='Lifetime'){
+  assert.doesNotMatch(cards.join(''),/6,000|1,500/)
+  assert.match(cards[3],/Recurring WhatsApp allowance/)
+ }else assert.match(cards[3],/6,000 outgoing messages/)
+}
+const openShop=run("publicCounter({...data.shop,version:6,ordering:{payAtShop:true,maxPages:100,maxPaise:50000,expiryMinutes:60}})")
+assert.match(openShop,/Place order · Pay at Shop/)
+assert.match(openShop,/name="version" value="6"/)
+assert.match(run("publicCounter({...data.shop,ordering:{payAtShop:false,reason:'hours'}})"),/outside its opening hours/)
+run(`data.orderSettings={enabled:true,open:true,available:true,maxPages:100,maxPaise:50000,expiryMinutes:60}
+data.report={daily:[{day:'2026-12-19',walk_cash:400},{day:'2026-12-20',requests:3,received:1200,paid:1,bw:6,walkins:1,walk_bw:4,walk_colour:1,walk_upi:1800}],active:{pending:2,paid:0,accepted:0,ready:1,due:800},walkins:[{created_at:'2026-12-20',method:'upi',amount_paise:1800,mono:4,colour:1}]}
+data.counterOrders=[{state:'COUNTER_PENDING',id:'requested',created_at:'2026-12-20',quote:{totalPaise:800,copies:1,totalPages:4}}]`)
+assert.equal(run('rangeTotals(data.report.daily).total'),3400)
+assert.match(run("ledgerDays=1;reportBody('overview')"),/₹30</)
+assert.match(run("reportBody('analytics')"),/₹18</)
+assert.doesNotMatch(run("reportBody('analytics')"),/₹30</)
+for(const section of run('cloudPaths')){
+ context.location.pathname='/merchant/'+section
+ const html=run('render();main.innerHTML')
+ assert.ok(html.includes('data-section="'+section+'"'))
+ assert.doesNotMatch(html,/NaN|Invalid Date/,section)
+ for(const marker of ({analytics:['counterWalkin','Recent walk-ins'],payments:['Walk-in UPI','exportReport:payments'],orders:['pfOrderFilter','Accept request'],queue:['In the queue now'],overview:['₹8 unpaid estimate','10 B&amp;W · 1 colour','Taking Pay at Shop orders'],profit:['Estimate earnings'],whatsapp:['wa.me'],coupons:['Test a discount'],kyc:['Payout approval'],team:['Device access']})[section]||[])assert.ok(html.includes(marker),section+' '+marker)
+}

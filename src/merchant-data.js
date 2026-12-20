@@ -1,0 +1,163 @@
+// The hosted ledger uses IST calendar days. Estimates, receipts and completed sides
+// have different event dates and must never be counted as the same measurement.
+let ledgerDays=7
+function rangeTotals(days){
+ const sum=k=>days.reduce((v,d)=>v+(d[k]||0),0)
+ const qr=sum('received'),cash=sum('walk_cash'),upi=sum('walk_upi')
+ const walkBW=sum('walk_bw'),walkColour=sum('walk_colour')
+ return {qr,cash,upi,total:qr+cash+upi,walkBW,walkColour,bw:sum('bw')+walkBW,colour:sum('colour')+walkColour,
+  requests:sum('requests'),paid:sum('paid'),lost:sum('lost'),collected:sum('collected'),walkins:sum('walkins')}
+}
+function reportCards(cards){
+ return '<div class="pfTotals">'+cards.map(([label,value,note,path,ic])=>link('/merchant/'+path,
+  '<span>'+icon(ic,18)+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(note)+'</small>','pfTotal')).join('')+'</div>'
+}
+function counterBanner(s){
+ const c=data.orderSettings,r=data.report
+ const note=!s.published?'Publish your shop to receive orders':!c?'Check your connection':c.available?'Taking Pay at Shop orders':!c.open?'Counter closed':!c.enabled?'Pay at Shop is off':r?.withinHours===false?'Outside opening hours':r?.cashAllowed===false?'Ordering paused by platform':'Orders temporarily unavailable'
+ const open=s.published&&c?.available
+ return `<div class="pfStatusBar"><div>${icon('Store',23)}<span><b>${note}</b><small>${s.published?'Public listing':'Private listing'} · ${c?.maxPages?c.maxPages+' sides per order · '+money(c.maxPaise)+' limit':'Check order limits'}</small></span></div>
+ <div class="actions">${s.published?link('/s/'+encodeURIComponent(s.slug),'Open shop '+icon('ArrowUpRight',16),'outline'):''}
+ ${open?link('/merchant/qr','Share QR','dark'):link(r?.withinHours===false?'/merchant/hours':'/merchant/pricing','Review settings','dark')}</div></div>`
+}
+function activeQueue(){
+ const a=data.report?.active
+ if(!a)return ''
+ return `<section class="pfActivity"><div class="row"><h3>In the queue now</h3>${link('/merchant/queue',money(a.due)+' unpaid estimate '+icon('ChevronRight',15),'pfInline')}</div>
+ <div class="pfPipeline">${[['Review',a.pending],['Awaiting cash',a.accepted],['To print',a.paid],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+name,'pfStage')).join('')}</div></section>`
+}
+function reportBody(view){
+ const days=data.report.daily.slice(-ledgerDays), t=rangeTotals(days),walk=view==='analytics'
+ const bw=walk?t.walkBW:t.bw,col=walk?t.walkColour:t.colour
+ const value=d=>(walk?0:(d.received||0))+(d.walk_cash||0)+(d.walk_upi||0)
+ const peak=Math.max(1,...days.map(value))
+ const cards=walk?[
+  ['Walk-ins',t.walkins,'Completed jobs','analytics','ShoppingBag'],['Cash',money(t.cash),'Walk-ins','payments','Wallet'],
+  ['UPI',money(t.upi),'Walk-ins','payments','Smartphone'],['Printed sides',bw+col,'Manually logged','analytics','Printer']
+ ]:[
+  ['Sales recorded',money(t.total),money(t.qr)+' QR cash','payments','Wallet'],
+  ['QR requests',t.requests,t.collected+' collected · '+t.lost+' cancelled or expired','orders','ShoppingBag'],
+  ['Walk-ins',t.walkins,money(t.cash+t.upi)+' cash + UPI','analytics','Store'],
+  ['Printed sides',bw+col,bw+' B&W · '+col+' colour','profit','Printer']
+ ]
+ return `<div class="row"><h3>${walk?'Walk-in activity':'Counter activity'}</h3>
+ <div class="pfSwitch">${[1,7,30].map(n=>btn('reportRange:'+n,n===1?'Today':n+' days','plain','aria-pressed="'+(ledgerDays===n)+'"')).join('')}</div></div>
+ ${reportCards(cards)}
+ <div class="pfDeskGrid"><section class="panel stack"><div class="row"><h3>${walk?'Walk-in sales':'Sales by day'}</h3>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>
+ <small>${days[0].day} – ${days.at(-1).day} · IST</small>
+ <div class="pfChart">${days.map(d=>`<div title="${d.day} · ${money(value(d))}"><i style="height:${100*value(d)/peak}%"></i></div>`).join('')}</div>
+ ${!days.some(value)?'<small>No receipts recorded in this period.</small>':''}
+ <details><summary>Daily breakdown</summary>${days.slice().reverse().map(d=>row(d.day,money(value(d)))).join('')}</details>
+ </section><section class="panel stack"><h3>Receipts</h3>
+ ${walk?'':row('QR cash · '+t.paid+' paid',money(t.qr))}${row('Walk-in cash',money(t.cash))}${row('Walk-in UPI',money(t.upi))}
+ ${row('Total received',money(walk?t.cash+t.upi:t.total))}
+ <small>Receipts use payment dates. Sides count completed walk-ins${walk?'':' and QR orders marked ready'}. Printer meters are separate.</small></section></div>
+ ${view==='profit'?marginPeriod(t):''}`
+}
+function reportPanel(view){
+ return data.report?.daily?.length?'<section id="pfReport" class="stack pfActivity" data-view="'+view+'">'+reportBody(view)+'</section>':
+  '<div class="row">Daily totals unavailable. '+btn('refreshState','Retry','outline')+'</div>'+(view==='analytics'?'':counterSummary())
+}
+function exportReport(view){
+ const fields=['day','walkins','walk_bw','walk_colour','walk_cash','walk_upi']
+ if(view!=='analytics')fields.push('requests','collected','lost','paid','received','bw','colour')
+ const rows=data.report.daily.slice(-ledgerDays).map(d=>fields.map(k=>d[k]).join(','))
+ const csv=[fields.map(k=>['received','walk_cash','walk_upi'].includes(k)?k+'_paise':k).join(','),...rows].join('\r\n')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
+ a.download='PrintFlix-'+view+'-'+ledgerDays+'d.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function walkinForm(){
+ const count='type="number" min="0" max="100000" step="1" required'
+ return box('Record a walk-in',form('counterWalkin','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+
+  '<div class="two">'+field('B&W sides','mono',0,count)+field('Colour sides','colour',0,count)+'</div>'+
+  field('Total received (₹)','amount','','type="number" min="0.01" step="0.01" max="1000000" required')+
+  '<label>Received by<select name="method"><option value="cash">Cash</option><option value="upi">UPI</option></select></label>'+
+  '<label class="check"><input type="checkbox" name="confirm" value="yes" required>I received payment for this completed walk-in. It is separate from QR orders.</label>','Save walk-in'))
+}
+function walkinHistory(){
+ const list=data.report?.walkins
+ return box('Recent walk-ins',!list?'Records unavailable. '+btn('refreshState','Retry','outline'):!list.length?'<p>No walk-ins recorded yet.</p>':list.map(w=>'<article>'+row(esc(date(w.created_at)),money(w.amount_paise))+'<small>'+w.mono+' B&W · '+w.colour+' colour · '+esc(w.method.toUpperCase())+'</small></article>').join('')+'<small>Latest 100 entries, all dates.</small>'||'')
+}
+function marginPeriod(t){
+ return box('Estimate earnings for this period',`<div class="pfCalc" data-receipts="${t.total}">${field('Costs incurred in this period (₹)','expenses','','type="number" min="0" step="0.01" required')}<output aria-live="polite">Enter paper, ink and other costs.</output></div><small>Recorded receipts minus costs. Payments and print completion can fall on different dates.</small>`)
+}
+function couponPreview(s){
+ return box('Test a discount',`<div class="pfCalc" data-unit="${Number(s.bw)}" data-colour="${Number(s.color)}"><div class="two">${field('B&W sides','mono',10,'type="number" min="0" max="10000" required')}${field('Colour sides','colour',0,'type="number" min="0" max="10000" required')}</div>
+ ${field('Discount (%)','discount',0,'type="number" min="0" max="100" step="0.01" required')}<output aria-live="polite">Listed price ${money(10*s.bw)}</output></div><small>Preview only. Publishing coupons and applying discounts to orders are unavailable.</small>`)
+}
+document.addEventListener?.('input',e=>{
+ const area=e.target.closest?.('.pfCalc')
+ if(!area)return
+ const out=area.querySelector('output')
+ if(area.querySelector('input:invalid')){out.textContent='Check your values';return}
+ const num=k=>Number(area.querySelector('[name="'+k+'"]').value)
+ if(area.dataset.receipts!==undefined){out.textContent='Estimated earnings '+money(Number(area.dataset.receipts)-Math.round(num('expenses')*100));return}
+ const price=num('mono')*area.dataset.unit+num('colour')*area.dataset.colour
+ const discount=Math.round(price*num('discount')/100)
+ out.textContent=money(price)+' − '+money(discount)+' = '+money(price-discount)
+})
+function ordersToolbar(active){
+ const states=Object.entries(counterStates).slice(0,active?4:undefined)
+ return `<div class="pfOrderFilter"><label>Order ID<input type="search" placeholder="Search by ID"></label><label>Status<select><option value="">All statuses</option>${states.map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')}</select></label><small aria-live="polite"></small></div>`
+}
+function applyOrderFilter(e){
+ const area=e.target.closest?.('.pfOrderFilter')
+ if(!area)return
+ const q=area.querySelector('input').value.trim().toLowerCase(),state=area.querySelector('select').value
+ let count=0
+ area.parentElement.querySelectorAll('.pfCounterRow').forEach(el=>{
+  el.hidden=!!((state&&el.dataset.state!==state)||!el.dataset.order.toLowerCase().includes(q))
+  if(!el.hidden)count++
+ })
+ area.querySelector('small').textContent=count+' matching orders'
+}
+document.addEventListener?.('input',applyOrderFilter)
+document.addEventListener?.('change',applyOrderFilter)
+function shopTools(section,s,products){
+ const pc='<div id="pcList" class="stack" aria-live="polite">Checking connection…</div>'
+ switch(section){
+ case 'subscription':return box('Your shop plan',row('Location',esc(s.name))+row('Current access',esc(s.plan||'Pilot'))+row('Paid billing',data.report?.billing?'Check availability':'Paused')+row('Trial and AutoPay','No active schedule')+
+  (data.publishedCatalog?.plans||[]).filter(p=>p.id!=='daypass').map(p=>row(esc(p.name.en),money(p.prices.find(x=>x.cycle==='monthly').amountPaise)+'/mo')).join('')+link('/plans','Compare all plans and limits','dark'))+box('Device usage',pc)
+ case 'team':return box('Account access',row(esc(s.name),esc(data.shopRole||'Owner'))+row('Shop created',data.report?.created?date(data.report.created):'Unavailable')+row('Staff invitations','Paused')+link('/merchant/settings','Manage shop settings','outline'))+box('Device access',pc+link('/merchant/devices','Pair a PC','outline'))
+ case 'kyc':{
+  const k=data.report?.kyc
+  return box('Verification status',row('Shop',esc(s.name))+row('KYC',data.report?esc(k?.status||'No record'):'Unavailable')+(k?.verified?row('Verified',date(k.verified)):'')+row('Payout approval',data.report?(k?.payoutEnabled?'Approved':'Inactive'):'Unavailable')+row('Pay at Shop',data.orderSettings?.available?'Taking requests':'Check settings')+'<p>You can accept counter requests without KYC. Identity uploads and bank transfers are paused.</p>'+link('/merchant/payments','View receipts','dark')+link('/settlement-policy','Payout policy','outline'))
+ }
+ case 'whatsapp':{
+  const message=s.name+' · A4 B&W '+money(s.bw)+', colour '+money(s.color)+' per side. Check our hours and order availability at https://printflix.pages.dev/s/'+s.slug
+  return box('Share your shop',row('Automatic messages',data.report?.whatsapp?'Check connection':'Off')+(s.published?'<blockquote>'+esc(message)+'</blockquote><a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(message)+'">Share via WhatsApp</a>':link('/merchant/pricing','Publish to share your shop','outline'))+'<small>Sharing opens WhatsApp. You choose the recipient and send the message.</small>'+link('/merchant/qr','Get a QR poster','outline'))
+ }
+ case 'support':return box('Shop support',row('Shop reference',esc(s.slug))+row('Listing',s.published?'Published':'Private')+link('/contact','Contact support','dark')+link('/help','Help centre','outline')+link('/merchant/devices','Check PC connection','outline')+link('/download','Download Windows setup','outline'))
+ case 'products':case 'inventory':{
+  const stock=data.stock||[],prices=products.map(p=>p.price)
+  return reportCards([['Stock items',stock.length,'Tracked supplies','inventory','Package'],['Out of stock',stock.filter(x=>x.units<=0).length,'At zero or below','inventory','Layers'],['Products',products.length,'On your price list','products','ShoppingBag'],['Lowest price',prices.length?money(Math.min(...prices)):'—','Products only','products','Tag']])
+ }
+ }
+ return ''
+}
+// A public request may arrive without a paired PC or a live socket.
+let inboxTimer
+function watchInbox(section,s){
+ clearInterval(inboxTimer)
+ if(!['overview','orders','queue'].includes(section))return
+ const dash=$('#dash')
+ let checking=false
+ inboxTimer=setInterval(async()=>{
+  if(!dash.isConnected){clearInterval(inboxTimer);return}
+  if(document.hidden||busy||dialog.open||checking)return
+  checking=true
+  try{
+   const latest=await api('counterInbox')
+   if(!dash.isConnected||busy||dialog.open||latest.tenant!==s.tenant)return
+   if(JSON.stringify(latest.counterOrders)===JSON.stringify(data.counterOrders)&&JSON.stringify(latest.report)===JSON.stringify(data.report)&&JSON.stringify(latest.orderSettings)===JSON.stringify(data.orderSettings))return
+   if(dash.querySelector('input:focus,select:focus,textarea:focus')||Array.from(dash.querySelectorAll('input,select')).some(i=>i.tagName==='SELECT'?i.selectedIndex>0:i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==i.defaultValue)){
+    if(!dash.querySelector('.pfUpdate'))dash.querySelector('.pfDeskTitle').insertAdjacentHTML('afterend',btn('refreshState','New activity · Refresh when finished editing','dark pfUpdate'))
+    return
+   }
+   const y=dash.scrollTop
+   Object.assign(data,latest);render();$('#dash').scrollTop=y
+  }catch{if(dash.isConnected&&!dash.querySelector('.pfUpdate'))dash.querySelector('.pfDeskTitle').insertAdjacentHTML('afterend',btn('refreshState','Live update failed · Retry','outline pfUpdate'))}
+  finally{checking=false}
+ },30000)
+}

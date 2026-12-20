@@ -173,20 +173,33 @@ function shopAutoCardVisual(idx){
  return cards[idx%cards.length]
 }
 function forShopsShowcase(){
- const cards=[
-  ['Publish your shop','Set your hours, address and A4 rates. Customers can check them before leaving home.','Store'],
-  ['Put up your QR poster','Print a poster for the counter. The same link shows your latest rates.','QrCode'],
-  ['Keep track of supplies','Record paper deliveries and usage as stock changes. Check your inventory from your phone.','Layers'],
-  ['Connect your Windows PC','Pair the agent to read available printer counters. Online dispatch stays paused during the pilot.','Printer']
+ const benefits=[
+  [3,'Answer fewer price calls','Display one QR. Customers see your latest A4 rates and hours, even after you change them.'],
+  [2,'Know who’s next','Review page counts, accept requests and mark a print ready. Customers can follow their own order.'],
+  [0,'Close the day faster','Record walk-in cash and UPI alongside QR receipts. Check totals and download a daily breakdown.'],
+  [1,'Check the counter from home','See stock on hand, connected PCs and the readings your printer supports.']
+ ]
+ const roadmap=[
+  ['Upload','File uploads & routing','Customers send a document before visiting. A connected PC routes the job to a compatible printer.'],
+  ['MessageCircle','WhatsApp updates','Send pickup alerts from your shop account so customers know when to leave home.'],
+  ['Wallet','Online payments','Let customers pay before printing and track approved payouts from your dashboard.'],
+  ['Package','Wholesale supplies','Compare bulk prices for paper and supplies. Member discounts are planned on selected products.']
  ]
  return `<div class="pfForShops">
-  <section class="pfGuide"><div><small>PRINTFLIX / FOR SHOPS</small><h1>One QR for your print counter.</h1>
- <p>Give customers a price list they can check on their phone. Change rates and hours without replacing the poster.</p>
- <div class="actions">${link('/register',tr('Register your shop'),'dark')}${link('/login/owner',tr('Sign in'),'outline')}</div>
- </div><div class="pfTicket"><small>EXAMPLE · A4 PRICE LIST</small><h2>Campus Prints</h2>${row('Black & white','₹1.50')}${row('Colour','₹8')}${row('Mon – Sat','9 am – 7 pm')}<div class="pfStrip"></div></div></section>
- <section class="pfManual"><div><small>OWNER GUIDE</small><h2>Set up your counter</h2><p>Start with your listing. You can add a PC later.</p>${link('/download','Download Windows agent','outline')}</div>
- <div>${cards.map(([t,d,i],n)=>`<details ${n===0?'open':''}><summary>0${n+1} ${icon(i,22)} ${tr(t)}</summary><p>${tr(d)}</p></details>`).join('')}</div></section>
-  <div class="actions">${link('/plans','Compare plans','outline')}${link('/register','Register shop','dark')}</div>
+ <section class="pfCover"><div><span class="pfKicker"><i></i>PrintFlix for shops</span>
+ <h1>Fewer calls.<br>More time to <em>print.</em></h1>
+ <p>Let customers check your rates and request prints from their phone. You decide which orders to accept and collect payment at the counter.</p>
+ <div class="actions">${link('/register',tr('Register your shop')+icon('ArrowRight',18),'dark')}${link('/login/owner',tr('Sign in'),'outline')}</div>
+ <small>Start with your phone. A Windows PC is optional for monitoring.</small>
+ </div><div class="pfArt">${forShopsHeroSvg()}</div></section>
+ <section class="pfBenefits"><span class="pfKicker"><i></i>Available today</span><h2>One busy counter, four fewer things to juggle.</h2>
+ <div class="pfBenefitGrid">${benefits.map(([art,h,p],i)=>`<article class="pfGsapItem" data-stagger="${i}"><div>${shopAutoCardVisual(art)}</div><h3>${tr(h)}</h3><p>${tr(p)}</p></article>`).join('')}</div></section>
+ <section class="pfManual"><div><span class="pfKicker"><i></i>How it works</span><h2>From a scan to a pickup</h2><p>Customers bring their file to your shop. You check it and print manually.</p>${link('/download','Download Windows agent','outline')}</div>
+ <div class="pfSteps">${[['Set up once','Add your rates and opening hours. Publish your shop, enable Pay at Shop and display the QR poster.'],['Review each request','The customer chooses pages, copies and colour. Check the estimate in Orders and accept or decline.'],['Print and hand over','Check the file, record cash received, print and mark the order ready. Confirm collection at handover.']].map(([t,p],i)=>`<article><b>0${i+1}</b><div><h3>${t}</h3><p>${p}</p></div></article>`).join('')}</div></section>
+ <section class="pfBenefits pfRoadmap"><span class="pfKicker"><i></i>Future updates</span><h2>What’s planned for your shop</h2>
+ <p>These features are in development. Availability, approvals and dates are still open.</p>
+ <div class="pfBenefitGrid">${roadmap.map(([ic,h,p],i)=>`<article class="pfGsapItem" data-stagger="${i}"><div>${icon(ic,28)}</div><h3>${h}</h3><p>${p}</p></article>`).join('')}</div></section>
+ <div class="actions">${link('/register','Register your shop','dark')}${link('/plans','Compare plans','outline')}${link('/contact','Talk to us','outline')}</div>
  </div>`
 }
 function partnerHeroBenefitsVisual(){

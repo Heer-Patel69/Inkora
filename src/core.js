@@ -757,6 +757,13 @@ async function action(a){
  }
  if(key==='seeRewards')return $('#partnerRewards')?.scrollIntoView({block:'center',behavior:'smooth'})
  if(key==='sampleStep'){$('#orderExample').innerHTML=orderExampleBody(+i);return}
+ if(key==='reportRange'&&['1','7','30'].includes(i)){
+  const el=$('#pfReport')
+  if(!el)return
+  ledgerDays=Number(i);el.innerHTML=reportBody(el.dataset.view)
+  el.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});return
+ }
+ if(key==='exportReport')return exportReport(i)
  if(key==='refreshState')return bootPublic()
  if(key==='push')return pushAction(i)
  if(key==='scan')return void startScanner().catch(e=>toast(e.message))
@@ -787,7 +794,7 @@ async function action(a){
  if(key==='view'){mapView=i==='1';return refreshShops()}
  if(['focus','zoom','ownerMapZoom','fit','pin','retryMap'].includes(key))return positionMap(key,i)
  if(key==='plan')return choosePlan(i)
- if(key==='cycle'){cycle=i;return render()}
+ if(key==='cycle')return switchPlanCycle(i)
  if(key==='slots'){extras=Math.max(1,extras+Number(i));$('#slots').textContent=extras;$('#cost').innerHTML=cost();return}
  if(key==='period'){period=+i;return merchant()}
  if(key==='clearPin'){const la=document.querySelector('[name=lat]'),lo=document.querySelector('[name=lon]');if(la)la.value='';if(lo)lo.value='';toast('Pin cleared — click Save changes to apply');return}
@@ -863,7 +870,7 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
- if(data.cloud&&['counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
+ if(data.cloud&&['counterWalkin','counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
  if(data.cloud&&key==='businessContact')return submitBusiness(b,f)
  if(data.cloud&&['staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)
  if(data.cloud&&key==='margin'){
@@ -1146,4 +1153,3 @@ setInterval(async()=>{
  }catch{}
 },15000)
 run(async()=>{await sync();render()})
-

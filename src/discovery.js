@@ -19,14 +19,14 @@ function retentionBar(){
   if(seen.has(sid)||cards.length>=3)continue;seen.add(sid)
   const s=shops.find(x=>x.id===sid);if(!s)continue
   const isFav=favIds.includes(sid)
-  cards.push(link('/s/'+s.id,'<span class="retTag">'+(isFav?'★ Saved':'Last visited')+'</span><strong>'+esc(s.name)+'</strong><small>'+(s.online?'Online · ~'+s.wait+' min':'Offline')+(pref?' · '+(pref.mode||'B&W')+' · '+(pref.layout?.nup||1)+'-up':'')+'</small>','retCard'))
+  cards.push(link('/s/'+s.id,'<span class="retTag">'+(isFav?'★ Saved':'Last visited')+'</span><strong>'+esc(s.name)+'</strong><small>'+(data.cloud?shopOrderLabel(s):s.online?'Online · ~'+s.wait+' min':'Offline')+(pref?' · '+(pref.mode||'B&W')+' · '+(pref.layout?.nup||1)+'-up':'')+'</small>','retCard'))
  }
  if(!cards.length)return ''
  return `<section class="retentionBar"><div class="row"><h3>${tr('Pick up where you left off')}</h3></div><div class="retChips">${cards.join('')}</div></section>`
 }
 function home(){
- main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
- <p>${data.cloud?'Compare nearby shops, products and print prices. Online ordering is paused.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
+ main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${data.cloud?tr('Request prints'):tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
+ <p>${data.cloud?'Choose a shop, check the price and request prints. Bring your file and pay at the counter.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">${tr('Find a print shop')} ${icon('ArrowRight')}</button></form>
  <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
  ${ribbon()}${retentionBar()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
@@ -47,9 +47,9 @@ function shopCard(s){
  const d=distance(s),isSaved=savedShops().includes(s.id)
  return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
  <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${geo&&d!=null?' · ~'+Number(d.toFixed(1))+' km (approx.)':!hasPoint(s)?' · <small>Location pin not set</small>':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
- <div class="row">${status(s.preview?'Preview only':s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
+ <div class="row">${status(s.preview?'Preview only':data.cloud?shopOrderLabel(s):s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${data.cloud?(s.online?'Pay at Shop':'View hours'):s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
- <div class="cardfoot">${link('/shop/'+s.id,(s.online?'Print here':'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
+ <div class="cardfoot">${link('/shop/'+s.id,(s.online?(data.cloud?'Order prints':'Print here'):'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
  if(data.loading||data.loadFailed){$('#results').innerHTML=data.loading?'<p aria-live="polite">Loading nearby shops…</p>':btn('refreshState','Retry loading shops');return}
@@ -147,11 +147,11 @@ function paintMap(){
  $('#pins').innerHTML=points.filter(s=>!s.fallback).map(s=>{
   const [px,py]=projected(s,z)
   const compact=points.filter(p=>!p.fallback).some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
-  return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
+  return btn('pin:'+s.id,(compact?String(points.indexOf(s)+1):icon('Store',15)+(s.online?money(s.bw):data.cloud?shopOrderLabel(s):tr('Offline'))),'pin '+(compact?'compact ':'')+(focusShop===s.id?'picked':''),'style="left:'+(px-l)+'px;top:'+(py-t)+'px" aria-label="'+esc(s.name)+'"')
  }).join('')
  const realPoints=points.filter(s=>!s.fallback)
  const s=shop(focusShop)||realPoints[0]
- if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?'Print here':'View shop','dark')
+ if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?(data.cloud?'Order prints':'Print here'):'View shop','dark')
  else $('#mapinfo').innerHTML='<div><strong>OpenStreetMap</strong><br><small>'+tr('Drag or zoom to explore')+'</small></div>'
 }
 function unproject(px,py,z){
@@ -247,4 +247,10 @@ function positionMap(key,i){
   else $('#atlas')?.scrollIntoView({block:'nearest'})
  }
  paintMap()
+}
+
+function shopOrderLabel(s){
+ if(s.ordering?.payAtShop)return 'Taking orders'
+ if(['hours','closed'].includes(s.ordering?.reason))return 'Closed'
+ return s.ordering?'Orders paused':'Checking availability'
 }

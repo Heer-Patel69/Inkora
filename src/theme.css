@@ -214,3 +214,85 @@ main .pfDesk{gap:20px}
  .pfDesk #dash .pfWeek small{font-size:10px}
  .pfAbout .pfMission>div{grid-template-columns:1fr}
 }
+
+/* Owner guide, licences and live shop activity */
+.pfForShops .pfCover h1{font-size:clamp(35px,4.65vw,76px)}
+.pfBenefits{margin:clamp(44px,6vw,90px) 0}
+.pfBenefits h2,.pfForShops .pfManual h2{font-size:clamp(29px,3.1vw,50px);line-height:1.07;letter-spacing:-.05em;margin:18px 0 28px;text-wrap:balance}
+.pfBenefitGrid,.pfPipeline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.pfBenefitGrid article{padding:clamp(16px,1.6vw,26px);background:#fff;border:1px solid #dee6ed;border-radius:22px}
+.pfBenefitGrid article>div,.pfSteps b{display:grid;place-items:center;border-radius:16px;background:#d6f8ff}
+.pfBenefitGrid article:nth-child(2)>div,.pfSteps article:nth-child(2) b{background:#ffe1ed}
+.pfBenefitGrid article:nth-child(3)>div,.pfSteps article:nth-child(3) b{background:#fff2b9}
+.pfBenefitGrid article:nth-child(4)>div{background:#e8ebf5}
+.pfBenefitGrid svg[viewBox="0 0 260 150"]{width:94%;max-width:285px;height:auto;padding:10px}
+.pfForShops h3{margin:22px 0 8px;font-size:21px;line-height:1.16;letter-spacing:-.035em}
+.pfBenefits p,.pfSteps p{font-size:15px;line-height:1.6;color:#445361;margin:0}
+.pfForShops .pfManual{border-radius:26px;background:#131c2b;color:#fff;align-items:center;padding:clamp(24px,4vw,62px)}
+.pfForShops .pfManual p{color:#dbe6f5}.pfForShops .pfManual .outline{background:white;color:#131c2b;margin-top:12px}
+.pfSteps article{display:flex;gap:15px;align-items:flex-start;padding:18px 0}
+.pfSteps article+article{border-top:1px solid #ffffff35}.pfSteps h3{margin-top:0}
+.pfSteps b,.pfRoadmap article>div{width:50px;height:50px;flex:none;color:#131c2b}
+.pfRoadmap h2{margin-bottom:12px}.pfRoadmap .pfBenefitGrid{margin-top:24px}
+.pfForShops>.actions{flex-wrap:wrap;justify-content:center;margin:0 0 60px}
+.plans .pfTerms{padding:16px 20px;background:linear-gradient(106deg,#cff7ff,#fff2f9 65%,#fff2bc);border-radius:15px;font-weight:630;color:#152430}
+.plans .cmyk4 .tier,.plans .tier :is(.tierHead,.included,.featRow,.price,.saveNote,.tierCap,.waPill,.tierSubNote,.featLabel,.tierCap p){height:auto;max-height:none;min-width:0;white-space:normal;overflow-wrap:anywhere;line-clamp:none;-webkit-line-clamp:unset}
+.plans .cmyk4 .tier{overflow:visible;padding:clamp(18px,1.65vw,30px)}
+.plans .tier .price{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;line-height:1.14;font-size:clamp(32px,3.1vw,51px);font-variant-numeric:tabular-nums}
+.plans .tier .price small{line-height:1.4;letter-spacing:0;margin:0;font-size:15px}
+.plans .tier .saveNote strong{display:inline}
+.plans .tier .included{display:grid;gap:7px}
+.plans .tier .featRow{opacity:1;font-size:14px;line-height:1.46}
+.plans .tier h4{margin:9px 0 2px;font-size:16px;letter-spacing:-.02em}
+.plans .tier .featRow.no svg{background:#ffe1e9;color:#ae184c}
+.plans .cmykKey:hover :is(.waPill,.tierCap p,.saveNote,.tierSubNote,.featRow.no,h4){color:white}
+.plans .cmykKey:hover :is(.waPill,.saveNote){background:#283340}
+.plans .saTableWrap{max-width:100%;overflow:auto}
+.plans .saTable{min-width:800px}
+.plans .saTable :is(th,td){white-space:normal;vertical-align:top;line-height:1.45}
+.plans .saTable :is(td,th):first-child{width:28%}
+.plans>.row,.plans .tier .row{flex-wrap:wrap}
+.pfPublicOrder>section{border-top:5px solid #00bedf;display:grid;gap:14px;min-width:0}
+.pfPublicOrder>section :is(h2,p){margin:0}
+.pfPublicOrder .pfReceipt{padding:0 16px;background:#e7faff;border-radius:15px}
+.pfPublicOrder .pfReceipt>.row:first-child{border:0}
+.pfPublicOrder .pfInline{display:inline-flex;align-items:center;gap:7px;font-weight:650;color:#006e86}
+.pfPublicOrder .stack,.pfPublicOrder label,.pfPublicOrder select{min-width:0;max-width:100%}
+.pfDesk #dash>:is(.pfStatusBar,.pfTotals,.pfUpdate){grid-column:1/-1}
+.pfStatusBar,.pfStatusBar>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pfStatusBar{padding:18px 20px;border-radius:18px;background:linear-gradient(108deg,#cef7ff,#fff 63%,#fff0b8);border:1px solid #cfe5ed;justify-content:space-between}
+.pfStatusBar span{display:grid;gap:4px}.pfStatusBar .actions>*{min-height:40px;font-size:14px}
+.pfPipeline{gap:8px}
+.pfStage{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:13px;background:white;border:1px solid #dde5ee;padding:14px;font-size:14px}
+.pfStage strong{font-size:24px;color:#037991}.pfStage:hover{border-color:#00beda}
+.pfDesk #dash .pfSwitch{display:flex;gap:3px;padding:4px;border-radius:14px;background:#e6edf2}
+.pfDesk #dash .pfSwitch button{font-size:13px;min-height:36px;padding:6px 11px}
+.pfSwitch [aria-pressed=true]{background:#111822;color:white}
+#pfReport>.row{margin-bottom:0;flex-wrap:wrap}
+.pfChart{display:flex;gap:1%;height:148px;background:repeating-linear-gradient(to top,#dce4eb 0 1px,transparent 1px 36px)}
+.pfChart>div{flex:1;display:flex;justify-content:center;align-items:end}
+.pfChart i{display:block;max-width:54px;width:86%;border-radius:6px 6px 0 0;background:linear-gradient(#00c4ec,#0094b5);transform-origin:bottom}
+.pfChart>div:last-child i{background:#fc4594}
+.pfCalc,.pfOrderFilter{display:grid;gap:12px}.pfOrderFilter{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pfOrderFilter small{grid-column:1/-1}.pfOrderFilter :is(select,input){width:100%;min-width:0}
+.pfDesk .pfCounterRow[hidden]{display:none!important}
+.pfDesk #dash .row,.pfDesk #dash .actions{flex-wrap:wrap;overflow-wrap:anywhere}
+.pfDesk #dash blockquote,.pfCalc output{margin:0;overflow-wrap:anywhere;background:white;border-left:4px solid #00badf;padding:16px;line-height:1.5}
+@media(prefers-reduced-motion:no-preference){
+ .pfChart i{animation:pfBarIn .45s ease-out backwards}
+ @keyframes pfBarIn{from{transform:scaleY(0)}}
+ .pfBenefitGrid article:hover svg{transform:translateY(-4px)}.pfBenefitGrid svg{transition:transform .25s}
+}
+@media(max-width:1050px){.pfBenefitGrid,.pfPipeline{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){
+ .pfBenefitGrid,.pfOrderFilter{grid-template-columns:1fr}
+ .pfForShops .pfCover h1{font-size:clamp(32px,8.6vw,45px)}
+ .pfPlans,.plans .panel,.pfDesk #dash>*{min-width:0}
+ .plans>.row .toggle{max-width:100%;display:flex;width:100%;flex-wrap:wrap;height:auto}
+ .plans>.row .toggle button{padding:10px 6px;flex:auto;font-size:14px}
+ .plans .cmyk4 .tier{padding:24px}.plans .tier .price{font-size:42px}
+ .pfStage{display:grid;gap:4px;align-content:start}
+ .pfStatusBar>div:first-child{flex-wrap:nowrap}
+ .pfDesk #dash .two,.pfPublicOrder .two{grid-template-columns:minmax(0,1fr)}
+ .pfDesk #dash .pfTotal span{font-size:13px;flex-wrap:wrap}
+}
