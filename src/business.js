@@ -33,7 +33,28 @@ function businessFooter(){
 function businessPage(route,id){
  const k=noticeAliases[route]||route
  if(route==='about'){
-  main.innerHTML='<section class="pfBizHero"><div><small>ABOUT PRINTFLIX</small><h1>Building the future of printing and stationery.</h1><p>Better technology for every printing shop. Smarter procurement for every business.</p><div class="actions">'+link('/register','Become a merchant','dark')+link('/contact/distribution','Become a distribution partner','outline')+'</div></div><img src="/press.svg" alt="PrintFlix printing and stationery illustration"></section><section class="pfBizSection"><h2>Who we are</h2><p>PrintFlix is building a connected technology and commerce ecosystem for India’s printing and stationery industry. Our goal is to help independent shops automate daily work, serve customers efficiently and access essential supplies through a unified platform.</p><div class="pfBizCards"><article><div class="pfBizIcon">'+icon('Printer',36)+'</div><h3>Printing automation software</h3><p>Manage shop listings, pricing and connected PCs in one place. We’re developing QR ordering, document uploads, multi-printer routing, queues, payment and settlement workflows, analytics and privacy controls.</p>'+link('/for-shops','Explore our platform','outline')+'</article><article><div class="pfBizIcon pink">'+icon('Package',36)+'</div><h3>Wholesale marketplace</h3><p>We’re building access to paper, ink, toner, consumables, stationery and accessories through supplier and distribution networks. Our aim is to offer competitive procurement where commercially possible.</p>'+link('/marketplace','Explore marketplace','outline')+'</article></div></section><section class="pfBizSection" id="mission"><h2>Our mission</h2><p>Make automation accessible, reduce repetitive work, simplify procurement and distribution, improve customer convenience and build transparent merchant relationships.</p><div class="pfBizCards pfBenefits">'+[['Settings','Automate your operations','Reduce manual counter tasks.'],['Package','Source supplies smarter','Compare procurement options as they become available.'],['Clock','Serve customers faster','Prepare for convenient QR-based ordering and pickup.'],['ChartNoAxesCombined','Grow with technology','Understand rates and inventory from one dashboard.']].map(([ic,h,d])=>'<article>'+icon(ic,28)+'<h3>'+h+'</h3><p>'+d+'</p></article>').join('')+'</div></section><section class="pfBizFounder"><h2>Our founder</h2><h3>Heer Dipakkumar</h3><p>PrintFlix was founded with the vision of bringing modern technology and efficient procurement to India’s printing and stationery industry.</p>'+link('/contact','Contact us','dark')+'</section>'
+  main.innerHTML=`<div class="pfAbout">
+   <section class="pfCover">
+    <div><span class="pfKicker"><i></i> About PrintFlix</span>
+     <h1>Building the future of <em>printing</em> and stationery.</h1>
+     <p>We build tools for independent print shops across India, from managing the counter to sourcing supplies.</p>
+     <div class="actions">${link('/register','Become a merchant '+icon('ArrowRight',17),'dark')}${link('/contact/distribution','Become a distribution partner','outline')}</div>
+    </div>
+    <div class="pfArt"><img src="/press.svg" alt="PrintFlix printer with a colour print"></div>
+   </section>
+   <section class="pfWho"><div><span class="pfKicker"><i></i> Who we are</span><h2>Built for the local print shop.</h2></div><p>At a busy counter, one person might be checking a file, quoting a price and counting the last ream of paper. PrintFlix brings those everyday tasks into one place, so shop owners have more time for customers.</p></section>
+   <div class="pfAboutCards">
+    <article class="pfGsapItem"><div>${icon('Printer',27)}</div><h3>Printing automation</h3><p>Publish your shop, set rates, share a QR code and monitor connected PCs. Document uploads, automatic printer routing, analytics and online settlements are in development.</p>${link('/for-shops','Explore our platform '+icon('ArrowRight',17),'pfTextLink')}</article>
+    <article class="pfGsapItem" data-stagger="1"><div>${icon('Package',27)}</div><h3>Wholesale marketplace</h3><p>We’re building a supplier network for paper, ink, toner, stationery and accessories. Shops will be able to compare bulk options. Wholesale ordering is coming soon.</p>${link('/marketplace','Explore marketplace '+icon('ArrowRight',17),'pfTextLink')}</article>
+   </div>
+   <section class="pfMission" id="mission">
+    <h2>Our mission</h2><p>Make printing easier to run and supplies easier to source for independent shops across India.</p>
+    <div>${[['Settings','Automate everyday work','Set rates once and share them with customers.'],['Package','Source supplies smarter','Compare bulk options as they become available.'],['Clock','Serve customers faster','Keep counter requests and pickups organised.'],['ChartNoAxesCombined','Grow with technology','Track inventory and recorded cash in one dashboard.']].map(([ic,h,d],i)=>'<article class="pfGsapItem" data-stagger="'+i+'">'+icon(ic,26)+'<h3>'+h+'</h3><p>'+d+'</p></article>').join('')}</div>
+   </section>
+   <section class="pfFounder">${logoMark(84)}<div><small>Our founder</small><h2>${esc(BUSINESS.founder)}</h2><p>Heer founded PrintFlix to help local print shops manage daily operations and connect with suppliers.</p></div>${link('/contact','Contact us '+icon('ArrowRight',17),'dark')}</section>
+   </div>`
+  setupGsapMotion()
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{motionLayout();if(id==='mission')$('#mission')?.scrollIntoView({block:'start'})})
   return true
  }
  if(route==='marketplace'){

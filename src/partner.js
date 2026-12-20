@@ -28,22 +28,34 @@ function partnerPage() {
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
     : `<div class="panel row"><div><strong>${tr('Already a PrintFlix partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
 
-  return `<section class="joinInk referralLead pfGsapItem" data-stagger="0"><div><div class="eyebrow"><i></i> PrintFlix · ${tr('Partner Program')}</div><h1>Help local print shops get online.</h1><p>Introduce a shop, set up its price list and help the owner share a QR code. A referral qualifies when the shop makes its first verified plan payment.</p><small>Applications are open. Payouts are paused during the pilot.</small><div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div></div><div class="refProof"><small>PARTNER FIELD GUIDE &nbsp; / &nbsp; 01–03</small><h2>From introduction to referral</h2>${[['Store','Meet the owner','Explain the listing and ask permission.'],['QrCode','Set up the counter','Check hours, A4 prices and the QR link.'],['BadgeCheck','Check eligibility','Trials and day passes do not qualify.']].map(([i,t,d])=>`<div>${icon(i,24)}<span><strong>${t}</strong>${d}</span></div>`).join('')}</div></section>
+  return `<div class="pfPartners">
+   <section class="pfCover">
+    <div><span class="pfKicker"><i></i> ${tr('Partner Program')}</span>
+     <h1>Help local print shops <em>get online.</em></h1>
+     <p>Introduce a shop to PrintFlix, set up the counter together and earn a referral reward after its first verified plan payment.</p>
+     <div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div>
+     ${data.cloud?'<small>Applications are open. Payouts are paused during the pilot.</small>':''}
+    </div>
+    <div class="pfArt">${partnerScene(0)}</div>
+   </section>
   ${data.cloud?'':portalBanner}
   
-  ${box(tr('Commission & payout rules'), `
-   <div id="partnerRewards"><h3>Reward per referred shop</h3><p>One reward for the first verified payment. Read the column for the shop’s billing cycle. Free trials and day passes earn no reward.</p>
+  <section id="partnerRewards" class="pfRewards">
+   <div><span class="pfKicker"><i></i> ${tr('Commission & payout rules')}</span>
+   <h2>Reward per referred shop</h2><p>Check the plan and billing cycle your shop chooses. Only the first verified payment qualifies. Free trials and day passes earn no reward.</p>
+   ${link('/plans','Compare plans '+icon('ArrowRight',17),'pfTextLink')}</div>
+   <div class="pfTable">
+
    <table class="rewardTable"><thead><tr><th scope="col">Plan</th><th scope="col">Monthly plan</th><th scope="col">Yearly plan</th></tr></thead><tbody>${rows}</tbody></table></div>
-   <div class="saKpis" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))">
-    <div class="saKpi"><small>${tr('Progressive ordinal shop slab')}</small><strong>1–10 shops: ${cr.tier1Pct || 10}% · 11+: ${cr.tier2Pct || 15}%</strong><span>First 10 shops stay at ${cr.tier1Pct || 10}% (no retroactive uplift). ${cr.pctBaseApproved ? 'Commercial base active.' : 'Commercial base subject to final release confirmation.'}</span></div>
-    <div class="saKpi"><small>${tr('KYC, hold & minimum withdrawal')}</small><strong>Verified KYC · 7 ${tr('days')} · ₹500 min</strong><span>PrintFlix adds ₹0 withdrawal fee. Provider transfer fee &amp; tax apply transparently before confirmation.</span></div>
-   </div>
-   <div class="order stack">
-    <strong>Partner support duties &amp; scope (included in commission)</strong>
-    <p><small>Partners onboard referred shops, assist counter &amp; printer setup, explain the PrintFlix dashboard, attend assigned service tasks, visit shops when necessary, and troubleshoot or escalate unresolved issues to PrintFlix support. These service duties are covered within your partner commission — no separate visit payout applies. Do not promise unagreed fixed response-time SLAs. Customer print files and shop printing revenue remain strictly private.</small></p>
-   </div>
-  `)}
-  ${benefits()}
+  </section>
+  ${benefits(true)}
+  <section class="pfRules">
+   <details><summary>${icon('ChartColumn')} Commission rates</summary><p>Shops 1–10 stay at ${cr.tier1Pct || 10}%. The rate for shop 11 onwards is ${cr.tier2Pct || 15}%. ${cr.pctBaseApproved ? 'Commercial base active.' : 'The amount used to calculate commission is subject to final approval.'}</p></details>
+   <details><summary>${icon('Wallet')} Withdrawals and KYC</summary><p>Verified KYC, a 7-day hold and a ₹500 minimum apply. PrintFlix charges no withdrawal fee. Any provider fees and taxes are shown before confirmation.</p></details>
+   <details><summary>${icon('CircleHelp')} Partner responsibilities</summary><p>Help referred shops with onboarding, the dashboard and printer setup. Handle assigned service tasks, visit when needed and escalate unresolved issues to support. Commission covers these duties, including visits. Only promise agreed response times. Customer documents and shop revenue stay private.</p></details>
+  </section>
+  ${journey(true)}
+  <section class="pfApplyGrid"><div class="pfFormIntro"><img loading="lazy" src="/referral.svg" alt=""><h2>Know a shop owner?</h2><p>Tell us where you’re based. We’ll review your application before you start referring shops.</p></div>
   ${data.cloud?`<div id="partnerApply" class="partnerApply" data-stagger="1">${box('Apply as a PrintFlix partner', form('joinProgram',
     `<p>${tr('Submit your details to join the PrintFlix Partner Program. Our team reviews applications and helps you onboard shops in your city.')}</p>` +
     field('Your name', 'applicant', '', 'required minlength="2" maxlength="65"') +
@@ -62,7 +74,7 @@ function partnerPage() {
     field(tr('Password (min 6 chars)'), 'password', '', 'type="password" required minlength="6" autocomplete="new-password"') +
     `<label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required> <span>I accept the versioned <a href="/partner-agreement" target="_blank">PrintFlix Partner Program Agreement (v2.0)</a>, including local support duties covered inside commission, KYC before payout, 7-day hold, ₹500 min withdrawal, and zero self-referral policy.</span></label>`,
     'Submit partner application'
-  ))}</div>`}`
+  ))}</div>`}</section></div>`
 }
 
 function partnerPortal() {

@@ -41,8 +41,8 @@ function hostedPage(route,id){
  if(location.hostname==='printflix.printflix-inkora.workers.dev'){location.replace('https://printflix.pages.dev'+location.pathname+location.search+location.hash);return true}
  if(route==='admin'){staffScreen();return true}
  if(route==='partner'){
-  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div>'+partnerScene(0)+'<small>PRINTFLIX PARTNERS</small><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
-  setupGsapMotion?.();return true
+  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
+  document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
  }
  if(route==='for-shops'){
   document.title='PrintFlix · For shops'
@@ -67,7 +67,7 @@ function hostedPage(route,id){
   tab=tabs[cloudPaths.indexOf(id)]||tabs[0]
   const {tabIcons,ownerBottomNav,ownerDrawerHtml}=ownerNavigation(s)
   const groups=[['Business overview',['overview','orders','queue']],['Printing operations',['printers','pricing','devices','analytics']],['Finance',['payments','profit','subscription','kyc']],['Shop management',['products','inventory','hours','qr','coupons','whatsapp']],['Administration',['team','settings','support']]]
-  const links=groups.map(([label,paths])=>'<small style="display:block;padding:12px 14px;color:#b5c3d1">'+label+'</small>'+paths.map(path=>{const i=cloudPaths.indexOf(path),t=tabs[i];return btn('tab:'+i,icon(tabIcons[i])+tr(t),tab===t?'dark':'plain')}).join('')).join('')
+  const links=groups.map(([label,paths])=>'<small>'+label+'</small>'+paths.map(path=>{const i=cloudPaths.indexOf(path),t=tabs[i];return btn('tab:'+i,icon(tabIcons[i])+tr(t),tab===t?'dark':'plain',tab===t?'aria-current="page"':'')}).join('')).join('')
   const products=productList(data.counter)
   const url='/s/'+s.slug,code='/qr?shop='+s.slug
   const settings=box('A4 rates', '<p>'+esc(s.address)+' &middot; '+esc(s.pin)+'</p>'+form('cloudSettings',
@@ -87,24 +87,23 @@ function hostedPage(route,id){
   case 'printers':case 'devices':content=box('Connected PCs','<p>Monitor only. No print jobs are dispatched.</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+downloadPC();break
   case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'support':content=box('Support',link('/help','Help centre','dark')+link('/merchant/devices','Check agent connection','outline')+link('/download','Download Windows setup','outline'));break
-  case 'subscription':content=box('Subscription',row('Current plan','Pilot')+'<p>Billing is paused.</p>'+link('/plans','Compare plans','dark'));break
   case 'analytics':content=box('Offline analytics','<p>Printer counters appear when reported. Walk-in order sync is paused.</p><div id="pcList" class="stack">Checking printers...</div>');break
-  case 'profit':content=box('Profit report','<p>No sales synced. Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
+  case 'profit':content=box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'team':content=box('Team',row(esc(s.name),'Owner')+'<p>Staff invitations are paused in this pilot.</p>');break
   case 'kyc':content=box('KYC & payouts','Identity uploads and bank payouts are paused. No documents are required.');break
   case 'coupons':content=box('Coupons','Discounts are unavailable while checkout is paused.');break
   case 'whatsapp':content=box('WhatsApp','<p>WhatsApp automation is disabled. Sharing a link does not connect a business account.</p>'+(s.published?'<a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(s.name+' https://printflix.pages.dev'+url)+'">Share shop link</a>':link('/merchant/pricing','Publish to share your shop','outline')));break
-  case 'payments':content=box('Payments','<p>Payment collection is paused. No payments have been processed here.</p>'+link('/merchant/kyc','KYC & payouts','outline'));break
-  case 'queue':case 'orders':content=box(esc(tab),'<p>Online checkout and dispatch are paused.</p>'+link('/merchant/printers','Check printer status','outline'));break
-  default:content=ownerSnapshot(s,products)+box('Counter setup',(s.published?link(url,'View published shop','outline'):'<p>Your shop is registered and private. Review the rates and publish to appear in search and enable your QR.</p>'+link('/merchant/pricing','Review rates and publish','dark'))+'<div class="stack" id="pcList">Checking connection...</div>')+'<div class="split">'+box('Counter tools',link('/merchant/inventory','Update inventory','dark')+link('/merchant/products','Manage products','outline')+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Connect your PC','outline'))+qr+'</div>'
+  case 'orders':content=counterOwnerOrders();break
+  case 'queue':content=counterOwnerOrders(true)+box('Automatic print queue','Dispatch disabled. Counter requests never create automatic print jobs.');break
+  case 'payments':content=counterSummary()+cashHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.');break
+  case 'subscription':content=box('Subscription',row('Current entitlement','Pilot')+row('Monthly plans','₹99 · ₹499 · ₹1,199 · ₹1,999')+row('Paid billing','Disabled')+row('Trial / next billing date','Not configured')+row('AutoPay mandate','Not configured')+link('/plans','Compare plan features and pricing','outline'));break
+  default:content=ownerSnapshot(s,products,qr)
   }
-  if(id==='orders'||id==='queue')content=counterOwnerOrders(id==='queue')+(id==='queue'?box('Automatic print queue','Dispatch disabled. Counter requests never create automatic print jobs.'):'')
   if(id==='settings'||id==='pricing')content=counterSettings()+content
-  if(id==='payments')content=counterSummary()+cashHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.')
-  if(id==='subscription')content=box('Subscription',row('Current entitlement','Pilot')+row('Monthly plans','₹99 · ₹499 · ₹1,199 · ₹1,999')+row('Paid billing','Disabled')+row('Trial / next billing date','Not configured')+row('AutoPay mandate','Not configured')+link('/plans','Compare plan features and pricing','outline'))
-  if(!id||id==='overview')content=counterSummary()+content+counterSettings()
+  const section=cloudPaths.includes(id)?id:'overview'
+  const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(section==='overview'?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
-  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard"><aside>'+links+'</aside><div id="dash" class="stack">'+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard pfDesk"><aside aria-label="Shop sections">'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   const side=$('.dashboard aside')
   if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
   if(!id||['overview','analytics','printers','devices'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
@@ -142,7 +141,7 @@ async function showPCs(){
   const {devices}=await api('deviceStatus')
   el.innerHTML=devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
-   (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'No paired PCs.'
+   (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'<div class="pfNoDevice">'+icon('Monitor',24)+'<span>No PCs paired yet</span></div>'
  }catch{el.textContent='Connection check failed. Retrying...'}
 }
 async function saveCounter(patch){
@@ -255,8 +254,30 @@ document.addEventListener?.('input',e=>{
  const area=e.target.closest('section'),fields=[...area.querySelectorAll('[data-rate]')]
  area.querySelector('output').textContent=fields.every(f=>f.validity.valid)?money(fields.reduce((sum,f)=>sum+Number(f.value)*Number(f.dataset.rate),0)):'Use whole pages, 0–9999'
 })
-function ownerSnapshot(s,products){
- const list=[['pricing','A4 rates',money(s.bw)+' / '+money(s.color)],['inventory','Stock items',data.stock.length],['products','Products',products.length],['qr','Shop QR',s.published?'View poster':'Private']]
- return `<section class="pfSnapshot"><small>OWNER OVERVIEW</small><h2>Today at the counter</h2><div class="pfStats">${list.map(([path,label,value])=>link('/merchant/'+path,'<span>'+label+'</span><strong>'+value+'</strong>','pfMetric')).join('')}</div>
- <div class="actions">${[['queue','Print queue'],['orders','Orders'],['hours','Opening hours'],['profit','Estimate profit'],['devices','Device setup'],['analytics','Printer activity']].map(([p,t])=>link('/merchant/'+p,t,'outline')).join('')}</div></section>`
+function ownerSnapshot(s,products,qr){
+ const cfg=data.orderSettings
+ const available=cfg?status(cfg.available?'Accepting requests':'Not taking requests',cfg.available):status('Settings unavailable',false)
+ const shortcuts=[['pricing','SlidersHorizontal','A4 rates',money(s.bw)+' / '+money(s.color)],['inventory','Package','Inventory',Array.isArray(data.stock)?data.stock.length+' items':'Unavailable'],['products','ShoppingBag','Products',products.length+' listed'],['hours','Clock','Hours','Edit schedule'],['profit','ChartColumn','Profit','Estimate margin'],['analytics','Printer','Printers','View activity']]
+ const recent=counterData().slice(0,5)
+ const requests=Array.isArray(data.counterOrders)?recent.map(o=>link('/merchant/orders',
+  '<span><b>#'+esc(o.id.slice(0,8))+'</b><small>'+esc(date(o.created_at))+'</small></span><span>'+esc(counterState(o))+'</span><strong>'+money(o.quote.totalPaise)+'</strong>'+icon('ChevronRight',16),'pfRecentItem')).join('')||
+  '<div class="pfEmpty">'+icon('ShoppingBag',24)+'<strong>No counter requests yet</strong><p>'+(cfg?.available?'Share your shop QR to receive requests.':'Check your opening hours and Pay at Shop settings.')+'</p></div>':'<p>Requests unavailable. Refresh to retry.</p>'
+ return counterSummary()+`
+ <div class="pfDeskGrid">
+  <section class="panel stack pfRequests">
+   <div class="row"><h3>Recent requests</h3>${link('/merchant/orders','All orders '+icon('ArrowRight',15),'pfInline')}</div>
+   <div>${requests}</div>
+   <div class="row">${available}${link('/merchant/queue','View queue '+icon('ChevronRight',15),'pfInline')}</div>
+  </section>
+  <section class="panel stack pfMonitor">
+   <div class="row"><h3>Connected PCs</h3>${link('/merchant/devices','Device setup '+icon('ChevronRight',15),'pfInline')}</div>
+   <div class="stack" id="pcList" aria-live="polite">Checking connection…</div>
+   ${link('/merchant/devices',icon('Monitor',17)+' Connect your PC','outline')}
+  </section>
+ </div>
+ <section class="pfTools">${shortcuts.map(([path,ic,t,v])=>link('/merchant/'+path,icon(ic,20)+'<span><b>'+esc(t)+'</b><small>'+esc(v)+'</small></span>','pfShortcut')).join('')}</section>
+ <div class="pfDeskGrid">
+  ${counterSettings()}
+  <div class="pfQrHome">${qr}</div>
+ </div>`
 }

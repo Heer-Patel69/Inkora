@@ -68,3 +68,18 @@ assert.match(run('counterIntake({},null)'),/Retry/)
 assert.match(run("data.counterOrders=[{state:'COUNTER_COLLECTED',id:'paid-order',payment:'CASH_RECORDED',quote:{totalPaise:450},cash_received_at:'2026-12-18T00:00:00Z'}];cashHistory()"),/paid-order/)
 assert.doesNotMatch(run('counterOwnerOrders(true)'),/paid-order/)
 assert.match(run('counterOwnerOrders(false)'),/paid-order/)
+
+// UI regression checks on the hosted state contract. Never touch the production API.
+const overview=run(`data.counterOrders=[
+ {state:'COUNTER_READY',id:'ready-001',created_at:new Date().toISOString(),payment:'CASH_RECORDED',quote:{color:true,totalPages:9,totalPaise:9000}},
+ {state:'COUNTER_PENDING',id:'open-002',created_at:new Date().toISOString(),payment:'AWAITING_CASH',quote:{color:false,totalPages:3,totalPaise:600}},
+ {state:'COUNTER_EXPIRED',id:'expired',created_at:new Date().toISOString(),payment:'AWAITING_CASH',quote:{color:true,totalPages:25,totalPaise:25000}}
+]; ownerSnapshot(data.shop,[],'')`)
+for(const expected of ['₹90','₹6 outstanding','1 pending approval','ready-00','Black and white</span><strong>3','Colour</span><strong>9','pcList','counterSettings'])assert.ok(overview.includes(expected),expected)
+assert.doesNotMatch(overview,/₹250 outstanding/)
+assert.match(run('data.counterOrders=null;ownerSnapshot(data.shop,[],"")'),/Requests unavailable/)
+assert.match(run('data.counterOrders=[];ownerSnapshot(data.shop,[],"")'),/No counter requests yet/)
+const partners=run('partnerPage()')
+for(const expected of ['partnerScene','stackTrack','rewardTotal','partnerApply','joinProgram','partnerRewards','Payouts are paused'])assert.ok(partners.includes(expected),expected)
+assert.equal((partners.match(/class="flowSlide/g)||[]).length,3)
+assert.match(run("businessPage('about');main.innerHTML"),/pfAbout.*press\.svg.*mission.*Heer Dipakkumar/s)

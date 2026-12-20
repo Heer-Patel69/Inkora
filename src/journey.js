@@ -11,9 +11,9 @@ function inkSentence(){
 }
 function journey(isPartner=false){
  const steps=isPartner?[
- ['Store','Meet a shop owner','Show how customers can upload files directly instead of sending documents in a chat.'],
+ ['Store','Meet a shop owner','Ask the owner how they take orders. Show how a shop link lets customers check rates and opening hours.'],
  ['Settings','Set up the counter','Help the owner enter working hours, choose print rates and create a shop QR poster.'],
- ['Printer','Walk through a pickup','Run a sample order together. Check the quote, queue, pickup code and sales report.']
+ ['Printer','Walk through a pickup','Show the owner how to review a counter request, record cash and confirm pickup after checking the prints.']
  ]:[
  ['Store','Create your shop','Add your address, opening hours and rates. Customers can now compare your prices.'],
  ['Printer','Connect a printer','Choose which printer takes online orders. Set colour options and check the queue.'],
@@ -92,16 +92,16 @@ function seekStage(i){
  const top=scrollY+pin.getBoundingClientRect().top+(pin.offsetHeight-innerHeight)*(Number(i)+.36)/3
  window.scrollTo({top,behavior:'smooth'})
 }
-function benefits(){
+function benefits(compact=false){
  const rw=data.publishedCatalog?.commissionRule?.rewards||{magenta:{monthlyPaise:20000,yearlyPaise:200000},yellow:{monthlyPaise:40000,yearlyPaise:400000},key:{monthlyPaise:90000,yearlyPaise:900000},cyan:{monthlyPaise:5000,yearlyPaise:50000}}
  const t1=data.publishedCatalog?.commissionRule?.tier1Pct||10
  const t2=data.publishedCatalog?.commissionRule?.tier2Pct||15
- return `<div class="rewards">${[
+ const ranges=`<div class="rewards">${[
  [`${money(rw.cyan?.monthlyPaise||5000)}–${money(rw.key?.monthlyPaise||90000)}`,'Monthly shop activation reward',`Earn Cyan ${money(rw.cyan?.monthlyPaise||5000)}, Magenta ${money(rw.magenta?.monthlyPaise||20000)}, Yellow ${money(rw.yellow?.monthlyPaise||40000)}, or Key ${money(rw.key?.monthlyPaise||90000)} on first verified paid monthly activation.`],
  [`${money(rw.cyan?.yearlyPaise||50000)}–${money(rw.key?.yearlyPaise||900000)}`,'Yearly shop activation reward',`Yearly verified conversion awards Cyan ${money(rw.cyan?.yearlyPaise||50000)}, Magenta ${money(rw.magenta?.yearlyPaise||200000)}, Yellow ${money(rw.yellow?.yearlyPaise||400000)}, or Key ${money(rw.key?.yearlyPaise||900000)}.`],
  [`${t1}% / ${t2}%`,'Proposed commission rates',`Shops #1–10 earn ${t1}% and shops #11+ earn ${t2}% (first 10 stay ${t1}%, no retroactive uplift; commercial base subject to final release sign-off).`]
- ].map(([n,t,d])=>'<article><strong>'+n+'</strong><h3>'+tr(t)+'</h3><p>'+tr(d)+'</p></article>').join('')}</div>
- <section class="earnCalc"><div><h3>Estimate your rewards</h3><p>Example only based on ₹499 Magenta plan · Verified paid conversions required.</p></div>${field('New Magenta activations','activations',1,'id="activations" type="number" min="0" max="100000" step="1"')}${field('Renewal base estimate (₹)','renewals',499,'id="renewals" type="number" min="0" max="100000000" step=".01"')}<output id="rewardTotal" aria-live="polite">₹249.90</output></section>`
+ ].map(([n,t,d])=>'<article><strong>'+n+'</strong><h3>'+tr(t)+'</h3><p>'+tr(d)+'</p></article>').join('')}</div>`
+ return (compact?'':ranges)+`<section class="earnCalc"><div><h3>Estimate your rewards</h3><p>Example only based on ₹499 Magenta plan · Verified paid conversions required.</p></div>${field('New Magenta activations','activations',1,'id="activations" type="number" min="0" max="100000" step="1"')}${field('Renewal base estimate (₹)','renewals',499,'id="renewals" type="number" min="0" max="100000000" step=".01"')}<output id="rewardTotal" aria-live="polite">₹249.90</output></section>`
 }
 function rewardTotal(){
  const a=$('#activations'),r=$('#renewals')
@@ -224,4 +224,3 @@ function partnerScene(i){
  ]
  return '<svg class="partnerScene" viewBox="0 0 400 300" aria-hidden="true"><ellipse cx="202" cy="265" rx="158" ry="13" fill="#101526" opacity=".13"/><g stroke="#121927" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">'+scenes[i]+'<path fill="#fff" d="M40 90q0 18 17 19-17 0-17 20 0-19-17-20 17-1 17-19ZM359 49q0 15 15 16-15 1-15 17 0-16-15-17 15-1 15-16Z"/></g></svg>'
 }
-

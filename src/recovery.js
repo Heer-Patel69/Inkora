@@ -24,13 +24,46 @@ function counterOwnerOrders(activeOnly=false){
  return box(activeOnly?'Active counter queue':'Pay at Shop requests','<p>Latest 100 counter requests. Cash and print status are independent. No automatic printer assignment.</p>'+btn('refreshState','Refresh requests','outline')+(orders.map(o=>{
  const q=o.quote, action=(a,label,extras='')=>form('counterAction','<input type="hidden" name="order" value="'+esc(o.id)+'"><input type="hidden" name="action" value="'+a+'">'+extras,label)
  let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected'):''
- return '<article class="panel stack"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.id)+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies')+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
- }).join('')||(activeOnly?'<p>No active requests among the latest 100.</p>':'<p>No counter requests yet. Enable Pay at Shop and share your QR.</p>')))
+ return '<article class="panel stack pfCounterRow"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.id)+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies')+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
+ }).join('')||(activeOnly?'<p>No active requests among the latest 100.</p>':'<p>No counter requests yet. Check Pay at Shop settings and share your QR.</p>')))
 }
 function counterSummary(){
  if(!Array.isArray(data.counterOrders))return box('Counter activity','Order data unavailable. '+btn('refreshState','Retry','outline'))
  const all=counterData(),paid=all.filter(o=>o.payment==='CASH_RECORDED'),unpaid=all.filter(o=>['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state))
- return box('Counter activity · latest 100 requests',row('Requests',all.length)+row('Awaiting payment / approval',unpaid.length)+row('Recorded cash',money(paid.reduce((n,o)=>n+o.quote.totalPaise,0)))+row('Outstanding estimate',money(unpaid.reduce((n,o)=>n+o.quote.totalPaise,0)))+row('Ready / collected',all.filter(o=>['COUNTER_READY','COUNTER_COLLECTED'].includes(o.state)).length)+link('/merchant/orders','View requests','outline'))
+ const total=list=>money(list.reduce((n,o)=>n+o.quote.totalPaise,0))
+ const cards=[
+  ['ShoppingBag','Requests',all.length,'orders',all.filter(o=>o.state==='COUNTER_PENDING').length+' pending approval'],
+  ['Clock','Awaiting payment',unpaid.length,'queue',total(unpaid)+' outstanding'],
+  ['Wallet','Recorded cash',total(paid),'payments',paid.length+' paid requests'],
+  ['Package','Ready for pickup',all.filter(o=>o.state==='COUNTER_READY').length,'queue',all.filter(o=>o.state==='COUNTER_COLLECTED').length+' collected']
+ ]
+ const calendar=new Intl.DateTimeFormat('en-CA',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Kolkata'})
+ const counts=new Map()
+ for(const o of all){
+  const time=Date.parse(o.created_at)
+  if(!Number.isFinite(time))continue
+  const key=calendar.format(time)
+  counts.set(key,(counts.get(key)||0)+1)
+ }
+ const daily=Array.from({length:7},(_,i)=>{
+  const day=new Date(Date.now()-(6-i)*86400000)
+  const count=counts.get(calendar.format(day))||0
+  return {day:day.toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'}),value:count}
+ })
+ const peak=Math.max(1,...daily.map(d=>d.value))
+ return `<section class="pfActivity">
+ <div class="row"><h3>Counter activity</h3><small>Latest 100 requests</small></div>
+ <div class="pfTotals">${cards.map(([ic,t,v,path,note])=>link('/merchant/'+path,
+   '<span>'+icon(ic,19)+esc(t)+'</span><strong>'+esc(v)+'</strong><small>'+esc(note)+'</small>','pfTotal')).join('')}</div>
+ </section>
+ <section class="pfDeskGrid pfInsights">
+  <div class="panel"><div class="row"><h3>Requests by day</h3><small>Last 7 days · IST</small></div>
+   <div class="pfWeek">${daily.map(d=>'<div><b>'+d.value+'</b><i style="height:'+d.value*74/peak+'%"></i><small>'+d.day+'</small></div>').join('')}</div>
+   ${all.length>=100?'<small>Only the latest 100 requests are included.</small>':''}
+  </div>
+  <div class="panel pfMix"><h3>Requested print sides</h3>${counterMix(all)}</div>
+ </section>`
+
 }
 async function recoveryForm(key,b,f){
  const result=await api(key,b)
@@ -51,4 +84,12 @@ function cashHistory(){
  if(!Array.isArray(data.counterOrders))return ''
  const cash=counterData().filter(o=>o.payment==='CASH_RECORDED')
  return box('Cash receipts · latest 100 requests',cash.map(o=>'<article>'+row(esc(date(o.cash_received_at)),money(o.quote.totalPaise))+'<small style="overflow-wrap:anywhere">'+esc(o.id)+'</small></article>').join('')||'<p>No recorded cash in these requests.</p>')
+}
+
+function counterMix(orders){
+ const valid=orders.filter(o=>!['COUNTER_CANCELLED','COUNTER_EXPIRED'].includes(o.state))
+ const sides=colour=>valid.reduce((sum,o)=>sum+(o.quote.color===colour&&Number.isSafeInteger(o.quote.totalPages)?o.quote.totalPages:0),0)
+ const bw=sides(false),colour=sides(true),total=bw+colour
+ if(!total)return '<p>Print preferences will appear here when requests arrive.</p>'+link('/merchant/orders','View requests '+icon('ArrowRight',16),'pfInline')
+ return '<div class="pfRatio" aria-hidden="true"><i style="width:'+100*bw/total+'%"></i></div>'+row('Black and white',bw)+row('Colour',colour)+'<small>Excludes expired and cancelled requests. These are estimates.</small>'
 }
