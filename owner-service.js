@@ -1112,22 +1112,24 @@ function listOfflineEvents(db, shop) {
 function getAgentCountersSnapshot(db, shop, state, nowFn = Date.now) {
   const t = nowFn()
   const istStartUtc = Math.floor((t + 19800000) / DAY_MS) * DAY_MS - 19800000
-  const shopOrders = (state.orders || []).filter(o => o.shop === shop.id && (o.paid || ['Queued', 'Printing', 'Printed', 'Collected', 'Failed'].includes(o.status)))
+  const completed = o => !!o.printsReadyAt || ['Ready', 'Printed', 'Collected'].includes(o.status)
+  const shopOrders = (state.orders || []).filter(o => o.shop === shop.id && (o.paid || completed(o) || ['Queued', 'Printing', 'Failed'].includes(o.status)))
   const telEvents = db.prepare('SELECT * FROM agent_telemetry_events WHERE shop_id=?').all(shop.id)
 
   const agg = (ordList, telList) => {
     const ordersReceived = ordList.length
     const pendingJobs = ordList.filter(o => o.status === 'Queued').length
     const printingJobs = ordList.filter(o => o.status === 'Printing').length
-    const onlineCompleted = ordList.filter(o => ['Printed', 'Collected'].includes(o.status)).length
+    const onlineCompleted = ordList.filter(completed).length
     const onlineFailed = ordList.filter(o => o.status === 'Failed').length
     let onlinePages = 0, onlineSheets = 0
-    for (const o of ordList.filter(x => ['Printed', 'Collected'].includes(x.status))) {
+    for (const o of ordList.filter(completed)) {
       for (const g of o.groups || []) {
-        const pg = (g.pages || 0) * (g.copies || 1)
-        const nup = Number(g.nup || 1)
-        const perSide = Math.ceil(pg / (nup > 0 ? nup : 1))
-        const sh = g.duplex ? Math.ceil(perSide / 2) : perSide
+        const copies = g.copies || 1
+        const pg = g.manifest?.placements ?? g.pages ?? 0
+        const nup = Math.max(1, Number(g.layout?.nup || g.nup || 1))
+        const sides = Math.ceil(pg / copies / nup)
+        const sh = g.manifest?.physicalSheetsPlanned ?? (copies * (g.duplex ? Math.ceil(sides / 2) : sides))
         onlinePages += pg
         onlineSheets += sh
       }
@@ -1138,9 +1140,10 @@ function getAgentCountersSnapshot(db, shop, state, nowFn = Date.now) {
     const telPages = telList.reduce((s, e) => s + (e.pages || 0), 0)
     const telSheets = telList.reduce((s, e) => s + (e.physical_sheets || e.pages || 0), 0)
     // Deduplicate order telemetry events so online orders aren't double-counted if both server & telemetry record them
-    const telExtraCompleted = telList.filter(e => e.category === 'job_completed' && !e.order_id).length
-    const telExtraPages = telList.filter(e => !e.order_id).reduce((s, e) => s + (e.pages || 0), 0)
-    const telExtraSheets = telList.filter(e => !e.order_id).reduce((s, e) => s + (e.physical_sheets || e.pages || 0), 0)
+    const extra = telList.filter(e => e.category === 'job_completed' && !e.order_id)
+    const telExtraCompleted = extra.length
+    const telExtraPages = extra.reduce((s, e) => s + (e.pages || 0), 0)
+    const telExtraSheets = extra.reduce((s, e) => s + (e.physical_sheets || e.pages || 0), 0)
 
     return {
       ordersReceived,
@@ -1158,7 +1161,7 @@ function getAgentCountersSnapshot(db, shop, state, nowFn = Date.now) {
     }
   }
 
-  const todayOrders = shopOrders.filter(o => (o.paid || o.created || 0) >= istStartUtc)
+  const todayOrders = shopOrders.filter(o => (o.printsReadyAt || o.paid || o.created || 0) >= istStartUtc)
   const todayTel = telEvents.filter(e => (e.observed_at || e.created_at || 0) >= istStartUtc)
   const stored = db.prepare('SELECT * FROM agent_counters WHERE shop_id=?').get(shop.id)
 

@@ -115,7 +115,7 @@ function layoutChoices(g,i){
  <div class="actions layoutFoot">${g.files.length?btn('proof:'+i+':0',icon('Eye')+' Preview A4','dark'):''}${btn('undoLayout:'+i,'Undo','outline',g.layoutHistory?.length?'':'disabled')}${groups.length>1?btn('applyLayoutAll:'+i,'Apply all','outline'):''}${btn('resetLayout:'+i,'Reset','outline')}</div></details>`
 }
 function whatsappPanel(s){
- if(!data.checkoutEnabled)return box('WhatsApp',status('Not connected',false)+'<p>WhatsApp ordering and outgoing messages are paused. No Meta credentials are needed during this pilot.</p>'+btn('tab:11','Shop QR code'))
+ if(!data.checkoutEnabled)return box('WhatsApp Business Cloud API',status('Not connected',false)+'<p>WhatsApp ordering and outgoing messages are paused. No Meta credentials are needed during this pilot.</p>'+btn('tab:11','Shop QR code'))
  const wa=waStatusCache?.shopId===s.id?waStatusCache:null,isOwner=data.shopRole!=='employee'
  const lastSync=wa?.inboundEvents?.[0]?.created_at
  return box('WhatsApp Business Cloud API',`<p><small>Official Meta WhatsApp Business Platform onboarding only. Print orders arriving via WhatsApp share this shop's single print queue and require verified online payment only (zero cash, no assumed free message quota).</small></p>

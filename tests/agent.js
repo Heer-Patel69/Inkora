@@ -66,7 +66,7 @@ test('Single-use pairing and native two-page demo job through Windows agent',{sk
 })
 test('A lost agent blocks duplicate claims and requires explicit review',async()=>{
  await login(owner,'campus@demo.local');await login(buyer,'9999912345')
- await owner('disconnectAgent')
+ if((await owner('state')).agent.paired)await owner('disconnectAgent')
  const {secret}=await agent('pair',await owner('pairAgent'))
  await agent('poll',{},secret)
  const id=await order()

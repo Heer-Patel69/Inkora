@@ -23,6 +23,15 @@ jobs:
         run: |
           if ((Get-Item agent/InkOraAgent.exe).VersionInfo.FileVersion -ne '0.4.10.0') { throw 'Version mismatch' }
           if (!(Test-Path agent/PrintFlixSetup.exe)) { throw 'Missing setup' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Exercise native PDF rendering, journal cleanup and tenant-scoped claims
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          node --test tests/agent.js
+          if ($LASTEXITCODE -ne 0) { throw 'Windows regression failed' }
       - uses: actions/upload-artifact@v4
         with:
           name: PrintFlix-candidate

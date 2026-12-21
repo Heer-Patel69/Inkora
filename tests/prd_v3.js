@@ -334,7 +334,7 @@ test('NOT-01 / NOT-02 / QR-01 / UX-01 / WC-01: Notifications SSE+cursor, unique 
 
   // CSS responsive onboarding & corner notifications rules exist
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8')
-  assert.ok(css.includes('dialog:has(.access)'))
+  assert.ok(css.includes('dialog[open]:has(.access)'))
   assert.ok(css.includes('.notifTray'))
 
   // VM DOM checks for REPEAT_PAGE UI, Workbench Overview, Access modal, EN/HI/GU labels

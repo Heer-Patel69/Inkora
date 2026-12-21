@@ -459,12 +459,12 @@ test('PRD Rev 1.0 AC1–AC12: Onboarding, Pricing/Rewards, Referrals, Slabs, Ser
   assert.ok(plansHtml.indexOf('daPassTopBanner') < plansHtml.indexOf('class="grid cmyk4"'), 'D.A. Pass must appear near top above cards')
   assert.ok(plansHtml.includes('saveGreen') && plansHtml.includes('Save ₹998'))
   assert.ok(plansHtml.includes('Future phase / Sandbox'))
-  assert.ok(plansHtml.includes('Included:') && plansHtml.includes('Excluded:'))
+  assert.ok(plansHtml.includes('<h4>Included</h4>') && plansHtml.includes('<h4>Not included</h4>'))
   assert.ok(plansHtml.indexOf('waPill') < plansHtml.indexOf('tierCtaWrap'), 'WhatsApp allowance must precede Start 30-day free trial CTA')
   assert.ok(plansHtml.indexOf('tierCtaWrap') < plansHtml.indexOf('class="included"'), 'Start 30-day free trial CTA must precede features list')
 
   const partnerHtml = vm.runInContext('partnerPage()', domCtx)
-  assert.ok(partnerHtml.includes('<h1>Help local print shops get online.</h1>') && partnerHtml.includes('id="partnerApply"') && partnerHtml.includes('id="partnerRewards"'))
+  assert.ok(partnerHtml.replace(/<\/?em>/g,'').includes('<h1>Help local print shops get online.</h1>') && partnerHtml.includes('id="partnerApply"') && partnerHtml.includes('id="partnerRewards"'))
   assert.equal(partnerHtml.includes('399'), false, 'Obsolete ₹399 estimator default must not appear')
 
   const custHtml = vm.runInContext('selected = shops[0]; customerHome()', domCtx)
