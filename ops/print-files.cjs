@@ -29,12 +29,22 @@ async function build(bytes,directory){
  const doc=await PDFDocument.create(),size=m.orientation==='landscape'?[841.89,595.28]:[595.28,841.89], inset=margin*72/25.4
  for(const item of m.items){
   const pages=[]
-  for(const n of item.sizes){
-   const input=bytes.subarray(offset,offset+n);offset+=n
-   if(input.length!==n||input[0]!==255||input[1]!==216)fail('Expected JPEG page.')
-   const image=sharp(input,{limitInputPixels:5500000,failOn:'warning'})
-   if(!item.colour)image.greyscale()
-   pages.push(await doc.embedJpg(await image.jpeg({quality:93}).toBuffer()))
+  // Bound decode memory even for 100 pages. Embed in input order.
+  for(let i=0;i<item.sizes.length;i+=2){
+   const inputs=item.sizes.slice(i,i+2).map(n=>{
+    const input=bytes.subarray(offset,offset+n);offset+=n
+    if(input.length!==n||input[0]!==255||input[1]!==216)fail('Expected JPEG page.')
+    return input
+   })
+   const encoded=await Promise.allSettled(inputs.map(async input=>{
+    const image=sharp(input,{limitInputPixels:5500000,failOn:'warning'})
+    if(!item.colour)image.greyscale().toColourspace('b-w')
+    return image.jpeg({quality:93}).toBuffer()
+   }))
+   for(const result of encoded){
+    if(result.status==='rejected')throw result.reason
+    pages.push(await doc.embedJpg(result.value))
+   }
   }
   for(let j=0;j<item.copies;j++){
    if(m.duplex&&doc.getPageCount()%2)doc.addPage(size)

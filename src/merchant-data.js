@@ -169,5 +169,5 @@ function watchInbox(section,s){
    Object.assign(data,latest);render();$('#dash').scrollTop=y
   }catch{if(dash.isConnected&&!dash.querySelector('.pfUpdate'))dash.querySelector('.pfDeskTitle').insertAdjacentHTML('afterend',btn('refreshState','Live update failed · Retry','outline pfUpdate'))}
   finally{checking=false}
- },30000)
+ },['orders','queue','cash'].includes(section)?10000:30000)
 }

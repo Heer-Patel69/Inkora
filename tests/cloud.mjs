@@ -152,6 +152,10 @@ assert.match(cashUI,/cashSwitch:off[^>]+aria-checked="true"/)
 assert.match(cashUI,/autoCash:on[^>]+aria-checked="false"/)
 assert.match(run("data.report.policy.mode='risk';cashControls()"),/Risk mode active/)
 assert.match(run("data.report.policy.mode='auto';cashControls()"),/autoCash:off[^>]+aria-checked="true"/)
+assert.match(run("enrollmentRows([],[{...candidate,enabled:true}])"),/No recent request/)
+assert.match(run("enrollmentRows([],[{...candidate,enabled:true,lastPoll:new Date().toISOString(),duplex:false,colour:true}])"),/Single-sided only.*recently requested work/)
+assert.match(run("counterTracking({...data.counterOrders[0],phase:'held',state:'COUNTER_CASH_CONFIRMED'},crypto.randomUUID())"),/On hold/)
+assert.match(run("counterState({...data.counterOrders[0],phase:'held'})"),/On hold/)
 const changes=[]
 context.capture=(op,b)=>changes.push([op,JSON.stringify(b)])
 run("api=async (op,b)=>capture(op,b);sync=async()=>{};render=()=>{};toast=()=>{}")
@@ -159,3 +163,20 @@ await run("action('cashSwitch:off')")
 await run("action('autoCash:on')")
 await run("action('autoCash:off')")
 assert.deepEqual(changes,[['cashSwitch','{"enabled":false}'],['counterPolicy','{"mode":"auto","limit":50}'],['counterPolicy','{"mode":"manual","limit":50}']])
+
+// Upload progress is a transfer signal only. A lost receipt must stay ambiguous.
+let xhr
+context.XMLHttpRequest=class {
+ constructor(){xhr=this;this.upload={}}
+ open(method,url){assert.equal(method,'POST');assert.equal(url,'/api/documentOrder')}
+ setRequestHeader(key,v){assert.equal(key,'X-InkOra');assert.equal(v,'1')}
+ send(){}
+}
+context.progress={}
+const sending=run("uploadGroupPages(null,progress)")
+xhr.upload.onprogress({lengthComputable:true,loaded:1,total:4})
+assert.match(context.progress.textContent,/25%/)
+xhr.upload.onload()
+assert.match(context.progress.textContent,/confirming/)
+xhr.ontimeout()
+await assert.rejects(sending,/Check your order/)

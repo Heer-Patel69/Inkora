@@ -1,6 +1,6 @@
 begin;
 do $test$
-declare j printflix.counter_files; old_ticket uuid; obj uuid:=gen_random_uuid(); uid uuid:=gen_random_uuid(); other_uid uuid:=gen_random_uuid(); evt uuid:=gen_random_uuid(); sid uuid; slug text; v bigint; o jsonb; d jsonb; denied boolean:=false; tok uuid:=gen_random_uuid();req uuid:=gen_random_uuid();
+declare next_job jsonb; held_job jsonb; j printflix.counter_files; old_ticket uuid; obj uuid:=gen_random_uuid(); uid uuid:=gen_random_uuid(); other_uid uuid:=gen_random_uuid(); evt uuid:=gen_random_uuid(); sid uuid; slug text; v bigint; o jsonb; d jsonb; denied boolean:=false; tok uuid:=gen_random_uuid();req uuid:=gen_random_uuid();
 begin
  insert into auth.users(id,email) values(uid,uid::text||'@example.invalid'),(other_uid,other_uid::text||'@example.invalid');
  perform set_config('request.jwt.claim.sub',uid::text,true);
@@ -84,6 +84,18 @@ begin
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'start',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Start failed';end if;
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'start',old_ticket) is not null then raise exception 'Replayed start';end if;
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Review failed';end if;
+ -- A held paid order must not be released, even after a separate review.
+ held_job:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),2,0,false,v,gen_random_uuid(),repeat('f',64),1)->'order';
+ perform public.pf_owner_counter_action((held_job->>'id')::uuid,'cash',400);
+ update printflix.counter_files set phase='waiting' where order_id=(held_job->>'id')::uuid;
+ if not exists(select from jsonb_array_elements(public.pf_owner_counter_requests()) r where r->>'id'=held_job->>'id' and r->>'phase'='held') then raise exception 'Missing hold';end if;
+ next_job:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),1,0,false,v,gen_random_uuid(),repeat('6',64),1)->'order';
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'claim') is not null then raise exception 'Review cooldown';end if;
+ update printflix.counter_files set review_at=clock_timestamp()-interval '25 seconds' where order_id=(o->>'id')::uuid;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'claim')->>'job' is distinct from next_job->>'id' then raise exception 'Fresh job starved';end if;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'claim') is not null then raise exception 'Concurrent lease';end if;
+ if not exists(select from jsonb_array_elements(public.pf_printer_enrollment()) r where r->>'device'='pc1' and r->>'lastPoll' is not null) then raise exception 'Missing poll';end if;
+ update printflix.counter_files set until_at=now()-interval '1 second' where order_id=(next_job->>'id')::uuid;
  perform set_config('request.jwt.claim.sub',other_uid::text,true);
  begin
   perform public.pf_confirm_partial((o->>'id')::uuid,1);

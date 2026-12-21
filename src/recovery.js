@@ -1,6 +1,6 @@
 // The order snapshot determines whether a printer or a legacy counter workflow owns the job.
 const counterStates={COUNTER_PENDING:'Waiting for shop approval',COUNTER_ACCEPTED:'Accepted — pay at the counter',COUNTER_CASH_CONFIRMED:'Cash received',COUNTER_READY:'Ready for pickup (shop confirmed)',COUNTER_COLLECTED:'Collected',COUNTER_EXPIRED:'Expired',COUNTER_CANCELLED:'Cancelled'}
-const counterState=o=>(o.quote?.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?({leased:'Assigned',submitting:'Printing · verify before retry',review:'Check physical output',queued:'Queued'})[o.phase]:null)||counterStates[o.state]||'Status unavailable'
+const counterState=o=>(o.quote?.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?({held:'On hold · no printing',leased:'Assigned',submitting:'Printing · verify before retry',review:'Check physical output',queued:'Queued'})[o.phase]:null)||counterStates[o.state]||'Status unavailable'
 const counterData=()=>Array.isArray(data.counterOrders)?data.counterOrders:[]
 function cashControls(){
  const cfg=data.orderSettings,p=data.report?.policy
@@ -43,7 +43,7 @@ function unpackTrack(token){
 }
 function counterTracking(o,key){
  const q=o.quote||{},token=packTrack(key)
- const stage=(q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)&&({queued:'Queued',leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase])||{COUNTER_PENDING:'Received',COUNTER_ACCEPTED:'Accepted',COUNTER_READY:'Ready',COUNTER_COLLECTED:'Collected',COUNTER_CASH_CONFIRMED:({leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase]||'Payment received'}[o.state]||counterState(o)
+ const stage=(q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)&&({held:'On hold',queued:'Queued',leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase])||{COUNTER_PENDING:'Received',COUNTER_ACCEPTED:'Accepted',COUNTER_READY:'Ready',COUNTER_COLLECTED:'Collected',COUNTER_CASH_CONFIRMED:({leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase]||'Payment received'}[o.state]||counterState(o)
  const frame={Received:0,Accepted:1,Queued:1,Printing:2,Ready:3,Collected:4}[stage]
  return (frame!=null?'<div class="pfScene" aria-hidden="true">'+stageDrawing(frame)+'</div>':'')+box(stage,
   '<b class="pfRef">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</b>'+
@@ -51,6 +51,7 @@ function counterTracking(o,key){
   row('Amount',money(q.totalPaise))+row('Requested sides',esc(q.totalPages))+row('Confirmed printed sides',o.confirmedSides==null?'Awaiting confirmation':esc(o.confirmedSides))+
   row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'?'':row('Unpaid expiry',date(o.expires_at))))+
   (q.documents&&!q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?'<p>Automatic printing is off for this order. Wait for the shop to confirm pickup.</p>':'')+
+  (o.phase==='held'?'<p>The shop has put printing on hold. Contact the shop before placing another order.</p>':'')+
   (o.phase==='review'?'<p>The shop is checking the printed pages. Please keep this order and avoid placing it again.</p>':'')+
   '<p>'+(q.documents?'Print copy submitted.':'Bring your file to the counter.')+' Keep this link private. Anyone with it can view your pickup code or cancel an unpaid order.</p><a target="_blank" rel="noreferrer" href="/orders#receipt='+token+'">Private tracking link</a><code>'+token+'</code>'+
   (!['submitting','review'].includes(o.phase)&&['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state)?form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="cancel" value="yes">','Cancel unpaid request'):'')+
@@ -74,9 +75,9 @@ function showReceipts(groups){
      section.querySelector('[role=status]').textContent='Updated '+new Date().toLocaleTimeString()
     }catch{section.querySelector('[role=status]').textContent='Reconnecting… Last known status shown.'}
    }
-   setTimeout(refresh,15000)
+   setTimeout(refresh,['queued','leased','submitting'].includes(g.order.phase)?5000:15000)
   }
-  setTimeout(refresh,12000)
+  setTimeout(refresh,5000)
  }
 }
 async function openPrivateReceipt(){
@@ -96,12 +97,14 @@ function counterOwnerOrders(activeOnly=false){
  let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_READY'&&o.payment!=='CASH_RECORDED'?action('cash','Record cash received',field('Cash received (₹)','amount',q.totalPaise/100,'type="number" step="0.01" required')):o.state==='COUNTER_ACCEPTED'&&q.automation&&o.phase==='review'?action('ready','Confirm prints ready','<label class="check"><input type="checkbox" required> I checked every printed page.</label>'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'&&(!q.automation||o.phase==='review')?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected',q.pickupRequired?field('Customer pickup code','pickup','','inputmode="numeric" pattern="[0-9]{8}" required'):''):''
  if(q.documents&&!q.automation&&['COUNTER_PENDING','COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state))
   actions='<p role="note">This order cannot start the printer automatically. Confirming cash only records payment. Mark ready only after checking the printed pages.</p>'+actions
+ if(q.automation&&o.phase==='held')actions='<p role="note">On hold. This order cannot be claimed by a printer. Payment is unchanged.</p>'
+ if(q.automation&&o.phase==='queued')actions='<p>Waiting for a compatible printer to request work. '+link('/merchant/printers','Check agent and printer','outline')+'</p>'+actions
  if(q.automation&&o.phase==='review'){
   const next=(o.confirmedSides||0)+1
   const partial=next<q.totalPages?'<details><summary>Only some pages printed</summary>'+action('partial','Save verified count',
    field('Total verified sides','sides',next,'type="number" step="1" min="'+next+'" max="'+(q.totalPages-1)+'" required')+
    '<label class="check"><input type="checkbox" name="checked" value="yes" required> I counted these sides on paper.</label>')+'</details>':''
-  actions='<p>Inspect the output tray and printer queue. A partial job stays on hold. Do not send it again.</p>'+partial+actions
+  actions='<p>The agent reported an attempt. Check the Windows print queue and count the pages in the output tray. A partial job stays on hold. Do not send it again.</p>'+partial+actions
  }
  return '<article class="panel stack pfCounterRow" data-state="'+esc(o.state)+'" data-order="'+esc(o.id+' '+(o.reference||''))+'"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+(q.documents?row('Uploaded',q.documents+' files · '+q.monoSides+' B&W · '+q.colourSides+' colour · '+(q.duplex?'Double-sided requested':'Single-sided'))+(q.automation?row('Printer',esc(o.phase||'Waiting for assignment'))+row('Verified sides',(o.confirmedSides??'Pending')+' / '+q.totalPages):['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?btn('doc:read:'+o.id,'Download print PDF','outline')+'<small>Copies included. Print once. Check duplex settings. Delete the local copy after printing. Access ends by '+date(q.fileUntil)+'.</small>':''):row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies'))+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
  }).join('')||(activeOnly?'<p>No active requests among the latest 100.</p>':'<p>No counter requests yet. Check Pay at Shop settings and share your QR.</p>')))

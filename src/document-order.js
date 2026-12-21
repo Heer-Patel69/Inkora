@@ -50,6 +50,9 @@ async function addDocuments(files,index){
   const group=d.groups[Number(index||0)]
   if(!group||group.order)return
   if([...groupFiles(d,group),...files].reduce((n,f)=>n+f.size,0)>100000000)throw Error('Each group holds up to 100 MB. Add another group.')
+  // Let a cold service start while the customer previews the first file.
+  // No file data, identifiers or repeat probes are sent here.
+  if(!d.probed){d.probed=true;appFetch('/readyz',{cache:'no-store',credentials:'omit'}).catch(()=>{})}
   for(const f of files){
    const item={group,crop:0,name:f.name,size:f.size,copies:group.copies,range:'',colour:group.colour,page:1,pages:1}
    if(/\.pdf$/i.test(f.name)){
@@ -153,6 +156,25 @@ document.addEventListener?.('input',({target:t})=>{
  updateDocumentQuote()
 })
 document.addEventListener?.('change',e=>{if(e.target.dataset.doc==='crop')drawDocuments()})
+function uploadGroupPages(body,out){
+ const url='/api/documentOrder'
+ if(typeof XMLHttpRequest==='undefined')return appFetch(url,{method:'POST',headers:{'X-InkOra':'1'},body})
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest()
+  xhr.open('POST',url)
+  xhr.setRequestHeader('X-InkOra','1')
+  xhr.timeout=240000
+  xhr.upload.onprogress=e=>{
+   if(e.lengthComputable)out.textContent='Uploading '+(e.total/1e6).toFixed(1)+' MB · '+Math.floor(100*e.loaded/e.total)+'%'
+  }
+  xhr.upload.onload=()=>{out.textContent='Preparing your print copy and confirming the order…'}
+  xhr.onerror=xhr.ontimeout=xhr.onabort=()=>reject(Error('Connection interrupted. Check your order before retrying.'))
+  xhr.onload=()=>resolve({ok:xhr.status>=200&&xhr.status<300,status:xhr.status,json:async()=>{
+   try{return JSON.parse(xhr.responseText)}catch{throw Error('Order response lost. Check your order before retrying.')}
+  }})
+  xhr.send(body)
+ })
+}
 async function documentAction(key,index){
  if(key==='read'){
   const r=await appFetch('/api/documentRead',{method:'POST',headers:{'X-InkOra':'1'},body:JSON.stringify({order:index})})
@@ -184,25 +206,34 @@ async function documentAction(key,index){
    }
    const files=groupFiles(d,g)
    const meta={slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
-   const body=[];let bytes=0
+   const count=files.reduce((n,i)=>n+pageList(i.range,i.pages).length,0)
+   const body=[];let bytes=0,number=0,pending
+   // One encoder and one rendering canvas at most, preserving page order.
+   async function finishPage(){
+    if(!pending)return
+    const {encoded,sizes}=pending
+    const blob=await encoded
+    if(!blob||(bytes+=blob.size)>25000000)throw Error('Print copy too large. Split the order.')
+    sizes.push(blob.size);body.push(blob)
+   }
    for(const item of files){
     const sizes=[]
     meta.items.push({copies:item.copies,colour:item.colour,sizes})
     for(const page of pageList(item.range,item.pages)){
-     out.textContent='Preparing page '+(body.length+1)+'…'
+     out.textContent='Preparing page '+(++number)+' / '+count
      const canvas=document.createElement('canvas')
      await paintPage(item,page,canvas,2250)
-     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))
+     await finishPage()
+     pending={sizes,encoded:new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))}
      canvas.width=canvas.height=1
-     if(!blob||(bytes+=blob.size)>25000000)throw Error('Print copy too large. Split the order.')
-     sizes.push(blob.size);body.push(blob)
     }
    }
+   await finishPage()
    const header=new TextEncoder().encode(JSON.stringify(meta)),prefix=new ArrayBuffer(4)
    new DataView(prefix).setUint32(0,header.length)
    out.textContent='Sending to shop…'
    g.sent=true;d.sent=true
-   const res=await appFetch('/api/documentOrder',{method:'POST',headers:{'X-InkOra':'1'},body:new Blob([prefix,header,...body])})
+   const res=await uploadGroupPages(new Blob([prefix,header,...body]),out)
    const result=await res.json()
    if(res.status>=400&&res.status<500){g.sent=false;d.sent=false}
    if(!res.ok||!result.id)throw Error(result.error||'Order could not be confirmed.')

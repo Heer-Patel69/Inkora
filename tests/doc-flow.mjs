@@ -77,3 +77,18 @@ try{
  assert.equal((await (await command('claim')).json()).physical,true)
  assert.equal((await command('start')).status,409)
 }finally{globalThis.fetch=actualFetch}
+
+// A bounded parallel batch still embeds its images in the original order.
+const wide=await sharp({create:{width:64,height:32,channels:3,background:'red'}}).jpeg().toBuffer()
+const sequence=Buffer.from(JSON.stringify({...meta,duplex:false,items:[{sizes:[wide.length,jpeg.length,wide.length],copies:1,colour:false}]}))
+const prefix=Buffer.alloc(4);prefix.writeUInt32BE(sequence.length)
+const inputs=Buffer.concat([prefix,sequence,wide,jpeg,wide])
+const series=await PDFDocument.load((await files.build(inputs,directory)).pdf)
+const {PDFName}=require('pdf-lib')
+assert.deepEqual(series.getPages().map(page=>{
+ const x=page.node.Resources().lookup(PDFName.of('XObject'))
+ const image=x.lookup(x.keys()[0])
+ assert.equal(image.dict.get(PDFName.of('ColorSpace')).toString(),'/DeviceGray')
+ return image.dict.get(PDFName.of('Width')).asNumber()
+}),[64,20,64])
+await assert.rejects(files.build(inputs.subarray(0,-1),directory),/Expected JPEG/)

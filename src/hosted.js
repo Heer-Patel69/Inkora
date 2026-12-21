@@ -148,10 +148,14 @@ function enrollmentRows(devices,printers){
  if(!printers.length)return '<p>No eligible printer reported. Use the dispatch-enabled Windows service with an idle A4 IPP printer.</p>'
  return box('Printer approval','<p>Match the printer UUID on the shop network before enabling it. This permits real paper output when dispatch is active.</p>'+printers.map(p=>{
   const pc=devices.find(d=>d.device===p.device)
+  const recent=p.lastPoll&&Date.now()-Date.parse(p.lastPoll)<90000
+  const capabilities=p.colour==null||p.duplex==null?'':row('Last reported options',(p.colour?'Colour + B&W':'B&W only')+' · '+(p.duplex?'Duplex supported':'Single-sided only'))
+  const routing=p.enabled?row('Last idle request',p.lastPoll?date(p.lastPoll):'None recorded')+
+   (recent?'<small>Agent recently requested work. Check each order for its print result.</small>':'<small>No recent request for work. Check the Windows service, paper, queue and IPP connection. A busy printer waits until idle.</small>'):''
   const button=p.enabled?btn('printerOff:'+p.device+':'+p.printer,'Disable routing','outline'):
     pc?.online?btn('printerOn:'+p.device+':'+p.printer,'Approve printer','dark'):'Awaiting connected PC'
   return '<div class="stack">'+row(esc(pc?.pc||'Disconnected PC'),p.enabled?'Approved':'Disabled')+
-   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+button+'</div>'
+   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+capabilities+routing+button+'</div>'
  }).join(''))
 }
 async function showPCs(){
