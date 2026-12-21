@@ -28,7 +28,7 @@ class Desktop:Form{
  DataGridView grid=new DataGridView();
  TextBox code=new TextBox{Width=285,MaxLength=64},filter=new TextBox{Width=180};
  ComboBox period=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
- bool wide=false;
+ bool wide=false,windowsView=false;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=8000};
  readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=900000};
  void Add(FlowLayoutPanel parent,string label,Action click){
@@ -126,6 +126,7 @@ class Desktop:Form{
  }
  void Go(int n){
  page=n;title.Text=nav[n];actions.Controls.Clear();
+ timer.Interval=n==1||n==0||n==3?2000:8000;
  for(int i=0;i<nav.Length;i++){side.Controls[i+1].BackColor=i==n?Brand.Cyan:Color.FromArgb(34,41,53);side.Controls[i+1].ForeColor=i==n?Brand.Ink:Color.White;}
  if(n==0||n==2||n==5){
   actions.Controls.Add(new Label{Text="Enter pairing code:",AutoSize=true,Margin=new Padding(0,9,6,0),ForeColor=Brand.Ink});
@@ -141,8 +142,12 @@ class Desktop:Form{
    catch{MessageBox.Show("Print history was not enabled. Check Windows permissions.");}
   });
  }Add(actions,"Routing",Web);}
- if(n==0&&state.paired||n==3)actions.Controls.Add(period);
- if(n==3)actions.Controls.Add(filter);
+ if(n==0&&state.paired||n==3&&!windowsView)actions.Controls.Add(period);
+ if(n==3){
+  Add(actions,windowsView?"Shop jobs":"Windows history",()=>{windowsView=!windowsView;Go(3);});
+  if(!windowsView)actions.Controls.Add(filter);
+  else actions.Controls.Add(new Label{AutoSize=true,Text="Today (IST)  /  Spooler estimates only. Standalone copies may be missing.",Margin=new Padding(8,12,0,0)});
+ }
  if(n==4||n==5)Add(actions,"Owner controls",Web);
  if(n==5){
   actions.Controls.Add(new Label{AutoSize=true,Text="Live server: printflix.in",Margin=new Padding(4,10,6,0)});
@@ -163,7 +168,14 @@ class Desktop:Form{
  var w=new BinaryWriter(p);w.Write(command);w.Flush();return new JavaScriptSerializer().Deserialize<Summary>(new BinaryReader(p).ReadString());}});
  state=next;alive=true;
  }catch{alive=false;issue="Service unavailable. Start or repair PrintFlix on this PC.";}
- try{local=await Task.Run(()=>{var rows=QueueInfo.Read();InkAgent.TodayByQueue(rows);foreach(var q in rows.Where(v=>!v.Virtual&&!v.name.StartsWith(@"\\")))q.meters=PrinterMeters.Read(q.name,q.port);return rows;});}catch{issue+=" Printer discovery failed. Check Print Spooler.";}
+ try{local=await Task.Run(async delegate{
+  var rows=QueueInfo.Read();
+  InkAgent.TodayByQueue(rows,state.windows);
+  await Task.WhenAll(rows.Where(v=>!v.Virtual&&!v.name.StartsWith(@"\\")).Select(async q=>{
+   q.meters=await PrinterMeters.Fetch(q.name,q.port,false);
+  }));
+  return rows;
+ });}catch{issue+=" Printer discovery failed. Check Print Spooler.";}
  running=false;if(command.StartsWith("pair:")&&state.error==null)code.Clear();if(prior!=state.paired){code.Clear();Go(state.paired&&command!="status"?1:0);}else Draw();
  }
  void Table(string columns,IEnumerable<string[]> rows){
@@ -174,7 +186,7 @@ class Desktop:Form{
  }
  void Draw(){
  var empty=new string[0][];var problems=(state.faults??empty).Concat(local.Where(q=>q.Alert).Select(q=>new[]{Environment.MachineName,q.name,q.status,"Check printer"})).ToArray();
- string message=issue!=""?issue:state.error??(!state.paired?"Enter the connection code from Device setup.":problems.Length>0?problems.Length+" alerts • "+problems[0][1]+" • "+problems[0][2]:state.shop+"   /   "+Environment.MachineName+"   •   Pilot — owner tests only");
+ string message=issue!=""?issue:state.error??(!state.paired?"Enter the connection code from Device setup.":problems.Length>0?problems.Length+" alerts • "+problems[0][1]+" • "+problems[0][2]:state.shop+"   /   "+Environment.MachineName+"   •   Keep the tray open for approved jobs");
  bool warn=issue!=""||state.error!=null||problems.Length>0;
  note.BackColor=warn?Color.MistyRose:Color.LightCyan;note.Text=message;
  if(warn&&message!=alert)tray.ShowBalloonTip(5000,"PrintFlix",message,ToolTipIcon.Warning);alert=warn?message:"";
@@ -191,6 +203,8 @@ class Desktop:Form{
   new[]{"Connection & last sync",(!alive||state.stale?"Offline / Stale":"Online")+" • "+(state.sync??"—")},
   new[]{"Connected PCs",state.pcs==null?"Unknown":pcs.Count(r=>r[3]=="Online")+" online / "+pcs.Length+" registered"},
   new[]{"Local Windows queues (excl. \\\\network)",local.Length.ToString()},
+  new[]{"Printer activity",String.Join("  •  ",local.Where(q=>!q.Virtual).Select(q=>q.name+" / "+q.Activity))},
+  new[]{"Windows log today (IST)",InkAgent.TodayWindows.Length+" events / "+InkAgent.TodayWindows.Sum(x=>(long)x.pages)+" reported pages • includes PrintFlix jobs"},
   new[]{"Total orders received (Today / Lifetime)",tCnt!=null&&lCnt!=null?fmtTL(tCnt.ordersReceived,lCnt.ordersReceived):(state.jobs==null?"Unknown":jobs.Select(r=>r[0]).Distinct().Count().ToString())},
   new[]{"Pending print jobs (Queued)",tCnt!=null?tCnt.pendingJobs.ToString():(state.jobs==null?"Unknown":jobs.Count(r=>r[2]=="Queued").ToString())},
   new[]{"Printing in progress",tCnt!=null?tCnt.printingJobs.ToString():(state.jobs==null?"Unknown":jobs.Count(r=>r[2]=="Printing").ToString())},
@@ -204,9 +218,10 @@ class Desktop:Form{
   new[]{"Physical output notice","Spooler acceptance != proof of physical print completion • verify at printer"},
   new[]{"Counter scope & dedup","Shop-wide online + local workstation offline (shared \\\\ printers excluded)"}
  });
- if(page==1){if(wide)Table("Registered printer|Routing|State",printers);else Table("Windows queue|Status|Jobs|Spool pages|Logged today (IST)|Device impressions|Ink / toner|Device health|Reading|Capabilities|Driver|Port",local.Select(q=>new[]{q.name,q.Virtual?"Virtual":q.status,q.depth,q.progress,q.Virtual?"-":q.todayPages,q.Virtual?"-":q.meters.Total,q.Virtual?"-":q.meters.ink,q.Virtual?"-":q.meters.health,q.Virtual?"-":q.meters.source,q.capabilities,q.driver,q.port}));}
+ if(page==1){if(wide)Table("Registered printer|Routing|State",printers);else Table("Windows queue|Activity|Jobs|Spool pages|Logged today (IST)|Device impressions|Ink / toner|Device health|Reading|Capabilities|Driver|Port",local.Select(q=>new[]{q.name,q.Activity,q.depth,q.progress,q.Virtual?"-":q.todayPages,q.Virtual?"-":q.meters.Total,q.Virtual?"-":q.meters.ink,q.Virtual?"-":q.meters.health,q.Virtual?"-":q.meters.source,q.capabilities,q.driver,q.port}));}
  if(page==2)Table("Device|PC|Location|Status|Last seen UTC|Version|Printers",pcs);
- if(page==3)Table("Reference|Source|Status|Pages|Copies|UTC|Payment|Printer|Colour pages",jobs.Where(r=>String.Join(" ",r).IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0));
+ if(page==3&&windowsView)Table("Time (IST)|Windows queue|Reported pages|Source",InkAgent.TodayWindows.Select(x=>new[]{DateTimeOffset.FromUnixTimeMilliseconds(x.observedAt).ToOffset(TimeSpan.FromMinutes(330)).ToString("HH:mm:ss"),x.printerId,x.pages.ToString(),"Windows 307"}));
+ else if(page==3)Table("Reference|Source|Status|Pages|Copies|UTC|Payment|Printer|Colour pages",jobs.Where(r=>String.Join(" ",r).IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0));
  if(page==4)Table("Job or PC|Printer|Action or alert|Output",problems);
  if(page==5)Table("Diagnostics|Details",new[]{new[]{"Computer",Environment.MachineName},new[]{"Plan PC slots",state.cap??"Unknown"},new[]{"Offline history",state.monitor??"Unknown"},new[]{"Updates","v"+Updater.CurrentVersion+" • "+(Updater.AutoUpdateEnabled?"Auto-update On (signed releases)":"Manual update only")+(updateInfo!=null&&updateInfo.available?" • v"+updateInfo.latestVersion+" available":"")},new[]{"Routing and disconnect","Open owner controls"},new[]{"Hardware status","Windows driver • unknown until reported"}});
  }
@@ -215,6 +230,7 @@ class Desktop:Form{
  bool first;using(var guard=new Mutex(true,@"Local\InkOraDesktop041",out first)){
  if(!first){var h=FindWindow(null,"PrintFlix  •  Print manager");ShowWindow(h,9);SetForegroundWindow(h);return 0;}
  var d=new Desktop();
+ if(args.Length==0||args[0]=="--desktop")InkAgent.StartPrintClient();
  if(args.Length==2&&args[0]=="--capture"){d.Shown+=(s,e)=>{for(int i=0;i<nav.Length;i++){d.Go(i);d.Refresh();using(var b=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(b,new Rectangle(0,0,d.Width,d.Height));b.Save(Path.Combine(args[1],"screen"+i+".png"));}}Application.Exit();};}
  Application.Run(d);return 0;}
  }

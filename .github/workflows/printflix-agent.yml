@@ -21,7 +21,7 @@ jobs:
       - name: Verify packaged version
         shell: powershell
         run: |
-          if ((Get-Item agent/InkOraAgent.exe).VersionInfo.FileVersion -ne '0.4.11.0') { throw 'Version mismatch' }
+          if ((Get-Item agent/InkOraAgent.exe).VersionInfo.FileVersion -ne '0.4.12.0') { throw 'Version mismatch' }
           if (!(Test-Path agent/PrintFlixSetup.exe)) { throw 'Missing setup' }
       - uses: actions/setup-node@v4
         with:

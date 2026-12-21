@@ -7,6 +7,7 @@ const env={PRINTFLIX:{fetch:async req=>{
  return Response.json({shops:[{id:'demo',name:'A <B> & $&',address:'Test',pin:'123456',bw:200,color:1000}]})
 }}}
 const get=(path,init)=>worker.fetch(new Request(base+path,init),env,{})
+assert.equal((await get('/lander?old=parked')).headers.get('location'),base+'/')
 const map=await (await get('/sitemap.xml')).text()
 const urls=[...map.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1])
 assert(urls.includes(base+'/s/demo')&&urls.length>20)

@@ -13,6 +13,7 @@ sealed class PrinterMeters {
  public DateTime observedUtc;
  public string identity,ink="Unknown",source="Unavailable",probe="IPP unavailable",health="Unknown";
  public int? impressions;
+ public bool a4Ready,duplex;
  public string Total {get{return impressions.HasValue?impressions.Value.ToString():"Unknown";}}
  static readonly Dictionary<string,PrinterMeters> cache=new Dictionary<string,PrinterMeters>();
  static readonly HttpClient client=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false,UseDefaultCredentials=false}){Timeout=TimeSpan.FromSeconds(3),MaxResponseContentBufferSize=131072};
@@ -37,7 +38,7 @@ sealed class PrinterMeters {
    w.Write((byte)72);WriteText(w,"attributes-natural-language");WriteText(w,"en");
    w.Write((byte)69);WriteText(w,"printer-uri");WriteText(w,uri);
    string key="requested-attributes";
-   foreach(string name in new[]{"printer-uuid","printer-state","printer-state-reasons","printer-is-accepting-jobs","queued-job-count","printer-impressions-completed","marker-levels","marker-names"}){
+   foreach(string name in new[]{"printer-uuid","printer-state","printer-state-reasons","printer-is-accepting-jobs","queued-job-count","printer-impressions-completed","marker-levels","marker-names","media-ready","sides-supported"}){
     w.Write((byte)68);WriteText(w,key);WriteText(w,name);key="";
    }
    w.Write((byte)3);return stream.ToArray();
@@ -61,6 +62,8 @@ sealed class PrinterMeters {
     string name=Encoding.UTF8.GetString(Value(r));if(name!="")key=name;
     var value=Value(r);if(!printer)continue;
     var text=Encoding.UTF8.GetString(value);
+    if(tag==68&&key=="media-ready"&&text=="iso_a4_210x297mm")result.a4Ready=true;
+    if(tag==68&&key=="sides-supported"&&text=="two-sided-long-edge")result.duplex=true;
     if(key=="printer-uuid"&&tag==69&&text.StartsWith("urn:uuid:")){
      Guid id;if(Guid.TryParse(text.Substring(9),out id)&&id!=Guid.Empty)result.identity=id.ToString("N");
     }
@@ -83,9 +86,21 @@ sealed class PrinterMeters {
  public static async Task<PrinterMeters> Fetch(string name,string port,bool unused){
   var result=new PrinterMeters();
   try{
-   string addr=(port??"").Replace("IP_","").Replace("ipp://","").Replace("ipps://","");
+   string expected=null,addr=port??"";
+   if(addr.StartsWith("WSD-",StringComparison.OrdinalIgnoreCase)){
+    // The WSD port name is not a network address. Only use the local
+    // operator's mapping for the UUID Windows associated with this queue.
+    Guid portId,uuid;
+    if(!Guid.TryParseExact(addr.Substring(4),"D",out portId))return result;
+    var path=@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Print\Monitors\WSD Port\Ports\"+addr;
+    if(!Guid.TryParse(Convert.ToString(Microsoft.Win32.Registry.GetValue(path,"Printer UUID",null)),out uuid)||uuid==Guid.Empty)return result;
+    expected=uuid.ToString("N");
+    addr=Environment.GetEnvironmentVariable("PRINTFLIX_WSD_"+expected);
+    if(String.IsNullOrEmpty(addr))return result;
+   }else addr=addr.Replace("IP_","").Replace("ipp://","").Replace("ipps://","");
    IPAddress ip;
    if(!IPAddress.TryParse(addr.Split('/')[0].Split(':')[0],out ip))return result;
+   if(expected!=null&&addr!=ip.ToString())return result;
    var b=ip.GetAddressBytes();
    if(b.Length!=4||!(b[0]==10||(b[0]==192&&b[1]==168)||(b[0]==172&&b[1]>=16&&b[1]<=31)))return result;
    bool tls=port.StartsWith("ipps://",StringComparison.OrdinalIgnoreCase);
@@ -93,8 +108,13 @@ sealed class PrinterMeters {
    using(var body=new ByteArrayContent(Query((tls?"ipps://":"ipp://")+target))){
     body.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("application/ipp");
     using(var res=await client.PostAsync((tls?"https://":"http://")+target,body).ConfigureAwait(false)){
-     if(res.IsSuccessStatusCode&&res.Content.Headers.ContentType.MediaType=="application/ipp")
-      result=Parse(await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+     var mime=res.Content.Headers.ContentType;
+     // Some HP printers omit Content-Type. Still require a valid IPP
+     // response and exact UUID match on every WSD probe, including pre-print.
+     if(res.IsSuccessStatusCode&&(mime!=null?mime.MediaType=="application/ipp":expected!=null)){
+      var reading=Parse(await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+      if(expected==null||reading.identity==expected)result=reading;
+     }
     }
    }
   }catch(Exception){result=new PrinterMeters();}

@@ -147,18 +147,19 @@ partial class InkAgent:ApplicationContext {
  var bytes=await Request(op,body).ConfigureAwait(false);
  return new JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(bytes));
  }
- static void ProcessPdf(Job j,byte[] pdf){
+ static void ProcessPdf(Job j,byte[] pdf,bool fromService=false){
  using(var doc=new Pdf(pdf)){
  if(doc.PageCount!=j.colour.Length||doc.PageCount<1||j.copies<1||j.copies>999)throw new Exception("Invalid print settings");
  if(!j.physical){
  for(int n=0;n<doc.PageCount;n++)using(var page=doc.Render(n,j.colour[n],true)){}
  return;
  }
- bool customer=asService&&host==Brand.Site&&j.authorization=="SHOP_PRINT_V2"&&j.copies==1&&doc.PageCount<=1000;
+ bool customer=(fromService||(asService&&host==Brand.Site))&&j.authorization=="SHOP_PRINT_V2"&&j.copies==1&&doc.PageCount<=1000;
  if(!customer&&(!asService||j.authorization!="TEST_PRINT"||j.copies!=1||j.duplex||j.landscape||doc.PageCount!=1||j.colour[0]))throw new InvalidDataException("Only one authorized A4 test is allowed");
  var q=QueueInfo.Read().FirstOrDefault(x=>x.name==j.queue&&!x.Virtual&&!x.name.StartsWith(@"\\"));
  if(q==null||String.IsNullOrEmpty(j.identity))throw new InvalidDataException("Printer unavailable");
  var reading=PrinterMeters.Fetch(q.name,q.port,false).GetAwaiter().GetResult();
+ if(fromService&&(!reading.a4Ready||q.status!="Idle"||(j.duplex&&!reading.duplex)))throw new InvalidDataException("WSD printer changed");
  if(reading.identity!=j.identity||TestStatus(q,reading)!="Idle")throw new InvalidDataException("Printer identity or readiness changed");
  using(var print=new PrintDocument()){
  var settings=print.PrinterSettings;
@@ -189,7 +190,7 @@ partial class InkAgent:ApplicationContext {
  }
  }
  // Keep only the active render copy. Windows closes the delete-on-close handle even on process exit.
- static void RenderTemporary(Job j,byte[] bytes){
+ static void RenderTemporary(Job j,byte[] bytes,DriverSession driver=null){
   if(String.IsNullOrEmpty(Journal.Folder))throw new IOException("Private job folder unavailable");
   string folder=Path.Combine(Journal.Folder,"render");
   Directory.CreateDirectory(folder);
@@ -212,7 +213,8 @@ partial class InkAgent:ApplicationContext {
     restored=ProtectedData.Unprotect(protectedBytes,secret,DataProtectionScope.CurrentUser);
     Array.Clear(protectedBytes,0,protectedBytes.Length);
     if(!asService&&Environment.GetEnvironmentVariable("INKORA_TEST_DIR")!=null)Console.WriteLine("Encrypted render created");
-    ProcessPdf(j,restored);
+    if(driver==null)ProcessPdf(j,restored);
+    else driver.Print(j,restored);
    }
   }finally{
    Array.Clear(bytes,0,bytes.Length);
@@ -251,15 +253,17 @@ partial class InkAgent:ApplicationContext {
   foreach(var q in QueueInfo.Read().Where(x=>!x.Virtual&&!x.name.StartsWith(@"\\")&&x.depth=="0"&&x.status=="Idle")){
    if(stopping||paused||pairing)return false;
    var meter=await PrinterMeters.Fetch(q.name,q.port,false);
-   if(TestStatus(q,meter)!="Idle")continue;
-   var ps=new PrinterSettings{PrinterName=q.name};
-   if(!ps.IsValid||ps.PrintToFile||!ps.PaperSizes.Cast<PaperSize>().Any(p=>p.Kind==PaperKind.A4))continue;
-   var j=await Call("v1/agents/print/claim",new{identity=meter.identity,colour=ps.SupportsColor,duplex=ps.CanDuplex});
-   if(j==null||!j.physical)continue;
+   if(TestStatus(q,meter,false)!="Idle")continue;
+   bool wsd=q.port.StartsWith("WSD-",StringComparison.OrdinalIgnoreCase);
+   using(var driver=wsd?new DriverSession():null){
+   var caps=wsd?driver.Connect(q,meter):Capabilities(q);
+   if(caps==null||stopping||paused||pairing)continue;
+   var j=await Call("v1/agents/print/claim",new{identity=meter.identity,colour=caps.colour,duplex=caps.duplex});
+   if(j==null||!j.physical){if(driver!=null)driver.NoJob();continue;}
    Guid lease;
    if(!Guid.TryParse(j.ticket,out lease)||j.identity!=meter.identity||j.authorization!="SHOP_PRINT_V2"||
      j.copies!=1||j.colour==null||j.colour.Length<1||j.colour.Length>1000||
-     (j.duplex&&!ps.CanDuplex)||(j.colour.Any(x=>x)&&!ps.SupportsColor))throw new InvalidDataException("Invalid lease");
+     (j.duplex&&!caps.duplex)||(j.colour.Any(x=>x)&&!caps.colour))throw new InvalidDataException("Invalid lease");
    j.queue=q.name;
    var attempt=new{ticket=j.ticket,identity=j.identity};
    busy=true;
@@ -276,13 +280,14 @@ partial class InkAgent:ApplicationContext {
     var current=QueueInfo.Read().FirstOrDefault(x=>x.name==j.queue&&x.port==q.port&&!x.Virtual);
     if(current==null)return false;
     var live=await PrinterMeters.Fetch(current.name,current.port,false);
-    if(live.identity!=j.identity||TestStatus(current,live)!="Idle"||paused||pairing||stopping)return false;
+    if(live.identity!=j.identity||TestStatus(current,live,false)!="Idle"||current.status!="Idle"||paused||pairing||stopping)return false;
+    if(driver!=null&&!driver.Ready())return false;
     Journal.Mark(j,"submitting");
     Journal.Pending(j,key);
     // A lost start acknowledgement is deliberately never retried.
     var permit=await Request("v1/agents/print/start",attempt);
     if(Encoding.UTF8.GetString(permit)!="{\"ok\":true}"||paused||pairing||stopping||host!=Brand.Site)throw new InvalidDataException("Check attempt");
-    try{await Task.Run(()=>RenderTemporary(j,pdf));}
+    try{await Task.Run(()=>RenderTemporary(j,pdf,driver));}
     finally{
      Journal.Mark(j,"review");
     }
@@ -291,6 +296,7 @@ partial class InkAgent:ApplicationContext {
     await Journal.Reconcile(key);
     return true;
    }finally{if(pdf!=null)Array.Clear(pdf,0,pdf.Length);busy=false;}
+   }
   }
   return false;
  }

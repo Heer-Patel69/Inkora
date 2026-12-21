@@ -1,6 +1,7 @@
 // ops/build-edge.cjs packages only public files. Private requests use the existing binding.
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url)
+ if((url.origin===primary||url.hostname==='www.printflix.in')&&['/lander','/lander/'].includes(url.pathname))return Response.redirect(primary+'/',301)
  if(url.hostname==='www.printflix.in')return Response.redirect(primary+url.pathname+url.search,308)
  if(url.origin===primary){
   const origin=request.headers.get('Origin')

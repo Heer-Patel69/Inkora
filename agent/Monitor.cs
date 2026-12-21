@@ -8,16 +8,31 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
+// A Windows 307 event is a spooler estimate. Windows can replace the
+// document name with "Print Document", so it cannot prove a walk-in sale.
+class WindowsObservation{
+ public string eventId,printerId;
+ public long observedAt;
+ public int pages;
+}
 partial class InkAgent{
+ static volatile WindowsObservation[] recentWindows=new WindowsObservation[0];
+ internal static WindowsObservation[] TodayWindows=new WindowsObservation[0];
+ static string ObservationId(long record,long timestamp){
+  using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Environment.MachineName+"|"+record+"|"+timestamp))).Replace("-","");
+ }
  static string monitorState="Waiting for pairing";
  // Read locally even before pairing. Do not backfill the shop ledger.
- internal static void TodayByQueue(QueueInfo[] queues){
+ internal static void TodayByQueue(QueueInfo[] queues,WindowsObservation[] pending){
   const string channel="Microsoft-Windows-PrintService/Operational";
+  var midnight=DateTime.UtcNow.AddMinutes(330).Date.AddMinutes(-330);
+  long start=new DateTimeOffset(midnight).ToUnixTimeMilliseconds();
+  var rows=new Dictionary<string,WindowsObservation>();
+  foreach(var row in TodayWindows.Concat(pending??new WindowsObservation[0]))
+   if(row.observedAt>=start&&queues.Any(q=>q.name==row.printerId&&!q.Virtual))rows[row.eventId]=row;
   try{
-   using(var config=new EventLogConfiguration(channel)){if(!config.IsEnabled)return;}
-   var midnight=DateTime.UtcNow.AddMinutes(330).Date.AddMinutes(-330);
+   using(var config=new EventLogConfiguration(channel)){if(!config.IsEnabled)throw new InvalidOperationException();}
    var query="*[System[(EventID=307) and TimeCreated[@SystemTime >= '"+midnight.ToString("yyyy-MM-ddTHH:mm:ss.fffZ",System.Globalization.CultureInfo.InvariantCulture)+"']]]";
-   var counts=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
    using(var log=new EventLogReader(new EventLogQuery(channel,PathType.LogName,query))){
     for(;;)using(var ev=log.ReadEvent()){
      if(ev==null)break;
@@ -25,14 +40,18 @@ partial class InkAgent{
      int pages;
      if(p.Count<8||!Int32.TryParse(Convert.ToString(p[7].Value),out pages)||pages<=0)continue;
      string printer=Convert.ToString(p[4].Value);
-     long prev;counts.TryGetValue(printer,out prev);counts[printer]=prev+pages;
+     if(!ev.TimeCreated.HasValue||!ev.RecordId.HasValue||!queues.Any(q=>q.name==printer&&!q.Virtual))continue;
+     var time=new DateTimeOffset(ev.TimeCreated.Value).ToUnixTimeMilliseconds();
+     string id=ObservationId(ev.RecordId.Value,time);
+     rows[id]=new WindowsObservation{eventId=id,observedAt=time,printerId=printer,pages=pages};
     }
    }
-   foreach(var q in queues.Where(q=>!q.Virtual)){
-    long pages;counts.TryGetValue(q.name,out pages);
-    q.todayPages=pages.ToString();
-   }
-  }catch(EventLogException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+  }catch(EventLogException){}catch(InvalidOperationException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+  TodayWindows=rows.Values.OrderByDescending(v=>v.observedAt).ToArray();
+  foreach(var q in queues.Where(q=>!q.Virtual)){
+   var pages=TodayWindows.Where(v=>v.printerId==q.name).Sum(v=>(long)v.pages);
+   q.todayPages=pages>0?pages.ToString():"No events";
+  }
  }
  static partial class Journal{
  [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -68,8 +87,7 @@ partial class InkAgent{
  int pages;
  if(q!=null&&!q.Virtual&&!q.name.StartsWith(@"\\")&&!Convert.ToString(p[1].Value).StartsWith("InkOra ",StringComparison.OrdinalIgnoreCase)&&!Convert.ToString(p[1].Value).StartsWith("PrintFlix ",StringComparison.OrdinalIgnoreCase)&&Int32.TryParse(Convert.ToString(p[7].Value),out pages)&&pages>0&&pages<50000){
  long timestamp=new DateTimeOffset(ev.TimeCreated.Value).ToUnixTimeMilliseconds();
- string id;
- using(var sha=SHA256.Create())id=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Environment.MachineName+"|"+ev.RecordId+"|"+timestamp))).Replace("-","");
+ string id=ObservationId(ev.RecordId.Value,timestamp);
  var body=new JavaScriptSerializer().Serialize(new{eventId=id,printerId=q.name,observedAt=timestamp,pages,source="spooler307"});
  Sql("INSERT OR IGNORE INTO outbox VALUES('"+id+"','"+Convert.ToBase64String(Encoding.UTF8.GetBytes(body))+"')");
  }}
@@ -77,6 +95,18 @@ partial class InkAgent{
  }}
  monitorState="PrintService events • spooler estimates";
  }catch{monitorState="History off or inaccessible. See Printers > Enable history.";}
+ if(host==Brand.Site){
+  // The pilot explicitly rejects offline imports. Preserve the local
+  // outbox and never turn ambiguous spooler rows into online payments.
+  try{
+   var decoder=new JavaScriptSerializer();
+   recentWindows=Read("SELECT body FROM outbox ORDER BY rowid DESC LIMIT 200")
+    .Select(v=>decoder.Deserialize<WindowsObservation>(Encoding.UTF8.GetString(Convert.FromBase64String(v)))).ToArray();
+   monitorState+=" • Local history only";
+  }catch{monitorState+=" • Local history unavailable";}
+  await Task.Delay(5000);
+  continue;
+ }
  try{
  var rows=Read("SELECT body FROM outbox LIMIT 25");
  if(rows.Count>0){
