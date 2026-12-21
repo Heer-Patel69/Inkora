@@ -53,3 +53,27 @@ for(const p of ['pdf.min.mjs','pdf.worker.min.mjs']){
  assert.match(res.headers.get('Content-Type'),/javascript/)
  assert.ok((await res.text()).length>400000)
 }
+function grouped(count,extras={}){
+ const m=Buffer.from(JSON.stringify({...meta,...extras,items:Array.from({length:count},()=>({sizes:[jpeg.length],copies:1,colour:false}))}))
+ const n=Buffer.alloc(4);n.writeUInt32BE(m.length)
+ return Buffer.concat([n,m,...Array(count).fill(jpeg)])
+}
+const batch=await files.build(grouped(11,{orientation:'landscape',sourceBytes:100000000,duplex:false,margin:10}),directory)
+assert.equal(batch.args.p_documents,11)
+const first=(await PDFDocument.load(batch.pdf)).getPage(0)
+assert.ok(first.getWidth()>first.getHeight())
+for(const bad of [{sourceBytes:100000001},{paper:'A3'},{margin:-10},{scale:'fake'}])await assert.rejects(files.build(grouped(1,bad),directory))
+// End-to-end Pages routing with mock device auth and DB. Untrusted clients cannot set shop or PC.
+const actualFetch=globalThis.fetch
+const relayEnv={PF_PUBLIC_KEY:'test',PF_RELAY:'a'.repeat(64),PRINTFLIX:{fetch:async req=>{assert.equal(new URL(req.url).pathname,'/v1/agents/heartbeat');return Response.json({device:'pairedPC',shop:'trustedShop'})}},PRINT_DOCS:{head:async()=>({customMetadata:{sha:'0'.repeat(64),pages:'1',orientation:'portrait'}})}}
+const command=(op,auth=true)=>pages.fetch(new Request('https://printflix.pages.dev/v1/agents/print/'+op,{method:'POST',headers:{'X-InkOra':'agent','Content-Length':'56',Authorization:auth?'Bearer '+'a'.repeat(76):''},body:JSON.stringify({identity:'printer',shop:'forged',device:'other'})}),relayEnv,ctx)
+try{
+ globalThis.fetch=async(url,init)=>{
+  const args=JSON.parse(init.body)
+  assert.equal(args.pc,'pairedPC');assert.equal(args.sid,'trustedShop')
+  return Response.json(args.op==='claim'?{job:'abcdef1234',object:crypto.randomUUID(),ticket:crypto.randomUUID(),sides:1,colour:false,duplex:false}:null)
+ }
+ assert.equal((await command('claim',false)).status,403)
+ assert.equal((await (await command('claim')).json()).physical,true)
+ assert.equal((await command('start')).status,409)
+}finally{globalThis.fetch=actualFetch}

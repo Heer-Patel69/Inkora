@@ -3,6 +3,7 @@ export default {async fetch(request,env,ctx){
  const url=new URL(request.url)
  if(url.hostname!=='printflix.pages.dev')return new Response('Preview disabled',{status:404})
  const p=url.pathname
+ if(p.startsWith('/v1/agents/print/'))return agentPrint(request,env,p.slice('/v1/agents/print/'.length))
  if(request.method==='POST'&&['/api/documentOrder','/api/documentRead','/api/documentCommit','/api/counterAction','/api/counterTrack'].includes(p))return documentRoute(request,env,ctx,p)
  if(['GET','HEAD'].includes(request.method)){
   const html=p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)

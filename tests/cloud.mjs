@@ -18,7 +18,7 @@ assert.equal((await call('/v1/agents/jobs/claim',{},secret)).physical,false)
 await call('/api/disconnectAgent',{id:device})
 assert.ok((await call('/v1/agents/heartbeat',{},secret)).error)
 const nodes={},get=k=>nodes[k]??={classList:{add(){},remove(){}},innerHTML:'',querySelector:get,querySelectorAll(){return []},insertAdjacentHTML(_,v){this.innerHTML+=v}}
-const context=vm.createContext({crypto,URL,File,document:{querySelector:get},location:{pathname:'/'},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},console,fetch:async()=>({ok:true,json:async()=>({devices:[]})})})
+const context=vm.createContext({crypto,btoa,atob,URL,File,document:{querySelector:get},location:{pathname:'/'},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},console,fetch:async()=>({ok:true,json:async()=>({devices:[]})})})
 context.window=context
 const run=s=>vm.runInContext(s,context)
 run('window.icons={}')
@@ -62,7 +62,7 @@ assert.equal(values.size,0)
 run("storeSet('pfCookieChoiceV1','allow'); storeSet('inkSavedShops','ok')")
 assert.equal(values.get('inkSavedShops'),'ok')
 
-assert.equal(run('new Set(cloudPaths).size'),20)
+assert.equal(run('new Set(cloudPaths).size'),26)
 assert.match(run('data.counterOrders=null;counterSummary()'),/unavailable/)
 assert.match(run('counterIntake({},null)'),/Retry/)
 assert.match(run("data.counterOrders=[{state:'COUNTER_COLLECTED',id:'paid-order',payment:'CASH_RECORDED',quote:{totalPaise:450},cash_received_at:'2026-12-18T00:00:00Z'}];cashHistory()"),/paid-order/)
@@ -115,3 +115,8 @@ for(const section of run('cloudPaths')){
  assert.doesNotMatch(html,/NaN|Invalid Date/,section)
  for(const marker of ({analytics:['counterWalkin','Recent walk-ins'],payments:['Walk-in UPI','exportReport:payments'],orders:['pfOrderFilter','Accept request'],queue:['In the queue now'],overview:['₹8 unpaid estimate','10 B&amp;W · 1 colour','Requests by day','Requested print sides','Taking Pay at Shop orders'],profit:['Estimate earnings'],whatsapp:['wa.me'],coupons:['Test a discount'],kyc:['Payout approval'],team:['Device access']})[section]||[])assert.ok(html.includes(marker),section+' '+marker)
 }
+assert.equal(run('unpackTrack(packTrack("1cb56022-80cf-485c-9290-1cf4babbbcf0"))'),'1cb56022-80cf-485c-9290-1cf4babbbcf0')
+assert.equal(run(`(()=>{const d=newCart({bw:200,color:1000,ordering:{maxPaise:50000,maxPages:100}})
+ d.groups.push(newPrintGroup())
+ d.items=d.groups.map((group,n)=>({group,pages:4,copies:2,range:'1,3',colour:!!n}))
+ return cartQuote(d).total})()`),4800)

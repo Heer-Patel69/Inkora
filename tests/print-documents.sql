@@ -20,6 +20,13 @@ begin
  perform public.pf_owner_counter_action((o->>'id')::uuid,'cash',1600);
  perform public.pf_owner_counter_action((o->>'id')::uuid,'ready');
  if public.pf_counter_file((o->>'id')::uuid,false) is not null or public.pf_counter_file((o->>'id')::uuid,true) is distinct from obj then raise exception 'ready cleanup';end if;
+ d:=public.pf_track_counter(tok,false);
+ if length(d->>'pickup') is distinct from 8 or (d->>'confirmedSides')::integer is distinct from 4 then raise exception 'Missing pickup';end if;
+ begin
+  perform public.pf_owner_counter_action((o->>'id')::uuid,'collect',-1);
+  raise exception 'Incorrect code accepted';
+ exception when others then if sqlerrm<>'Check pickup code' then raise;end if;end;
+ perform public.pf_owner_counter_action((o->>'id')::uuid,'collect',(d->>'pickup')::bigint);
  d:=public.pf_owner_report();
  if d->'daily'->-1->>'bw'<>'3' or d->'daily'->-1->>'colour'<>'1' or d->'daily'->-1->>'received'<>'1600' then raise exception 'Mixed order report';end if;
  req:=gen_random_uuid();tok:=gen_random_uuid();obj:=gen_random_uuid();
@@ -28,6 +35,8 @@ begin
  perform public.pf_track_counter(tok,true);
  if public.pf_counter_file((o->>'id')::uuid,true,tok) is distinct from obj then raise exception 'Customer cleanup';end if;
  perform set_config('request.jwt.claim.sub',uid::text,true);
+ d:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),11,0,false,v,gen_random_uuid(),repeat('d',64),11)->'order';
+ if d->'quote'->>'documents'<>'11' then raise exception '11 files';end if;
  perform public.pf_accept_policy('risk',1000);
  req:=gen_random_uuid();tok:=gen_random_uuid();
  o:=public.pf_create_document_request(slug,req,tok,3,0,false,v,gen_random_uuid(),repeat('c',64),1)->'order';
@@ -43,6 +52,23 @@ begin
  j:=printflix.claim_document(sid,'pc2',true,true);
  if j.lease is null or j.lease=old_ticket or printflix.document_progress(sid,'pc1',j.order_id,old_ticket,'submitting',0) then raise exception 'lease';end if;
  if not printflix.document_progress(sid,'pc2',j.order_id,j.lease,'submitting',0) or not printflix.document_progress(sid,'pc2',j.order_id,j.lease,'review',1) or (printflix.claim_document(sid,'pc1',true,true)).order_id is not null then raise exception 'uncertain job';end if;
+ insert into printflix.dispatch_devices values(sid,'pc1','printer1',encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),true);
+ o:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),2,0,false,v,gen_random_uuid(),repeat('e',64),1)->'order';
+ if o->'quote'->>'automation' is distinct from 'true' then raise exception 'Not enrolled';end if;
+
+ if public.pf_counter_file((o->>'id')::uuid,false) is not null then raise exception 'Download during automation';end if;
+ begin
+  perform public.pf_dispatch(sid,'other','printer1',repeat('a',64),'claim');
+  raise exception 'Foreign PC accepted';
+ exception when insufficient_privilege then null;end;
+ d:=public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'claim');
+ if d->>'job' is distinct from o->>'id' then raise exception 'Missing lease';end if;
+ old_ticket:=(d->>'ticket')::uuid;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'start',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Start failed';end if;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'start',old_ticket) is not null then raise exception 'Replayed start';end if;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Review failed';end if;
+ perform public.pf_owner_counter_action((o->>'id')::uuid,'ready');
+ perform public.pf_owner_counter_action((o->>'id')::uuid,'cash',400);
 end $test$;
 rollback;
 

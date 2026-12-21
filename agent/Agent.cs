@@ -111,7 +111,7 @@ partial class InkAgent:ApplicationContext {
   try{var errObj=new JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(payload));if(errObj!=null){code=errObj.code??"";if(!string.IsNullOrEmpty(errObj.error))msg=errObj.error;}}catch{}
   throw new AgentApiException((int)res.StatusCode,code,msg);
  }
- if(op=="document"){
+ if(op=="document"||op=="v1/agents/print/document"){
  if(payload.Length<5||Encoding.ASCII.GetString(payload,0,5)!="%PDF-"||res.Content.Headers.ContentType.MediaType!="application/pdf")throw new InvalidDataException();
  using(var sha=SHA256.Create()){
  var digest=BitConverter.ToString(sha.ComputeHash(payload)).Replace("-","").ToLowerInvariant();
@@ -153,7 +153,8 @@ partial class InkAgent:ApplicationContext {
  for(int n=0;n<doc.PageCount;n++)using(var page=doc.Render(n,j.colour[n],true)){}
  return;
  }
- if(!asService||j.authorization!="TEST_PRINT"||j.copies!=1||j.duplex||j.landscape||doc.PageCount!=1||j.colour[0])throw new InvalidDataException("Only one authorized A4 test is allowed");
+ bool customer=asService&&host==Brand.Site&&j.authorization=="SHOP_PRINT_V2"&&j.copies==1&&doc.PageCount<=1000;
+ if(!customer&&(!asService||j.authorization!="TEST_PRINT"||j.copies!=1||j.duplex||j.landscape||doc.PageCount!=1||j.colour[0]))throw new InvalidDataException("Only one authorized A4 test is allowed");
  var q=QueueInfo.Read().FirstOrDefault(x=>x.name==j.queue&&!x.Virtual&&!x.name.StartsWith(@"\\"));
  if(q==null||String.IsNullOrEmpty(j.identity))throw new InvalidDataException("Printer unavailable");
  var reading=PrinterMeters.Fetch(q.name,q.port,false).GetAwaiter().GetResult();
@@ -242,6 +243,47 @@ partial class InkAgent:ApplicationContext {
  throw;
  }}
  }
+ // Service only. The relay authenticates every operation against the live pairing.
+ static async Task<bool> CloudPrint(){
+  if(!asService||host!=Brand.Site||Environment.GetEnvironmentVariable("PRINTFLIX_DISPATCH")!="1"||key==""||paused||pairing||stopping)return false;
+  foreach(var q in QueueInfo.Read().Where(x=>!x.Virtual&&!x.name.StartsWith(@"\\")&&x.depth=="0"&&x.status=="Idle")){
+   if(stopping||paused||pairing)return false;
+   var meter=await PrinterMeters.Fetch(q.name,q.port,false);
+   if(TestStatus(q,meter)!="Idle")continue;
+   var ps=new PrinterSettings{PrinterName=q.name};
+   if(!ps.IsValid||ps.PrintToFile)continue;
+   var j=await Call("v1/agents/print/claim",new{identity=meter.identity,colour=ps.SupportsColor,duplex=ps.CanDuplex});
+   if(j==null||!j.physical)continue;
+   Guid lease;
+   if(!Guid.TryParse(j.ticket,out lease)||j.identity!=meter.identity||j.authorization!="SHOP_PRINT_V2"||
+     j.copies!=1||j.colour==null||j.colour.Length<1||j.colour.Length>1000||
+     (j.duplex&&!ps.CanDuplex)||(j.colour.Any(x=>x)&&!ps.SupportsColor))throw new InvalidDataException("Invalid lease");
+   j.queue=q.name;
+   var attempt=new{ticket=j.ticket,identity=j.identity};
+   busy=true;
+   byte[] pdf=null;
+   try{
+    Journal.Mark(j,"preparing");
+    pdf=await Request("v1/agents/print/document",attempt);
+    if(stopping||paused||pairing||host!=Brand.Site)return false;
+    Journal.Mark(j,"submitting");
+    // A lost start acknowledgement is deliberately never retried.
+    var permit=await Request("v1/agents/print/start",attempt);
+    if(Encoding.UTF8.GetString(permit)!="{\"ok\":true}"||paused||pairing||stopping||host!=Brand.Site)throw new InvalidDataException("Check attempt");
+    try{await Task.Run(()=>RenderTemporary(j,pdf));}
+    finally{
+     Journal.Mark(j,"review");
+     // Only the report may be retried. A spool is not proof of output.
+     for(int i=0;i<3;i++){
+      try{await Request("v1/agents/print/review",attempt);break;}
+      catch{if(i<2)await Task.Delay(1500*(i+1));}
+     }
+    }
+    return true;
+   }finally{if(pdf!=null)Array.Clear(pdf,0,pdf.Length);busy=false;}
+  }
+  return false;
+ }
  static async Task Loop(){
  int wait=2000;
  while(!stopping){
@@ -251,6 +293,7 @@ partial class InkAgent:ApplicationContext {
  var available=Enumerable.Range(0,mappings.Length).Where(i=>!String.IsNullOrWhiteSpace(mappings[i])).ToArray();
  if(pairing){await Task.Delay(500);continue;}
  if(key!=""){try{await Request("v1/agents/heartbeat",new{paused,physical=!simulation,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});}catch(AgentApiException aex){if(aex.StatusCode==401||aex.Code=="TOKEN_REVOKED"){key="";Status("Device unpaired or revoked");}}catch{}}
+ if(await CloudPrint()){await Task.Delay(2000);continue;}
  var j=await Call("v1/agents/jobs/claim",new {paused,physical=false,testProtocol=asService&&new Uri(host).IsLoopback?1:0,available,shop=mapShop,version=Updater.CurrentVersion,kind=asService?"Service":"Tray"});
  connected=j;
  wait=4500+new Random().Next(1001);

@@ -361,7 +361,7 @@ function merchant(){
  if(active&&active.offsetTop<side.scrollTop)side.scrollTop=active.offsetTop
 }
 function ownerNavigation(s){
- const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail','Package','Package']
+ const tabIcons=['LayoutDashboard','ShoppingBag','Printer','ChartColumn','Wallet','CreditCard','Settings','CircleHelp','ClipboardList','SlidersHorizontal','Clock','QrCode','Ticket','ChartColumn','Monitor','ShieldCheck','User','Mail','Package','Package','Wallet','ShoppingBag','Store','ClipboardList','ChartColumn','Package']
  const ownerQuick=[[0,'Overview','LayoutDashboard'],[1,'Orders','ShoppingBag'],[8,'Queue','ClipboardList'],[2,'Printers','Printer']]
  const onOtherTab=!ownerQuick.some(([idx])=>tabs[idx]===tab)
  const ownerBottomNav=`<nav class="ownerBottomNav" aria-label="Shop counter navigation">${ownerQuick.map(([idx,label,ic])=>btn('tab:'+idx,icon(ic,19)+'<span>'+tr(label)+'</span>','ownerBarBtn'+(tab===tabs[idx]?' active':''))).join('')}${btn('toggleOwnerMenu',icon('Menu',19)+'<span>'+tr('Menu')+'</span>','ownerBarBtn ownerBarMenu'+(ownerMenuOpen||onOtherTab?' active':''),'aria-label="Menu" aria-expanded="'+ownerMenuOpen+'"')}</nav>`
@@ -1077,7 +1077,7 @@ document.oninput=({target:t})=>{
  if(t.dataset.prop==='mode')drawGroups();else quote()
 }
 document.onchange=e=>{
- if(e.target.hasAttribute('data-documents'))return run(()=>addDocuments([...e.target.files]))
+ if(e.target.hasAttribute('data-documents'))return run(()=>addDocuments([...e.target.files],e.target.dataset.documents))
  if(e.target.id==='policySelect')return go(e.target.value)
  if(e.target.dataset.layoutAck!==undefined){groups[e.target.dataset.layoutAck].layoutAck=e.target.checked;return}
  if(e.target.dataset.markConsent!==undefined){markConsent=!!e.target.checked;return}

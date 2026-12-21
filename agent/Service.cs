@@ -54,6 +54,14 @@ partial class InkAgent {
  }
  public static void Open(string folder){
  Folder=folder;
+ var render=Path.Combine(folder,"render");
+ if(Directory.Exists(render)&&(File.GetAttributes(render)&FileAttributes.ReparsePoint)==0){
+  foreach(var temp in Directory.EnumerateFiles(render,"*.pftmp")){
+   Guid id;
+   if(!Guid.TryParseExact(Path.GetFileNameWithoutExtension(temp),"N",out id))continue;
+   try{File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}
+  }
+ }
  if(sqlite3_open16(Path.Combine(folder,"queue.db"),out db)!=0)throw new IOException("Cannot open job journal");
  Sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;CREATE TABLE IF NOT EXISTS jobs(attempt TEXT PRIMARY KEY,job TEXT,state TEXT,updated INTEGER);UPDATE jobs SET state='review' WHERE state IN ('preparing','submitting');DELETE FROM jobs WHERE state='done' AND updated<strftime('%s','now')-2592000;");
  }

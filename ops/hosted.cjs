@@ -172,7 +172,7 @@ async function handle(req,res){
   if(!token)fail(401,'Sign in first.')
   if(b.action==='cash'&&!/^\d{1,4}(\.\d{1,2})?$/.test(String(b.amount)))fail(400,'Enter the exact cash amount.')
   if(!uuid(b.order)||!['accept','reject','cash','ready','collect'].includes(b.action))fail(400,'Invalid action.')
-  return afterOrder(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):null},token))
+  return afterOrder(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):b.action==='collect'&&/^\d{8}$/.test(b.pickup)?Number(b.pickup):null},token))
  }
 
  if(p==='/api/businessContact'){

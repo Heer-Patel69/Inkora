@@ -65,9 +65,10 @@ function hostedPage(route,id){
  }else if(route==='download')main.innerHTML=downloadPC()+partnerInvite()
  else if(route==='merchant'){
   if(!tabs.includes('Inventory'))tabs.push('Inventory')
+  if(!tabs.includes('Sales'))tabs.push('Sales','Online orders','Pay at Shop','Offline sales','Reports','Wholesale marketplace')
   tab=tabs[cloudPaths.indexOf(id)]||tabs[0]
   const {tabIcons,ownerBottomNav,ownerDrawerHtml}=ownerNavigation(s)
-  const groups=[['Business overview',['overview','orders','queue']],['Printing operations',['printers','pricing','devices','analytics']],['Finance',['payments','profit','subscription','kyc']],['Shop management',['products','inventory','hours','qr','coupons','whatsapp']],['Administration',['team','settings','support']]]
+  const groups=[['Business overview',['overview','sales','orders','online','cash','offline','queue']],['Printing operations',['printers','pricing','devices','analytics']],['Finance',['payments','reports','profit','subscription','kyc']],['Shop management',['products','inventory','wholesale','hours','qr','coupons','whatsapp']],['Administration',['team','settings','support']]]
   const links=groups.map(([label,paths])=>'<small>'+label+'</small>'+paths.map(path=>{const i=cloudPaths.indexOf(path),t=tabs[i];return btn('tab:'+i,icon(tabIcons[i])+tr(t),tab===t?'dark':'plain',tab===t?'aria-current="page"':'')}).join('')).join('')
   const products=productList(data.counter)
   const url='/s/'+s.slug,code='/qr?shop='+s.slug
@@ -90,6 +91,12 @@ function hostedPage(route,id){
   case 'analytics':content='<div class="pfDeskGrid">'+walkinForm()+box('Printer counters','<small>Hardware readings can include jobs outside PrintFlix.</small><div id="pcList" class="stack">Checking printers...</div>')+'</div>'+reportPanel('analytics')+walkinHistory();break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'coupons':content=couponPreview(s);break
+  case 'sales':content=reportPanel('payments')+cashHistory()+walkinHistory();break
+  case 'online':content=box('Online payments','Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.')+counterOwnerOrders();break
+  case 'offline':content=walkinForm()+walkinHistory()+reportPanel('analytics');break
+  case 'cash':content=counterOwnerOrders()+cashHistory();break
+  case 'reports':content=reportPanel('profit')+counterSummary();break
+  case 'wholesale':content=box('Wholesale marketplace','<p>Browse supplies. Wholesale checkout is paused.</p>'+link('/marketplace','Explore supplies','dark'));break
   case 'orders':content=activeQueue()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue','Dispatch disabled. Counter requests never create automatic print jobs.');break
   case 'payments':content=reportPanel('payments')+cashHistory()+walkinHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.');break
@@ -115,20 +122,21 @@ function hostedPage(route,id){
    document.title='PrintFlix · '+x.name
    target.innerHTML=publicCounter(x)+partnerInvite()
    if(x.ordering?.payAtShop){
-    documentDraft??={shop:x,items:[],duplex:false,request:crypto.randomUUID(),tracking:crypto.randomUUID()}
+    documentDraft??=newCart(x)
     documentDraft.shop=x
     drawDocuments()
    }
   }).catch(()=>{if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
  }else if(route==='orders'&&!id){
   main.innerHTML=box('My orders','<p>Enter the private tracking code shown when you requested Pay at Shop.</p>'+form('counterTrack',field('Tracking code','tracking','','required maxlength="36"'),'Track request'))+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
+  openPrivateReceipt()
  }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
  document.title='PrintFlix · '+(main.querySelector('h1,h2')?.textContent||'Shop directory')
  return true
 }
 
-const cloudPaths='overview orders printers analytics payments subscription settings support queue pricing hours qr coupons profit devices kyc team whatsapp products inventory'.split(' ')
+const cloudPaths='overview orders printers analytics payments subscription settings support queue pricing hours qr coupons profit devices kyc team whatsapp products inventory sales online cash offline reports wholesale'.split(' ')
 let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]

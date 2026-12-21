@@ -23,7 +23,11 @@ async function documentRoute(request,env,ctx,path){
   const ticket=r.headers.get('X-PF-Ticket')
   if(!ticket||!r.body)return fileError('Missing document')
   // R2 must durably accept the full PDF before an order becomes visible.
-  try{await bucket.put(key,await r.arrayBuffer(),{httpMetadata:{contentType:'application/pdf'}})}catch{return fileError('Storage busy. Retry this order.')}
+  try{
+   const pdf=await r.arrayBuffer()
+   const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pdf)),x=>x.toString(16).padStart(2,'0')).join('')
+   await bucket.put(key,pdf,{httpMetadata:{contentType:'application/pdf'},customMetadata:{sha,pages:r.headers.get('X-PF-Pages')||'',orientation:r.headers.get('X-PF-Orientation')||'portrait'}})
+  }catch{return fileError('Storage busy. Retry this order.')}
   const url=new URL(request.url)
   const result=await env.PRINTFLIX.fetch(new Request(url.origin+'/api/documentCommit',{method:'POST',headers:{Origin:url.origin,'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify({ticket})}))
   if(!result.ok){
@@ -43,4 +47,30 @@ async function documentRoute(request,env,ctx,path){
  const response=new Response(r.body,r)
  response.headers.delete('X-PF-Object')
  return response
+}
+
+// Protocol 2 is separate from legacy fixture and monitor clients.
+// Derive both tenant and device from the live, revocable Worker session every time.
+async function agentPrint(request,env,op){
+ if(request.method!=='POST'||request.headers.has('Origin')||request.headers.get('X-InkOra')!=='agent'||!/^Bearer [0-9a-f]{76}$/.test(request.headers.get('Authorization')||''))return fileError('Unauthorized',403)
+ if(!env.PF_RELAY||!env.PF_PUBLIC_KEY||!env.PRINT_DOCS)return Response.json({physical:false})
+ if(!(Number(request.headers.get('Content-Length'))>0&&Number(request.headers.get('Content-Length'))<=4096))return fileError('Bad input',400)
+ const b=await request.json().catch(()=>null)
+ if(!b||!['claim','document','start','review'].includes(op)||typeof b.identity!=='string'||!b.identity||b.identity.length>256)return fileError('Bad request',400)
+ const session=await env.PRINTFLIX.fetch(new Request('https://printflix.pages.dev/v1/agents/heartbeat',{method:'POST',headers:{'X-InkOra':'agent',Authorization:request.headers.get('Authorization')},body:'{}'}))
+ if(!session.ok)return fileError('Pair this PC again',403)
+ const {shop,device}=await session.json()
+ if(!shop||!device)return fileError('Missing device',403)
+ const rpc=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:b.identity,proof:env.PF_RELAY,op,ticket:op==='claim'?null:b.ticket,colour:b.colour===true,duplex:b.duplex===true})})
+ if(!rpc.ok)return op==='claim'&&rpc.status<500?Response.json({physical:false}):fileError('Dispatch unavailable',409)
+ const job=await rpc.json()
+ if(!job)return op==='claim'?Response.json({physical:false}):fileError('Inactive lease',409)
+ if(op==='start'||op==='review')return job.ok===true?Response.json({ok:true}):fileError('Rejected attempt',409)
+ const key=filePath(job.object)
+ const file=op==='claim'?await env.PRINT_DOCS.head(key):await env.PRINT_DOCS.get(key)
+ if(!file)return fileError('Document missing',410)
+ const {sha,pages,orientation}=file.customMetadata||{}
+ if(!/^[a-f0-9]{64}$/.test(sha)||!Number.isInteger(+pages)||+pages<job.sides||+pages>2*job.sides)return fileError('Invalid print manifest',409)
+ if(op==='document')return new Response(file.body,{headers:{'Content-Type':'application/pdf','X-InkOra-SHA256':sha,'Cache-Control':'private,no-store'}})
+ return Response.json({authorization:'SHOP_PRINT_V2',id:job.job.replaceAll('-','').slice(0,10).toUpperCase(),ticket:job.ticket,physical:true,identity:b.identity,copies:1,duplex:job.duplex,landscape:orientation==='landscape',colour:Array(+pages).fill(job.colour)},{headers:{'Cache-Control':'no-store'}})
 }

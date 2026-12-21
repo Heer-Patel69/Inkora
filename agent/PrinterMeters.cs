@@ -1,0 +1,104 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Net;
+using System.Net.Http;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+// Read only the locally installed printer's IPP endpoint. Never follow redirects,
+// probe arbitrary hosts or infer physical impressions from spooler counts.
+sealed class PrinterMeters {
+ public DateTime observedUtc;
+ public string identity,ink="Unknown",source="Unavailable",probe="IPP unavailable",health="Unknown";
+ public int? impressions;
+ public string Total {get{return impressions.HasValue?impressions.Value.ToString():"Unknown";}}
+ static readonly Dictionary<string,PrinterMeters> cache=new Dictionary<string,PrinterMeters>();
+ static readonly HttpClient client=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false,UseDefaultCredentials=false}){Timeout=TimeSpan.FromSeconds(3),MaxResponseContentBufferSize=131072};
+ public static PrinterMeters Read(string name,string port){
+  string k=name+"|"+port;
+  lock(cache){
+   PrinterMeters v;
+   if(cache.TryGetValue(k,out v)&&DateTime.UtcNow-v.observedUtc<TimeSpan.FromSeconds(15))return v;
+   cache[k]=new PrinterMeters{source="Reading...",observedUtc=DateTime.UtcNow};
+   Task.Run(async delegate{await Fetch(name,port,false);});
+   return v??new PrinterMeters();
+  }
+ }
+ static void WriteText(BinaryWriter w,string s){
+  byte[] bytes=Encoding.UTF8.GetBytes(s);
+  w.Write((byte)(bytes.Length>>8));w.Write((byte)bytes.Length);w.Write(bytes);
+ }
+ static byte[] Query(string uri){
+  using(var stream=new MemoryStream())using(var w=new BinaryWriter(stream)){
+   w.Write(new byte[]{1,1,0,11,0,0,0,1,1});
+   w.Write((byte)71);WriteText(w,"attributes-charset");WriteText(w,"utf-8");
+   w.Write((byte)72);WriteText(w,"attributes-natural-language");WriteText(w,"en");
+   w.Write((byte)69);WriteText(w,"printer-uri");WriteText(w,uri);
+   string key="requested-attributes";
+   foreach(string name in new[]{"printer-uuid","printer-state","printer-state-reasons","printer-is-accepting-jobs","queued-job-count","printer-impressions-completed","marker-levels","marker-names"}){
+    w.Write((byte)68);WriteText(w,key);WriteText(w,name);key="";
+   }
+   w.Write((byte)3);return stream.ToArray();
+  }
+ }
+ static byte[] Value(BinaryReader r){
+  int n=r.ReadByte()*256+r.ReadByte();var v=r.ReadBytes(n);
+  if(v.Length!=n)throw new InvalidDataException();return v;
+ }
+ static PrinterMeters Parse(byte[] bytes){
+  var result=new PrinterMeters{source="IPP",probe="Incomplete IPP"};
+  int state=0,jobs=-1;bool accepts=false,safe=true,reported=false;
+  var levels=new List<int>();var names=new List<string>();
+  using(var r=new BinaryReader(new MemoryStream(bytes))){
+   var h=r.ReadBytes(8);
+   if(h.Length!=8||h[2]!=0||h[3]>2||h[4]!=0||h[5]!=0||h[6]!=0||h[7]!=1)throw new InvalidDataException();
+   string key="";bool printer=false;
+   for(;;){
+    int tag=r.ReadByte();if(tag==3)break;
+    if(tag<16){printer=tag==4;key="";continue;}
+    string name=Encoding.UTF8.GetString(Value(r));if(name!="")key=name;
+    var value=Value(r);if(!printer)continue;
+    var text=Encoding.UTF8.GetString(value);
+    if(key=="printer-uuid"&&tag==69&&text.StartsWith("urn:uuid:")){
+     Guid id;if(Guid.TryParse(text.Substring(9),out id)&&id!=Guid.Empty)result.identity=id.ToString("N");
+    }
+    if(key=="printer-state-reasons"&&tag==68){reported=true;safe&=text=="none";}
+    if(key=="printer-is-accepting-jobs"&&tag==34&&value.Length==1)accepts=value[0]==1;
+    if(key=="marker-names"&&names.Count<16)names.Add(text);
+    if(value.Length!=4)continue;
+    int number=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(value,0));
+    if(tag==35&&key=="printer-state")state=number;
+    if(tag!=33)continue;
+    if(key=="queued-job-count")jobs=number;
+    if(key=="printer-impressions-completed"&&number>=0)result.impressions=number;
+    if(key=="marker-levels"&&levels.Count<16)levels.Add(number);
+   }
+  }
+  result.health=state==3&&safe&&reported&&accepts&&jobs==0?"Idle":state==4?"Busy":"Check printer";
+  if(levels.Count>0)result.ink=String.Join(", ",levels.Select((n,i)=>(i<names.Count?names[i]:"Supply")+" "+(n>=0&&n<=100?n+"%":"Unknown")));
+  result.observedUtc=DateTime.UtcNow;return result;
+ }
+ public static async Task<PrinterMeters> Fetch(string name,string port,bool unused){
+  var result=new PrinterMeters();
+  try{
+   string addr=(port??"").Replace("IP_","").Replace("ipp://","").Replace("ipps://","");
+   IPAddress ip;
+   if(!IPAddress.TryParse(addr.Split('/')[0].Split(':')[0],out ip))return result;
+   var b=ip.GetAddressBytes();
+   if(b.Length!=4||!(b[0]==10||(b[0]==192&&b[1]==168)||(b[0]==172&&b[1]>=16&&b[1]<=31)))return result;
+   bool tls=port.StartsWith("ipps://",StringComparison.OrdinalIgnoreCase);
+   string target=ip.ToString()+":631/ipp/print";
+   using(var body=new ByteArrayContent(Query((tls?"ipps://":"ipp://")+target))){
+    body.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("application/ipp");
+    using(var res=await client.PostAsync((tls?"https://":"http://")+target,body).ConfigureAwait(false)){
+     if(res.IsSuccessStatusCode&&res.Content.Headers.ContentType.MediaType=="application/ipp")
+      result=Parse(await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+    }
+   }
+  }catch(Exception){result=new PrinterMeters();}
+  finally{lock(cache){cache[name+"|"+port]=result;}}
+  return result;
+ }
+}

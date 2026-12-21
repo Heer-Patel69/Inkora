@@ -1,0 +1,51 @@
+name: PrintFlix Windows candidate
+on:
+  push:
+    branches: [staging/printflix-v7]
+    paths: ['agent/**', '.github/workflows/printflix-agent.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and package x64
+        shell: powershell
+        run: |
+          Remove-Item agent/InkOraAgent.exe, agent/PrintFlixSetup.exe -ErrorAction SilentlyContinue
+          ./agent/build.ps1
+      - name: Verify packaged version
+        shell: powershell
+        run: |
+          if ((Get-Item agent/InkOraAgent.exe).VersionInfo.FileVersion -ne '0.4.10.0') { throw 'Version mismatch' }
+          if (!(Test-Path agent/PrintFlixSetup.exe)) { throw 'Missing setup' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrintFlix-candidate
+          path: agent/PrintFlixSetup.exe
+          if-no-files-found: error
+  sign:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging/printflix-v7'
+    runs-on: windows-2022
+    needs: windows
+    environment: printflix-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PrintFlix-candidate
+          path: release
+      - name: Sign manifest with installed clients' trusted key
+        env:
+          PRINTFLIX_SIGNING_PEM: ${{ secrets.PRINTFLIX_SIGNING_PEM }}
+        run: node agent/sign-release.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrintFlix-signed
+          path: release/

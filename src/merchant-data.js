@@ -150,7 +150,7 @@ function shopTools(section,s,products){
 let inboxTimer
 function watchInbox(section,s){
  clearInterval(inboxTimer)
- if(!['overview','orders','queue'].includes(section))return
+ if(!['overview','orders','queue','sales','cash','online','reports','offline'].includes(section))return
  const dash=$('#dash')
  let checking=false
  const timer=inboxTimer=setInterval(async()=>{

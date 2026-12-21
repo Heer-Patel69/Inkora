@@ -316,3 +316,14 @@ main .pfDesk{gap:20px}
 #documentCart output{font-size:18px;font-weight:700}
 #documentCart [role=alert]{color:#a41848;overflow-wrap:anywhere}
 @media(max-width:600px){#documentCart .pfDocPay{padding:12px}#documentCart .pfDocPay button{width:100%}}
+.pfGroup{border:1px solid var(--line);border-top:4px solid #00bdda;border-radius:18px;background:white;padding:clamp(12px,3vw,22px);min-width:0}
+.pfGroup:nth-of-type(4n+2){border-top-color:#ff388b}
+.pfGroup:nth-of-type(4n+3){border-top-color:#ffd514}
+.pfGroup:nth-of-type(4n){border-top-color:#11151c}
+.pfGroup article{display:grid;gap:10px;min-width:0}
+.pfGroup canvas{background:white;max-width:100%;box-shadow:0 5px 14px #1123371c}
+.pfGroup .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pfGroup :is(input,select){min-width:0;width:100%}
+.pfGroup .row{flex-wrap:wrap;overflow-wrap:anywhere}
+.pfGroup article .row button{padding:8px}
+.pfTracking .pfRef{font:700 1.25rem monospace;letter-spacing:.03em}
