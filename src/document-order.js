@@ -23,8 +23,12 @@ function documentQuote(items,shop){
 }
 function releaseDraft(d){
  if(!d)return
- for(const i of d.items){i.pdf?.destroy();i.image?.close()}
- d.items=[]
+ const tasks=d.items.map(i=>{i.image?.close();return i.pdf?.destroy()})
+ if(d.loadingPdf)tasks.push(d.loadingPdf.destroy())
+ const worker=d.pdfWorker
+ d.items=[];d.pdfWorker=null;d.loadingPdf=null
+ // Removing one item must not terminate the other groups' parser.
+ Promise.allSettled(tasks).then(()=>worker?.destroy())
 }
 let documentDraft
 function newPrintGroup(){
@@ -58,9 +62,14 @@ async function addDocuments(files,index){
    if(/\.pdf$/i.test(f.name)){
     const lib=await import('/pdf.min.mjs')
     lib.GlobalWorkerOptions.workerSrc='/pdf.worker.min.mjs'
-    const task=lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false,useWasm:false,stopAtErrors:true})
+    const bytes=await f.arrayBuffer()
+    if(d!==documentDraft)return
+    // Reuse one parser for the cart. Each input still has its own document.
+    d.pdfWorker??=new lib.PDFWorker()
+    const task=d.loadingPdf=lib.getDocument({worker:d.pdfWorker,data:bytes,isEvalSupported:false,useWasm:false,stopAtErrors:true})
     try{item.pdf=await task.promise;item.pages=item.pdf.numPages}
-    catch{await task.destroy();throw Error('Use a readable PDF without a password.')}
+    catch{if(d!==documentDraft)return;await task.destroy();throw Error('Use a readable PDF without a password.')}
+    finally{d.loadingPdf=null}
     if(item.pages>2000){await item.pdf.destroy();throw Error('Please split files larger than 2,000 pages.')}
    }else if(/\.(png|jpe?g)$/i.test(f.name)&&/^image\/(jpeg|png)$/.test(f.type)){
     item.image=await createImageBitmap(f)

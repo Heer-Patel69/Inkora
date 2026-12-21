@@ -180,3 +180,14 @@ xhr.upload.onload()
 assert.match(context.progress.textContent,/confirming/)
 xhr.ontimeout()
 await assert.rejects(sending,/Check your order/)
+// Removing a group closes its documents. Only leaving the cart ends the shared worker.
+const released=[]
+context.releaseEvent=x=>released.push(x)
+await run(`(async()=>{
+ const cart={pdfWorker:{destroy:()=>releaseEvent("worker")},items:[{pdf:{destroy:()=>releaseEvent("first")}},{pdf:{destroy:()=>releaseEvent("last")}}]}
+ releaseDraft({items:cart.items.splice(0,1)})
+ await Promise.resolve()
+ releaseDraft(cart)
+})()`)
+await new Promise(resolve=>setImmediate(resolve))
+assert.deepEqual(released,['first','last','worker'])
