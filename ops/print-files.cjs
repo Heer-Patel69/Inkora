@@ -2,6 +2,27 @@
 const sharp=require('sharp'),{PDFDocument,StandardFonts,rgb}=require('pdf-lib'),crypto=require('node:crypto')
 const limit=24*1024*1024,traffic=new Map()
 let running=0
+// Keep only request handles waiting. Do not read or decode queued bodies.
+// A release hands its slot directly to the oldest live waiter.
+const waiting=new Set()
+function acquire(req){
+ if(running<2){running++;return Promise.resolve()}
+ if(waiting.size>=98)fail('Busy. Try again shortly.',429)
+ return new Promise((resolve,reject)=>{
+  const cleanup=()=>{clearTimeout(timer);waiting.delete(grant);req.off?.('aborted',abort)}
+  const grant=()=>{cleanup();resolve()}
+  const abort=()=>{cleanup();reject(Object.assign(Error('Busy. Try again shortly.'),{code:429}))}
+  const timer=setTimeout(abort,12000)
+  waiting.add(grant)
+  req.once?.('aborted',abort)
+  if(req.aborted)abort()
+ })
+}
+function release(){
+ const next=waiting.values().next().value
+ if(next)next()
+ else running--
+}
 const fail=(message,code=400)=>{throw Object.assign(new Error(message),{code})}
 const mac=(payload,key)=>crypto.createHmac('sha256',key).update('print-document-v1:'+payload).digest('hex')
 async function build(bytes,directory,nextLabel){
@@ -82,8 +103,8 @@ async function prepare(req,res,directory,key,nextLabel){
  for(const [id,v] of traffic)if(v.until<now)traffic.delete(id)
  const v=traffic.get(ip)||{until:now+60000,count:0}
  traffic.set(ip,v)
- if(++v.count>8||running>=2)fail('Busy. Try again shortly.',429)
- running++
+ if(++v.count>8)fail('Busy. Try again shortly.',429)
+ await acquire(req)
  try{
   let n=0,chunks=[]
   for await(const b of req){n+=b.length;if(n>limit)fail('Reduce selected pages to fit 24 MB.',413);chunks.push(b)}
@@ -92,7 +113,7 @@ async function prepare(req,res,directory,key,nextLabel){
   res.writeHead(200,{'Content-Type':'application/pdf','Content-Length':pdf.length,'X-PF-Pages':String(pages),'X-PF-Orientation':orientation,'X-PF-Object':args.p_object,'X-PF-Ticket':payload+'.'+mac(payload,key)})
   res.end(pdf)
  }catch(e){if(Number.isInteger(e.code))throw e;fail('Unable to process the selected pages. Try a smaller file.')}
- finally{running--}
+ finally{release()}
 }
 function verify(ticket,key){
  const [payload,sig]=String(ticket).split('.')
