@@ -1,0 +1,30 @@
+[
+  [
+    "How do I find a print shop near me?",
+    "Open Find shops or scan a PrintFlix shop QR code. Check the address, opening hours, A4 prices and whether the shop is accepting print requests."
+  ],
+  [
+    "How much does A4 printing cost?",
+    "Each shop sets its own black and white and colour rates per printed side. Choose the pages, colour mode and number of copies to review your total before submitting."
+  ],
+  [
+    "Which files can I print?",
+    "Choose PDF, JPG or PNG files. The original files can total up to 100 MB per group. The prepared print upload must fit within 24 MB. Split a large document into smaller groups if necessary."
+  ],
+  [
+    "How do I pay and collect my order?",
+    "At participating shops, select Pay at Shop. Keep your private tracking link. When the shop confirms your prints are ready, show the pickup code at the counter. Each group has its own code."
+  ],
+  [
+    "What if the shop is closed?",
+    "Check the opening hours or choose another shop before submitting. Files do not move between shops automatically."
+  ],
+  [
+    "When is the print file deleted?",
+    "The shop checks the printed pages and confirms they are ready. That confirmation triggers removal of the stored print copies. A submitted job can still be waiting for this check. Order history is kept separately."
+  ],
+  [
+    "How do I connect my Windows printer?",
+    "Open the owner dashboard on your shop PC, download the Windows agent and pair it from Devices. Check the selected printer and test a page before accepting customer jobs. Automatic printing requires an enrolled printer."
+  ]
+]

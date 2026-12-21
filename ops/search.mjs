@@ -39,9 +39,14 @@ function publicHtml(html,path,shops){
  {'@type':'WebSite','@id':primary+'/#site',url:primary+'/',name:'PrintFlix',publisher:{'@id':primary+'/#org'}},
  {'@type':path==='/contact'?'ContactPage':path==='/about'?'AboutPage':'WebPage',url,name:title,description:desc,isPartOf:{'@id':primary+'/#site'}}]
  if(shop)graph.push({'@type':'LocalBusiness',name:shop.name,url,address:{'@type':'PostalAddress',streetAddress:shop.address,postalCode:String(shop.pin),addressCountry:'IN'}})
+ let questions=''
+ if(path==='/help'){
+  Object.assign(graph[2],{'@type':'FAQPage',mainEntity:hostedFaq.map(([name,text])=>({'@type':'Question',name,acceptedAnswer:{'@type':'Answer',text}}))})
+  questions=hostedFaq.map(([q,a])=>'<h2>'+escHtml(q)+'</h2><p>'+escHtml(a)+'</p>').join('')
+ }
  const meta='<link rel="canonical" href="'+url+'"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:title" content="'+escHtml(title)+'"><meta property="og:description" content="'+escHtml(desc)+'"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c')+'</script>'
  const links=Object.entries(pages).filter(([k])=>k!==path).map(([k,[label]])=>'<a href="'+k+'">'+escHtml(label)+'</a>')
  if(path==='/')for(const s of shops)links.unshift('<a href="/s/'+s.id+'">'+escHtml(s.name+' · '+s.pin)+'</a>')
- const intro='<article class="wrap"><h1>'+escHtml(heading)+'</h1><p>'+escHtml(answer)+'</p><nav aria-label="Explore PrintFlix">'+links.join(' · ')+'</nav></article>'
+ const intro='<article class="wrap"><h1>'+escHtml(heading)+'</h1><p>'+escHtml(answer)+'</p>'+questions+'<nav aria-label="Explore PrintFlix">'+links.join(' · ')+'</nav></article>'
  return html.replace(/<title>.*?<\/title>/,()=>'<title>'+escHtml(title)+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+escHtml(desc)+'">'+meta).replace('</main>',()=>intro+'</main>')
 }

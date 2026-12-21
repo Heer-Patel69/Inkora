@@ -17,7 +17,11 @@ for(const url of urls){
  assert(!r.headers.has('X-Robots-Tag'))
  const html=await r.text()
  assert(html.includes('rel="canonical" href="'+url+'"')&&html.includes('<h1>')&&!html.includes('<B>'))
- JSON.parse(html.match(/application\/ld\+json">(.+?)<\/script>/)[1])
+ const schema=JSON.parse(html.match(/application\/ld\+json">(.+?)<\/script>/)[1])
+ if(url.endsWith('/help')){
+  const faq=schema['@graph'].find(item=>item['@type']==='FAQPage')
+  assert(faq.mainEntity.length>=5&&faq.mainEntity.every(q=>html.includes(q.name)&&html.includes(q.acceptedAnswer.text)))
+ }
 }
 for(const p of ['/merchant','/admin','/orders','/login','/track/private']){
  assert(!urls.includes(base+p))

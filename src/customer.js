@@ -82,7 +82,7 @@ function myOrders(){
  ${data.phone?'<div class="row orderTop"><h2>Order history</h2><div class="toggle">'+['All','Active','Ready'].map(t=>btn('bucket:'+t,tr(t),orderBucket===t?'activeView':'')).join('')+'</div></div><div class="orderHistory">'+orderList(list)+'</div>':''}</div>`
 }
 function helpPage(){
- const faq=[
+ const faq=data.cloud?hostedFaq:[
  ['Which files can I print?','Upload PDF, JPG or PNG. Each print group can contain up to 100 MB.'],
  ['Can I print selected pages?','Enter a range like 1,3-5. Use Custom to print only selected pages in colour.'],
  ['How do I collect my prints?','After demo payment, check My orders. Share the four-digit code only with the person collecting your prints.'],

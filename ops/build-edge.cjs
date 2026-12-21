@@ -16,5 +16,5 @@ for(const name of ['pdf.min.mjs','pdf.worker.min.mjs'])contents['/'+name]=fs.rea
 contents['/pdfjs-license.txt']=fs.readFileSync(pdfRoot+'/LICENSE')
 const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSync(v,{level:9}).toString('base64')]))
 const notices=fs.readFileSync('src/business.js','utf8').split('const publicNotices=')[1].split('function businessIdentity')[0]
-const search='const notices='+notices+'\n'+fs.readFileSync('ops/search.mjs','utf8')
+const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json'))+';\nconst notices='+notices+'\n'+fs.readFileSync('ops/search.mjs','utf8')
 fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
