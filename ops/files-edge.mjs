@@ -53,7 +53,7 @@ async function documentRoute(request,env,ctx,path){
 // Protocol 2 is separate from legacy fixture and monitor clients.
 // Derive both tenant and device from the live, revocable Worker session every time.
 async function reconcileCloud(env,shop,device,identity){
- const rpc=removed=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch_cleanup',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:identity,proof:env.PF_RELAY,removed})})
+ const rpc=removed=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch_cleanup',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:identity,proof:env.PF_RELAY,removed})})
  const r=await rpc([])
  if(!r.ok)return
  const ids=await r.json()
@@ -77,7 +77,7 @@ async function agentPrint(request,env,op,ctx){
   cleanupByShop.set(shop,Date.now()+60000)
   ctx.waitUntil(reconcileCloud(env,shop,device,b.identity).catch(()=>console.error('Printer cleanup deferred')))
  }
- const relay=async op=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:b.identity,proof:env.PF_RELAY,op,ticket:op==='claim'?null:b.ticket,colour:b.colour===true,duplex:b.duplex===true})})
+ const relay=async op=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:b.identity,proof:env.PF_RELAY,op,ticket:op==='claim'?null:b.ticket,colour:b.colour===true,duplex:b.duplex===true})})
  // Preserve an in-flight copy outside the draft lifecycle before consuming
  // the one-shot start. An uncertain start must not be retried.
  if(op==='start'){
@@ -129,7 +129,7 @@ async function observeService(request,env,ctx,path){
    .filter(q=>/^[a-f0-9]{32}$/.test(q?.identity)&&typeof q.status==='string')
    .map(q=>[q.identity,q.status.slice(0,32)])):null
   const r=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_service_status',{
-   method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},
+   method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},
    body:JSON.stringify({sid,pc,proof:env.PF_RELAY,readings})})
   if(!r.ok)console.error('Service status unavailable',r.status)
  })().catch(()=>console.error('Service status deferred')))

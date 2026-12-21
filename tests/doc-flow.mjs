@@ -69,12 +69,16 @@ const relayEnv={PF_PUBLIC_KEY:'test',PF_RELAY:'a'.repeat(64),PRINTFLIX:{fetch:as
 const command=(op,auth=true)=>pages.fetch(new Request('https://printflix.pages.dev/v1/agents/print/'+op,{method:'POST',headers:{'X-InkOra':'agent','Content-Length':'56',Authorization:auth?'Bearer '+'a'.repeat(76):''},body:JSON.stringify({identity:'printer',shop:'forged',device:'other'})}),relayEnv,ctx)
 try{
  globalThis.fetch=async(url,init)=>{
+  assert.equal(init.redirect,'manual')
   const args=JSON.parse(init.body)
   assert.equal(args.pc,'pairedPC');assert.equal(args.sid,'trustedShop')
   return Response.json(args.op==='claim'?{job:'abcdef1234',object:crypto.randomUUID(),ticket:crypto.randomUUID(),sides:1,colour:false,duplex:false}:null)
  }
  assert.equal((await command('claim',false)).status,403)
  assert.equal((await (await command('claim')).json()).physical,true)
+ assert.equal((await command('start')).status,409)
+ globalThis.fetch=async()=>Response.redirect('https://example.invalid/',307)
+ assert.equal((await (await command('claim')).json()).physical,false)
  assert.equal((await command('start')).status,409)
 }finally{globalThis.fetch=actualFetch}
 
@@ -94,7 +98,7 @@ assert.deepEqual(series.getPages().map(page=>{
 await assert.rejects(files.build(inputs.subarray(0,-1),directory),/Expected JPEG/)
 const reports=[]
 try{
- globalThis.fetch=async(url,init)=>{reports.push(JSON.parse(init.body));return new Response(null,{status:204})}
+ globalThis.fetch=async(url,init)=>{assert.equal(init.redirect,'manual');reports.push(JSON.parse(init.body));return new Response(null,{status:204})}
  const relay={...relayEnv,PRINTFLIX:{fetch:async req=>new URL(req.url).pathname.endsWith('heartbeat')?Response.json({shop:'verified',device:'bound'}):Response.json({shopId:'verified',pcs:[['bound']]})}}
  for(const [name,details] of [['heartbeat',{kind:'Tray'}],['heartbeat',{kind:'Service'}],['shop-summary',{testProtocol:1,local:[{name:'private',identity:'b'.repeat(32),status:'Idle'}]}]]){
   const body=JSON.stringify({...details,device:'fake',shop:'other'})
