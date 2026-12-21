@@ -74,20 +74,43 @@ class Desktop:Form{
    }
    if(manual&&res.available&&!autoUpdateStarted)MessageBox.Show("Printing is active. Updates resume when idle.","PrintFlix");
    else if(manual&&res.error!=null)MessageBox.Show("Update check failed: "+res.error,"PrintFlix");
-   else if(manual&&!res.available)MessageBox.Show("PrintFlix Agent is up to date (v"+Updater.CurrentVersion+").","PrintFlix");
+   else if(manual&&!res.available)MessageBox.Show("Latest published update installed (v"+Updater.CurrentVersion+"). Printer enrollment and shop approval are separate settings.","PrintFlix");
   }catch(Exception ex){
    autoUpdateStarted=false;
    if(manual)MessageBox.Show("Auto-update error: "+ex.Message,"PrintFlix");
   }finally{updateChecking=false;Draw();}
  }
+ // The operator explicitly chooses a local queue. Never invoke the Windows
+ // print preview, silently fall back to a default device or retry a submission.
+ readonly ComboBox testQueue=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=300,AccessibleName="A4 test printer"};
+ void LoadTestQueues(){
+  var selected=testQueue.SelectedItem as string;
+  testQueue.Items.Clear();
+  foreach(var q in QueueInfo.Read().Where(x=>!x.Virtual&&!x.name.StartsWith(@"\\")&&!String.IsNullOrEmpty(x.port)&&!x.port.StartsWith("FILE:",StringComparison.OrdinalIgnoreCase)))
+   testQueue.Items.Add(q.name);
+  if(selected!=null&&testQueue.Items.Contains(selected))testQueue.SelectedItem=selected;
+  else if(testQueue.Items.Count==1)testQueue.SelectedIndex=0;
+ }
  void TestLocalPage(){
   try{
-   using(var doc=new System.Drawing.Printing.PrintDocument())
-   using(var choose=new PrintDialog{UseEXDialog=true,Document=doc,AllowSomePages=false,AllowSelection=false}){
+   var name=testQueue.SelectedItem as string;
+   if(String.IsNullOrEmpty(name)){MessageBox.Show("Choose a local physical printer first. Reopen Printers after adding a device.","PrintFlix");return;}
+   var queue=QueueInfo.Read().FirstOrDefault(x=>x.name==name&&!x.Virtual);
+   if(queue==null||queue.Alert||queue.status=="Busy"||queue.depth!="0"||String.IsNullOrEmpty(queue.port)||queue.port.StartsWith("FILE:",StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Check paper, printer status and pending jobs before testing.");
+   using(var doc=new PrintDocument()){
     doc.DocumentName="PrintFlix - one page diagnostic";
-    if(choose.ShowDialog(this)!=DialogResult.OK)return;
-    doc.PrinterSettings.Copies=1;
-    if(!doc.PrinterSettings.IsValid)throw new InvalidOperationException();
+    doc.PrintController=new StandardPrintController();
+    var settings=doc.PrinterSettings;
+    settings.PrinterName=name;
+    if(!settings.IsValid||settings.PrintToFile||settings.PrinterName!=name)throw new InvalidOperationException("Printer unavailable.");
+    var a4=settings.PaperSizes.Cast<PaperSize>().FirstOrDefault(x=>x.Kind==PaperKind.A4);
+    if(a4==null)throw new InvalidOperationException("The driver does not report A4 paper.");
+    settings.Copies=1;
+    if(settings.CanDuplex)settings.Duplex=Duplex.Simplex;
+    doc.DefaultPageSettings.PaperSize=a4;
+    doc.DefaultPageSettings.Landscape=false;
+    doc.DefaultPageSettings.Color=false;
     doc.PrintPage+=(s,e)=>{
      using(var face=new Font("Segoe UI",16)){
       e.Graphics.DrawString("PrintFlix  |  Printer test",face,Brushes.Black,65,75);
@@ -99,7 +122,7 @@ class Desktop:Form{
     doc.Print();
     MessageBox.Show("Sent to the Windows queue. Check the paper output at the printer.","PrintFlix");
    }
-  }catch(Exception ex){MessageBox.Show("Test page failed: "+ex.Message,"PrintFlix");}
+  }catch(Exception ex){MessageBox.Show("Check the Windows queue before retrying. "+ex.Message,"PrintFlix");}
  }
  void Go(int n){
  page=n;title.Text=nav[n];actions.Controls.Clear();
@@ -110,7 +133,7 @@ class Desktop:Form{
   Add(actions,state.paired?"Switch / Re-pair shop":"Pair shop",async()=>{var v=code.Text.Trim();if(!System.Text.RegularExpressions.Regex.IsMatch(v,"^[A-Fa-f0-9]{32}$")){MessageBox.Show("Paste all 32 characters from PrintFlix > Device setup > Pair a Windows PC.","PrintFlix");return;}if(state.paired&&MessageBox.Show("Replace this PC pairing with the new shop?","PrintFlix",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;await RefreshData("pair:"+v);});
   if(state.paired&&(n==0||n==2))Add(actions,"Disconnect shop",async()=>await RefreshData("unpair"));
  }
- if(n==1){Add(actions,"Print test page",TestLocalPage);Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide){
+ if(n==1){LoadTestQueues();actions.Controls.Add(testQueue);Add(actions,"Print 1 A4 test page",TestLocalPage);Add(actions,wide?"Local queues":"Shop printers",()=>{wide=!wide;Go(1);});if(!wide){
 
   Add(actions,"Enable history",()=>{
    if(MessageBox.Show("Enable the Windows PrintService Operational log for future page estimates? Windows may retain document names and usernames locally. PrintFlix sends only job counts, times and printer identifiers.","Windows print history",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
