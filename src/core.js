@@ -504,6 +504,13 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
+  if(key==='cashSwitch'||key==='autoCash'){
+   const enabled=i==='on'
+   if(key==='cashSwitch')await api('cashSwitch',{enabled})
+   else await api('counterPolicy',{mode:enabled?'auto':'manual',limit:data.report.policy.limit/100})
+   await sync();render()
+   return toast((key==='cashSwitch'?'Pay at Shop':'Auto-accept')+(enabled?' turned on':' turned off'))
+  }
   if(key==='doc')return documentAction(i,j)
   if(key==='contactReview'){await api('staffContactReview',{id:i,status:j});return staffScreen()}
   if(key==='staffReset'){staffGate();return api('staffEnd')}

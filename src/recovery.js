@@ -2,6 +2,18 @@
 const counterStates={COUNTER_PENDING:'Waiting for shop approval',COUNTER_ACCEPTED:'Accepted — pay at the counter',COUNTER_CASH_CONFIRMED:'Cash received',COUNTER_READY:'Ready for pickup (shop confirmed)',COUNTER_COLLECTED:'Collected',COUNTER_EXPIRED:'Expired',COUNTER_CANCELLED:'Cancelled'}
 const counterState=o=>(o.quote?.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?({leased:'Assigned',submitting:'Printing · verify before retry',review:'Check physical output',queued:'Queued'})[o.phase]:null)||counterStates[o.state]||'Status unavailable'
 const counterData=()=>Array.isArray(data.counterOrders)?data.counterOrders:[]
+function cashControls(){
+ const cfg=data.orderSettings,p=data.report?.policy
+ if(!cfg||!p)return box('Cash order settings','Settings unavailable. '+btn('refreshState','Retry','outline'))
+ const control=(key,label,on,note)=>'<div class="pfCashSetting"><div><b>'+label+'</b><small>'+note+'</small></div>'+
+  btn(key+':'+(on?'off':'on'),(on?'ON':'OFF')+'<i></i>','pfCashSwitch','role="switch" aria-label="'+label+'" aria-checked="'+on+'"')+'</div>'
+ return box('Cash order settings',
+  control('cashSwitch','Pay at Shop',cfg.enabled,cfg.enabled&&!cfg.available?'Enabled. Check shop hours and availability.':'Allow customers to pay at pickup.')+
+  control('autoCash','Auto-accept all uploads',p.mode==='auto',p.mode==='risk'?'Risk mode active. Auto-accept up to '+money(p.limit)+'.':p.mode==='auto'?'New uploads skip owner approval.':'Review each new upload before accepting.')+
+  '<small>Cash is recorded only when you confirm payment. Changes apply to new orders.</small>'+
+  (data.report.dispatch?'':link('/merchant/devices','Automatic printing is off · Check devices','outline'))+
+  link('/merchant/pricing','Set an auto-accept amount limit','plain'))
+}
 function counterSettings(){
  const o=data.orderSettings
  if(!o)return box('Counter ordering','Settings unavailable. '+btn('refreshState','Retry','outline'))
@@ -38,6 +50,7 @@ function counterTracking(o,key){
   (o.pickup?row('Pickup code','<strong>'+esc(o.pickup)+'</strong>'):'')+
   row('Amount',money(q.totalPaise))+row('Requested sides',esc(q.totalPages))+row('Confirmed printed sides',o.confirmedSides==null?'Awaiting confirmation':esc(o.confirmedSides))+
   row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'?'':row('Unpaid expiry',date(o.expires_at))))+
+  (q.documents&&!q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?'<p>Automatic printing is off for this order. Wait for the shop to confirm pickup.</p>':'')+
   (o.phase==='review'?'<p>The shop is checking the printed pages. Please keep this order and avoid placing it again.</p>':'')+
   '<p>'+(q.documents?'Print copy submitted.':'Bring your file to the counter.')+' Keep this link private. Anyone with it can view your pickup code or cancel an unpaid order.</p><a target="_blank" rel="noreferrer" href="/orders#receipt='+token+'">Private tracking link</a><code>'+token+'</code>'+
   (!['submitting','review'].includes(o.phase)&&['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state)?form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="cancel" value="yes">','Cancel unpaid request'):'')+
@@ -81,6 +94,8 @@ function counterOwnerOrders(activeOnly=false){
  return box(activeOnly?'Active counter queue':'Pay at Shop requests','<p>Latest 100 counter requests. Cash and print status are independent. Automatic orders use enrolled printers. Check the physical output before marking ready.</p>'+btn('refreshState','Refresh requests','outline')+(orders.length?ordersToolbar(activeOnly):'')+(orders.map(o=>{
  const q=o.quote, action=(a,label,extras='')=>form('counterAction','<input type="hidden" name="order" value="'+esc(o.id)+'"><input type="hidden" name="action" value="'+a+'">'+extras,label)
  let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_READY'&&o.payment!=='CASH_RECORDED'?action('cash','Record cash received',field('Cash received (₹)','amount',q.totalPaise/100,'type="number" step="0.01" required')):o.state==='COUNTER_ACCEPTED'&&q.automation&&o.phase==='review'?action('ready','Confirm prints ready','<label class="check"><input type="checkbox" required> I checked every printed page.</label>'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'&&(!q.automation||o.phase==='review')?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected',q.pickupRequired?field('Customer pickup code','pickup','','inputmode="numeric" pattern="[0-9]{8}" required'):''):''
+ if(q.documents&&!q.automation&&['COUNTER_PENDING','COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state))
+  actions='<p role="note">This order cannot start the printer automatically. Confirming cash only records payment. Mark ready only after checking the printed pages.</p>'+actions
  if(q.automation&&o.phase==='review'){
   const next=(o.confirmedSides||0)+1
   const partial=next<q.totalPages?'<details><summary>Only some pages printed</summary>'+action('partial','Save verified count',

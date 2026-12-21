@@ -168,6 +168,11 @@ async function handle(req,res){
   const order=await rpc('pf_track_counter',{p_tracking:b.tracking,p_cancel:b.cancel==='yes'})
   if(!order)fail(404,'Request not found.');return afterOrder(order,b.tracking)
  }
+ if(p==='/api/cashSwitch'){
+  if(!token)fail(401,'Sign in first.')
+  if(typeof b.enabled!=='boolean')fail(400,'Choose ON or OFF.')
+  return send({enabled:await rpc('pf_cash_switch',{p_enabled:b.enabled},token)})
+ }
  if(p==='/api/counterPolicy'){
   const limit=Math.round(Number(b.limit)*100)
   if(!token||!['auto','risk','manual'].includes(b.mode)||!Number.isSafeInteger(limit)||limit<100||limit>200000)fail(400,'Check the acceptance settings.')

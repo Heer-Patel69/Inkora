@@ -94,10 +94,10 @@ function hostedPage(route,id){
   case 'sales':content=reportPanel('payments')+cashHistory()+walkinHistory();break
   case 'online':content=box('Online payments','Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.')+counterOwnerOrders();break
   case 'offline':content=walkinForm()+walkinHistory()+reportPanel('analytics');break
-  case 'cash':content=counterOwnerOrders()+cashHistory();break
+  case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
   case 'reports':content=reportPanel('profit')+counterSummary();break
   case 'wholesale':content=box('Wholesale marketplace','<p>Browse supplies. Wholesale checkout is paused.</p>'+link('/marketplace','Explore supplies','dark'));break
-  case 'orders':content=activeQueue()+counterOwnerOrders()+walkinHistory();break
+  case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
   case 'payments':content=reportPanel('payments')+cashHistory()+walkinHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.');break
   case 'team':case 'kyc':case 'whatsapp':case 'subscription':case 'support':content=shopTools(id,s,products);break
@@ -161,6 +161,7 @@ async function showPCs(){
   const [{devices},printers]=await Promise.all([api('deviceStatus'),api('printerEnrollment').catch(()=>null)])
   if(!el.isConnected)return
   el.innerHTML=(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
+   (/^0\.4\.[0-9]$/.test(d.version)?'<p>This version monitors printers only. Auto-update checks for a published release. Customer printing needs a newer agent and an approved printer.</p>':'')+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
    (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'<div class="pfNoDevice">'+icon('Monitor',24)+'<span>No PCs paired yet</span></div>')
   el.insertAdjacentHTML('beforeend',enrollmentRows(devices,printers))

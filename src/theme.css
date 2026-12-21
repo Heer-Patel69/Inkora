@@ -327,3 +327,9 @@ main .pfDesk{gap:20px}
 .pfGroup .row{flex-wrap:wrap;overflow-wrap:anywhere}
 .pfGroup article .row button{padding:8px}
 .pfTracking .pfRef{font:700 1.25rem monospace;letter-spacing:.03em}
+.pfCashSetting{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.pfCashSetting small{display:block;line-height:1.45;margin-top:4px}
+.pfCashSetting button.pfCashSwitch{flex:none;display:flex;align-items:center;justify-content:space-between;gap:6px;border-radius:32px;background:#e8edf1;color:#293444;padding:7px 10px;min-width:86px;min-height:44px;font-size:13px}
+.pfCashSwitch i{height:24px;width:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #17243b40;order:-1}
+.pfCashSetting button.pfCashSwitch[aria-checked=true]{background:#006478;color:white}
+.pfCashSwitch[aria-checked=true] i{order:1}
