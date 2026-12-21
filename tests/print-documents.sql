@@ -69,6 +69,9 @@ begin
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Review failed';end if;
  perform public.pf_owner_counter_action((o->>'id')::uuid,'ready');
  perform public.pf_owner_counter_action((o->>'id')::uuid,'cash',400);
+ if cardinality(public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64)))<>1 then raise exception 'Cleanup scope';end if;
+ perform public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64),array[(d->>'object')::uuid]);
+ if cardinality(public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64)))<>0 then raise exception 'Cleanup receipt';end if;
 end $test$;
 rollback;
 

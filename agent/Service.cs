@@ -63,7 +63,32 @@ partial class InkAgent {
   }
  }
  if(sqlite3_open16(Path.Combine(folder,"queue.db"),out db)!=0)throw new IOException("Cannot open job journal");
- Sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;CREATE TABLE IF NOT EXISTS jobs(attempt TEXT PRIMARY KEY,job TEXT,state TEXT,updated INTEGER);UPDATE jobs SET state='review' WHERE state IN ('preparing','submitting');DELETE FROM jobs WHERE state='done' AND updated<strftime('%s','now')-2592000;");
+ Sql("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;CREATE TABLE IF NOT EXISTS pf_review(attempt TEXT PRIMARY KEY,device TEXT,body TEXT,created INTEGER);CREATE TABLE IF NOT EXISTS jobs(attempt TEXT PRIMARY KEY,job TEXT,state TEXT,updated INTEGER);UPDATE jobs SET state='review' WHERE state IN ('preparing','submitting');DELETE FROM jobs WHERE state='done' AND updated<strftime('%s','now')-2592000;");
+ }
+ // Persist only protected attempt data. A recovery can report uncertainty,
+ // never submit a job or recover a document from disk.
+ static string Scope(string key){
+  using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(key))).Replace("-","");
+ }
+ public static void Pending(Job j,string key){
+  if(db==IntPtr.Zero)throw new IOException("Journal unavailable");
+  var raw=Encoding.UTF8.GetBytes(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{j.ticket,j.identity}));
+  var cipher=ProtectedData.Protect(raw,null,DataProtectionScope.CurrentUser);
+  Array.Clear(raw,0,raw.Length);
+  Sql("INSERT INTO pf_review VALUES('"+Scope(j.ticket)+"','"+Scope(key)+"','"+Convert.ToBase64String(cipher)+"',strftime('%s','now'))");
+ }
+ public static async Task Reconcile(string paired){
+  if(db==IntPtr.Zero||host!=Brand.Site||paired=="")return;
+  foreach(var record in Read("SELECT body FROM pf_review WHERE device='"+Scope(paired)+"' ORDER BY created LIMIT 8")){
+   if(host!=Brand.Site||key!=paired||stopping)return;
+   try{
+    var bytes=ProtectedData.Unprotect(Convert.FromBase64String(record),null,DataProtectionScope.CurrentUser);
+    var j=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(bytes));
+    Array.Clear(bytes,0,bytes.Length);
+    var response=await Request("v1/agents/print/review",new{ticket=j.ticket,identity=j.identity});
+    if(Encoding.UTF8.GetString(response)=="{\"ok\":true}")Sql("DELETE FROM pf_review WHERE attempt='"+Scope(j.ticket)+"'");
+   }catch(Exception){Status("Print outcome awaiting reconciliation");}
+  }
  }
  public static void Mark(Job j,string stage){
  if(db==IntPtr.Zero)return;

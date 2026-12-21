@@ -1,5 +1,6 @@
 // Private temporary objects only. Client requests cannot choose object keys.
 const filePath=id=>'temporary/pay-at-shop/24h/v1/'+id+'.pdf'
+const holdPath=id=>'in-flight/pay-at-shop/v2/'+id+'.pdf'
 const fileError=(error,status=503)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}})
 async function cleanFile(bucket,key){
  for(let n=0;n<3;n++){
@@ -43,7 +44,7 @@ async function documentRoute(request,env,ctx,path){
   if(!file)return fileError('Print file is no longer available.',410)
   return new Response(file.body,{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="PrintFlix.pdf"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
  }
- ctx.waitUntil(cleanFile(bucket,key))
+ ctx.waitUntil(Promise.all([cleanFile(bucket,key),cleanFile(bucket,holdPath(object))]))
  const response=new Response(r.body,r)
  response.headers.delete('X-PF-Object')
  return response
@@ -51,7 +52,17 @@ async function documentRoute(request,env,ctx,path){
 
 // Protocol 2 is separate from legacy fixture and monitor clients.
 // Derive both tenant and device from the live, revocable Worker session every time.
-async function agentPrint(request,env,op){
+async function reconcileCloud(env,shop,device,identity){
+ const rpc=removed=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch_cleanup',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:identity,proof:env.PF_RELAY,removed})})
+ const r=await rpc([])
+ if(!r.ok)return
+ const ids=await r.json()
+ if(!Array.isArray(ids)||!ids.length||ids.length>5||ids.some(id=>!/^[a-f0-9-]{36}$/.test(id)))return
+ await env.PRINT_DOCS.delete(ids.flatMap(id=>[filePath(id),holdPath(id)]))
+ await rpc(ids)
+}
+let nextCleanup=0
+async function agentPrint(request,env,op,ctx){
  if(request.method!=='POST'||request.headers.has('Origin')||request.headers.get('X-InkOra')!=='agent'||!/^Bearer [0-9a-f]{76}$/.test(request.headers.get('Authorization')||''))return fileError('Unauthorized',403)
  if(!env.PF_RELAY||!env.PF_PUBLIC_KEY||!env.PRINT_DOCS)return Response.json({physical:false})
  if(!(Number(request.headers.get('Content-Length'))>0&&Number(request.headers.get('Content-Length'))<=4096))return fileError('Bad input',400)
@@ -61,7 +72,23 @@ async function agentPrint(request,env,op){
  if(!session.ok)return fileError('Pair this PC again',403)
  const {shop,device}=await session.json()
  if(!shop||!device)return fileError('Missing device',403)
- const rpc=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:b.identity,proof:env.PF_RELAY,op,ticket:op==='claim'?null:b.ticket,colour:b.colour===true,duplex:b.duplex===true})})
+ if(op==='claim'&&Date.now()>nextCleanup){
+  nextCleanup=Date.now()+60000
+  ctx.waitUntil(reconcileCloud(env,shop,device,b.identity).catch(()=>console.error('Printer cleanup deferred')))
+ }
+ const relay=async op=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:b.identity,proof:env.PF_RELAY,op,ticket:op==='claim'?null:b.ticket,colour:b.colour===true,duplex:b.duplex===true})})
+ // Preserve an in-flight copy outside the draft lifecycle before consuming
+ // the one-shot start. An uncertain start must not be retried.
+ if(op==='start'){
+  const lease=await relay('document')
+  if(!lease.ok)return fileError('Inactive lease',409)
+  const active=await lease.json()
+  if(!active?.object)return fileError('Inactive lease',409)
+  const pdf=await env.PRINT_DOCS.get(filePath(active.object))
+  if(!pdf)return fileError('Document missing',410)
+  await env.PRINT_DOCS.put(holdPath(active.object),pdf.body,{customMetadata:pdf.customMetadata})
+ }
+ const rpc=await relay(op)
  if(!rpc.ok)return op==='claim'&&rpc.status<500?Response.json({physical:false}):fileError('Dispatch unavailable',409)
  const job=await rpc.json()
  if(!job)return op==='claim'?Response.json({physical:false}):fileError('Inactive lease',409)

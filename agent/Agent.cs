@@ -246,6 +246,7 @@ partial class InkAgent:ApplicationContext {
  // Service only. The relay authenticates every operation against the live pairing.
  static async Task<bool> CloudPrint(){
   if(!asService||host!=Brand.Site||Environment.GetEnvironmentVariable("PRINTFLIX_DISPATCH")!="1"||key==""||paused||pairing||stopping)return false;
+  await Journal.Reconcile(key);
   foreach(var q in QueueInfo.Read().Where(x=>!x.Virtual&&!x.name.StartsWith(@"\\")&&x.depth=="0"&&x.status=="Idle")){
    if(stopping||paused||pairing)return false;
    var meter=await PrinterMeters.Fetch(q.name,q.port,false);
@@ -267,6 +268,7 @@ partial class InkAgent:ApplicationContext {
     pdf=await Request("v1/agents/print/document",attempt);
     if(stopping||paused||pairing||host!=Brand.Site)return false;
     Journal.Mark(j,"submitting");
+    Journal.Pending(j,key);
     // A lost start acknowledgement is deliberately never retried.
     var permit=await Request("v1/agents/print/start",attempt);
     if(Encoding.UTF8.GetString(permit)!="{\"ok\":true}"||paused||pairing||stopping||host!=Brand.Site)throw new InvalidDataException("Check attempt");
@@ -274,10 +276,7 @@ partial class InkAgent:ApplicationContext {
     finally{
      Journal.Mark(j,"review");
      // Only the report may be retried. A spool is not proof of output.
-     for(int i=0;i<3;i++){
-      try{await Request("v1/agents/print/review",attempt);break;}
-      catch{if(i<2)await Task.Delay(1500*(i+1));}
-     }
+     await Journal.Reconcile(key);
     }
     return true;
    }finally{if(pdf!=null)Array.Clear(pdf,0,pdf.Length);busy=false;}
