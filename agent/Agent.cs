@@ -252,7 +252,7 @@ partial class InkAgent:ApplicationContext {
    var meter=await PrinterMeters.Fetch(q.name,q.port,false);
    if(TestStatus(q,meter)!="Idle")continue;
    var ps=new PrinterSettings{PrinterName=q.name};
-   if(!ps.IsValid||ps.PrintToFile)continue;
+   if(!ps.IsValid||ps.PrintToFile||!ps.PaperSizes.Cast<PaperSize>().Any(p=>p.Kind==PaperKind.A4))continue;
    var j=await Call("v1/agents/print/claim",new{identity=meter.identity,colour=ps.SupportsColor,duplex=ps.CanDuplex});
    if(j==null||!j.physical)continue;
    Guid lease;
@@ -267,6 +267,15 @@ partial class InkAgent:ApplicationContext {
     Journal.Mark(j,"preparing");
     pdf=await Request("v1/agents/print/document",attempt);
     if(stopping||paused||pairing||host!=Brand.Site)return false;
+    // Validate the prepared file and device again before consuming the one-shot permit.
+    // A failure here leaves a renewable lease and no spool submission.
+    using(var preview=new Pdf(pdf)){
+     if(preview.PageCount!=j.colour.Length)throw new InvalidDataException("Manifest mismatch");
+    }
+    var current=QueueInfo.Read().FirstOrDefault(x=>x.name==j.queue&&x.port==q.port&&!x.Virtual);
+    if(current==null)return false;
+    var live=await PrinterMeters.Fetch(current.name,current.port,false);
+    if(live.identity!=j.identity||TestStatus(current,live)!="Idle"||paused||pairing||stopping)return false;
     Journal.Mark(j,"submitting");
     Journal.Pending(j,key);
     // A lost start acknowledgement is deliberately never retried.
@@ -275,9 +284,10 @@ partial class InkAgent:ApplicationContext {
     try{await Task.Run(()=>RenderTemporary(j,pdf));}
     finally{
      Journal.Mark(j,"review");
-     // Only the report may be retried. A spool is not proof of output.
-     await Journal.Reconcile(key);
     }
+    // Legacy Framework csc cannot await in finally. On failure the durable
+    // report is reconciled at the start of the next poll, never reprinted.
+    await Journal.Reconcile(key);
     return true;
    }finally{if(pdf!=null)Array.Clear(pdf,0,pdf.Length);busy=false;}
   }
