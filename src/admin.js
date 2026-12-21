@@ -35,6 +35,7 @@ async function v1Get(url){
 async function v1Send(url,method,body){
  if(window.inkPreview)throw Error('Read-only preview. Use the local pilot for this action.')
  const r=await appFetch(url,{method,headers:{'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify(body||{})})
+ if(url==='/v1/auth/shop/login')return readAccountResponse(r)
  const res=await r.json()
  if(!r.ok||res.error)throw Error(res.error||'Request failed ('+r.status+')')
  return res

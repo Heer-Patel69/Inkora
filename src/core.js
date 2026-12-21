@@ -45,9 +45,31 @@ async function appFetch(url,options){
   throw Error(local?'Cannot reach PrintFlix on port '+location.port+'. Reopen '+(location.port==='4178'?'Start-PrintFlix-Agent.cmd':'Start-PrintFlix.cmd')+' and keep the server running.':'Cannot reach PrintFlix. Check your connection and try again.')
  }
 }
+// Edge challenges and upstream outages can return HTML or a truncated body.
+// Never display that body or automatically submit credentials again.
+async function readAccountResponse(r){
+ const status=r.status
+ const retryState=[502,503,504,520,522,524].includes(status)
+ const headers=r.headers
+ const type=headers?.get?.('content-type')
+ const ref=headers?.get?.('cf-ray')
+ const trace=/^[a-f0-9]{12,24}(-[a-z]{3})?$/i.test(ref||'')?' · '+ref:''
+ if(headers?.get?.('cf-mitigated')==='challenge')throw Error('Reload this page and complete the browser check, then sign in again.'+trace)
+ let value
+ if(!type||/^(application\/json|application\/[\w.-]+\+json)(\s*;|$)/i.test(type)){
+  try{value=await r.json()}catch{}
+ }
+ if(!value||typeof value!=='object'||Array.isArray(value)||r.ok===false||value.error){
+  const fallback=status===429?'Too many attempts. Please wait before trying again.':'PrintFlix could not confirm the request. Reload the page and try again.'
+  const message=typeof value?.error==='string'&&value.error?value.error:fallback+' (HTTP '+status+')'+trace
+  throw Object.assign(Error(message),{retryState})
+ }
+ return value
+}
 async function api(action,body={},printGroup='default'){
  if(window.inkPreview){if(action==='state'){const copy=structuredClone(window.inkPreview);if(!location.pathname.startsWith('/merchant'))delete copy.shop;return copy}throw Error('Read-only preview. Use the local pilot for this action.')}
  const r=await appFetch('/api/'+action,{method:'POST',headers:{'X-InkOra':'1',...(action==='upload'?{'X-InkOra-Shop':selected.id,'X-PrintFlix-Group':printGroup}:{})},body:body instanceof File?body:JSON.stringify(body)})
+ if(action==='state')return readAccountResponse(r)
  if(r.headers?.get&&!r.headers.get('content-type')?.includes('json'))throw Error('PrintFlix is reconnecting. Please retry in a moment.')
  const result=await r.json()
  if(result.error)throw Error(result.error)
@@ -923,9 +945,17 @@ async function submit(f){
   return finishOwnerAccess('Welcome '+res.shopName+'!')
  }
  if(key==='shopPasswordLogin'){
-  await v1Send('/v1/auth/shop/login','POST',{email:b.email,password:b.password})
-  await sync()
-  return finishOwnerAccess('Signed in to '+(data.shop?.name||'dashboard'))
+  const result=await v1Send('/v1/auth/shop/login','POST',{email:b.email,password:b.password})
+  if(result.verify)throw Error('Confirm your email before signing in.')
+  if(!result.shopName)throw Error('Sign-in could not be confirmed. Reload the page and try again.')
+  try{await sync()}catch(error){
+   if(!error.retryState)throw error
+   // Retry only the read-only dashboard snapshot after a temporary gateway failure.
+   await new Promise(resolve=>setTimeout(resolve,1000))
+   await sync()
+  }
+  if(!data.shop)throw Error('The shop session was not found. Allow first-party cookies and sign in again.')
+  return finishOwnerAccess('Signed in to '+data.shop.name)
  }
  if(key==='reqVerifiedWithdraw'){
   const w=await v1Send('/v1/owner/withdrawals','POST',{amountPaise:Math.round(Number(b.rupees)*100),reason:b.reason})
@@ -1029,7 +1059,7 @@ document.onsubmit=e=>{
  const f=e.target
  return run(async()=>{
   const popup=dialog.contains(f)
-  const displayError=popup||/^(counter|staff|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
+  const displayError=popup||/^(counter|staff|joinProgram|savePin|businessContact)/.test(f.id)||['shopRegisterForm','shopPasswordLogin'].includes(f.getAttribute('id'))
   f.querySelector('[role=alert]')?.remove()
   const button=e.submitter||f.querySelector('button[type=submit],button:not([type])')
   if(button)button.disabled=true
