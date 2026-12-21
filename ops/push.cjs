@@ -28,7 +28,7 @@ function open(id,sealed,k){
 }
 async function sendPush(endpoint,k){
  const u=destination(endpoint)
- const jwt=b64(JSON.stringify({typ:'JWT',alg:'ES256'}))+'.'+b64(JSON.stringify({aud:u.origin,sub:'https://printflix.pages.dev/contact',exp:Math.floor(Date.now()/1000)+3600}))
+ const jwt=b64(JSON.stringify({typ:'JWT',alg:'ES256'}))+'.'+b64(JSON.stringify({aud:u.origin,sub:'https://printflix.in/contact',exp:Math.floor(Date.now()/1000)+3600}))
  const sig=crypto.sign('sha256',Buffer.from(jwt),{key:k.key,dsaEncoding:'ieee-p1363'})
  return fetch(u,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5500),headers:{TTL:'300',Authorization:'vapid t='+jwt+'.'+b64(sig)+', k='+k.publicKey}})
 }

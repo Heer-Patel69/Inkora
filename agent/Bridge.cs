@@ -99,7 +99,7 @@ partial class InkAgent{
  while(!stopping){
  try{
  if(key!=""&&new Uri(host).IsLoopback&&String.IsNullOrEmpty(Environment.GetEnvironmentVariable("INKORA_ENDPOINT"))){
-  last.stale=true;last.error="Old local pairing paused. Enter a new code from printflix.pages.dev/merchant/devices to switch to the live shop.";
+  last.stale=true;last.error="Old local pairing paused. Enter a new code from printflix.in/merchant/devices to switch to the live shop.";
  }else if(key!=""&&!pairing){
  await SyncSummaryNow();
  backoff=10000;

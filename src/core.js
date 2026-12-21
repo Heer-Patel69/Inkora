@@ -523,7 +523,7 @@ async function action(a){
   }
   if(key==='mailPreset'){
    const [,presetLabel,presetPath]=a.split(':'),f=$('#staffPreview')
-   if(f&&presetLabel&&presetPath){f.elements.label.value=presetLabel;f.elements.url.value='https://printflix.pages.dev'+presetPath;toast('Button preset updated')}
+   if(f&&presetLabel&&presetPath){f.elements.label.value=presetLabel;f.elements.url.value='https://printflix.in'+presetPath;toast('Button preset updated')}
    return
   }
   if(key==='login'&&!data.shop)return go('/login/owner')

@@ -40,6 +40,7 @@ partial class InkAgent:ApplicationContext {
     if(string.IsNullOrWhiteSpace(c))continue;
     Uri u;
     if(Uri.TryCreate(c.Trim(),UriKind.Absolute,out u)&&(u.Scheme=="https"||(u.Scheme=="http"&&(u.Host=="127.0.0.1"||u.Host=="localhost")))){
+     if(u.AbsoluteUri=="https://printflix.pages.dev/")return Brand.Site;
      return u.ToString().TrimEnd('/')+"/";
     }
    }

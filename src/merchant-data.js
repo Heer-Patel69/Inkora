@@ -135,7 +135,7 @@ function shopTools(section,s,products){
   return box('Verification status',row('Shop',esc(s.name))+row('KYC',data.report?esc(k?.status||'No record'):'Unavailable')+(k?.verified?row('Verified',date(k.verified)):'')+row('Payout approval',data.report?(k?.payoutEnabled?'Approved':'Inactive'):'Unavailable')+row('Pay at Shop',data.orderSettings?.available?'Taking requests':'Check settings')+'<p>You can accept counter requests without KYC. Identity uploads and bank transfers are paused.</p>'+link('/merchant/payments','View receipts','dark')+link('/settlement-policy','Payout policy','outline'))
  }
  case 'whatsapp':{
-  const message=s.name+' · A4 B&W '+money(s.bw)+', colour '+money(s.color)+' per side. Check our hours and order availability at https://printflix.pages.dev/s/'+s.slug
+  const message=s.name+' · A4 B&W '+money(s.bw)+', colour '+money(s.color)+' per side. Check our hours and order availability at https://printflix.in/s/'+s.slug
   return box('Share your shop',row('Automatic messages',data.report?.whatsapp?'Check connection':'Off')+(s.published?'<blockquote>'+esc(message)+'</blockquote><a class="dark" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(message)+'">Share via WhatsApp</a>':link('/merchant/pricing','Publish to share your shop','outline'))+'<small>Sharing opens WhatsApp. You choose the recipient and send the message.</small>'+link('/merchant/qr','Get a QR poster','outline'))
  }
  case 'support':return box('Shop support',row('Shop reference',esc(s.slug))+row('Listing',s.published?'Published':'Private')+link('/contact','Contact support','dark')+link('/help','Help centre','outline')+link('/merchant/devices','Check PC connection','outline')+link('/download','Download Windows setup','outline'))

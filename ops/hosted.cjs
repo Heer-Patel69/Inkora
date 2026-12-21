@@ -11,8 +11,8 @@ const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
 const release=require('./windows.json')
 const publishedCatalog={plans:require('../migrations').INITIAL_PLANS,integrationsAvailable:{whatsapp:false}}
-const site='https://printflix.pages.dev'
-const origins=[process.env.RENDER_EXTERNAL_URL,site].filter(Boolean)
+const site='https://printflix.in'
+const origins=[process.env.RENDER_EXTERNAL_URL,site,'https://printflix.pages.dev'].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
 const assets={'/app.js':'text/javascript','/style.css':'text/css','/referral.svg':'image/svg+xml','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
@@ -339,7 +339,7 @@ http.createServer((req,res)=>handle(req,res).catch(e=>{
    for(const route of ['/readyz','/register','/plans','/merchant','/api/state','/app.js']){
     const r=await fetch(site+route,{signal:AbortSignal.timeout(10000),...(route==='/api/state'?{method:'POST',headers:{Origin:site,'X-InkOra':'1'},body:'{}'}:{})})
     const body=await r.text()
-    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>PrintFlix','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function showPCs'})[route])
+    const ok=r.ok&&body.includes(({'/readyz':'"database":"connected"','/register':'<title>PrintFlix','/plans':'<title>Print shop plans','/merchant':'<title>PrintFlix','/api/state':'"cloud":true','/app.js':'function showPCs'})[route])
     results.push(route+'='+r.status+'-'+(ok&&(route!=='/app.js'||body.includes('function partnerInvite'))))
    }
    const setup=await fetch(site+'/download/PrintFlixSetup.exe',{signal:AbortSignal.timeout(20000)})

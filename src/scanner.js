@@ -9,12 +9,14 @@ function stopCamQr(){
  if(v){v.pause?.();v.srcObject=null}
  dialog.classList?.remove('qrScanner')
 }
+const printSites=['https://printflix.in','https://printflix.pages.dev','https://www.printflix.in']
 function shopCode(raw,origin){
  raw=String(raw||'').trim()
  if(/^[a-z0-9-]{1,90}$/i.test(raw))return raw.toLowerCase()
  let u
  try{u=new URL(raw,origin)}catch{return null}
- if(u.origin!==origin||u.username||u.password||u.search||u.hash||!/^https?:$/.test(u.protocol))return null
+ if(u.origin!==origin&&!(printSites.includes(origin)&&printSites.includes(u.origin)))return null
+ if(u.username||u.password||u.search||u.hash||!/^https?:$/.test(u.protocol))return null
  return /^\/(?:shop|s)\/([a-z0-9-]{1,90})\/?$/.exec(u.pathname)?.[1]||null
 }
 function qrMessage(message){
@@ -74,7 +76,7 @@ async function startScanner(facing='environment'){
  if(!active())return
  if(raw&&(raw!==lastBad||Date.now()>=retryAt)){
   try{
-   if(raw===location.origin+'/partners'){stopCamQr();dialog.close();go('/partners');return}
+   if(raw===location.origin+'/partners'||(printSites.includes(location.origin)&&printSites.some(site=>raw===site+'/partners'))){stopCamQr();dialog.close();go('/partners');return}
    qrMessage('Opening shop…')
    await openShopUrl(raw,gen);return
   }catch(e){

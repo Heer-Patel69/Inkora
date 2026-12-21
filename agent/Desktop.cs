@@ -145,7 +145,7 @@ class Desktop:Form{
  if(n==3)actions.Controls.Add(filter);
  if(n==4||n==5)Add(actions,"Owner controls",Web);
  if(n==5){
-  actions.Controls.Add(new Label{AutoSize=true,Text="Live server: printflix.pages.dev",Margin=new Padding(4,10,6,0)});
+  actions.Controls.Add(new Label{AutoSize=true,Text="Live server: printflix.in",Margin=new Padding(4,10,6,0)});
   Add(actions,"Check & update",async()=>await CheckUpdatesAsync(true));
   Add(actions,Updater.AutoUpdateEnabled?"Auto-update: On":"Auto-update: Off",()=>{Updater.AutoUpdateEnabled=!Updater.AutoUpdateEnabled;Go(5);});
   if(state.paired)Add(actions,"Disconnect PC",async()=>await RefreshData("unpair"));

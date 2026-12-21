@@ -17,7 +17,7 @@ class Wizard:Form{
  Text="PrintFlix Setup";Icon=Brand.Logo;Font=new Font("Segoe UI",11);ClientSize=new Size(610,405);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;BackColor=Color.White;AutoScaleMode=AutoScaleMode.Dpi;
  var banner=new Label{Text="        PrintFlix     /     Windows  x64",Image=Brand.Logo.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,BackColor=Brand.Ink,ForeColor=Color.White,Padding=new Padding(24,0,0,0),Dock=DockStyle.Top,Height=78,TextAlign=ContentAlignment.MiddleLeft};
  heading.SetBounds(30,100,550,54);heading.Font=new Font(Font.FontFamily,21,FontStyle.Bold);heading.Text=has?"Update or repair PrintFlix":"Welcome to PrintFlix";
- details.SetBounds(34,170,545,118);details.Text="Install the desktop window, tray and background print service together. Open printflix.pages.dev/merchant/devices and paste the five-minute code. The hosted pilot monitors printers only.";
+ details.SetBounds(34,170,545,118);details.Text="Install the desktop window, tray and background print service together. Open printflix.in/merchant/devices and paste the five-minute code. The hosted pilot monitors printers only.";
  bar.SetBounds(34,296,540,6);next.Location=new Point(446,332);remove.Location=new Point(34,332);remove.Visible=has;
  Controls.AddRange(new Control[]{banner,heading,details,bar,next,remove});AcceptButton=next;next.Click+=async(s,e)=>await Advance(false);remove.Click+=async(s,e)=>await Advance(true);FormClosing+=(s,e)=>{if(!next.Enabled)e.Cancel=true;};
  }

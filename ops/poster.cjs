@@ -39,7 +39,7 @@ function svg(shop,site){
  <text x="302" y="1430" font-size="21" font-weight="bold" fill="#64eaff" letter-spacing="3">PRINTFLIX PARTNERS</text>
  <text x="300" y="1492" font-size="47" font-weight="bold" fill="#fff" letter-spacing="-1">Know a print shop?</text>
  <text x="302" y="1540" font-size="27" fill="#fff">See what one referral could earn you.</text>
- <text x="302" y="1591" font-size="26" font-weight="bold" fill="#ffdb39">printflix.pages.dev/partners</text>
+ <text x="302" y="1591" font-size="26" font-weight="bold" fill="#ffdb39">printflix.in/partners</text>
  ${code(site+'/partners',910,1408,196)}
  </svg>`
 }

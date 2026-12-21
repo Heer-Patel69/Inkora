@@ -48,6 +48,9 @@ let active=0,stops=0,tasks=[],count=0
 const track={stop(){stops++}},video={isConnected:true,play:async()=>{},readyState:2}
 const scan={URL,lang:'en',window:{isSecureContext:true,BarcodeDetector:true},BarcodeDetector:class{detect(){return [{rawValue:'bad'}]}},location:{origin:'https://printflix.pages.dev'},clearTimeout(){},setTimeout:fn=>tasks.push(fn),document:{createElement:()=>({getContext(){}})},dialog:{open:true,querySelector:()=>({focus(){}}),classList:{add(){},remove(){}}},navigator:{mediaDevices:{getUserMedia:async()=>{active++;return {getTracks:()=>[track],getVideoTracks:()=>[track]}}}},camStream:null,modal(){},field(){},form(){},btn(){},$:()=>video,openShopUrl:async()=>{count++;throw Error('invalid')}}
 vm.runInNewContext(scanner,scan)
+assert.equal(scan.shopCode('https://printflix.pages.dev/s/demo','https://printflix.in'),'demo')
+assert.equal(scan.shopCode('https://printflix.in/s/demo','https://printflix.pages.dev'),'demo')
+assert.equal(scan.shopCode('https://printflix.in.invalid/s/demo','https://printflix.in'),null)
 for(let i=0;i<3;i++){
  await scan.startScanner()
  assert.equal(stops,i)
