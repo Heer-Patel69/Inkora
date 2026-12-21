@@ -63,6 +63,16 @@ begin
  perform set_config('request.jwt.claim.sub',uid::text,true);
  insert into printflix.operation_controls values(sid::text,'dispatch',true);
  if public.pf_printer_enrollment(repeat('1',24),repeat('b',32),true)->0->>'enabled' is distinct from 'true' then raise exception 'Failed enrollment';end if;
+ begin
+  perform public.pf_service_status(sid,repeat('1',24),repeat('x',64),null);
+  raise exception 'Bad proof accepted';
+ exception when insufficient_privilege then null;end;
+ perform public.pf_service_status(gen_random_uuid(),repeat('1',24),repeat('a',64),null);
+ if public.pf_printer_enrollment()->0->>'serviceSeen' is not null then raise exception 'Wrong tenant';end if;
+ perform public.pf_service_status(sid,repeat('1',24),repeat('a',64),null);
+ perform public.pf_service_status(sid,repeat('1',24),repeat('a',64),jsonb_build_object(repeat('b',32),'Paper out'));
+ if public.pf_printer_enrollment()->0->>'serviceSeen' is null or public.pf_printer_enrollment()->0->>'reportedStatus' is distinct from 'Paper out'
+   or public.pf_printer_enrollment()->0->>'lastPoll' is not null then raise exception 'Service status mixed with idle claims';end if;
  perform public.pf_printer_enrollment(repeat('1',24),repeat('b',32),false);
  insert into printflix.dispatch_devices values(sid,'pc1','printer1',encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),true);
  o:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),2,0,false,v,gen_random_uuid(),repeat('e',64),1)->'order';

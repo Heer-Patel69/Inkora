@@ -3,6 +3,7 @@ export default {async fetch(request,env,ctx){
  const url=new URL(request.url)
  if(url.hostname!=='printflix.pages.dev')return new Response('Preview disabled',{status:404})
  const p=url.pathname
+ if(request.method==='POST'&&(p==='/v1/agents/heartbeat'||p==='/v1/agents/shop-summary'))return observeService(request,env,ctx,p)
  if(p.startsWith('/v1/agents/print/'))return agentPrint(request,env,p.slice('/v1/agents/print/'.length),ctx)
  if(request.method==='POST'&&['/api/documentOrder','/api/documentRead','/api/documentCommit','/api/counterAction','/api/counterTrack'].includes(p))return documentRoute(request,env,ctx,p)
  if(['GET','HEAD'].includes(request.method)){

@@ -92,3 +92,20 @@ assert.deepEqual(series.getPages().map(page=>{
  return image.dict.get(PDFName.of('Width')).asNumber()
 }),[64,20,64])
 await assert.rejects(files.build(inputs.subarray(0,-1),directory),/Expected JPEG/)
+const reports=[]
+try{
+ globalThis.fetch=async(url,init)=>{reports.push(JSON.parse(init.body));return new Response(null,{status:204})}
+ const relay={...relayEnv,PRINTFLIX:{fetch:async req=>new URL(req.url).pathname.endsWith('heartbeat')?Response.json({shop:'verified',device:'bound'}):Response.json({shopId:'verified',pcs:[['bound']]})}}
+ for(const [name,details] of [['heartbeat',{kind:'Tray'}],['heartbeat',{kind:'Service'}],['shop-summary',{testProtocol:1,local:[{name:'private',identity:'b'.repeat(32),status:'Idle'}]}]]){
+  const body=JSON.stringify({...details,device:'fake',shop:'other'})
+  const response=await pages.fetch(new Request('https://printflix.pages.dev/v1/agents/'+name,{method:'POST',headers:{'Content-Length':String(body.length)},body}),relay,ctx)
+  assert.equal(response.status,200)
+  await response.json()
+  await Promise.all(work)
+ }
+ assert.equal(reports.length,2)
+ assert.equal(reports[0].readings,null)
+ assert.equal(reports[1].sid,'verified')
+ assert.equal(reports[1].pc,'bound')
+ assert.deepEqual(reports[1].readings,{['b'.repeat(32)]:'Idle'})
+}finally{globalThis.fetch=actualFetch}

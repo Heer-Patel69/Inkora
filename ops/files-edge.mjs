@@ -102,3 +102,36 @@ async function agentPrint(request,env,op,ctx){
  if(op==='document')return new Response(file.body,{headers:{'Content-Type':'application/pdf','X-InkOra-SHA256':sha,'Cache-Control':'private,no-store'}})
  return Response.json({authorization:'SHOP_PRINT_V2',id:job.job.replaceAll('-','').slice(0,10).toUpperCase(),ticket:job.ticket,physical:true,identity:b.identity,copies:1,duplex:job.duplex,landscape:orientation==='landscape',colour:Array(+pages).fill(job.colour)},{headers:{'Cache-Control':'no-store'}})
 }
+
+// The existing Worker authenticates the paired PC. Sample only service
+// heartbeats and queue health, never credentials, file data or printer names.
+const seenReports=new Map()
+async function observeService(request,env,ctx,path){
+ const summary=path==='/v1/agents/shop-summary'
+ const size=Number(request.headers.get('Content-Length'))
+ if(!env.PF_RELAY||!env.PF_PUBLIC_KEY||!(size>0&&size<=65536))return env.PRINTFLIX.fetch(request)
+ const copy=request.clone()
+ const response=await env.PRINTFLIX.fetch(request)
+ if(!response.ok)return response
+ const receipt=response.clone()
+ ctx.waitUntil((async()=>{
+  const b=await copy.json()
+  if(summary?b?.testProtocol!==1||!Array.isArray(b.local):b?.kind!=='Service')return
+  const session=await receipt.json()
+  const sid=summary?session.shopId:session.shop
+  const pc=summary?session.pcs?.[0]?.[0]:session.device
+  if(!sid||!pc)return
+  const key=sid+'/'+pc+'/'+path,now=Date.now()
+  if(seenReports.get(key)>now)return
+  for(const [k,until] of seenReports)if(until<=now)seenReports.delete(k)
+  seenReports.set(key,now+22000)
+  const readings=summary?Object.fromEntries(b.local.slice(0,40)
+   .filter(q=>/^[a-f0-9]{32}$/.test(q?.identity)&&typeof q.status==='string')
+   .map(q=>[q.identity,q.status.slice(0,32)])):null
+  const r=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_service_status',{
+   method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},
+   body:JSON.stringify({sid,pc,proof:env.PF_RELAY,readings})})
+  if(!r.ok)console.error('Service status unavailable',r.status)
+ })().catch(()=>console.error('Service status deferred')))
+ return response
+}

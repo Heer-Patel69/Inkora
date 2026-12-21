@@ -150,7 +150,11 @@ function enrollmentRows(devices,printers){
   const pc=devices.find(d=>d.device===p.device)
   const recent=p.lastPoll&&Date.now()-Date.parse(p.lastPoll)<90000
   const capabilities=p.colour==null||p.duplex==null?'':row('Last reported options',(p.colour?'Colour + B&W':'B&W only')+' · '+(p.duplex?'Duplex supported':'Single-sided only'))
-  const routing=p.enabled?row('Last idle request',p.lastPoll?date(p.lastPoll):'None recorded')+
+  const service=p.serviceSeen&&Date.now()-Date.parse(p.serviceSeen)<90000
+  const fresh=p.summarySeen&&Date.now()-Date.parse(p.summarySeen)<90000
+  const routing=p.enabled?row('Windows service',service?'Recently connected':p.serviceSeen?'Last contact '+date(p.serviceSeen):'Awaiting heartbeat')+
+   row('Printer check',fresh?esc(p.reportedStatus||'Unknown'):'Waiting for a fresh reading')+
+   row('Last idle request',p.lastPoll?date(p.lastPoll):'None recorded')+
    (recent?'<small>Agent recently requested work. Check each order for its print result.</small>':'<small>No recent request for work. Check the Windows service, paper, queue and IPP connection. A busy printer waits until idle.</small>'):''
   const button=p.enabled?btn('printerOff:'+p.device+':'+p.printer,'Disable routing','outline'):
     pc?.online?btn('printerOn:'+p.device+':'+p.printer,'Approve printer','dark'):'Awaiting connected PC'
