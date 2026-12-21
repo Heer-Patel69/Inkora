@@ -191,3 +191,6 @@ await run(`(async()=>{
 })()`)
 await new Promise(resolve=>setImmediate(resolve))
 assert.deepEqual(released,['first','last','worker'])
+const handoff=run("counterTracking({...data.counterOrders[0],state:'COUNTER_READY',reference:'0001',pickup:'00000001',marked:true,sortGroup:2,quote:{totalPages:1,totalPaise:200}},crypto.randomUUID())")
+assert.match(handoff,/S - 0001 · G02/)
+assert.match(handoff,/Authorise pickup/)

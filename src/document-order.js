@@ -135,7 +135,7 @@ function drawDocuments(){
    choice('Margins','margin',g,{0:'None',5:'5 mm',10:'10 mm',15:'15 mm'})+
    choice('Scaling','scale',g,{fit:'Fit page',fill:'Fill & trim',small:'80% of fit'})+'</div>':'')+
    (d.groups.length>1?btn('doc:drop:'+n,'Remove group','plain'):''))+'</section>'
- }).join('')+(d.review?'<p>Each group gets a separate order and pickup code. Pay at the shop. '+(d.shop.ordering.dispatch?'Approved orders queue for an enrolled printer. Wait for Ready before pickup.':'Automatic printing is off at this shop. The shop must handle your print copy.')+'</p><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':btn('doc:add','+ Add print group','outline'))+
+ }).join('')+(d.review?'<p>Each group gets a separate order and pickup code. Pay at the shop. '+(d.shop.ordering.dispatch?'Approved orders queue for an enrolled printer. Wait for Ready before pickup.':'Automatic printing is off at this shop. The shop must handle your print copy.')+'</p><label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting labels in the margin · S single, F first, L last, G group. Skipped on fill or zero margins.</label><label class="check"><input data-doc="consent"  type="checkbox">Share selected pages with this shop</label>':btn('doc:add','+ Add print group','outline'))+
  '<small>Per group · up to 100 selected pages, '+d.shop.ordering.maxPages+' printed sides and '+money(d.shop.ordering.maxPaise)+'. Prepared PDF input up to 24 MB.</small>'+
  (d.review&&!d.started?btn('doc:edit','Edit groups','outline'):'')+
  '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Place order · Pay at Shop':'Review cart','dark')+'</div><div role="alert"></div>'
@@ -158,7 +158,8 @@ document.addEventListener?.('input',({target:t})=>{
   g[k]=['copies','margin'].includes(k)?Number(t.value):['colour','duplex'].includes(k)?t.value==='true':t.value
   for(const i of groupFiles(d,g)){i.copies=g.copies;i.colour=g.colour}
   if(k!=='copies')return drawDocuments()
- }else if(key!=='consent'){
+ }else if(key==='mark'){d.mark=t.checked}
+ else if(key!=='consent'){
   const i=d.items[t.closest('[data-item]').dataset.item]
   i[key]=key==='crop'?Number(t.value):t.value
  }
@@ -214,7 +215,7 @@ async function documentAction(key,index){
     if(existing.status!==404)throw Error('Could not verify your order. Retry shortly.')
    }
    const files=groupFiles(d,g)
-   const meta={slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
+   const meta={smartMark:d.mark===true,group:d.groups.length>1?d.groups.indexOf(g)+1:null,slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
    const count=files.reduce((n,i)=>n+pageList(i.range,i.pages).length,0)
    const body=[];let bytes=0,number=0,pending
    // One encoder and one rendering canvas at most, preserving page order.

@@ -26,7 +26,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
   if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
   if(data.code==='P0001'&&route.includes('/rpc/pf_')){
-   const messages=new Map([['Shop rollout required','This shop has not been approved for physical dispatch yet.'],['Check physical count','The order changed. Check the printed sides and refresh.'],['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
+   const messages=new Map([['Pickup not authorized','Check the order number and ask the customer to confirm pickup on their private receipt.'],['Label changed','Another order took that number. Retry to assign a new number.'],['Shop rollout required','This shop has not been approved for physical dispatch yet.'],['Check physical count','The order changed. Check the printed sides and refresh.'],['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
    fail(409,messages.get(data.message)||'Operation unavailable. Check limits, status or current rates and try again.')
   }
   fail(503,'Database unavailable. Please try again.')
@@ -108,7 +108,7 @@ async function handle(req,res){
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
  }
  if(req.method!=='POST'||req.headers['x-inkora']!=='1'||(req.headers.origin&&!origins.includes(req.headers.origin)))fail(403,'Request denied.')
- if(p==='/api/documentOrder')return require('./print-files.cjs').prepare(req,res,directory,secret)
+ if(p==='/api/documentOrder')return require('./print-files.cjs').prepare(req,res,directory,secret,p_slug=>api('/rest/v1/rpc/pf_next_label',{method:'POST',body:{p_slug}}))
  let n=0,chunks=[]
  for await(const c of req){n+=c.length;if(n>10000)fail(413,'Request too large.');chunks.push(c)}
  let b
@@ -127,7 +127,7 @@ async function handle(req,res){
  }
  if(p==='/api/documentCommit'){
   const args=require('./print-files.cjs').verify(b.ticket,secret)
-  return send(await rpc('pf_create_document_request',args))
+  return send(await rpc('p_label' in args?'pf_sorted_document':'pf_create_document_request',args))
  }
  if(p==='/api/documentRead'){
   if(!token||!uuid(b.order))fail(403,'Owner required.')
@@ -165,7 +165,7 @@ async function handle(req,res){
  }
  if(p==='/api/counterTrack'){
   if(!uuid(b.tracking))fail(400,'Check the tracking code.')
-  const order=await rpc('pf_track_counter',{p_tracking:b.tracking,p_cancel:b.cancel==='yes'})
+  const order=b.present==='yes'?await rpc('pf_present_ticket',{p_tracking:b.tracking}):await rpc('pf_track_counter',{p_tracking:b.tracking,p_cancel:b.cancel==='yes'})
   if(!order)fail(404,'Request not found.');return afterOrder(order,b.tracking)
  }
  if(p==='/api/cashSwitch'){
@@ -190,6 +190,7 @@ async function handle(req,res){
   }
   if(b.action==='cash'&&!/^\d{1,4}(\.\d{1,2})?$/.test(String(b.amount)))fail(400,'Enter the exact cash amount.')
   if(!uuid(b.order)||!['accept','reject','cash','ready','collect'].includes(b.action))fail(400,'Invalid action.')
+  if(b.action==='collect'&&/^[0-9]{4}$/.test(b.pickup))return afterOrder(await rpc('pf_collect_ticket',{p_order:b.order,p_label:b.pickup}))
   return afterOrder(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):b.action==='collect'&&/^\d{8}$/.test(b.pickup)?Number(b.pickup):null},token))
  }
 

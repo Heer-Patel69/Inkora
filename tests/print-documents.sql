@@ -8,7 +8,13 @@ begin
  perform public.pf_save_order_settings(true,true,100,50000,60);
  select version into v from public.pf_shops where id=sid;
  if not exists(select 1 from public.pf_shop_cards(slug) x where x->'ordering'->>'payAtShop'='true') then raise exception 'Card not taking requests';end if;
- o:=public.pf_create_document_request(slug,req,tok,3,1,true,v,obj,repeat('a',64),2)->'order';
+ if public.pf_next_label(slug) is distinct from '0001' then raise exception 'First ticket';end if;
+ begin
+  perform public.pf_sorted_document(slug,req,tok,3,1,true,v,obj,repeat('a',64),2,'0002',2);
+  raise exception 'Mismatch accepted';
+ exception when others then if sqlerrm<>'Label changed' then raise; end if;end;
+ o:=public.pf_sorted_document(slug,req,tok,3,1,true,v,obj,repeat('a',64),2,'0001',2)->'order';
+ if o->>'reference' is distinct from '0001' or o->>'sortGroup' is distinct from '2' or o->>'marked' is distinct from 'true' then raise exception 'Wrong ticket';end if;
  if o->>'documentMode'<>'UPLOADED' or (o->'quote'->>'totalPaise')::int<>1600 or o::text like '%'||obj::text||'%' then raise exception 'Document quote or privacy failed';end if;
  if public.pf_create_document_request(slug,req,tok,3,1,true,v,gen_random_uuid(),repeat('a',64),2)->>'stored'<>'false' then raise exception 'Replay failed';end if;
  if public.pf_counter_file((o->>'id')::uuid,false) is not null then raise exception 'Pending access';end if;
@@ -26,7 +32,19 @@ begin
   perform public.pf_owner_counter_action((o->>'id')::uuid,'collect',-1);
   raise exception 'Incorrect code accepted';
  exception when others then if sqlerrm<>'Check pickup code' then raise;end if;end;
- perform public.pf_owner_counter_action((o->>'id')::uuid,'collect',(d->>'pickup')::bigint);
+ begin
+  perform public.pf_collect_ticket((o->>'id')::uuid,'0001');
+  raise exception 'Number alone accepted';
+ exception when others then if sqlerrm<>'Pickup not authorized' then raise;end if;end;
+ perform public.pf_present_ticket(tok);
+ perform set_config('request.jwt.claim.sub',other_uid::text,true);
+ begin
+  perform public.pf_collect_ticket((o->>'id')::uuid,'0001');
+  raise exception 'Cross shop collection';
+ exception when others then if sqlerrm<>'Pickup not authorized' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',uid::text,true);
+ perform public.pf_collect_ticket((o->>'id')::uuid,'0001');
+ if public.pf_track_counter(tok,false)->>'state' is distinct from 'COUNTER_COLLECTED' or public.pf_next_label(slug) is distinct from '0002' then raise exception 'Collection failed';end if;
  d:=public.pf_owner_report();
  if d->'daily'->-1->>'bw'<>'3' or d->'daily'->-1->>'colour'<>'1' or d->'daily'->-1->>'received'<>'1600' then raise exception 'Mixed order report';end if;
  req:=gen_random_uuid();tok:=gen_random_uuid();obj:=gen_random_uuid();

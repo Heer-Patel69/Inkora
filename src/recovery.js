@@ -41,13 +41,27 @@ function unpackTrack(token){
  if(!/^[A-Za-z0-9_-]{22}$/.test(token))return token
  return Array.from(atob(token.replaceAll('-','+').replaceAll('_','/')+'=='),c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')
 }
+function sortingNote(o){
+ if(!/^[0-9]{4}$/.test(o.reference))return ''
+ const number=esc(o.reference)
+ const group=o.sortGroup?'G'+esc(String(o.sortGroup).padStart(2,'0')):''
+ const marks=o.marked?(o.quote.totalPages===1?'S - '+number:'F - '+number+' · L - '+number):''
+ return group||marks?row('Sorting',[marks,group].filter(Boolean).join(' · ')):''
+}
 function counterTracking(o,key){
  const q=o.quote||{},token=packTrack(key)
+ const numbered=/^[0-9]{4}$/.test(o.reference)
  const stage=(q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)&&({held:'On hold',queued:'Queued',leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase])||{COUNTER_PENDING:'Received',COUNTER_ACCEPTED:'Accepted',COUNTER_READY:'Ready',COUNTER_COLLECTED:'Collected',COUNTER_CASH_CONFIRMED:({leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase]||'Payment received'}[o.state]||counterState(o)
  const frame={Received:0,Accepted:1,Queued:1,Printing:2,Ready:3,Collected:4}[stage]
  return (frame!=null?'<div class="pfScene" aria-hidden="true">'+stageDrawing(frame)+'</div>':'')+box(stage,
   '<b class="pfRef">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</b>'+
-  (o.pickup?row('Pickup code','<strong>'+esc(o.pickup)+'</strong>'):'')+
+  sortingNote(o)+
+  (numbered?'<p>Your order number is your pickup code. Keep your tracking link private.</p>':'')+
+  (numbered&&o.state==='COUNTER_READY'?
+   (Date.parse(o.presentUntil)>Date.now()?'<p>Pickup authorised for two minutes. Show this receipt to the shop.</p>':
+    form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="present" value="yes">','I’m at the shop · Authorise pickup'))+
+    (o.pickup?'<details><summary>Private backup PIN</summary>'+esc(o.pickup)+'</details>':''):
+   o.pickup?row('Pickup code','<strong>'+esc(o.pickup)+'</strong>'):'')+
   row('Amount',money(q.totalPaise))+row('Requested sides',esc(q.totalPages))+row('Confirmed printed sides',o.confirmedSides==null?'Awaiting confirmation':esc(o.confirmedSides))+
   row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'?'':row('Unpaid expiry',date(o.expires_at))))+
   (q.documents&&!q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?'<p>Automatic printing is off for this order. Wait for the shop to confirm pickup.</p>':'')+
@@ -71,7 +85,7 @@ function showReceipts(groups){
     try{
      const now=await api('counterTrack',{tracking:g.tracking})
      if(!section.isConnected)return
-     if(JSON.stringify(g.order)!==JSON.stringify(now)){g.order=now;draw()}
+     if(JSON.stringify(g.order)!==JSON.stringify(now)||now.presentUntil){g.order=now;draw()}
      section.querySelector('[role=status]').textContent='Updated '+new Date().toLocaleTimeString()
     }catch{section.querySelector('[role=status]').textContent='Reconnecting… Last known status shown.'}
    }
@@ -94,7 +108,7 @@ function counterOwnerOrders(activeOnly=false){
  const orders=counterData().filter(o=>!activeOnly||['COUNTER_PENDING','COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED','COUNTER_READY'].includes(o.state))
  return box(activeOnly?'Active counter queue':'Pay at Shop requests','<p>Latest 100 counter requests. Cash and print status are independent. Automatic orders use enrolled printers. Check the physical output before marking ready.</p>'+btn('refreshState','Refresh requests','outline')+(orders.length?ordersToolbar(activeOnly):'')+(orders.map(o=>{
  const q=o.quote, action=(a,label,extras='')=>form('counterAction','<input type="hidden" name="order" value="'+esc(o.id)+'"><input type="hidden" name="action" value="'+a+'">'+extras,label)
- let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_READY'&&o.payment!=='CASH_RECORDED'?action('cash','Record cash received',field('Cash received (₹)','amount',q.totalPaise/100,'type="number" step="0.01" required')):o.state==='COUNTER_ACCEPTED'&&q.automation&&o.phase==='review'?action('ready','Confirm prints ready','<label class="check"><input type="checkbox" required> I checked every printed page.</label>'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'&&(!q.automation||o.phase==='review')?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected',q.pickupRequired?field('Customer pickup code','pickup','','inputmode="numeric" pattern="[0-9]{8}" required'):''):''
+ let actions=o.state==='COUNTER_PENDING'?action('accept','Accept request')+action('reject','Reject request'):o.state==='COUNTER_READY'&&o.payment!=='CASH_RECORDED'?action('cash','Record cash received',field('Cash received (₹)','amount',q.totalPaise/100,'type="number" step="0.01" required')):o.state==='COUNTER_ACCEPTED'&&q.automation&&o.phase==='review'?action('ready','Confirm prints ready','<label class="check"><input type="checkbox" required> I checked every printed page.</label>'):o.state==='COUNTER_ACCEPTED'?action('cash','Record cash received',field('Cash actually received (₹)','amount',q.totalPaise/100,'type="number" min="0" step="0.01" required')+'<p>Confirm the document and exact amount before recording cash. Reject if the estimate is wrong.</p>')+action('reject','Cancel unpaid request'):o.state==='COUNTER_CASH_CONFIRMED'&&(!q.automation||o.phase==='review')?action('ready','Confirm prints ready', '<label class="check"><input type="checkbox" required> I physically checked the prints are complete.</label>'):o.state==='COUNTER_READY'?action('collect','Confirm collected',q.pickupRequired?field('Order number after customer authorises pickup, or private backup PIN','pickup','','inputmode="numeric" pattern="[0-9]{4}([0-9]{4})?" required'):''):''
  if(q.documents&&!q.automation&&['COUNTER_PENDING','COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state))
   actions='<p role="note">This order cannot start the printer automatically. Confirming cash only records payment. Mark ready only after checking the printed pages.</p>'+actions
  if(q.automation&&o.phase==='held')actions='<p role="note">On hold. This order cannot be claimed by a printer. Payment is unchanged.</p>'
@@ -106,7 +120,7 @@ function counterOwnerOrders(activeOnly=false){
    '<label class="check"><input type="checkbox" name="checked" value="yes" required> I counted these sides on paper.</label>')+'</details>':''
   actions='<p>The agent reported an attempt. Check the Windows print queue and count the pages in the output tray. A partial job stays on hold. Do not send it again.</p>'+partial+actions
  }
- return '<article class="panel stack pfCounterRow" data-state="'+esc(o.state)+'" data-order="'+esc(o.id+' '+(o.reference||''))+'"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</strong>'+esc(counterState(o))+'</div>'+row('Created',date(o.created_at))+(q.documents?row('Uploaded',q.documents+' files · '+q.monoSides+' B&W · '+q.colourSides+' colour · '+(q.duplex?'Double-sided requested':'Single-sided'))+(q.automation?row('Printer',esc(o.phase||'Waiting for assignment'))+row('Verified sides',(o.confirmedSides??'Pending')+' / '+q.totalPages):['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?btn('doc:read:'+o.id,'Download print PDF','outline')+'<small>Copies included. Print once. Check duplex settings. Delete the local copy after printing. Access ends by '+date(q.fileUntil)+'.</small>':''):row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies'))+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
+ return '<article class="panel stack pfCounterRow" data-state="'+esc(o.state)+'" data-order="'+esc(o.id+' '+(o.reference||'')+' '+(o.legacyReference||''))+'"><div class="row"><strong style="overflow-wrap:anywhere">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</strong>'+esc(counterState(o))+'</div>'+sortingNote(o)+row('Created',date(o.created_at))+(q.documents?row('Uploaded',q.documents+' files · '+q.monoSides+' B&W · '+q.colourSides+' colour · '+(q.duplex?'Double-sided requested':'Single-sided'))+(q.automation?row('Printer',esc(o.phase||'Waiting for assignment'))+row('Verified sides',(o.confirmedSides??'Pending')+' / '+q.totalPages):['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?btn('doc:read:'+o.id,'Download print PDF','outline')+'<small>Copies included. Print once. Check duplex settings. Delete the local copy after printing. Access ends by '+date(q.fileUntil)+'.</small>':''):row('Preferences',q.totalPages+' sides · '+(q.color?'Colour':'B&W')+' · '+q.copies+' copies'))+row('Estimate',money(q.totalPaise))+row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded':'Not paid')+actions+'</article>'
  }).join('')||(activeOnly?'<p>No active requests among the latest 100.</p>':'<p>No counter requests yet. Check Pay at Shop settings and share your QR.</p>')))
 }
 function counterSummary(){
@@ -151,6 +165,9 @@ async function recoveryForm(key,b,f){
  if(key==='counterTrack')b.tracking=unpackTrack(b.tracking)
  const result=await api(key,b)
  if(!f.isConnected)return
+ if(key==='counterTrack'&&b.present&&f.closest('.pfTracking')){
+  f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking)+'<small role="status"></small>';return
+ }
  if(key==='counterTrack'&&b.cancel&&f.closest('.pfTracking')){f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking)+'<small role="status"></small>';return}
  if(key==='counterTrack'||key==='counterRequest'){showReceipts([{order:result,tracking:b.tracking}]);window.scrollTo({top:0});return}
  if(key==='staffSetControl'){toast('Control updated');return staffScreen()}

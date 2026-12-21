@@ -109,3 +109,21 @@ try{
  assert.equal(reports[1].pc,'bound')
  assert.deepEqual(reports[1].readings,{['b'.repeat(32)]:'Idle'})
 }finally{globalThis.fetch=actualFetch}
+
+// Read the actual PDF drawing operators, including duplex spacer pages.
+const {inflateSync}=await import('node:zlib')
+async function labels(count,overrides={}){
+ const m=Buffer.from(JSON.stringify({...meta,margin:5,smartMark:true,group:2,items:[{copies:count,colour:true,sizes:[jpeg.length]}],...overrides}))
+ const n=Buffer.alloc(4);n.writeUInt32BE(m.length)
+ const output=await files.build(Buffer.concat([n,m,jpeg]),directory,async()=>'0001')
+ const pdf=await PDFDocument.load(output.pdf)
+ return pdf.getPages().map(p=>{
+  const streams=p.node.Contents()
+  if(!streams)return ''
+  const op=inflateSync(streams.lookup(0).getContents()).toString()
+  return Buffer.from(op.match(/<([0-9A-F]+)> Tj/)?.[1]||'','hex').toString()
+ })
+}
+assert.deepEqual(await labels(1,{group:null}),['S - 0001'])
+assert.deepEqual(await labels(3),['F - 0001  G02','','','','L - 0001  G02'])
+for(const option of [{margin:0},{scale:'fill'},{smartMark:false}])assert.deepEqual(await labels(1,option),[''])
