@@ -26,7 +26,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
   if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
   if(data.code==='P0001'&&route.includes('/rpc/pf_')){
-   const messages=new Map([['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
+   const messages=new Map([['Shop rollout required','This shop has not been approved for physical dispatch yet.'],['Check physical count','The order changed. Check the printed sides and refresh.'],['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
    fail(409,messages.get(data.message)||'Operation unavailable. Check limits, status or current rates and try again.')
   }
   fail(503,'Database unavailable. Please try again.')
@@ -116,6 +116,15 @@ async function handle(req,res){
 
  const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+ if(p==='/api/printerEnrollment'){
+  if(!token)fail(401,'Sign in first.')
+  const params={}
+  if(b.enabled!==undefined){
+   if(typeof b.enabled!=='boolean'||!/^[0-9a-f]{24}$/.test(b.device)||!/^[0-9a-f]{32}$/.test(b.printer))fail(400,'Invalid printer.')
+   Object.assign(params,{p_device:b.device,p_printer:b.printer,p_enabled:b.enabled})
+  }
+  return send(await rpc('pf_printer_enrollment',params,token))
+ }
  if(p==='/api/documentCommit'){
   const args=require('./print-files.cjs').verify(b.ticket,secret)
   return send(await rpc('pf_create_document_request',args))
@@ -170,6 +179,10 @@ async function handle(req,res){
  }
  if(p==='/api/counterAction'){
   if(!token)fail(401,'Sign in first.')
+  if(b.action==='partial'){
+   if(!uuid(b.order)||!/^([1-9][0-9]{0,2})$/.test(String(b.sides))||b.checked!=='yes')fail(400,'Confirm how many sides you physically checked.')
+   return send(await rpc('pf_confirm_partial',{p_order:b.order,p_sides:Number(b.sides)},token))
+  }
   if(b.action==='cash'&&!/^\d{1,4}(\.\d{1,2})?$/.test(String(b.amount)))fail(400,'Enter the exact cash amount.')
   if(!uuid(b.order)||!['accept','reject','cash','ready','collect'].includes(b.action))fail(400,'Invalid action.')
   return afterOrder(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):b.action==='collect'&&/^\d{8}$/.test(b.pickup)?Number(b.pickup):null},token))

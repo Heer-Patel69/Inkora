@@ -86,7 +86,7 @@ function hostedPage(route,id){
    (data.stock.length?data.stock.map(item=>row(esc(item.sku),esc(item.units))).join(''):'<p>Add the paper or supplies currently on hand.</p>')+
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
-  case 'devices':case 'printers':content=box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Printing is manual.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline')));break
+  case 'devices':case 'printers':content=box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline')));break
   case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'analytics':content='<div class="pfDeskGrid">'+walkinForm()+box('Printer counters','<small>Hardware readings can include jobs outside PrintFlix.</small><div id="pcList" class="stack">Checking printers...</div>')+'</div>'+reportPanel('analytics')+walkinHistory();break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
@@ -98,7 +98,7 @@ function hostedPage(route,id){
   case 'reports':content=reportPanel('profit')+counterSummary();break
   case 'wholesale':content=box('Wholesale marketplace','<p>Browse supplies. Wholesale checkout is paused.</p>'+link('/marketplace','Explore supplies','dark'));break
   case 'orders':content=activeQueue()+counterOwnerOrders()+walkinHistory();break
-  case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue','Dispatch disabled. Counter requests never create automatic print jobs.');break
+  case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
   case 'payments':content=reportPanel('payments')+cashHistory()+walkinHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.');break
   case 'team':case 'kyc':case 'whatsapp':case 'subscription':case 'support':content=shopTools(id,s,products);break
   default:content=ownerSnapshot(s,products,qr)
@@ -141,16 +141,29 @@ let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows','<p>Install 0.4.9 once. The tray checks for signed updates at startup and every 15 minutes. Approve the Windows prompt to install. Paste the code in Pair shop. PrintFlix selects the hosted server automatically.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+ return box('PrintFlix for Windows','<p>Install the pilot release once. The tray checks for signed updates at startup and every 15 minutes. Approve the Windows prompt to install. Paste the code in Pair shop. PrintFlix selects the hosted server automatically.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+}
+function enrollmentRows(devices,printers){
+ if(!Array.isArray(printers))return '<p>Printer approval status unavailable.</p>'
+ if(!printers.length)return '<p>No eligible printer reported. Use the dispatch-enabled Windows service with an idle A4 IPP printer.</p>'
+ return box('Printer approval','<p>Match the printer UUID on the shop network before enabling it. This permits real paper output when dispatch is active.</p>'+printers.map(p=>{
+  const pc=devices.find(d=>d.device===p.device)
+  const button=p.enabled?btn('printerOff:'+p.device+':'+p.printer,'Disable routing','outline'):
+    pc?.online?btn('printerOn:'+p.device+':'+p.printer,'Approve printer','dark'):'Awaiting connected PC'
+  return '<div class="stack">'+row(esc(pc?.pc||'Disconnected PC'),p.enabled?'Approved':'Disabled')+
+   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+button+'</div>'
+ }).join(''))
 }
 async function showPCs(){
  const el=$('#pcList')
  if(!el||document.hidden)return
  try{
-  const {devices}=await api('deviceStatus')
+  const [{devices},printers]=await Promise.all([api('deviceStatus'),api('printerEnrollment').catch(()=>null)])
+  if(!el.isConnected)return
   el.innerHTML=(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
    (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'<div class="pfNoDevice">'+icon('Monitor',24)+'<span>No PCs paired yet</span></div>')
+  el.insertAdjacentHTML('beforeend',enrollmentRows(devices,printers))
  }catch{el.textContent='Connection check failed. Retrying...'}
 }
 async function saveCounter(patch){

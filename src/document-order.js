@@ -123,7 +123,7 @@ function drawDocuments(){
    choice('Margins','margin',g,{0:'None',5:'5 mm',10:'10 mm',15:'15 mm'})+
    choice('Scaling','scale',g,{fit:'Fit page',fill:'Fill & trim',small:'80% of fit'})+'</div>':'')+
    (d.groups.length>1?btn('doc:drop:'+n,'Remove group','plain'):''))+'</section>'
- }).join('')+(d.review?'<p>Each group gets a separate order and pickup code. Pay at the shop. This pilot requires the shop to print your prepared copy. Access ends on confirmation, cancellation or expiry within 24 hours.</p><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':btn('doc:add','+ Add print group','outline'))+
+ }).join('')+(d.review?'<p>Each group gets a separate order and pickup code. Pay at the shop. '+(d.shop.ordering.dispatch?'Approved orders queue for an enrolled printer. Wait for Ready before pickup.':'Automatic printing is off at this shop. The shop must handle your print copy.')+'</p><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':btn('doc:add','+ Add print group','outline'))+
  '<small>Per group · up to 100 selected pages, '+d.shop.ordering.maxPages+' printed sides and '+money(d.shop.ordering.maxPaise)+'. Prepared PDF input up to 24 MB.</small>'+
  (d.review&&!d.started?btn('doc:edit','Edit groups','outline'):'')+
  '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Place order · Pay at Shop':'Review cart','dark')+'</div><div role="alert"></div>'
@@ -170,6 +170,18 @@ async function documentAction(key,index){
    d.started=true
    for(const g of d.groups){
    if(g.order)continue
+   // An interrupted response can hide a committed order. Look it up by its
+   // private token before rendering again, including after shop rates change.
+   if(g.sent){
+    const existing=await appFetch('/api/counterTrack',{method:'POST',headers:{'X-InkOra':'1'},body:JSON.stringify({tracking:g.tracking})})
+    if(existing.ok){
+     const prior=await existing.json()
+     if(!prior.id)throw Error('Could not verify your order. Retry shortly.')
+     g.order=prior
+     continue
+    }
+    if(existing.status!==404)throw Error('Could not verify your order. Retry shortly.')
+   }
    const files=groupFiles(d,g)
    const meta={slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
    const body=[];let bytes=0
@@ -189,10 +201,10 @@ async function documentAction(key,index){
    const header=new TextEncoder().encode(JSON.stringify(meta)),prefix=new ArrayBuffer(4)
    new DataView(prefix).setUint32(0,header.length)
    out.textContent='Sending to shop…'
-   d.sent=true
+   g.sent=true;d.sent=true
    const res=await appFetch('/api/documentOrder',{method:'POST',headers:{'X-InkOra':'1'},body:new Blob([prefix,header,...body])})
    const result=await res.json()
-   if(res.status>=400&&res.status<500)d.sent=false
+   if(res.status>=400&&res.status<500){g.sent=false;d.sent=false}
    if(!res.ok||!result.id)throw Error(result.error||'Order could not be confirmed.')
    g.order=result
    }
@@ -202,7 +214,14 @@ async function documentAction(key,index){
    if(d!==documentDraft)return
    d.started=d.groups.some(g=>g.order)||d.sent
    drawDocuments()
-   root.querySelector('[role=alert]').textContent=e.message+' Submitted groups are skipped on retry.'
+   const alert=root.querySelector('[role=alert]')
+   alert.textContent=e.message+' Submitted groups are skipped on retry.'
+   for(const [n,g] of d.groups.entries())if(g.sent&&!g.order){
+    const a=document.createElement('a')
+    a.href='/orders#receipt='+packTrack(g.tracking);a.target='_blank';a.rel='noreferrer'
+    a.textContent=' Check group '+(n+1)+' privately'
+    alert.append(a)
+   }
   }
   finally{root.inert=false;d.lock=false}
   return
@@ -225,5 +244,5 @@ function acceptanceSettings(){
  return box('Uploaded order approval',form('counterPolicy',
   '<label>How to accept requests<select name="mode">'+[['manual','Review every order'],['auto','Auto-accept'],['risk','Auto-accept up to a limit']].map(([id,title])=>'<option value="'+id+'" '+(p.mode===id?'selected':'')+'>'+title+'</option>').join('')+'</select></label>'+
   field('Auto-accept limit for risk mode (₹)','limit',p.limit/100,'type="number" min="1" max="2000" step=".01" required')+
-  '<small>Applies to new uploads only. Check the file, collect payment and print manually. The current Windows agent only monitors printers.</small>','Save approval mode'))
+  '<small>Applies to new uploads only. Approval and payment are separate. Only enrolled printers can receive automatic jobs.</small>','Save approval mode'))
 }

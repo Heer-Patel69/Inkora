@@ -61,7 +61,7 @@ async function reconcileCloud(env,shop,device,identity){
  await env.PRINT_DOCS.delete(ids.flatMap(id=>[filePath(id),holdPath(id)]))
  await rpc(ids)
 }
-let nextCleanup=0
+const cleanupByShop=new Map()
 async function agentPrint(request,env,op,ctx){
  if(request.method!=='POST'||request.headers.has('Origin')||request.headers.get('X-InkOra')!=='agent'||!/^Bearer [0-9a-f]{76}$/.test(request.headers.get('Authorization')||''))return fileError('Unauthorized',403)
  if(!env.PF_RELAY||!env.PF_PUBLIC_KEY||!env.PRINT_DOCS)return Response.json({physical:false})
@@ -72,8 +72,9 @@ async function agentPrint(request,env,op,ctx){
  if(!session.ok)return fileError('Pair this PC again',403)
  const {shop,device}=await session.json()
  if(!shop||!device)return fileError('Missing device',403)
- if(op==='claim'&&Date.now()>nextCleanup){
-  nextCleanup=Date.now()+60000
+ if(op==='claim'&&Date.now()>(cleanupByShop.get(shop)||0)){
+  for(const [id,until] of cleanupByShop)if(until<=Date.now())cleanupByShop.delete(id)
+  cleanupByShop.set(shop,Date.now()+60000)
   ctx.waitUntil(reconcileCloud(env,shop,device,b.identity).catch(()=>console.error('Printer cleanup deferred')))
  }
  const relay=async op=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_dispatch',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({sid:shop,pc:device,printer:b.identity,proof:env.PF_RELAY,op,ticket:op==='claim'?null:b.ticket,colour:b.colour===true,duplex:b.duplex===true})})

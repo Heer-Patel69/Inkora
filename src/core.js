@@ -537,14 +537,28 @@ async function action(a){
   if(key==='tab')return go('/merchant/'+cloudPaths[+i])
   if(key==='cloudPair'){
    const {code}=await api('pairAgent')
-   return modal('Pair this PC','<p>In PrintFlix 0.4.9 choose Pair shop and paste this code within five minutes. This code works once.</p><input id="cloudCode" readonly value="'+esc(code)+'" aria-label="Pairing code">'+btn('copyCloud','Copy code','dark'))
+   return modal('Pair this PC','<p>In PrintFlix for Windows choose Pair shop and paste this code within five minutes. This code works once.</p><input id="cloudCode" readonly value="'+esc(code)+'" aria-label="Pairing code">'+btn('copyCloud','Copy code','dark'))
   }
   if(key==='copyCloud'){
    const el=$('#cloudCode');el.select()
    try{await navigator.clipboard.writeText(el.value);toast('Code copied')}catch{toast('Press Ctrl+C to copy')}
    return
   }
-  if(key==='unpairPC'){if(confirm('Disconnect this PC?')){await api('disconnectAgent',{id:i});await showPCs()}return}
+  if(key==='printerOn'||key==='printerOff'){
+   const enabled=key==='printerOn'
+   if(!confirm(enabled?'I verified this printer UUID. Allow approved jobs to use paper on this printer?':'Stop new assignments? Check the printer for existing jobs.'))return
+   await api('printerEnrollment',{device:i,printer:j,enabled})
+   await sync();return render()
+  }
+  if(key==='unpairPC'){
+   if(!confirm('Disconnect this PC and stop new assignments? Check any jobs already printing.'))return
+   await api('disconnectAgent',{id:i})
+   try{
+    for(const p of await api('printerEnrollment'))if(p.device===i&&p.enabled)
+     await api('printerEnrollment',{device:i,printer:p.printer,enabled:false})
+   }catch{toast('PC disconnected. Check printer approvals before taking new orders.')}
+   return showPCs()
+  }
   if(key==='removeProduct')return saveCounter({products:productList(data.counter).filter((_,n)=>n!==+i)})
  }
  if(key==='printFile'){activePrintFile=i;step='options';drawGroups();window.scrollTo(0,0);return}

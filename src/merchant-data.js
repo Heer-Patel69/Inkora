@@ -25,7 +25,7 @@ function activeQueue(){
  const a=data.report?.active
  if(!a)return ''
  return `<section class="pfActivity"><div class="row"><h3>In the queue now</h3>${link('/merchant/queue',money(a.due)+' unpaid estimate '+icon('ChevronRight',15),'pfInline')}</div>
- <div class="pfPipeline">${[['Review',a.pending],['Awaiting cash',a.accepted],['To print',a.paid],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+name,'pfStage')).join('')}</div></section>`
+ <div class="pfPipeline">${[['Review',a.pending],['Accepted',a.accepted],['Paid · in progress',a.paid],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+name,'pfStage')).join('')}</div></section>`
 }
 function reportBody(view){
  const days=data.report.daily.slice(-ledgerDays), t=rangeTotals(days),walk=view==='analytics'

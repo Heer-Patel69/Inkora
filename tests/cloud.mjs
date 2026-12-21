@@ -120,3 +120,30 @@ assert.equal(run(`(()=>{const d=newCart({bw:200,color:1000,ordering:{maxPaise:50
  d.groups.push(newPrintGroup())
  d.items=d.groups.map((group,n)=>({group,pages:4,copies:2,range:'1,3',colour:!!n}))
  return cartQuote(d).total})()`),4800)
+
+// A held production ticket must never offer a PDF, a second dispatch or a premature pickup.
+const held=run(`data.counterOrders=[{id:'a11a0bc3-1234-5678-9876-123456789000',reference:'PF-A11A0BC312',state:'COUNTER_ACCEPTED',payment:'AWAITING_CASH',phase:'review',confirmedSides:1,created_at:new Date().toISOString(),quote:{automation:true,documents:1,totalPages:4,monoSides:4,colourSides:0,totalPaise:800}}];counterOwnerOrders(true)`)
+assert.match(held,/Save verified count/)
+assert.match(held,/1 \/ 4/)
+assert.doesNotMatch(held,/Download print PDF|Confirm collected|Cancel unpaid/)
+const receipt=run("counterTracking(data.counterOrders[0],crypto.randomUUID())")
+assert.match(receipt,/PF-A11A0BC312/)
+assert.doesNotMatch(receipt,/a11a0bc3-1234|Unpaid expiry|Cancel unpaid|Pickup code/)
+assert.match(receipt,/Checking printer output/)
+// Lost HTTP receipt: resolving the existing private order must skip the upload.
+const calls=[]
+context.fetch=async url=>{calls.push(url);return Response.json({id:'recovered'})}
+get('[data-doc=consent]').checked=true
+context.scrollTo=()=>{}
+run(`documentDraft=newCart({bw:200,color:500,ordering:{maxPages:10,maxPaise:5000}})
+documentDraft.groups[0].sent=true
+documentDraft.items=[{group:documentDraft.groups[0],pages:1,copies:1,range:''}]
+showReceipts=groups=>{window.recovered=groups[0].order.id}`)
+await run("documentAction('send')")
+assert.deepEqual(calls,['/api/counterTrack'])
+assert.equal(context.recovered,'recovered')
+const candidate={device:'a'.repeat(24),printer:'b'.repeat(32),enabled:false}
+context.candidate=candidate
+assert.doesNotMatch(run("enrollmentRows([],[candidate])"),/Approve printer/)
+assert.match(run("enrollmentRows([{device:candidate.device,pc:'Verified PC',online:true}],[candidate])"),/Approve printer/)
+assert.match(run("enrollmentRows([],[{...candidate,enabled:true}])"),/Disable routing/)

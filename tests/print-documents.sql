@@ -52,6 +52,18 @@ begin
  j:=printflix.claim_document(sid,'pc2',true,true);
  if j.lease is null or j.lease=old_ticket or printflix.document_progress(sid,'pc1',j.order_id,old_ticket,'submitting',0) then raise exception 'lease';end if;
  if not printflix.document_progress(sid,'pc2',j.order_id,j.lease,'submitting',0) or not printflix.document_progress(sid,'pc2',j.order_id,j.lease,'review',1) or (printflix.claim_document(sid,'pc1',true,true)).order_id is not null then raise exception 'uncertain job';end if;
+ insert into printflix.relay_trust(digest) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
+ if public.pf_dispatch(sid,repeat('1',24),repeat('b',32),repeat('a',64),'claim') is not null then raise exception 'Auto-enrollment printed';end if;
+ if public.pf_printer_enrollment()->0->>'enabled' is distinct from 'false' then raise exception 'Missing disabled candidate';end if;
+ perform set_config('request.jwt.claim.sub',other_uid::text,true);
+ begin
+  perform public.pf_printer_enrollment(repeat('1',24),repeat('b',32),true);
+  raise exception 'Other user granted enrollment';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',uid::text,true);
+ insert into printflix.operation_controls values(sid::text,'dispatch',true);
+ if public.pf_printer_enrollment(repeat('1',24),repeat('b',32),true)->0->>'enabled' is distinct from 'true' then raise exception 'Failed enrollment';end if;
+ perform public.pf_printer_enrollment(repeat('1',24),repeat('b',32),false);
  insert into printflix.dispatch_devices values(sid,'pc1','printer1',encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),true);
  o:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),2,0,false,v,gen_random_uuid(),repeat('e',64),1)->'order';
  if o->'quote'->>'automation' is distinct from 'true' then raise exception 'Not enrolled';end if;
@@ -61,13 +73,33 @@ begin
   perform public.pf_dispatch(sid,'other','printer1',repeat('a',64),'claim');
   raise exception 'Foreign PC accepted';
  exception when insufficient_privilege then null;end;
+ if public.pf_order_availability(slug)->>'dispatch' is distinct from 'true' then raise exception 'Missing dispatch flag';end if;
+ begin
+  perform public.pf_dispatch(gen_random_uuid(),'pc1','printer1',repeat('a',64),'claim');
+  raise exception 'Foreign shop accepted';
+ exception when insufficient_privilege then null;end;
  d:=public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'claim');
  if d->>'job' is distinct from o->>'id' then raise exception 'Missing lease';end if;
  old_ticket:=(d->>'ticket')::uuid;
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'start',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Start failed';end if;
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'start',old_ticket) is not null then raise exception 'Replayed start';end if;
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Review failed';end if;
+ perform set_config('request.jwt.claim.sub',other_uid::text,true);
+ begin
+  perform public.pf_confirm_partial((o->>'id')::uuid,1);
+  raise exception 'Foreign confirmation accepted';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',uid::text,true);
+ update printflix.counter_requests set expires_at=now()-interval '1 minute' where order_id=(o->>'id')::uuid;
+ if public.pf_confirm_partial((o->>'id')::uuid,1)->>'confirmedSides' is distinct from '1' then raise exception 'Missing partial';end if;
+ if public.pf_confirm_partial((o->>'id')::uuid,1)->>'phase' is distinct from 'review' then raise exception 'Requeued partial';end if;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Review ack lost';end if;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'claim') is not null then raise exception 'Partial claimed again';end if;
+ if public.pf_counter_file((o->>'id')::uuid,true) is not null then raise exception 'Early deletion';end if;
+ if (public.pf_owner_report()->'active'->>'accepted')::int<1 then raise exception 'Active review expired';end if;
  perform public.pf_owner_counter_action((o->>'id')::uuid,'ready');
+ if (public.pf_owner_report()->'active'->>'due')::int<400 then raise exception 'Unpaid pickup omitted';end if;
+ if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Late ack rejected';end if;
  perform public.pf_owner_counter_action((o->>'id')::uuid,'cash',400);
  if cardinality(public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64)))<>1 then raise exception 'Cleanup scope';end if;
  perform public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64),array[(d->>'object')::uuid]);
