@@ -294,7 +294,10 @@ test('AG-01 / TEL-01 / TEL-02 / TEL-03: Same-PC re-pair preserves slot, telemetr
 
   // Verify /v1/agents/update-manifest matches rebuilt PrintFlixSetup.exe & InkOraAgent.exe SHA-256
   const man = await (await fetch(host + 'v1/agents/update-manifest')).json()
-  assert.equal(man.version, '0.4.3')
+  const release = await (await fetch(host + 'updates/windows.json')).json()
+  assert.equal(man.version, release.version)
+  assert.deepEqual(release, require('../ops/windows.json'))
+  require('../ops/verify-release.cjs')(release,fs.readFileSync(path.join(__dirname,'..','agent','PrintFlixSetup.exe')))
   assert.equal(man.setup.url, '/download/PrintFlixSetup.exe')
   const setupSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'PrintFlixSetup.exe'))).digest('hex')
   const agentSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'agent', 'InkOraAgent.exe'))).digest('hex')

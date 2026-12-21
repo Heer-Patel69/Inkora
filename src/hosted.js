@@ -141,7 +141,7 @@ let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows','<p>Install the pilot release once. The tray checks for signed updates at startup and every 15 minutes. Approve the Windows prompt to install. Paste the code in Pair shop. PrintFlix selects the hosted server automatically.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+ return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<p>Already installed? Open Settings &amp; support → Check &amp; update in the Windows agent. Keep the tray app open for automatic checks at startup and every 15 minutes. Approve the Windows prompt when the printer is idle.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
 }
 function enrollmentRows(devices,printers){
  if(!Array.isArray(printers))return '<p>Printer approval status unavailable.</p>'

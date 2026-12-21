@@ -710,10 +710,11 @@ const server=http.createServer(async(req,res)=>{
  if(path.startsWith('/download/')){res.statusCode=404;return send({error:'Use PrintFlixSetup.exe'})}
  if(path==='/agent-version')return send('InkOra Agent 1','text/plain')
  if(path==='/icons.js')return send('window.icons='+JSON.stringify(icons),'text/javascript')
+ if(path==='/updates/windows.json'&&req.method==='GET')return send(require('./ops/windows.json'))
  if(path==='/v1/agents/update-manifest'&&req.method==='GET'){
   const sha=p=>fs.existsSync(p)?crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'):''
   const payload={
-   version:'0.4.3',
+   version:require('./ops/windows.json').version,
    channel:'pilot',
    heartbeatIntervalSeconds:60,
    staleThresholdSeconds:90,

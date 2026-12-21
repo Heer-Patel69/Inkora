@@ -1,5 +1,6 @@
 const fs=require('node:fs')
-const read=name=>fs.readFileSync('src/'+name+'.js','utf8')
+const release=require('./ops/windows.json')
+const read=name=>fs.readFileSync('src/'+name+'.js','utf8').replaceAll('__WINDOWS_RELEASE__',release.version)
 const app=['languages','details','discovery','plans','counter','studio','products','translations','motion','access','community','workbench','journey','customer','journey-i18n','production','admin','partner','legal','scanner','compact-print','business','core'].map(read).join('\n')
 fs.writeFileSync('public/app.js',app+'\n'+read('hosted')+'\n'+read('recovery')+'\n'+read('merchant-data')+'\n'+read('document-order'))
 

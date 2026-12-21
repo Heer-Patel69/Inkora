@@ -1,5 +1,8 @@
 const fs=require('node:fs'),{gzipSync}=require('node:zlib'),icons=require('lucide')
 const app=fs.readFileSync('public/app.js','utf8')
+const release=require('./windows.json')
+require('./verify-release.cjs')(release,fs.readFileSync('agent/PrintFlixSetup.exe'))
+if(!app.includes('PrintFlix for Windows · v'+release.version+"'"))throw Error('Rebuild the web app for the signed Windows release')
 const catalog=fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].trim()
 const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.stringify(require('../migrations').INITIAL_PLANS)+'}};'
 const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))

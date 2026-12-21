@@ -23,9 +23,11 @@ class Setup {
  try{
   foreach(var proc in Process.GetProcessesByName("InkOraAgent")){
    try{
+    // Session zero is the service. Let ServiceController stop it gracefully.
+    if(proc.SessionId==0)continue;
     var mm=proc.MainModule;
     var fn=mm!=null&&mm.FileName!=null?mm.FileName:"";
-    if(fn.StartsWith(install,StringComparison.OrdinalIgnoreCase)){proc.CloseMainWindow();if(!proc.WaitForExit(3000))proc.Kill();}
+    if(string.Equals(fn,Path.Combine(install,"InkOraAgent.exe"),StringComparison.OrdinalIgnoreCase)){proc.CloseMainWindow();if(!proc.WaitForExit(3000))proc.Kill();}
    }catch{}
   }
  }catch{}
