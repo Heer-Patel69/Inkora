@@ -32,8 +32,12 @@ function watchOwner(id){
 function hostedPage(route,id){
  if(documentDraft&&(!['shop','s'].includes(route)||documentDraft.shop.id!==id)){releaseDraft(documentDraft);documentDraft=null}
  const s=data.shop
+ // Keep published details visible if the live availability request is slow.
+ // This text never enables an order or supplies a checkout price.
+ const initial=['shop','s'].includes(route)&&main.querySelector('[data-public-shop]')
+ const summary=initial&&initial.getAttribute?.('data-public-shop')===id?initial.outerHTML:''
  if((data.loading||data.loadFailed)&&['merchant','shop','s'].includes(route)&&!s&&!shop(id)){
-  main.innerHTML=box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress>':btn('refreshState','Try again'))
+  main.innerHTML=summary+box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress>':btn('refreshState','Try again'))
   return true
  }
  watchOwner(route==='merchant'?s?.id:undefined)
@@ -41,6 +45,14 @@ function hostedPage(route,id){
  clearInterval(pcTimer)
  if(location.hostname==='printflix.printflix-inkora.workers.dev'){location.replace('https://printflix.in'+location.pathname+location.search+location.hash);return true}
  if(route==='admin'){staffScreen();return true}
+ if(location.pathname===pfSearch.costPath){
+  main.innerHTML=pfSearch.calculator(shops)
+  const fields=main.querySelector('.pfNumbers')
+  fields.oninput=()=>pfSearch.updateTotals(shops)
+  if(data.loading)main.querySelector('#pfTotals').textContent='Checking shop rates…'
+  if(data.loadFailed)main.querySelector('#pfTotals').innerHTML=btn('refreshState','Retry loading rates')
+  return true
+ }
  if(route==='partner'){
   main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
   document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
@@ -115,11 +127,11 @@ function hostedPage(route,id){
   if(!id||['overview','analytics','printers','devices','team','subscription'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
   if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
-  main.innerHTML='<div id="publicShop" aria-live="polite"><p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress></div>'
+  main.innerHTML='<div id="publicShop" aria-live="polite">'+summary+'<p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress></div>'
   const target=main.querySelector('#publicShop')
   if(target)v1Get('/v1/public/shops/'+encodeURIComponent(id)).then(x=>{
    if(!target.isConnected)return
-   document.title='PrintFlix · '+x.name
+   pfSearch.refresh(location.pathname,x)
    target.innerHTML=publicCounter(x)+partnerInvite()
    if(x.ordering?.payAtShop){
     documentDraft??=newCart(x)
@@ -194,6 +206,11 @@ async function bootPublic(){
   if(data!==initial)return
   data.loading=false;data.loadFailed=true
   if(data.shop){toast('Refresh failed. Showing the last loaded data.');return}
+ }
+ if(location.pathname===pfSearch.costPath){
+  if(data.loadFailed)main.querySelector('#pfTotals').innerHTML=btn('refreshState','Retry loading rates')
+  else pfSearch.updateTotals(shops)
+  return
  }
  if(['/','/shops'].includes(location.pathname)){
   if(!dialog.open&&!pubMenuOpen)shell()

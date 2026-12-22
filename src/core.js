@@ -495,6 +495,14 @@ function renderMerchant(){
 function device(p){return printerCard(p)}
 function missing(){main.innerHTML=box('Page unavailable',link('/','Back to shops','dark'))}
 function render(){
+ const result=renderView()
+ if(data?.cloud&&typeof pfSearch!=='undefined'){
+  const match=path.match(/^\/(?:shop|s)\/([a-z0-9-]+)\/?$/)
+  pfSearch.refresh(path,match?shop(match[1]):undefined)
+ }
+ return result
+}
+function renderView(){
  if(window.inkPreview&&data){if(location.pathname.startsWith('/merchant'))data.shop=window.inkPreview.shop;else delete data.shop}
  journeyCleanup?.();journeyCleanup=null;disposeMap()
  path=location.pathname

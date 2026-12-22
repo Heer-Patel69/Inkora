@@ -8,6 +8,22 @@
     "Each shop sets its own black and white and colour rates per printed side. Choose the pages, colour mode and number of copies to review your total before submitting."
   ],
   [
+    "How do I print a PDF from my phone?",
+    "Scan the shop QR code or find the shop by PIN code. Check the shop name and rates, choose your PDF, select pages and copies, then review the total. Submit once and save the private tracking link."
+  ],
+  [
+    "Does double-sided printing cost half as much?",
+    "PrintFlix calculates the price per printed side. A 10-page PDF printed on both sides uses five sheets and still has ten printed sides. Check the shop’s rate and the final total before ordering."
+  ],
+  [
+    "Can I print only certain pages?",
+    "Enter a page range such as 1,3-5 to print pages 1, 3, 4 and 5. Use separate print groups for pages that need different colour settings."
+  ],
+  [
+    "Do I have to pay online?",
+    "Online payments are paused. Choose a shop that accepts Pay at Shop and pay at the counter. Wait for Ready before travelling to collect your prints."
+  ],
+  [
     "Which files can I print?",
     "Choose PDF, JPG or PNG files. The original files can total up to 100 MB per group. The prepared print upload must fit within 24 MB. Split a large document into smaller groups if necessary."
   ],

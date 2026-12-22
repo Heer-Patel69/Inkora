@@ -1,7 +1,11 @@
 // ops/build-edge.cjs packages only public files. Private requests use the existing binding.
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url)
- if((url.origin===primary||url.hostname==='www.printflix.in')&&['/lander','/lander/'].includes(url.pathname))return Response.redirect(primary+'/',301)
+ // Don't send parked-domain visitors back through a potentially cached / → /lander.
+ if([primary,'https://www.printflix.in',upstream].includes(url.origin)&&/^\/lander\/?$/i.test(url.pathname)){
+  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}})
+  return new Response(null,{status:302,headers:{Location:(url.origin===upstream?upstream:primary)+'/shops','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'}})
+ }
  if(url.hostname==='www.printflix.in')return Response.redirect(primary+url.pathname+url.search,308)
  if(url.origin===primary){
   const origin=request.headers.get('Origin')
@@ -16,15 +20,16 @@ export default {async fetch(request,env,ctx){
  if(request.method==='POST'&&['/api/documentOrder','/api/documentRead','/api/documentCommit','/api/counterAction','/api/counterTrack'].includes(p))return documentRoute(request,env,ctx,p)
  if(['GET','HEAD'].includes(request.method)){
   if(p==='/robots.txt')return searchFile(p,[])
+  if(p==='/index.html')return Response.redirect(url.origin+'/'+url.search,301)
   if(p.endsWith('/')&&p!=='/'&&Object.hasOwn(pages,p.slice(0,-1)))return Response.redirect(url.origin+p.slice(0,-1)+url.search,301)
   const shopPath=p.match(/^\/(s|shop)\/([a-z0-9-]{1,90})\/?$/)
   let path=Object.hasOwn(aliases,p)?aliases[p]:p
   let shops=[]
   const detail=shopPath&&validShop(shopPath[2])
-  if(p==='/sitemap.xml'||detail||p==='/'){
+  if(p==='/sitemap.xml'||detail||p==='/'||p===pfSearch.costPath){
    let timer
-   try{shops=await Promise.race([directoryCards(env),new Promise((_,reject)=>{timer=setTimeout(reject,p==='/'?500:15000)})])}
-   catch{if(p!=='/')return new Response('Directory unavailable',{status:503,headers:{'Retry-After':'60'}})}
+   try{shops=await Promise.race([directoryCards(env),new Promise((_,reject)=>{timer=setTimeout(reject,p==='/'?500:p===pfSearch.costPath?2500:15000)})])}
+   catch{if(p!=='/'&&p!==pfSearch.costPath)return new Response('Directory unavailable',{status:503,headers:{'Retry-After':'60'}})}
    finally{clearTimeout(timer)}
    if(p==='/sitemap.xml')return searchFile(p,shops)
    if(detail){
@@ -32,13 +37,12 @@ export default {async fetch(request,env,ctx){
     path='/s/'+shopPath[2]
    }
   }
-  const html=p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
+  const html=p==='/'||p===pfSearch.costPath||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
   const key=html?'/index.html':p
   if(!/^\/(shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)&&Object.hasOwn(assets,key)){
    const content={'xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
    const headers={'Content-Type':content+'; charset=utf-8','Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; connect-src 'self' wss://printflix.in wss://printflix.pages.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
    const bytes=Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0))
-   const pageTitles={'/about':'About PrintFlix','/contact':'Contact PrintFlix','/marketplace':'Wholesale marketplace','/for-shops':'Printing automation for shops','/plans':'PrintFlix plans and pricing','/partners':'Partner programme','/terms':'Terms and conditions','/privacy':'Privacy policy','/refund-policy':'Refund and cancellation','/shipping-policy':'Shipping and delivery','/printing-policy':'Printing policy','/subscription-policy':'Subscription policy','/merchant-agreement':'Merchant agreement','/settlement-policy':'Settlement policy','/partner-terms':'Partner terms','/grievance':'Grievance redressal','/data-deletion':'Data deletion','/acceptable-use':'Acceptable use','/security':'Security','/wholesale-policy':'Wholesale marketplace policy'}
    let body=request.method==='HEAD'?null:new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
    if(html&&(Object.hasOwn(pages,path)||detail)){
     if(body)body=publicHtml(await new Response(body).text(),path,shops)

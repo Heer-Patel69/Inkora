@@ -26,9 +26,9 @@ function retentionBar(){
 }
 function home(){
  main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${data.cloud?tr('Request prints'):tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
- <p>${data.cloud?'Choose a shop, check the price and request prints. Upload your pages and pay at the counter.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
+ <p>${data.cloud?'Find a nearby print shop, compare A4 rates and upload your PDF. Pay at the counter when you collect your prints.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">${tr('Find a print shop')} ${icon('ArrowRight')}</button></form>
- <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
+ <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div>${data.cloud?link('/printing-cost-calculator','Calculate A4 printing costs →','pfEstimateLink'):''}</div>${printStory()}</section>
  ${ribbon()}${retentionBar()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
  <div id="results"></div></section>
  ${inkSentence()}${journey()}${stepsPath()}${community()}${homeBottom()}${mobileDock()}`
@@ -49,7 +49,7 @@ function shopCard(s){
  <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${geo&&d!=null?' · ~'+Number(d.toFixed(1))+' km (approx.)':!hasPoint(s)?' · <small>Location pin not set</small>':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
  <div class="row">${status(s.preview?'Preview only':data.cloud?shopOrderLabel(s):s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${data.cloud?(s.online?'Pay at Shop':'View hours'):s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
- <div class="cardfoot">${link('/shop/'+s.id,(s.online?(data.cloud?'Order prints':'Print here'):'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
+ <div class="cardfoot">${link((data.cloud?'/s/':'/shop/')+s.id,(s.online?(data.cloud?'Order prints':'Print here'):'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
  if(data.loading||data.loadFailed){$('#results').innerHTML=data.loading?'<p aria-live="polite">Loading nearby shops…</p>':btn('refreshState','Retry loading shops');return}
@@ -151,7 +151,7 @@ function paintMap(){
  }).join('')
  const realPoints=points.filter(s=>!s.fallback)
  const s=shop(focusShop)||realPoints[0]
- if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link('/shop/'+s.id,s.online?(data.cloud?'Order prints':'Print here'):'View shop','dark')
+ if(s)$('#mapinfo').innerHTML='<div><strong translate="no">'+esc(s.name)+' · '+money(s.bw)+'</strong><br>'+externalMap(s)+'</div>'+link((data.cloud?'/s/':'/shop/')+s.id,s.online?(data.cloud?'Order prints':'Print here'):'View shop','dark')
  else $('#mapinfo').innerHTML='<div><strong>OpenStreetMap</strong><br><small>'+tr('Drag or zoom to explore')+'</small></div>'
 }
 function unproject(px,py,z){
@@ -242,7 +242,7 @@ function positionMap(key,i){
   focusShop=i
   const s=shop(i)
   ;[viewport.x,viewport.y]=projected(s,viewport.z)
-  $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn')?.getAttribute('href')==='/shop/'+i))
+  $$('.maplayout .card').forEach(card=>card.classList.toggle('chosen',card.querySelector('.shopbtn')?.getAttribute('href')===(data.cloud?'/s/':'/shop/')+i))
   if(key==='pin')$('.chosen')?.scrollIntoView({block:'nearest'})
   else $('#atlas')?.scrollIntoView({block:'nearest'})
  }

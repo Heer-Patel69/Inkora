@@ -333,3 +333,29 @@ main .pfDesk{gap:20px}
 .pfCashSwitch i{height:24px;width:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #17243b40;order:-1}
 .pfCashSetting button.pfCashSwitch[aria-checked=true]{background:#006478;color:white}
 .pfCashSwitch[aria-checked=true] i{order:1}
+
+/* Public estimate uses the shop's published A4 rates. */
+.pfEstimateLink{display:inline-block;margin:12px 0;color:#005778;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.pfCost{max-width:940px;margin:clamp(24px,5vw,76px) auto 80px;line-height:1.55;color:#122439}
+.pfCost h1{font-size:clamp(30px,4.6vw,54px);letter-spacing:-.045em;line-height:1.08;margin:22px 0 14px}
+.pfCost h2{font-size:clamp(21px,3.5vw,30px);letter-spacing:-.03em;margin:30px 0 12px}
+.pfCost a{color:#005d82;text-decoration:underline;text-underline-offset:4px}
+.pfCost p{margin:6px 0 12px;max-width:72ch;line-height:1.6;color:#395169}
+.pfNumbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.pfNumbers label{padding:18px;border-radius:14px;font-weight:700;background:#def7ff;color:#132236;font-size:15px}
+.pfNumbers label:nth-child(2){background:#ffe4ef}
+.pfNumbers label:nth-child(3){background:#fff4b4}
+.pfNumbers input{display:block;margin-top:9px;font-size:21px;max-width:100%;min-width:0;border:1px solid #748697;color:#112335;background:white;font-variant-numeric:tabular-nums}
+#pfTotals article{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:center;gap:15px;border:1px solid #bbceda;background:white;padding:20px;border-radius:16px;margin:10px 0}
+#pfTotals h3{margin:0;font-size:19px}
+#pfTotals strong{display:block;font-size:32px;letter-spacing:-.04em}
+#pfTotals small{line-height:1.5;color:#435973}
+@media(max-width:610px){
+ .pfNumbers,#pfTotals article{grid-template-columns:minmax(0,1fr);gap:9px}
+ .pfNumbers label{display:grid;grid-template-columns:1fr 95px;align-items:center;gap:6px;padding:10px 14px}
+ .pfNumbers input{margin:0;padding:10px}
+ #pfTotals article{padding:16px}
+ #pfTotals strong{font-size:28px}
+}
+
+@media(min-width:1051px){.pfRoadmap .pfBenefitGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

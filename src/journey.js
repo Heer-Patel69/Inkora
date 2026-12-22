@@ -180,7 +180,6 @@ function forShopsShowcase(){
   [1,'Check the counter from home','See stock on hand, connected PCs and the readings your printer supports.']
  ]
  const roadmap=[
-  ['Upload','File uploads & routing','Customers send a document before visiting. A connected PC routes the job to a compatible printer.'],
   ['MessageCircle','WhatsApp updates','Send pickup alerts from your shop account so customers know when to leave home.'],
   ['Wallet','Online payments','Let customers pay before printing and track approved payouts from your dashboard.'],
   ['Package','Wholesale supplies','Compare bulk prices for paper and supplies. Member discounts are planned on selected products.']
@@ -188,14 +187,14 @@ function forShopsShowcase(){
  return `<div class="pfForShops">
  <section class="pfCover"><div><span class="pfKicker"><i></i>PrintFlix for shops</span>
  <h1>Fewer calls.<br>More time to <em>print.</em></h1>
- <p>Let customers check your rates and request prints from their phone. You decide which orders to accept and collect payment at the counter.</p>
+ <p>Customers scan your shop QR code, upload a PDF and choose their print settings. Set the approval rules for Pay at Shop orders and collect payment at pickup.</p>
  <div class="actions">${link('/register',tr('Register your shop')+icon('ArrowRight',18),'dark')}${link('/login/owner',tr('Sign in'),'outline')}</div>
- <small>Start with your phone. A Windows PC is optional for monitoring.</small>
+ <small>Automatic printing requires the Windows agent and a compatible enrolled printer.</small>
  </div><div class="pfArt">${forShopsHeroSvg()}</div></section>
  <section class="pfBenefits"><span class="pfKicker"><i></i>Available today</span><h2>One busy counter, four fewer things to juggle.</h2>
  <div class="pfBenefitGrid">${benefits.map(([art,h,p],i)=>`<article class="pfGsapItem" data-stagger="${i}"><div>${shopAutoCardVisual(art)}</div><h3>${tr(h)}</h3><p>${tr(p)}</p></article>`).join('')}</div></section>
- <section class="pfManual"><div><span class="pfKicker"><i></i>How it works</span><h2>From a scan to a pickup</h2><p>Customers upload selected pages or bring a file. Review the request and print at your counter.</p>${link('/download','Download Windows agent','outline')}</div>
- <div class="pfSteps">${[['Set up once','Add your rates and opening hours. Publish your shop, enable Pay at Shop and display the QR poster.'],['Review each request','The customer chooses pages, copies and colour. Check the estimate in Orders and accept or decline.'],['Print and hand over','Check the file, record cash received, print and mark the order ready. Confirm collection at handover.']].map(([t,p],i)=>`<article><b>0${i+1}</b><div><h3>${t}</h3><p>${p}</p></div></article>`).join('')}</div></section>
+ <section class="pfManual"><div><span class="pfKicker"><i></i>How it works</span><h2>From a scan to a pickup</h2><p>With dispatch enabled, the paired Windows agent sends approved uploads to an eligible printer. You can still review orders before printing.</p>${link('/download','Download Windows agent','outline')}</div>
+ <div class="pfSteps">${[['Set up once','Add your rates and opening hours. Publish your shop, enable Pay at Shop and display the QR poster.'],['Choose an approval rule','Review each upload, auto-accept new uploads or set an amount limit for automatic approval.'],['Check the printed pages','Confirm the output before handover. Match the pickup code, record payment when received and confirm collection.']].map(([t,p],i)=>`<article><b>0${i+1}</b><div><h3>${t}</h3><p>${p}</p></div></article>`).join('')}</div></section>
  <section class="pfBenefits pfRoadmap"><span class="pfKicker"><i></i>Future updates</span><h2>What’s planned for your shop</h2>
  <p>These features are in development. Availability, approvals and dates are still open.</p>
  <div class="pfBenefitGrid">${roadmap.map(([ic,h,p],i)=>`<article class="pfGsapItem" data-stagger="${i}"><div>${icon(ic,28)}</div><h3>${h}</h3><p>${p}</p></article>`).join('')}</div></section>
