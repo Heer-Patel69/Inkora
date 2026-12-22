@@ -147,7 +147,21 @@ dialog:has(.paperScan){width:min(620px,96vw);max-height:95dvh;overscroll-behavio
 .faqDesk details{width:100%;padding-bottom:16px;border-bottom:1px solid var(--line)}
 .faqDesk summary{font-weight:700;cursor:pointer}
 .faqDesk details p{margin-top:10px;font-size:16px}
-.endDesk .shopScene{max-width:360px}
+.pressMark{justify-self:center;display:grid;place-items:center;width:205px;height:190px;background:radial-gradient(#74ccdd 1.3px,transparent 1.5px) 0 0/10px 10px;clip-path:ellipse(50% 49%)}
+.counterRoute{position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin:0 0 16px;gap:4px;line-height:1.25}
+.counterRoute>div{display:flex;align-items:center;flex-direction:column;gap:4px;text-align:center;font-size:clamp(11px,1vw,14px)}
+.counterRoute small{font-size:clamp(10px,.95vw,13px)}
+.counterRoute>div>svg{position:static;box-sizing:content-box;background:white;padding:10px;border-radius:12px;border:1px solid #afc9da;color:#123048;margin-bottom:4px}
+.counterRoute:before{content:"";position:absolute;z-index:-1;left:12%;right:12%;top:21px;height:4px;background:linear-gradient(90deg,#00bbdd 33%,#ef4286 33% 66%,#f2b101 66%);mask:radial-gradient(circle,#000 2px,transparent 2px) 0 0/9px 4px}
+@media(prefers-reduced-motion:no-preference){
+ .counterRoute>div>svg{animation:routeHop 4.8s ease calc(var(--step)*.76s) 2}
+}
+@keyframes routeHop{0%,25%,100%{transform:translateY(0)}10%,14%{transform:translateY(-5px);background:#75eafa;border-color:#0089af}}
+@media(max-width:960px){.pressMark{display:none}}
+@media(max-width:600px){
+ main:has(.networkHero)>.dock{position:static;transform:none;margin:20px auto}
+ .counterRoute{margin-inline:-10px}
+}
 .miniPlans,.planRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .ink0{--inkColor:#00bddd}.ink1{--inkColor:#f74691}.ink2{--inkColor:#ffcc1d}.ink3{--inkColor:#142136}
 .miniPlans a,.planRow article{background:white;display:grid;align-content:start;gap:9px;border:1px solid var(--line);border-top:6px solid var(--inkColor);border-radius:16px;padding:clamp(16px,1.8vw,26px);color:var(--ink)}

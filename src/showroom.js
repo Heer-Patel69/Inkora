@@ -21,8 +21,14 @@ function counterHeading(s){
  ${externalMap(s).replace('Open directions','Directions')}</div></section>`
 }
 // An original counter vignette. The file, job ticket and output sheet are linked in reading order.
-function shopScene(){
+function counterRoute(){
+ const steps=[['QrCode','Shop QR','Scan'],['FileText','Notes.pdf','A4 · 2 copies'],['Monitor','Dashboard','Order #1025'],['Printer','Windows Agent','Printing']]
+ return '<div class="counterRoute" aria-label="Example print workflow">'+steps.map(([symbol,title,detail],i)=>
+  '<div style="--step:'+i+'">'+icon(symbol,22)+'<b>'+title+'</b><small>'+detail+'</small></div>').join('')+'</div>'
+}
+function shopScene(owner=false){
  return `<figure class="shopScene" aria-label="Example of a customer sending a PDF to a local shop and collecting the printed pages">
+ ${owner?counterRoute():''}
  <svg viewBox="0 0 600 412" aria-hidden="true" fill="none" stroke="#102337" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
  <ellipse cx="332" cy="371" rx="245" ry="17" fill="#142339" opacity=".09" stroke="none"/>
  <circle cx="345" cy="208" r="185" stroke="none" fill="#d4f6fc"/>
@@ -68,7 +74,7 @@ function shopScene(){
  <rect x="38" y="269" width="104" height="37" rx="12" fill="#04c2e2"/><text x="90" y="293" fill="#132438">Send file</text></g></g>
  <path class="fileTrail" stroke="#0786a7" stroke-dasharray="5 9" stroke-width="5" d="M110 107Q130 30 208 49M163 259q34 6 45-12M272 277q-6 48 25 47"/>
  <g class="shopDone" transform="translate(400 5)"><rect width="187" height="46" rx="23" fill="#fff"/><circle cx="24" cy="23" r="13" fill="#067d60" stroke="none"/><path d="m18 23 5 5 8-10" stroke="#fff"/><text x="45" y="30" stroke="none" fill="#102337" font-size="17" font-weight="800">Pickup ready</text></g>
- </svg><figcaption><span>01 Upload</span><span>02 Print</span><span>03 Collect</span></figcaption></figure>`
+ </svg>${owner?'':'<figcaption><span>01 Upload</span><span>02 Print</span><span>03 Collect</span></figcaption>'}</figure>`
 }
 
 const tourSteps=[
@@ -124,7 +130,7 @@ function ownerGuide(){
  <h1>Your customers order.<br><em>Your printers do the work.</em></h1>
  <p>Take print orders by QR, review the settings and send approved files straight to a connected printer. Keep serving the next customer.</p>
  <div class="actions">${link('/register','Register your shop '+icon('ArrowRight'),'dark')}${link('#how','See how it works','outline')}</div>
- <small>${planList().length?'From '+money(planPrice(planList()[0],'monthly'))+' per month':'Plan preview'} · Windows PC and compatible printer required</small></div>${shopScene()}</section>
+ <small>${planList().length?'From '+money(planPrice(planList()[0],'monthly'))+' per month':'Plan preview'} · Windows PC and compatible printer required</small></div>${shopScene(true)}</section>
  <section class="ownerSection compareDesk"><div><span class="labelInk">At the counter</span><h2>Less back and forth for every file.</h2><p>Customers can check rates and choose their settings before they reach your shop.</p></div>
  <div class="pairCompare"><b>By hand</b><b>With PrintFlix</b>${[['Answer price calls','Rates on your QR page'],['Find files in chats','Orders with print settings'],['Download and set up','Route eligible jobs'],['Call out names','Track status and pickup'],['Write up daily sales','Record cash and walk-ins']].map(([a,b])=>'<span>'+a+'</span><strong>'+icon('Check',16)+b+'</strong>').join('')}</div></section>
  <section class="ownerSection" id="how"><span class="labelInk">Interactive walkthrough</span><h2>One QR code. Your own digital print counter.</h2>
@@ -142,7 +148,7 @@ function ownerGuide(){
  <ol>${['Register your shop','Add your address, hours and rates','Install and pair the Windows Agent','Check and approve compatible printers','Publish your QR poster','Enable Pay at Shop and take orders'].map(v=>'<li>'+v+'</li>').join('')}</ol></section>
  <section class="ownerSection"><span class="labelInk">Monthly pricing · Preview</span><h2>A plan for every kind of print shop.</h2><div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b> / month','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
  <section class="ownerSection faqDesk"><h2>Shop owner FAQ</h2><div>${faq.map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}</div></section>
- <section class="ownerLead endDesk"><div><h2>Make your print shop ready for what’s next.</h2><p>Connect your printers and give customers a simpler way to print.</p><div class="actions">${link('/register','Register your shop','dark')}${link('/contact','Talk to PrintFlix','outline')}</div></div>${shopScene()}</section></div>`
+ <section class="ownerLead endDesk"><div><h2>Make your print shop ready for what’s next.</h2><p>Connect your printers and give customers a simpler way to print.</p><div class="actions">${link('/register','Register your shop','dark')}${link('/contact','Talk to PrintFlix','outline')}</div></div><div class="pressMark" aria-hidden="true">${logoMark(140)}</div></section></div>`
 }
 
 function shopPlans(){
