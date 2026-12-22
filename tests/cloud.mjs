@@ -70,6 +70,10 @@ for(const pathname of ['/about','/contact','/marketplace','/terms','/privacy','/
  assert.match(get('footer').innerHTML,/Heer Dipakkumar/)
  assert.match(get('footer').innerHTML,/printflix1036@gmail.com/)
  assert.doesNotMatch(get('footer').innerHTML,/href="\/admin"/)
+ if(pathname==='/terms'||pathname==='/privacy'){
+  assert.equal((run('main.innerHTML').match(/class="clause"/g)||[]).length,run('LEGAL_PAGES.find(d=>d.route===location.pathname).sections.length'))
+  assert.match(run('main.innerHTML'),/Current pilot notice[\s\S]+Detailed draft for review/)
+ }
  if(pathname==='/contact')assert.match(run('main.innerHTML'),/businessContact.*consent/s)
  if(pathname==='/marketplace')assert.match(run('main.innerHTML'),/Coming soon/i)
  console.log(pathname,'ok')
@@ -227,3 +231,13 @@ const offlineQueue=run(`data.orderSettings={available:false,reason:'printer_offl
 assert.match(offlineQueue,/Printer offline/)
 assert.match(offlineQueue,/0<\/strong>Paid · in progress/)
 assert.match(offlineQueue,/1 paid with expired files/)
+
+assert.match(run('tourPreview(0)'),/demoBeam/)
+assert.match(run('tourPreview(3)'),/demoSheet/)
+assert.match(run('bankPanel()'),/Account holder name[\s\S]*Account number[\s\S]*IFSC code/)
+assert.doesNotMatch(run('bankPanel()'),/<form| name="/)
+run("data.report={daily:[{day:'2026-12-22',received:100,walk_cash:200,walk_upi:300}]}")
+for(const [view,marker] of [['payments','receiptBreakdown'],['profit','incomePaper'],['reports','dailyLedger']]){
+ const html=run('reportBody("'+view+'")')
+ assert.ok(html.includes(marker)&&html.includes('₹6'))
+}

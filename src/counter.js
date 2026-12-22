@@ -76,7 +76,7 @@ function shopQr(s){
    <p>${esc(d.customSubtitle||'Upload · Pay · Collect')}</p>
    ${d.includeWhatsapp&&d.whatsappConnected?`<div style="margin-top:8px"><div style="background:#fff;padding:8px;border-radius:10px;display:inline-block"><img alt="WhatsApp Ordering QR" width="110" height="110" src="/qr?shop=${esc(s.id)}&wa=1"></div><br><small>WhatsApp Ordering QR</small></div>`:''}
    <small>Route locked: /s/${esc(s.id)} (${d.version?'v'+d.version:'unsaved draft'}) · Unsaved preview does not alter public QR · Canonical origin</small>
-   <small style="display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #d7dfe7">Know a print shop? Earn by referring it. · ${link('/partners','Become a partner','plain')}</small>
+   <small style="display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #d7dfe7">Earn rewards for eligible referrals. · ${link('/partners','Become a partner','plain')}</small>
   </div>
   <div class="stack">
    <h3>Customize &amp; publish poster</h3>

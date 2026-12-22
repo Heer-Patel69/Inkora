@@ -48,12 +48,14 @@ function hostedPage(route,id){
  if(route==='plans'){
   document.title='Print shop plans and pricing · PrintFlix'
   main.innerHTML=shopPlans()
+  showcaseMotion($('.planShop'))
   return true
  }
  if(route==='for-shops'){
   document.title='Print shop software for QR orders and automatic printing · PrintFlix'
   main.innerHTML=ownerGuide()
   animateShopDesk()
+  showcaseMotion($('.ownerShow'))
   return true
  }
  if(route==='register'||route==='login'&&id==='register'){
@@ -97,27 +99,31 @@ function hostedPage(route,id){
   case 'analytics':content='<div class="pfDeskGrid">'+walkinForm()+box('Printer counters','<small>Hardware readings can include jobs outside PrintFlix.</small><div id="pcList" class="stack">Checking printers...</div>')+'</div>'+reportPanel('analytics')+walkinHistory();break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'coupons':content=couponPreview(s);break
-  case 'sales':content=reportPanel('payments')+cashHistory()+walkinHistory();break
+  case 'sales':content=reportPanel('sales')+cashHistory()+walkinHistory();break
   case 'online':content=box('Online payments','Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.')+counterOwnerOrders();break
   case 'offline':content=walkinForm()+walkinHistory()+reportPanel('analytics');break
-  case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
-  case 'reports':content=reportPanel('profit')+counterSummary();break
+  case 'cash':content='<details class="cashFold"><summary>Cash order settings</summary>'+cashControls()+'</details>'+counterOwnerOrders()+cashHistory();break
+  case 'reports':content=reportPanel('reports');break
   case 'wholesale':content=supplyDesk(s);break
   case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
-  case 'payments':content=reportPanel('payments')+cashHistory()+walkinHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.');break
+  case 'payments':content=reportPanel('payments')+bankPanel()+cashHistory()+walkinHistory();break
   case 'team':case 'kyc':case 'whatsapp':case 'subscription':case 'support':content=shopTools(id,s,products);break
   default:content=ownerSnapshot(s,products,qr)
   }
   if(id==='settings'||id==='pricing')content=counterSettings()+acceptanceSettings()+content
   const section=cloudPaths.includes(id)?id:'overview'
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
-  const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
+  const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   watchInbox(section,s)
   const side=$('.dashboard aside')
   if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
+  if(section==='orders'&&location.search){
+   const id=new URLSearchParams(location.search).get('number'),input=$('.pfOrderFilter input')
+   if(id&&input){input.value=id;applyOrderFilter({target:input});input.scrollIntoView({block:'center'})}
+  }
   if(!id||['overview','analytics','printers','devices','team','subscription'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
   if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
@@ -192,7 +198,7 @@ async function saveCounter(patch){
 }
 
 function partnerInvite(){
- return '<section class="partnerInvite"><img width="150" height="127" src="/referral.svg" alt=""><div><small>PRINTFLIX PARTNERS</small><h2>Know a print shop?</h2><p>See what one referral could earn you.</p></div>'+link('/partners','See rewards '+icon('ArrowRight',17),'outline')+'</section>'
+ return '<section class="partnerInvite"><img width="150" height="127" src="/referral.svg" alt=""><div><small>PRINTFLIX PARTNERS</small><h2>Refer a shop. ₹50 on Cyan.</h2><p>For the first verified Cyan monthly payment. Pilot payouts are paused.</p></div>'+link('/partners','See rewards '+icon('ArrowRight',17),'outline')+'</section>'
 }
 
 async function bootPublic(){
@@ -340,15 +346,15 @@ function ownerSnapshot(s,products,qr){
  const cfg=data.orderSettings
  const available=cfg?status(cfg.available?'Accepting requests':'Not taking requests',cfg.available):status('Settings unavailable',false)
  const shortcuts=[['pricing','SlidersHorizontal','A4 rates',money(s.bw)+' / '+money(s.color)],['inventory','Package','Inventory',Array.isArray(data.stock)?data.stock.length+' items':'Unavailable'],['products','ShoppingBag','Products',products.length+' listed'],['hours','Clock','Hours','Edit schedule'],['profit','ChartColumn','Profit','Estimate margin'],['analytics','Store','Walk-ins','Record a sale']]
- const recent=counterData().slice(0,5)
- const requests=Array.isArray(data.counterOrders)?recent.map(o=>link('/merchant/orders',
+ const recent=counterData().slice(0,24)
+ const requests=Array.isArray(data.counterOrders)?recent.map(o=>link('/merchant/orders?number='+encodeURIComponent(o.number||o.id),
   '<span><b>#'+esc(o.number||o.reference||o.id.slice(0,8))+'</b><small>'+esc(date(o.created_at))+'</small></span><span>'+esc(counterState(o))+'</span><strong>'+money(o.quote.totalPaise)+'</strong>'+icon('ChevronRight',16),'pfRecentItem')).join('')||
   '<div class="pfEmpty">'+icon('ShoppingBag',24)+'<strong>No counter requests yet</strong><p>'+(cfg?.available?'Share your shop QR to receive requests.':'Check your opening hours and Pay at Shop settings.')+'</p></div>':'<p>Requests unavailable. Refresh to retry.</p>'
  return counterBanner(s)+activeQueue()+reportPanel('overview')+`
- <div class="pfDeskGrid">
+ <div class="pfDeskGrid recentBoard">
   <section class="panel stack pfRequests">
    <div class="row"><h3>Recent requests</h3>${link('/merchant/orders','All orders '+icon('ArrowRight',15),'pfInline')}</div>
-   <div>${requests}</div>
+   <div class="recentScroll" tabindex="0">${requests}</div>
    <div class="row">${available}${link('/merchant/queue','View queue '+icon('ChevronRight',15),'pfInline')}</div>
   </section>
   <section class="panel stack pfMonitor">

@@ -22,8 +22,8 @@ function svg(shop,site){
  <path fill="#def6fc" d="M42 84Q42 42 84 42H1106Q1148 42 1148 84V375Q648 502 42 381Z"/>
  ${logo}<text x="148" y="121" font-size="54" font-weight="bold" letter-spacing="-3">PrintFlix</text>
  ${printer}
- <text x="79" y="241" font-size="94" letter-spacing="-4" font-weight="bold">Scan to see</text>
- <text x="79" y="335" font-size="94" letter-spacing="-4" font-weight="bold">print prices.</text>
+ <text x="79" y="241" font-size="94" letter-spacing="-4" font-weight="bold">Scan here.</text>
+ <text x="79" y="335" font-size="94" letter-spacing="-4" font-weight="bold">Print here.</text>
  <path d="M81 364Q313 340 568 368" fill="none" stroke="#fa4093" stroke-width="11" stroke-linecap="round"/>
  <text x="595" y="518" font-weight="bold" text-anchor="middle" font-size="${size}">${escape(name)}</text>
  <g fill="none" stroke-width="15" stroke-linecap="round">
@@ -37,8 +37,8 @@ function svg(shop,site){
  <rect x="42" y="1370" width="1106" height="272" rx="40" fill="#101827"/>
  ${referral}
  <text x="302" y="1430" font-size="21" font-weight="bold" fill="#64eaff" letter-spacing="3">PRINTFLIX PARTNERS</text>
- <text x="300" y="1492" font-size="47" font-weight="bold" fill="#fff" letter-spacing="-1">Know a print shop?</text>
- <text x="302" y="1540" font-size="27" fill="#fff">See what one referral could earn you.</text>
+ <text x="300" y="1492" font-size="38" font-weight="bold" fill="#fff" letter-spacing="-1">Refer a shop. ₹50 on Cyan*</text>
+ <text x="302" y="1540" font-size="27" fill="#fff">*First paid month · Payouts paused.</text>
  <text x="302" y="1591" font-size="26" font-weight="bold" fill="#ffdb39">printflix.in/partners</text>
  ${code(site+'/partners',910,1408,196)}
  </svg>`

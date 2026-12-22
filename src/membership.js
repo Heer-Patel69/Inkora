@@ -23,7 +23,7 @@ function benefitGroups(life){
  ['Security and support',[['Private documents',()=>true,'Protected access and automatic file cleanup after confirmation or expiry'],['Priority support',has('priority_support'),'Priority handling when available',1]]]]
 }
 function compareBenefits(list,groups){
- return `<section class="ownerSection memberCompare"><h2>Full 4-Plan Comparison</h2><label class="check"><input type="checkbox" data-differences>Show only differences</label>
+ return `<section class="ownerSection memberCompare"><div class="compareTop"><h2>Full 4-Plan Comparison</h2><label><input type="checkbox" role="switch" data-differences><span>Show only differences</span></label></div>
  <div class="compareScroll" tabindex="0" role="region" aria-label="Plan features"><table><thead><tr><th>Per shop</th>${list.map(p=>'<th>'+esc(planName(p))+(currentMember()?.id===p.id?' · Current':'')+'</th>').join('')}</tr></thead>
  ${groups.map(([name,rows])=>`<tbody><tr><th colspan="${list.length+1}"><button type="button" data-benefits aria-expanded="true">${name}</button></th></tr>${rows.map(([label,get,hint])=>{
  const values=list.map(get)
@@ -133,11 +133,11 @@ async function membershipAction(type,id){
  const rate=planPrice(p,selected)
  const changes=benefitGroups(period==='Lifetime').flatMap(x=>x[1]).filter(([,get])=>!old||get(old)!==get(p))
  const exceeds=[...document.querySelectorAll('#deviceLimits [data-limit]')].some(el=>Number(el.dataset.used)>memberCap(p,el.dataset.limit))
- modal('Review '+esc(planName(p)),`<div class="stack"><b>Plan preview · Billing paused</b><div id="planCheck" role="status">Checking the published price…</div>${row('Current access',esc(old?planName(old):data.shop?.plan||'No active membership'))+row(period+' list price',rate?money(rate):'Pending')+row('Taxes and gateway fees','Pending')+row('Discount','None')+row('Due today','₹0 · Preview only')}
+ modal(tr('Review')+' '+esc(planName(p)),`<div class="quoteReview ink${planList().findIndex(item=>item.id===p.id)}"><div class="reviewPrice"><div><small>${tr(period)} · ${tr('List price')}</small><strong>${rate?money(rate):tr('Pending')}</strong></div><b>Billing paused</b></div><div class="reviewBody"><div id="planCheck" role="status">Checking the published price…</div>${row('Current access',esc(old?planName(old):data.shop?.plan||'No active membership'))+row('Taxes and gateway fees','Pending')+row('Discount','None')+row('Due today','₹0 · Preview only')}
  ${!pass&&exceeds?'<b>Your device usage exceeds this allowance. No devices will be removed.</b>':''}
  ${pass?'<p>24 hours of queue and printing access. Device limits pending. No recurring WhatsApp allowance or trial.</p>':`<details><summary>${old?'Changes from '+esc(planName(old)):'Included benefits and limits'}</summary>${changes.map(([label,get])=>row(label,(old?benefitIcon(get(old))+' → ':'')+benefitIcon(get(p)))).join('')||'No change'}</details>
- <p>${period==='Lifetime'?'No recurring allowance or trial.':'A 30-day trial is planned before recurring charges. No start date, first billing date or AutoPay mandate is scheduled.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
- <small>KYC is separate from membership and eligible Pay at Shop orders. Online settlements may require verification.</small>
+ <details><summary>Billing and verification</summary><p>${period==='Lifetime'?'No recurring allowance or trial.':'A 30-day trial is planned before recurring charges. No start date, first billing date or AutoPay mandate is scheduled.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
+ <small>KYC is separate from membership and eligible Pay at Shop orders. Online settlements may require verification.</small>${pass?'':'</details>'}</div>
  <div class="actions">${btn('member:coupon','Coupon')}${link('/subscription-policy','Terms','outline')}${data.shop?link('/contact','Ask about this plan','dark'):link('/register','Register shop','dark')}</div></div>`)
  const check=$('#planCheck')
  if(!check)return
@@ -146,6 +146,6 @@ async function membershipAction(type,id){
  try{
   const quote=await api('planQuote',{plan:id,cycle:selected,printers,computers})
   if(quote.plan!==id||quote.cycle!==selected||quote.base!==rate||quote.checkoutEnabled!==false)throw Error()
-  check.textContent=pass?'Confirmed for 24 hours · '+money(quote.total):printers+' printer'+(printers===1?'':'s')+' · '+computers+' PC'+(computers===1?'':'s')+' · '+money(quote.total)+(quote.extraMonthly?' · '+money(quote.extraMonthly)+'/mo for extra devices '+(selected==='lifetime'?'billed separately':'included in total'):'')+' · '+(quote.limits.messages?quote.limits.messages.toLocaleString('en-IN')+' planned messages/month':'No WhatsApp allowance')
+  check.textContent=pass?tr('Confirmed for 24 hours')+' · '+money(quote.total):printers+' '+tr(printers===1?'printer':'printers')+' · '+computers+' PC'+(computers===1?'':'s')+' · '+money(quote.total)+(quote.extraMonthly?' · '+money(quote.extraMonthly)+'/mo for extra devices '+(selected==='lifetime'?'billed separately':'included in total'):'')+' · '+(quote.limits.messages?quote.limits.messages.toLocaleString('en-IN')+' '+tr('planned messages/month'):tr('No WhatsApp allowance'))
  }catch{check.textContent='Could not confirm this estimate. Check device counts and reopen the plan.'}
 }

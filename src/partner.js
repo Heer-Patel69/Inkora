@@ -55,7 +55,7 @@ function partnerPage() {
    <details><summary>${icon('CircleHelp')} Partner responsibilities</summary><p>Help referred shops with onboarding, the dashboard and printer setup. Handle assigned service tasks, visit when needed and escalate unresolved issues to support. Commission covers these duties, including visits. Only promise agreed response times. Customer documents and shop revenue stay private.</p></details>
   </section>
   ${journey(true)}
-  <section class="pfApplyGrid"><div class="pfFormIntro"><img loading="lazy" src="/referral.svg" alt=""><h2>Know a shop owner?</h2><p>Tell us where you’re based. We’ll review your application before you start referring shops.</p></div>
+  <section class="pfApplyGrid"><div class="pfFormIntro"><img loading="lazy" src="/referral.svg" alt=""><h2>Earn rewards for eligible referrals.</h2><p>Tell us where you’re based. We’ll review your application before you start referring shops.</p></div>
   ${data.cloud?`<div id="partnerApply" class="partnerApply" data-stagger="1">${box('Apply as a PrintFlix partner', form('joinProgram',
     `<p>${tr('Submit your details to join the PrintFlix Partner Program. Our team reviews applications and helps you onboard shops in your city.')}</p>` +
     field('Your name', 'applicant', '', 'required minlength="2" maxlength="65"') +

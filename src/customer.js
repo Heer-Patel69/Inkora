@@ -16,7 +16,7 @@ function customerHome(){
  ${typeof merchSliderHtml==='function'?merchSliderHtml():''}
  <div class="row recent"><h2>Recent orders</h2>${link('/orders',tr('My orders')+' →')}</div>
  ${link('/orders',icon('FileText',26)+'<div><strong>'+tr('Track order')+'</strong><small>'+tr('Track orders, check pickup codes and view receipts.')+'</small></div>'+icon('ChevronRight'),'trackLink')}
- <div class="panel row partnerCtaBanner"><div><strong>Know a print shop? Earn by referring it.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become a PrintFlix Partner','outline')}</div>
+ <div class="panel row partnerCtaBanner"><div><strong>Earn rewards for eligible referrals.</strong><br><small>Refer eligible shops, help them get started and earn according to the partner program terms without delaying your print order.</small></div>${link('/partners','Become a PrintFlix Partner','outline')}</div>
  <small class="disclaimer">Preview only. Use sample files. Customer checkout is paused. Unsubmitted files expire in 30 minutes.</small>`
 }
 function pressOption(key,label,active,sub='',img='',atts=''){

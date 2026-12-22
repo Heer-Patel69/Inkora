@@ -1,0 +1,111 @@
+/* Policy reader */
+.noticePaper .pilotTerms{padding:20px 0;border-bottom:1px solid #bddbe5;margin:0 0 24px}
+.noticePaper .pilotTerms p{margin:8px 0}
+.clauseLinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:8px;margin:22px 0}
+.clauseLinks button,.clause>button{justify-content:flex-start;text-align:left;background:#f0f7fa;color:#0d465b;padding:10px 14px;line-height:1.42;scroll-margin:100px}
+.clauseLinks button:hover,.clause>button:hover{background:#d9f8ff}
+.clauseLinks b{color:#007086;font-size:13px;align-self:flex-start}
+.clause{padding:26px 0;border-top:1px solid #dfe6ef;scroll-margin-top:88px}
+.clause h2{font-size:clamp(21px,2vw,29px);letter-spacing:-.03em}
+.clause .saTableWrap{max-width:100%;overflow:auto}
+.clause p{font-size:17px;margin:14px 0}
+.clause>button{background:transparent;font-size:14px;padding:0}
+/* Owner workspace */
+.pfDesk #dash .recentBoard{align-items:start}
+.pfDesk #dash .recentScroll{max-height:clamp(370px,68dvh,870px);overflow:auto;scrollbar-width:thin;padding-right:6px}
+.pfDesk #dash .pfRecentItem{font-size:16px;padding:14px 4px}
+.pfDesk #dash .pfRecentItem:hover{background:#f1fbff}
+.pfDesk #dash .cashFold{margin:0;background:white;border:1px solid #dbe4ee;border-radius:14px;padding:0 16px}
+.cashFold summary{cursor:pointer;padding:14px 0}
+.ticketTools,.reportHead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ticketTools .pfOrderFilter{flex:1 1 320px}
+.pfDesk #dash .ticketTools .pfOrderFilter small:empty{display:none}
+.pfDesk #dash .ticketTools button{width:auto;align-self:flex-end}
+.ticketGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(355px,100%),1fr));gap:14px;align-items:start}
+.pfDesk #dash .ticketGrid .pfCounterRow{background:white;border:1px solid #d6e2eb;border-top:4px solid #00bad6;box-shadow:0 4px 9px #14254208;border-radius:15px;padding:15px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.pfDesk #dash .ticketGrid [data-state="COUNTER_READY"]{border-top-color:#10ad77}
+.pfDesk #dash .ticketGrid [data-state="COUNTER_PENDING"]{border-top-color:#fbbd13}
+.pfDesk #dash .ticketGrid :is([data-state="COUNTER_CANCELLED"],[data-state="COUNTER_COLLECTED"],[data-state="COUNTER_EXPIRED"]){border-top-color:#b0becc}
+.ticketGrid .pfCounterRow header,.ticketState{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;position:static;background:none;min-height:0;padding:0;border:0;overflow-wrap:anywhere}
+.ticketGrid header strong{font-size:16px}.ticketGrid header b{font-size:20px}
+.ticketState span{font-size:12px;font-weight:650;color:#005069;background:#def8ff;padding:5px 9px;border-radius:8px}
+.ticketState span+span{background:#f2f4f8;color:#354557}
+.pfDesk #dash .ticketGrid .ticketMeta .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;background:none;color:#55667b;font-size:13px;border-radius:0;line-height:1.42}
+.pfDesk #dash .ticketGrid .ticketMeta .row strong{font-size:13px;text-align:right;color:#1a2b3e;overflow-wrap:anywhere}
+.pfDesk #dash .ticketActions{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0;padding:8px 0 0;background:none;border:0}
+.pfDesk #dash .ticketActions form{display:grid;gap:7px;flex:1 1 125px;padding:0;min-width:0}
+.pfDesk #dash .ticketActions :is(button,input,.outline){font-size:14px;padding:8px;min-height:41px;width:100%}
+.pfDesk #dash .ticketActions input[type=checkbox]{width:19px;height:19px;min-height:0;flex:none}
+.pfDesk #dash .ticketActions :is(label,p),.ticketMeta small{font-size:13px;line-height:1.4}
+.pfDesk #dash .ticketActions :is(p,details,form:has(label)){flex-basis:100%}
+.pfDesk #dash .receiptBreakdown,.bankFields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));margin:12px 0}
+.receiptBreakdown article,.incomePaper{display:grid;gap:10px;align-content:center;background:#eef9fd;border-radius:15px;padding:20px;--bar:#04bed9}
+.receiptBreakdown article:nth-child(2){background:#fff1f6;--bar:#ed4088}
+.receiptBreakdown article:nth-child(3){background:#fff9df;--bar:#efba0d}
+.receiptBreakdown strong,.incomePaper>strong{font-size:clamp(24px,2.2vw,35px);overflow-wrap:anywhere}
+.receiptBreakdown span,.receiptBreakdown i{height:7px;background:#142a4112;border-radius:8px;display:block}
+.receiptBreakdown i{background:var(--bar)}
+.dailyLedger{overflow:auto;max-height:60dvh}
+.dailyLedger table{width:100%;border-collapse:collapse;white-space:nowrap}
+.dailyLedger :is(td,th){text-align:right;padding:13px 10px;border-bottom:1px solid #e7edf4;font-size:14px}
+.dailyLedger :is(td,th):first-child{text-align:left}
+.dailyLedger thead th{color:white;background:#102336;position:sticky;top:0}
+.dailyLedger tfoot th{background:#dff9ff;position:sticky;bottom:0}
+.bankPanel h3{display:flex;align-items:center;gap:10px}
+.bankPanel details{padding:0;border:none}
+.bankPanel summary{cursor:pointer;font-weight:650;color:#00718b}
+@media(max-width:600px){.pfDesk #dash .ticketGrid .pfCounterRow{padding:12px}.pfDesk #dash .ticketTools button{width:100%}.pfDesk #dash section.panel:has(>.ticketGrid){padding:10px}.ticketGrid{grid-template-columns:minmax(0,1fr)}}
+
+/* Shop walkthrough */
+.ownerShow .ownerSection .miniPlans{max-width:none}
+.ownerShow .shopPrices .miniPlans a{align-content:start;gap:6px;transition:background .22s,transform .24s}
+.ownerShow .miniPlans strong{margin-top:10px;font-size:15px}
+.ownerShow #tourPreview{background:linear-gradient(110deg,#e1faff,#f7fbfd 60%);padding:clamp(20px,3vw,46px);gap:clamp(20px,4vw,70px);grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.ownerShow #tourPreview .printScene{justify-items:center;width:100%;position:relative;background:radial-gradient(#bfdeea 1px,transparent 1.2px) center/12px 12px;border-radius:20px;gap:6px}
+.printScene svg{width:min(100%,450px);height:auto;display:block}
+.printScene>div{display:flex;justify-content:center;flex-wrap:wrap;align-items:center;gap:4px 12px;background:white;padding:12px 18px;border-radius:16px;box-shadow:0 8px 26px #133c5714;font-size:14px}
+.printScene span{color:#475a6d}
+.ownerShow #tourPreview small{color:#006884;font-weight:750;letter-spacing:.08em}
+.ownerShow .tourTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.ownerShow .tourTabs button{padding:8px;transition:background .2s,color .2s}
+.showroom .memberCompare .compareTop{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;width:100%;gap:12px}
+.memberCompare .compareTop label{display:inline-flex;width:auto;gap:10px;padding:9px 14px;background:#edf5fa;color:#123045;border-radius:24px;align-items:center;cursor:pointer}
+.memberCompare .compareTop input[type=checkbox]{appearance:none;flex:none;width:38px;min-height:22px;height:22px;border-radius:13px;background:#708294;border:0;margin:0;padding:3px;cursor:pointer}
+.memberCompare .compareTop input:before{content:'';display:block;height:16px;width:16px;border-radius:50%;background:white;transition:transform .2s}
+.memberCompare .compareTop input:checked{background:#007a91}
+.memberCompare .compareTop input:checked:before{transform:translateX(16px)}
+dialog:has(.quoteReview){width:min(94vw,620px);max-height:92dvh;padding:0;overflow:hidden;border:0;border-radius:23px;box-shadow:0 24px 96px #00142244}
+dialog[open]:has(.quoteReview){display:flex;flex-direction:column}
+dialog:has(.quoteReview)>.row:first-child{margin:0;padding:12px 22px;flex:none}
+dialog:has(.quoteReview) h2{font-size:24px}
+.quoteReview{display:flex;flex-direction:column;min-height:0}
+.reviewPrice{display:flex;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb,var(--inkColor,#fbc52e) 13%,white);border-left:6px solid var(--inkColor,#fbc52e);padding:14px 20px}
+.reviewPrice strong{display:block;font-size:32px;letter-spacing:-.04em}
+.reviewPrice b{font-size:13px;background:white;border-radius:14px;padding:6px 10px}
+.reviewBody{padding:10px 24px 16px;overflow:auto;overscroll-behavior:contain;line-height:1.5}
+.reviewBody #planCheck{background:none;padding:8px 0 14px;color:#244154;font-weight:650;font-size:15px}
+.reviewBody .row,.reviewBody summary{border-top:1px solid #e3eaf1;font-size:15px;padding:10px 0}
+.reviewBody summary{cursor:pointer;color:#006e88;font-weight:650}
+.reviewBody details{padding:0;border:0}
+.reviewBody .row strong{text-align:right}
+.quoteReview .actions{padding:14px 20px;border-top:1px solid #dae3eb;gap:8px;flex:none}
+.quoteReview .actions .dark{flex:1}
+@media(max-width:820px){
+ .ownerShow #tourPreview{grid-template-columns:minmax(0,1fr)}
+ .printScene svg{width:min(90%,320px)}
+ .ownerShow .tourTabs button{font-size:12px;padding:6px 2px;overflow-wrap:anywhere}
+ .reviewBody{padding:6px 16px 10px}
+ .quoteReview .actions{padding:12px}
+ .quoteReview .actions :is(a,button){font-size:13px;padding:8px;min-width:0}
+ .memberCompare .compareTop label{font-size:14px}
+}
+:lang(hi) .showroom :is(h1,h2,h3),:lang(gu) .showroom :is(h1,h2,h3),:is(:lang(hi),:lang(gu)) .noticePaper :is(h1,h2){letter-spacing:0;line-height:1.35}
+@media(prefers-reduced-motion:no-preference){
+ dialog[open]:has(.quoteReview){animation:quoteOpen .25s ease-out}
+ @keyframes quoteOpen{from{transform:translateY(14px) scale(.98);opacity:.5}}
+}
+
+.ownerShow .tourTabs button{display:flex;flex-wrap:wrap;align-content:center;gap:4px}
+@media(max-width:650px){.ownerShow .tourTabs button span{width:100%}}
+.ticketGrid .pfCounterRow header{box-shadow:none}
+.policyHub aside nav a{overflow-wrap:anywhere;line-height:1.45}

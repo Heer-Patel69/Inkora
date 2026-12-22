@@ -481,7 +481,7 @@ const LEGAL_PAGES = [
 let legalActiveDoc = 'terms', legalActiveSection = '1', legalActiveRoute = '', legalDrawerOpen = false
 
 function resolveLegalTokens(text) {
-  const cfg = (typeof data !== 'undefined' && data?.legalDisclosures) || {}
+  const cfg = data?.cloud ? {supportEmail:BUSINESS.email,supportPhone:BUSINESS.phone,privacyEmail:BUSINESS.email} : data?.legalDisclosures || {}
   const origin = typeof location !== 'undefined' && location?.origin && location.origin !== 'null' ? location.origin : 'https://printflix.local'
   const map = {
     LEGAL_ENTITY: cfg.legalEntity || 'PrintFlix Legal Entity (pending verified business registration)',
@@ -588,3 +588,38 @@ function legalPage(slug = '', secParam = '') {
     </div>
   </div>`
 }
+
+function policyDocument(key,title,body){
+ const slug=Object.keys(noticeAliases).find(k=>noticeAliases[k]===key)||key
+ const doc=LEGAL_PAGES.find(d=>d.slug===slug)
+ const notes={
+  'printing-policy':[
+   ['Before you submit','Check the shop, selected pages, colour, copies and layout in the preview. Double-sided printing depends on printer support. The estimate uses the shop’s listed rates per printed side.'],
+   ['Acceptance and printing','The shop can review the order or accept eligible requests automatically. A queued job waits for a compatible printer. Cash payment and print completion are recorded separately.'],
+   ['Pickup and quality','Wait for the ready status. Keep your private receipt and pickup code to yourself until collection. Report missing pages or incorrect output to the shop with the order number before submitting another job.']],
+  security:[
+   ['Account access','Use your own sign-in and sign out on shared computers. Never send your password or one-time code to a shop or support agent.'],
+   ['Private receipts','A private tracking link may show a pickup code or allow cancellation. Share only the public tracking page and keep your receipt private.'],
+   ['Report a concern','Contact support with the affected page, approximate time and a description. Leave out passwords, documents and bank details.']],
+  'wholesale-policy':[
+   ['Product listings','Examples of paper, toner and supplies illustrate the proposed catalogue. They do not reserve stock or confirm a supplier price.'],
+   ['Supplier enquiries','Use the supplier enquiry form to describe products and service areas. An enquiry does not place an order or create a supply agreement.'],
+   ['Delivery and returns','There is no wholesale checkout during the pilot. Delivery dates, minimum quantities and return conditions must be checked against future listings before purchase.']]
+ }
+ const sections=doc?.sections||notes[key].map(([heading,text],i)=>({n:i+1,heading:{en:heading},body:[text]}))
+ const heading=s=>esc((s.heading[lang]||tr(s.heading.en)).replace(/^\d+\.\s*/, ''))
+ const jump=(s,i)=>'<button type="button" data-clause="'+i+'"><b>'+String(i+1).padStart(2,'0')+'</b>'+heading(s)+'</button>'
+ return `<article class="noticePaper"><span class="pfKicker"><i></i>PrintFlix policies</span><h1>${esc(doc?.title[lang]||tr(title))}</h1>
+ <div class="pilotTerms"><strong>Current pilot notice</strong><p>${esc(body)}</p></div>
+ ${doc?'<h2>Detailed draft for review</h2><small>'+esc(LEGAL_META.status[lang])+' '+esc(LEGAL_META.translationNotice[lang])+'</small><p>These draft sections describe proposed services. The pilot notice above describes what is available today.</p>':''}
+ <div class="clauseLinks">${sections.map(jump).join('')}</div>
+ ${sections.map((s,i)=>`<section class="clause" tabindex="-1" id="clause-${i}"><h2>${i+1}. ${heading(s)}</h2><div lang="en" translate="no">${renderLegalSectionBody(s,'en')}</div><button type="button" data-clause="index">Back to sections ↑</button></section>`).join('')}
+ ${businessIdentity()+link('/contact/'+(key==='grievance'?'grievance':key==='data-deletion'?'deletion':''),'Contact support','dark')}</article>`
+}
+document.addEventListener?.('click',event=>{
+ const b=event.target.closest?.('[data-clause]')
+ if(!b)return
+ const el=b.dataset.clause==='index'?$('.clauseLinks button'):$('#clause-'+b.dataset.clause)
+ el?.focus({preventScroll:true})
+ el?.scrollIntoView({block:'start'})
+})

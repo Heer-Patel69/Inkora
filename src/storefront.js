@@ -7,10 +7,10 @@ function dayStrip(p){
 }
 function messageAllowance(p,life){
  const quota=!life&&p.entitlements.features.includes('whatsapp_ordering')&&p.entitlements.waMonthlyQuota
- return `<b>${icon('MessageCircle',16)} WhatsApp</b><strong>${quota?quota.toLocaleString('en-IN')+' messages / month':'Not included'}</strong><small>${quota?'Planned · '+(p.entitlements.features.includes('whatsapp_analytics')?'With usage analytics':'Without usage analytics'):life?'No allowance on lifetime':'QR and web orders only'}</small>`
+ return `<b>${icon('MessageCircle',16)} WhatsApp</b><strong>${quota?quota.toLocaleString('en-IN')+' '+tr('messages / month'):'Not included'}</strong><small>${quota?tr('Planned')+' · '+tr(p.entitlements.features.includes('whatsapp_analytics')?'With usage analytics':'Without usage analytics'):life?'No allowance on lifetime':'QR and web orders only'}</small>`
 }
 function policyRail(k){
- return `<div class="policyHub"><aside aria-label="Policies"><h2>${icon('BookOpen',20)} Policy centre</h2><nav>${Object.entries(publicNotices).map(([path,[name]])=>`<a href="/${path}" ${path===k?'aria-current="page"':''}>${esc(name)}${icon('ChevronRight',16)}</a>`).join('')}</nav></aside>`
+ return `<div class="policyHub"><aside aria-label="Policies"><h2>${icon('BookOpen',20)} Policy centre</h2><nav>${Object.entries(publicNotices).map(([path,[name]])=>`<a href="/${path}" ${path===k?'aria-current="page"':''}>${esc((lang!=='en'&&LEGAL_PAGES.find(d=>(noticeAliases[d.slug]||d.slug)===path)?.title[lang])||tr(name))}${icon('ChevronRight',16)}</a>`).join('')}</nav></aside>`
 }
 function switchOrderMode(mode){
  const receipt=mode==='receipt'

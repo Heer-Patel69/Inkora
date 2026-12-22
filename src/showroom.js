@@ -85,15 +85,50 @@ const tourSteps=[
  ['Hand over the pages','A matching completion report can mark the order ready. Check uncertain output before confirming. Record payment and verify pickup separately.','PackageCheck','Ready for pickup','Order #1025 · Collect at counter']
 ]
 function tourPreview(i){
- const [title,description,ic,job,info]=tourSteps[i]
- return `<div class="tourFrame"><small>DEMO · 0${i+1} / 05</small><div class="demoTicket">${icon(ic,45)}<b>${job}</b><span>${info}</span><div class="tourMeter"><i style="width:${(i+1)*20}%"></i></div></div></div>
- <div><h3>${title}</h3><p>${description}</p>${paperTourBtn((i+1)%5,i===4?'Replay demo':'Next step')}</div>`
+ const [title,description,,job,info]=tourSteps[i]
+ const paper='<rect x="-54" y="-68" width="108" height="136" rx="7" fill="white"/><path d="M-33 -45h45M-33 -27h65" stroke-width="8"/><path d="M-33 41V9h16v32M-7 41v-57H9v57M19 41V-3h16v44" fill="#00c4e2"/><path d="M-37 41h78"/>'
+ const scene=[
+  '<g transform="translate(197 124) rotate(-7)"><rect x="-82" y="-108" width="164" height="216" rx="13" fill="#ffdc35"/><rect x="-63" y="-64" width="126" height="126" rx="9" fill="white"/><path d="M-28 -87h56M-29 82h58"/><g fill="none" stroke-width="10"><path d="M-45 -45h30v30h-30zM15 -45h30v30H15zM-45 15h30v30h-30zM15 14h10v23h20M44 14v4"/></g></g><g class="demoObject"><rect x="229" y="39" width="122" height="197" rx="22" fill="white"/><rect x="241" y="63" width="98" height="139" rx="8" fill="#c5f7ff"/><path d="M279 51h22M280 219h20M255 111V92h19M325 111V92h-19M255 153v19h19M325 153v19h-19" fill="none"/><path class="demoBeam" d="M237 132h107" stroke="#ff3988" stroke-width="7"/></g>',
+  '<g transform="translate(184 121) rotate(-11)">'+paper+'</g><g class="demoObject"><g transform="translate(240 118) rotate(6)">'+paper+'</g></g><g class="demoStamp"><rect x="259" y="148" width="116" height="62" rx="26" fill="#ffda39"/><path d="M280 179h15m44 0h15m-7 -8v16"/><text x="309" y="189" font-size="27" stroke="none" font-weight="800">2</text></g>',
+  [0,1,2].map(n=>'<g transform="translate('+[83,103,123][n]+' '+(26+68*n)+')"><g class="demoObject"><rect width="246" height="59" rx="12" fill="white"/><circle cx="30" cy="29" r="13" fill="'+['#00c7ed','#ff4594','#ffdb24'][n]+'"/><path d="M62 22h84M62 37h53"/><path d="M192 29l8 8 19 -19" fill="none"/></g></g>').join(''),
+  '<g class="demoObject"><g transform="translate(230 90)">'+paper+'</g></g><rect x="109" y="76" width="242" height="112" rx="24" fill="#05c8e8"/><path d="M113 117h235"/><circle cx="320" cy="96" r="7" fill="#ffda32"/><rect x="142" y="134" width="176" height="39" rx="9" fill="#152c43"/><g class="demoSheet"><path d="M166 151h128l16 77H150Z" fill="white"/><path d="M184 174h84" stroke="#fa4492"/><path d="M181 189h93" stroke="#f4b600"/><path d="M178 204h70" stroke="#00bbdc"/></g>',
+  '<g transform="translate(215 95) rotate(-7)">'+paper+'</g><g class="demoObject"><path d="M100 89h77l25 26h137v102H100Z" fill="#ffde41"/><path d="M100 217l17 -85h235l-13 85Z" fill="#ffc52e"/><text x="145" y="188" font-size="35" font-weight="800" stroke="none">#1025</text></g><g class="demoStamp"><circle cx="318" cy="97" r="46" fill="#69e9bd"/><path d="M296 97l16 16 30 -34" stroke-width="10" fill="none"/></g>'
+ ][i]
+ return `<div class="printScene"><svg viewBox="0 0 460 254" aria-hidden="true" stroke="#102239" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="#102239"><ellipse cx="230" cy="237" rx="143" ry="8" opacity=".08" stroke="none"/><path d="M53 102h26M66 89v26M371 45h20m-10 -10v20" stroke="#ff3584"/>${scene}</svg>
+ <div><b>${tr(job)}</b><span>${tr(info)}</span></div></div>
+ <div><small>${tr('Demo')} · 0${i+1} / 05</small><h3>${tr(title)}</h3><p>${tr(description)}</p>${paperTourBtn((i+1)%5,i===4?'Replay demo':'Next step')}</div>`
+}
+async function showcaseMotion(root){
+ if(!root||typeof IntersectionObserver==='undefined'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
+ const gsap=await motionEngine()
+ if(!gsap||!root.isConnected)return
+ root.sceneObserver?.disconnect()
+ const observer=root.sceneObserver=new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+   if(!isIntersecting)continue
+   observer.unobserve(target)
+   const timeline=gsap.timeline()
+   function enter(selector,from,time=0){
+    const nodes=target.querySelectorAll(selector)
+    if(nodes.length)timeline.from(nodes,{duration:.55,stagger:.13,ease:'power3.out',...from},time)
+   }
+   enter('.demoObject',{x:-42,y:-10,opacity:.1})
+   enter('.demoBeam',{y:-34,repeat:1,yoyo:true,duration:.65,ease:'sine.inOut'},.4)
+   enter('.demoSheet',{scaleY:.03,transformOrigin:'50% 0%',duration:1},.35)
+   enter('.demoStamp',{scale:.1,transformOrigin:'50% 50%',ease:'back.out(2)'},.4)
+   enter('.miniChart i',{scaleY:0,transformOrigin:'bottom'})
+   enter('.miniPlans a, .planRow article, .pairCompare strong, .demoQueue>div, .supplyArt>*',{y:18,opacity:.6,clearProps:'transform,opacity'})
+  }
+ },{threshold:.08})
+ if(root.id==='tourPreview')observer.observe(root)
+ else root.querySelectorAll('#tourPreview,.compareDesk,.ownerBento,.shopPrices,.supplyDesk,.planRow').forEach(el=>observer.observe(el))
 }
 function paperTourBtn(i,label){return btn('tour:'+i,label+icon('ArrowRight',17),'dark')}
 function shopTour(i){
  const el=$('#tourPreview')
  if(!el||!tourSteps[i])return
  el.innerHTML=tourPreview(Number(i))
+ showcaseMotion(el)
  $$('.tourTabs button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===Number(i))))
 }
 const planList=()=>(data.publishedCatalog||window.pfBoot?.publishedCatalog)?.plans?.filter(p=>p.id!=='daypass')||[]
@@ -135,7 +170,7 @@ function ownerGuide(){
  <section class="ownerSection compareDesk"><div><span class="labelInk">At the counter</span><h2>One busy counter. Fewer manual steps.</h2><p>Print shop software for photocopy centres and stationery shops in India. Share rates, collect files, manage the queue and track pickup from one dashboard.</p></div>
  <div class="pairCompare"><b>By hand</b><b>With PrintFlix</b>${[['Answer price calls','Rates on your QR page'],['Find files in chats','Orders with print settings'],['Download and set up','Route eligible jobs'],['Call out names','Track status and pickup'],['Write up daily sales','Record cash and walk-ins']].map(([a,b])=>'<span>'+a+'</span><strong>'+icon('Check',16)+b+'</strong>').join('')}</div></section>
  <section class="ownerSection" id="how"><span class="labelInk">Interactive walkthrough</span><h2>From a QR scan to pickup.</h2>
- <div class="tourTabs">${['Shop QR','Options','Queue','Print','Pickup'].map((v,i)=>btn('tour:'+i,'0'+(i+1)+' '+v,'plain','aria-pressed="'+(i===0)+'"')).join('')}</div>
+ <div class="tourTabs">${['Shop QR','Options','Queue','Print','Pickup'].map((v,i)=>btn('tour:'+i,'<span>0'+(i+1)+'</span> '+tr(v),'plain','aria-pressed="'+(i===0)+'"')).join('')}</div>
  <div class="tourBox" id="tourPreview" aria-live="polite">${tourPreview(0)}</div></section>
  <section class="ownerSection automationDesk"><div><span class="labelInk">Windows Agent</span><h2>Automatic printing for your shop.</h2><p>Once you approve an order, the Windows Agent checks the printer and sends the file with the customer’s settings. Keep the PC awake and the printer connected.</p>${link('#compatibility','Check compatibility '+icon('ArrowRight'),'dark')}</div>
  <div class="chatPreview"><span class="labelInk">WhatsApp · In development</span><h3>How WhatsApp orders could work.</h3>
@@ -147,7 +182,7 @@ function ownerGuide(){
  <div class="timeTool"><h3>How much time could you save?</h3><div class="two">${['Orders per day','Working days / month','Manual minutes / order','Automated minutes / order'].map((v,i)=>field(v,'minutes'+i,[20,26,3,1][i],'type="number" required min="0" step="'+(i<2?'1':'0.1')+'" max="'+[10000,31,1440,1440][i]+'"')).join('')}</div><output aria-live="polite">40 min / day · 17.3 hours / month</output><small>Estimated from your inputs. Actual handling time varies.</small></div></section>
  <section class="ownerSection setupDesk" id="compatibility"><div><span class="labelInk">Compatibility guide</span><h2>Connect your existing setup.</h2><p>Use a 64-bit Windows PC, an installed printer driver, a reachable IPP printer with A4 loaded and a stable internet connection. Keep the agent and tray running. Test each additional printer before enabling it.</p><p>If all compatible printers disconnect, new orders pause. The shop can still record walk-ins once online.</p>${link('/download','Download Windows Agent '+icon('Download'),'dark')}</div>
  <ol>${['Register your shop','Add your address, hours and rates','Install and pair the Windows Agent','Check and approve compatible printers','Publish your QR poster','Enable Pay at Shop and take orders'].map(v=>'<li>'+v+'</li>').join('')}</ol></section>
- <section class="ownerSection shopPrices"><span class="labelInk">Plans · Preview</span><h2>Choose a plan for your counter.</h2>${dayStrip(dayOffer())}<div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b> / month','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
+ <section class="ownerSection shopPrices"><span class="labelInk">Plans · Preview</span><h2>Choose a plan for your counter.</h2>${dayStrip(dayOffer())}<div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b><small>'+tr('Per month')+'</small><strong>'+tr(['Single counter','Growing print shop','Multi-counter centre','High-volume centre'][i])+'</strong>','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
  <section class="ownerSection faqDesk"><h2>Shop owner FAQ</h2><div>${faq.map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}</div></section>
  <section class="ownerLead endDesk"><div><h2>Make your print shop ready for what’s next.</h2><p>Connect your printers and give customers a simpler way to print.</p><div class="actions">${link('/register','Register your shop','dark')}${link('/contact','Talk to PrintFlix','outline')}</div></div><div class="pressMark" aria-hidden="true">${logoMark(140)}</div></section></div>`
 }
@@ -166,14 +201,14 @@ function shopPlans(){
  <p>Compare one shop’s printers, computers and team. Choose automation for busy hours or start with QR orders and a manual queue.</p></div>
  <div class="billArea"><b>Billing cycle</b>
  <div class="billSwitch">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),'plain','aria-pressed="'+(cycle===c)+'"')).join('')}</div>
- <small aria-live="polite">${life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Full yearly price · Savings compared with 12 monthly payments':'Monthly prices per shop'} · Billing is paused</small></div></div>
+ <small aria-live="polite">${tr(life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Full yearly price · Savings compared with 12 monthly payments':'Monthly prices per shop')} · ${tr('Billing paused')}</small></div></div>
  ${dayStrip(day)}
  <div class="planRow">${list.map((p,i)=>{
  const price=rates[i],base=planPrice(p,'monthly'),saving=12*base-price
  return `<article class="ink${i}" tabindex="0"><h2>${esc(planName(p))}${currentMember()?.id===p.id?' · Current':''}</h2><p>${names[i]}</p>
  <strong data-plan-amount="${price||''}">${price?money(price):'Unavailable'}</strong>
- <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?'Per year · Save '+money(saving):'Per year'}</small>
- ${btn('member:plan:'+p.id,'Review '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}
+ <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?tr('Per year · Save')+' '+money(saving):'Per year'}</small>
+ ${btn('member:plan:'+p.id,tr('Review')+' '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}
  <div class="waBand">${messageAllowance(p,life)}</div>
  <dl>${[['PCs','Agents'],['Printers','Printers'],['Staff','Employees']].map(([l,k])=>'<div><dt>'+l+'</dt><dd>'+caps(p,k)+'</dd></div>').join('')}</dl>
  <ul class="memberList">${benefits.flatMap(g=>g[1]).filter(r=>r[3]).map(([title,get])=>'<li>'+benefitIcon(get(p))+' '+title+'</li>').join('')}</ul>

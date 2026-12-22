@@ -36,6 +36,13 @@ function reportBody(view){
  const bw=walk?t.walkBW:t.bw,col=walk?t.walkColour:t.colour
  const value=d=>(walk?0:(d.received||0))+(d.walk_cash||0)+(d.walk_upi||0)
  const peak=Math.max(1,...days.map(value))
+ if(['payments','profit','reports'].includes(view)){
+  const title={payments:'Payment breakdown',profit:'Earnings estimate',reports:'Daily report'}[view]
+  const toolbar=`<div class="reportHead"><div><h3>${tr(title)}</h3><small>${days[0].day} – ${days.at(-1).day} · IST</small></div><div class="pfSwitch">${[1,7,30].map(n=>btn('reportRange:'+n,n===1?'Today':n+' days','plain','aria-pressed="'+(ledgerDays===n)+'"')).join('')}</div>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>`
+  if(view==='profit')return toolbar+`<div class="pfDeskGrid"><div class="incomePaper"><small>Recorded receipts</small><strong>${money(t.total)}</strong>${row('QR cash',money(t.qr))+row('Walk-in sales',money(t.cash+t.upi))}</div>${marginPeriod(t)}</div>`
+  if(view==='payments')return toolbar+`<div class="receiptBreakdown">${[['QR cash',t.qr],['Walk-in cash',t.cash],['Walk-in UPI',t.upi]].map(([label,v])=>`<article>${tr(label)}<strong>${money(v)}</strong><span><i style="width:${100*v/Math.max(1,t.total)}%"></i></span></article>`).join('')}</div>${row('Total received',money(t.total))}<small>Cash and walk-in receipts are collected directly by the shop.</small>`
+  return toolbar+`<div class="dailyLedger" tabindex="0"><table><thead><tr>${['Date','QR requests','Walk-ins','B&W sides','Colour sides','Collected','Receipts'].map(h=>'<th>'+tr(h)+'</th>').join('')}</tr></thead><tbody>${days.slice().reverse().map(d=>{const a=rangeTotals([d]);return '<tr>'+[d.day,a.requests,a.walkins,a.bw,a.colour,a.collected,money(a.total)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'}).join('')}</tbody><tfoot><tr>${[tr('Total'),t.requests,t.walkins,t.bw,t.colour,t.collected,money(t.total)].map(v=>'<th>'+v+'</th>').join('')}</tr></tfoot></table></div><small>Receipts use payment dates. Sides count completed walk-ins and QR orders marked ready.</small>`
+ }
  const cards=walk?[
   ['Walk-ins',t.walkins,'Completed jobs','analytics','ShoppingBag'],['Cash',money(t.cash),'Walk-ins','payments','Wallet'],
   ['UPI',money(t.upi),'Walk-ins','payments','Smartphone'],['Printed sides',bw+col,bw+' B&W · '+col+' colour','analytics','Printer']
@@ -57,8 +64,7 @@ function reportBody(view){
  ${walk?'':row('QR cash · '+t.paid+' paid',money(t.qr))}${row('Walk-in cash',money(t.cash))}${row('Walk-in UPI',money(t.upi))}
  ${row('Total received',money(walk?t.cash+t.upi:t.total))}
  <small>Receipts use payment dates. Sides count completed walk-ins${walk?'':' and QR orders marked ready'}. Printer meters are separate.</small></section></div>
- ${view==='overview'?requestTrends(days):''}
- ${view==='profit'?marginPeriod(t):''}`
+ ${view==='overview'?requestTrends(days):''}`
 }
 function requestTrends(days){
  const peak=Math.max(1,...days.map(d=>d.requests||0))
@@ -120,7 +126,7 @@ function applyOrderFilter(e){
  if(!area)return
  const q=area.querySelector('input').value.trim().toLowerCase(),state=area.querySelector('select').value
  let count=0
- area.parentElement.querySelectorAll('.pfCounterRow').forEach(el=>{
+ area.closest('section').querySelectorAll('.pfCounterRow').forEach(el=>{
   el.hidden=!!((state&&el.dataset.state!==state)||!el.dataset.order.toLowerCase().includes(q))
   if(!el.hidden)count++
  })
@@ -135,7 +141,7 @@ function shopTools(section,s,products){
  case 'team':return box('Account access',row(esc(s.name),esc(data.shopRole||'Owner'))+row('Shop created',data.report?.created?date(data.report.created):'Unavailable')+row('Staff invitations','Paused')+link('/merchant/settings','Manage shop settings','outline'))+box('Device access',pc+link('/merchant/devices','Pair a PC','outline'))
  case 'kyc':{
   const k=data.report?.kyc
-  return box('Verification status',row('Shop',esc(s.name))+row('KYC',data.report?esc(k?.status||'No record'):'Unavailable')+(k?.verified?row('Verified',date(k.verified)):'')+row('Payout approval',data.report?(k?.payoutEnabled?'Approved':'Inactive'):'Unavailable')+row('Pay at Shop',data.orderSettings?.available?'Taking requests':'Check settings')+'<p>You can accept counter requests without KYC. Identity uploads and bank transfers are paused.</p>'+link('/merchant/payments','View receipts','dark')+link('/settlement-policy','Payout policy','outline'))
+  return box('Verification status',row('Shop',esc(s.name))+row('KYC',data.report?esc(k?.status||'No record'):'Unavailable')+(k?.verified?row('Verified',date(k.verified)):'')+row('Payout approval',data.report?(k?.payoutEnabled?'Approved':'Inactive'):'Unavailable')+row('Pay at Shop',data.orderSettings?.available?'Taking requests':'Check settings')+'<p>You can accept counter requests without KYC. Identity uploads and bank transfers are paused.</p>'+link('/merchant/payments','View receipts','dark')+link('/settlement-policy','Payout policy','outline'))+bankPanel()
  }
  case 'whatsapp':{
   const message=s.name+' · A4 B&W '+money(s.bw)+', colour '+money(s.color)+' per side. Check our hours and order availability at https://printflix.in/s/'+s.slug
@@ -153,7 +159,7 @@ function shopTools(section,s,products){
 let inboxTimer
 function watchInbox(section,s){
  clearInterval(inboxTimer)
- if(!['overview','orders','queue','sales','cash','online','reports','offline'].includes(section))return
+ if(!['overview','orders','queue','sales','cash','online','reports','offline','payments','profit'].includes(section))return
  const dash=$('#dash')
  let checking=false
  const timer=inboxTimer=setInterval(async()=>{
@@ -174,3 +180,26 @@ function watchInbox(section,s){
   finally{checking=false}
  },['orders','queue','cash'].includes(section)?10000:30000)
 }
+
+function bankPanel(){
+ return `<section class="panel stack bankPanel"><h3>${icon('Landmark',21)} Payout account</h3>
+ <p>Bank transfers are paused. Check the format on this device only. Nothing is saved, sent or verified with a bank.</p>
+ <details><summary>Check bank details</summary><div class="bankFields">
+ <label>Account holder name<input autocomplete="off" maxlength="100" required pattern=".*\\S.*"></label>
+ <label>Bank name<input autocomplete="off" maxlength="100" required pattern=".*\\S.*"></label>
+ <label>Account number<input type="password" autocomplete="new-password" inputmode="numeric" required maxlength="24" pattern="[0-9]+"></label>
+ <label>IFSC code<input autocomplete="off" required maxlength="11" pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" placeholder="ABCD0123456"></label></div>
+ <div class="actions"><button type="button" data-bank="check" class="dark">Check format</button><button type="button" data-bank="clear" class="outline">Clear</button><output role="status"></output></div></details></section>`
+}
+document.addEventListener?.('click',e=>{
+ const control=e.target.closest?.('[data-bank]')
+ if(!control)return
+ const panel=control.closest('.bankPanel'),inputs=Array.from(panel.querySelectorAll('input')),output=panel.querySelector('output')
+ output.textContent=''
+ if(control.dataset.bank==='clear')inputs.forEach(i=>i.value='')
+ else if(inputs.every(i=>i.reportValidity()))output.textContent=tr('Format checked locally. Account not verified.')
+})
+document.addEventListener?.('input',e=>{
+ const panel=e.target.closest?.('.bankPanel')
+ if(panel)panel.querySelector('output').textContent=''
+})
