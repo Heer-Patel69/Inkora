@@ -74,3 +74,19 @@ assert.equal(run("documentQuote([{copies:1,pages:3,mode:'range',range:''}],{bw:2
 assert.equal(run("documentQuote([{copies:2,pages:3,mode:'range',range:'1,3',colour:true}],{color:1000,ordering:{maxPages:100,maxPaise:10000}}).total"),4000)
 run("viewport=null;ownerMapVp={z:12,x:1,y:1};positionMap('ownerMapZoom',1)")
 assert.equal(run('ownerMapVp.z'),13)
+
+for(const slots of [1,2,4,8]){
+ const quote=run(`(()=>{
+ const group={slots:${slots},duplex:true}
+ const file={group,range:'',pages:1,copies:2,colour:false}
+ const shop={bw:200,ordering:{maxPages:100,maxPaise:10000}}
+ const files=Array(5).fill(file)
+ const multiple=documentQuote(files,shop)
+ const repeated=printFaces([file])[0].length
+ group.repeatBack=true
+ return [multiple.sides,multiple.sheets,multiple.total,repeated,documentQuote([file],shop).sides]
+ })()`)
+ const sides=Math.ceil(5/slots)
+ assert.deepEqual([...quote],[2*sides,2*Math.ceil(sides/2),400*sides,slots,4])
+}
+assert.match(run('pressLayouts(newPrintGroup(),0,[{range:"",pages:1}])'),/slots-1.*slots-2.*slots-4.*slots-8/)

@@ -131,3 +131,20 @@ async function labels(count,overrides={}){
 assert.deepEqual(await labels(1,{group:null}),['S - 0001'])
 assert.deepEqual(await labels(3),['F - 0001  G02','','','','L - 0001  G02'])
 for(const option of [{margin:0},{scale:'fill'},{smartMark:false}])assert.deepEqual(await labels(1,option),[''])
+
+// Public status never carries private pickup, document or cancellation data.
+let lookup
+const testEnv={PF_RELAY:'synthetic',PRINTFLIX:{fetch:async req=>{
+ lookup=await req.json()
+ return Response.json({id:'private',pickup:'private',reference:'0001',state:'COUNTER_ACCEPTED',phase:'queued',quote:{totalPaise:200,automation:true}})
+}}}
+const track=(path,b)=>pages.fetch(new Request('https://printflix.in/api/'+path,{method:'POST',headers:{Origin:'https://printflix.in','X-InkOra':'1'},body:JSON.stringify(b)}),testEnv,{})
+const issued=await (await track('orderNumber',{})).json()
+assert.match(issued.number,/^\d{15}$/)
+assert.match(issued.tracking,/^[a-f0-9-]{36}$/)
+assert.notEqual((await (await track('orderNumber',issued)).json()).number,issued.number)
+assert.equal((await track('orderStatus',{number:'0001'})).status,400)
+const tracked=await track('orderStatus',{number:issued.number,cancel:'yes',present:'yes'})
+assert.deepEqual(lookup,{tracking:issued.tracking})
+assert.match(tracked.headers.get('Cache-Control'),/no-store/)
+assert.deepEqual(await tracked.json(),{state:'COUNTER_ACCEPTED',phase:'queued',quote:{automation:true}})

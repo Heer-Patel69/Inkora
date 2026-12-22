@@ -135,3 +135,24 @@ async function observeService(request,env,ctx,path){
  })().catch(()=>console.error('Service status deferred')))
  return response
 }
+
+// Only the issuer can return a private credential, and callers cannot choose
+// the number it issues. Public lookups get a status projection only.
+async function orderStatusRoute(request,env,path){
+ if(!env.PF_RELAY)return fileError('Tracking temporarily unavailable.')
+ if(request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>128)return fileError('Invalid request.',400)
+ const issue=path==='/api/orderNumber'
+ const number=issue?crypto.getRandomValues(new Uint8Array(6)).reduce((v,b)=>v*256+b,0).toString().padStart(15,'0'):(await request.json().catch(()=>null))?.number
+ if(typeof number!=='string'||!/^\d{15}$/.test(number))return fileError('Check your order number.',400)
+ const enc=new TextEncoder()
+ const secret=await crypto.subtle.importKey('raw',enc.encode(env.PF_RELAY),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+ const tag=await crypto.subtle.sign('HMAC',secret,enc.encode('printflix/order-status/v1/'+number))
+ const hex=Array.from(new Uint8Array(tag,0,16),v=>v.toString(16).padStart(2,'0')).join('')
+ const tracking=hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5')
+ const headers={'Cache-Control':'private, no-store'}
+ if(issue)return Response.json({number,tracking},{headers})
+ const reply=await env.PRINTFLIX.fetch(new Request(upstream+'/api/counterTrack',{method:'POST',headers:{Origin:upstream,'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify({tracking})}))
+ if(!reply.ok)return reply.status===404?fileError('Order not found. Check the number.',404):fileError('Please try again shortly.')
+ const {state,phase,quote}=await reply.json()
+ return Response.json({state,phase,quote:{automation:!!quote?.automation}},{headers})
+}

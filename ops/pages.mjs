@@ -11,6 +11,7 @@ export default {async fetch(request,env,ctx){
   if(origin)request.headers.set('Origin',upstream)
  }else if(url.origin!==upstream)return new Response('Preview disabled',{status:404})
  const p=url.pathname
+ if(request.method==='POST'&&(p==='/api/orderNumber'||p==='/api/orderStatus'))return orderStatusRoute(request,env,p)
  if(request.method==='POST'&&(p==='/v1/agents/heartbeat'||p==='/v1/agents/shop-summary'))return observeService(request,env,ctx,p)
  if(p.startsWith('/v1/agents/print/'))return agentPrint(request,env,p.slice('/v1/agents/print/'.length),ctx)
  if(request.method==='POST'&&['/api/documentOrder','/api/documentRead','/api/documentCommit','/api/counterAction','/api/counterTrack'].includes(p))return documentRoute(request,env,ctx,p)

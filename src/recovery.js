@@ -48,32 +48,64 @@ function sortingNote(o){
  const marks=o.marked?(o.quote.totalPages===1?'S - '+number:'F - '+number+' · L - '+number):''
  return group||marks?row('Sorting',[marks,group].filter(Boolean).join(' · ')):''
 }
-function counterTracking(o,key,store){
- const q=o.quote||{},token=packTrack(key)
- const numbered=/^[0-9]{4}$/.test(o.reference)
+function orderBanner(o){
+ const q=o.quote||{}
  const stage=(q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)&&({held:'On hold',queued:'Queued',leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase])||{COUNTER_PENDING:'Received',COUNTER_ACCEPTED:'Accepted',COUNTER_READY:'Ready',COUNTER_COLLECTED:'Collected',COUNTER_CASH_CONFIRMED:({leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase]||'Payment received'}[o.state]||counterState(o)
  const frame={Received:0,Accepted:0,Queued:1,Printing:2,Ready:3,Collected:4,'Checking printer output':6,'Payment received':0}[stage]
  const message={Received:'Waiting for the shop to accept your order.',Accepted:'The shop has accepted your request.',Queued:'Waiting for the printer to start.',Printing:'Keep this screen open for pickup updates.',Ready:'Show your pickup code at the counter.',Collected:'Your order has been collected.'}[stage]
  const banner=frame==null?'':'<div class="pressStage" aria-live="polite">'+stageDrawing(frame)+'<div><small>PAY AT SHOP</small><h2>'+stage+'</h2><p>'+(message||'Waiting for the shop to confirm your prints.')+'</p></div></div>'
- return banner+box(banner?'Order details':stage,
-  '<b class="pfRef">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</b>'+
+ return banner||'<h2>'+esc(stage)+'</h2>'
+}
+function formatNumber(number){return number.match(/.{5}/g).join(' ')}
+async function lookupOrder(value){
+ const number=value.replace(/[ -]/g,''),el=$('#orderStatus')
+ if(!/^\d{15}$/.test(number))throw Error('Enter the 15 digits on your receipt.')
+ el.innerHTML=''
+ const order=await api('orderStatus',{number})
+ if(!el.isConnected)return
+ el.innerHTML='<strong>'+formatNumber(number)+'</strong>'+orderBanner(order)
+ const refresh=async()=>{
+  if(!el.isConnected||el.firstElementChild?.textContent!==formatNumber(number))return
+  if(document.hidden)return setTimeout(refresh,12000)
+  try{
+   const next=await api('orderStatus',{number})
+   if(!el.isConnected||el.firstElementChild?.textContent!==formatNumber(number))return
+   const banner=orderBanner(next)
+   if(next.phase!==order.phase||next.state!==order.state){
+    Object.assign(order,next)
+    el.innerHTML='<strong>'+formatNumber(number)+'</strong>'+banner
+   }
+  }catch{el.insertAdjacentHTML('beforeend','<p>Update interrupted. Track again to refresh.</p>');return}
+  if(!['COUNTER_EXPIRED','COUNTER_CANCELLED','COUNTER_COLLECTED'].includes(order.state))setTimeout(refresh,12000)
+ }
+ setTimeout(refresh,12000)
+}
+function counterTracking(o,key,store,number){
+ const q=o.quote||{},token=packTrack(key)
+ const numbered=/^[0-9]{4}$/.test(o.reference)
+ const ref=esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())
+ return orderBanner(o)+box('Order details',
+  (number?'<div class="pressNumber"><div><small>Order number</small><b>'+formatNumber(number)+'</b>'+link('/orders','printflix.in/orders')+'</div>'+btn('copyNumber:'+number,'Copy','outline')+'</div>':'')+
+  row(numbered?'Pickup code':'Shop reference','<b class="pfRef">'+ref+'</b>')+
   sortingNote(o)+
   (store?'<div class="pressLocation"><b>'+esc(store.name)+'</b><p>'+esc([store.address,store.pin].filter(Boolean).join(', '))+'</p>'+externalMap(store)+'</div>':'')+
   (q.documents&&typeof q.duplex==='boolean'?row('A4',q.duplex?'Double-sided':'Single-sided')+row('Print colour',q.color?'Colour':'Black & white'):'')+
-  (numbered?'<p>Your order number is your pickup code. Keep your tracking link private.</p>':'')+
   (numbered&&o.state==='COUNTER_READY'?
    (Date.parse(o.presentUntil)>Date.now()?'<p>Pickup authorised for two minutes. Show this receipt to the shop.</p>':
     form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="present" value="yes">','I’m at the shop · Authorise pickup'))+
     (o.pickup?'<details><summary>Private backup PIN</summary>'+esc(o.pickup)+'</details>':''):
    o.pickup?row('Pickup code','<strong>'+esc(o.pickup)+'</strong>'):'')+
-  row('Amount',money(q.totalPaise))+row('Requested sides',esc(q.totalPages))+row('Confirmed printed sides',o.confirmedSides==null?'Awaiting confirmation':esc(o.confirmedSides))+
-  row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'||!o.expires_at?'':row('Unpaid expiry',date(o.expires_at))))+
+  row(o.payment==='CASH_RECORDED'?'Paid':'Pay at shop',money(q.totalPaise))+
+  '<details><summary>Print &amp; payment details</summary>'+row('Sides ordered',esc(q.totalPages))+row('Confirmed',o.confirmedSides==null?'Pending':esc(o.confirmedSides))+
+  (o.cash_received_at?row('Paid',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'||!o.expires_at?'':row('Unpaid expiry',date(o.expires_at))))+'</details>'+
   (q.documents&&!q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?'<p>Automatic printing is off for this order. Wait for the shop to confirm pickup.</p>':'')+
   (o.phase==='held'?'<p>The shop has put printing on hold. Contact the shop before placing another order.</p>':'')+
   (o.phase==='review'?'<p>The shop is checking the printed pages. Please keep this order and avoid placing it again.</p>':'')+
-  '<p>'+(q.documents?'Print copy submitted.':'Bring your file to the counter.')+' Keep this link private. Anyone with it can view your pickup code or cancel an unpaid order.</p><a target="_blank" rel="noreferrer" href="/orders#receipt='+token+'">Private tracking link</a><code>'+token+'</code>'+
+  (q.documents?'':'<p>Bring your file to the counter.</p>')+
+  '<details><summary>Save private receipt</summary><p>For pickup or cancellation. Do not share.</p><a target="_blank" rel="noreferrer" href="/orders#receipt='+token+'">Open private receipt</a><code>'+token+'</code></details>'+
+  link('/partners','Become a partner '+icon('ArrowRight',17),'pressPartner')+
   (!['submitting','review'].includes(o.phase)&&['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state)?form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="cancel" value="yes">','Cancel unpaid request'):'')+
-  link('/orders','Track another order','outline'))
+  (number?'':link('/orders','Track an order','outline')))
 }
 function showReceipts(groups,store){
  main.innerHTML='<div class="pfTracking stack"></div>'
@@ -81,7 +113,8 @@ function showReceipts(groups,store){
  for(const g of groups){
   const section=document.createElement('section')
   root.append(section)
-  const draw=()=>{section.innerHTML=counterTracking(g.order,g.tracking,store)+'<small role="status"></small>'}
+  section.orderNumber=g.number
+  const draw=()=>{section.innerHTML=counterTracking(g.order,g.tracking,store,g.number)+'<small role="status"></small>'}
   draw()
   const refresh=async()=>{
    if(!section.isConnected||['COUNTER_EXPIRED','COUNTER_CANCELLED','COUNTER_COLLECTED'].includes(g.order.state))return
@@ -166,14 +199,18 @@ function counterSummary(){
 
 }
 async function recoveryForm(key,b,f){
- if(key==='counterTrack')b.tracking=unpackTrack(b.tracking)
+ if(key==='counterTrack')b.tracking=unpackTrack(b.tracking.trim())
+ if(key==='counterRequest'){
+  f.orderTicket??=await api('orderNumber')
+  b.tracking=f.orderTicket.tracking
+ }
  const result=await api(key,b)
  if(!f.isConnected)return
  if(key==='counterTrack'&&b.present&&f.closest('.pfTracking')){
-  f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking)+'<small role="status"></small>';return
+  f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking,null,f.closest('.pfTracking > section').orderNumber)+'<small role="status"></small>';return
  }
- if(key==='counterTrack'&&b.cancel&&f.closest('.pfTracking')){f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking)+'<small role="status"></small>';return}
- if(key==='counterTrack'||key==='counterRequest'){showReceipts([{order:result,tracking:b.tracking}]);window.scrollTo({top:0});return}
+ if(key==='counterTrack'&&b.cancel&&f.closest('.pfTracking')){f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking,null,f.closest('.pfTracking > section').orderNumber)+'<small role="status"></small>';return}
+ if(key==='counterTrack'||key==='counterRequest'){showReceipts([{order:result,tracking:b.tracking,number:f.orderTicket?.number}]);window.scrollTo({top:0});return}
  if(key==='staffSetControl'){toast('Control updated');return staffScreen()}
  await sync();render();toast('Counter updated')
 }

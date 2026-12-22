@@ -11,20 +11,33 @@ function pageList(spec,n){
  }
  return [...list]
 }
-function documentQuote(items,shop){
- let total=0,sides=0,pages=0
+// Each array is one billable face of an A4 sheet, in reading order.
+function printFaces(items,repeatBack=true){
+ const pages=[],slots=items[0]?.group?.slots||1
  for(const item of items){
-  if(item.mode==='range'&&!item.range.trim())return null
-  const selected=pageList(item.range,item.pages).length
-  if(!selected||!Number.isInteger(item.copies)||item.copies<1||item.copies>20)return null
-  pages+=selected;sides+=selected*item.copies
-  total+=selected*item.copies*(item.colour?shop.color:shop.bw)
+  if(item.mode==='range'&&!item.range.trim())return []
+  const selected=pageList(item.range,item.pages)
+  if(!selected.length||pages.length+selected.length>100)return []
+  for(const number of selected)pages.push({item,number})
  }
- return pages>100||sides>shop.ordering.maxPages||total>shop.ordering.maxPaise?null:{total,sides}
+ if(pages.length===1)pages.push(...Array(slots-1).fill(pages[0]))
+ const faces=[]
+ for(let i=0;i<pages.length;i+=slots)faces.push(pages.slice(i,i+slots))
+ const g=items[0]?.group
+ if(repeatBack&&g?.duplex&&g.repeatBack&&faces.length===1)faces.push(faces[0])
+ return faces
+}
+function documentQuote(items,shop){
+ const count=printFaces(items).length
+ if(!count)return null
+ const {copies,colour,group}=items[0]
+ if(!Number.isInteger(copies)||copies<1||copies>20)return null
+ const sides=count*copies,total=sides*(colour?shop.color:shop.bw)
+ const sheets=(group?.duplex?Math.ceil(count/2):count)*copies
+ return sides>shop.ordering.maxPages||total>shop.ordering.maxPaise?null:{total,sides,sheets}
 }
 function releaseDraft(d){
  if(!d)return
- d.preview?.disconnect()
  const tasks=d.items.map(i=>{i.image?.close();return i.pdf?.destroy()})
  if(d.loadingPdf)tasks.push(d.loadingPdf.destroy())
  const worker=d.pdfWorker
@@ -34,19 +47,19 @@ function releaseDraft(d){
 }
 let documentDraft
 function newPrintGroup(){
- return {request:crypto.randomUUID(),tracking:crypto.randomUUID(),colour:false,copies:1,duplex:false,orientation:'portrait',margin:5,scale:'fit'}
+ return {request:crypto.randomUUID(),tracking:crypto.randomUUID(),colour:false,copies:1,duplex:false,orientation:'portrait',margin:5,scale:'fit',align:'middle',slots:1,face:0}
 }
 function newCart(shop){return {shop,items:[],groups:[newPrintGroup()]}}
 function groupFiles(d,g){return d.items.filter(i=>i.group===g)}
 function cartQuote(d){
- let total=0,sides=0
+ let total=0,sides=0,sheets=0
  for(const g of d.groups){
   const files=groupFiles(d,g)
   const q=documentQuote(files,d.shop)
   if(!files.length||!q)return null
-  total+=q.total;sides+=q.sides
+  total+=q.total;sides+=q.sides;sheets+=q.sheets
  }
- return {total,sides}
+ return {total,sides,sheets}
 }
 async function addDocuments(files,index){
  const d=documentDraft
@@ -62,7 +75,7 @@ async function addDocuments(files,index){
   const picker=$('#documentCart .pressStart')
   if(picker)picker.innerHTML=stageDrawing(5)+'<strong role="status">Preparing preview…</strong>'
   for(const f of files){
-   const item={group,crop:0,name:f.name,size:f.size,copies:group.copies,range:'',colour:group.colour,page:1,pages:1}
+   const item={group,name:f.name,size:f.size,copies:group.copies,range:'',colour:group.colour,page:1,pages:1}
    if(/\.pdf$/i.test(f.name)){
     const lib=await import('/pdf.min.mjs')
     lib.GlobalWorkerOptions.workerSrc='/pdf.worker.min.mjs'
@@ -79,121 +92,128 @@ async function addDocuments(files,index){
     item.image=await createImageBitmap(f)
    }else throw Error('Choose a PDF, JPG or PNG.')
    if(d!==documentDraft){releaseDraft({items:[item]});return}
-   d.items.push(item)
+   group.repeatBack=false;d.items.push(item)
   }
  }catch(e){toast(e.message)}
  finally{d.lock=false;d.review=false;if(d===documentDraft)drawDocuments()}
 }
-async function paintPage(item,number,paper,size){
- const canvas=document.createElement('canvas')
- const ctx=canvas.getContext('2d',{alpha:false})
- if(item.pdf){
-  const page=await item.pdf.getPage(number)
-  const raw=page.getViewport({scale:1})
-  const viewport=page.getViewport({scale:size/Math.max(raw.width,raw.height)})
-  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
-  await page.render({canvasContext:ctx,viewport,background:'white'}).promise
-  page.cleanup()
- }else{
-  const img=item.image,s=Math.min(1,size/Math.max(img.width,img.height))
-  canvas.width=Math.max(1,Math.round(s*img.width));canvas.height=Math.max(1,Math.round(s*img.height))
-  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);const cut=item.crop/100
-  canvas.width=Math.max(1,Math.round(canvas.width*(1-2*cut)));canvas.height=Math.max(1,Math.round(canvas.height*(1-2*cut)))
-  ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
-  ctx.drawImage(img,img.width*cut,img.height*cut,img.width*(1-2*cut),img.height*(1-2*cut),0,0,canvas.width,canvas.height)
- }
- const g=item.group,land=g.orientation==='landscape',unit=size/297
- const w=(land?297:210)-2*g.margin,h=(land?210:297)-2*g.margin
- paper.width=Math.round(w*unit);paper.height=Math.round(h*unit)
+async function paintFace(face,g,paper,size){
+ const landscape=g.orientation==='landscape',unit=size/297
+ const inset=g.margin*unit,preview=size===760
+ const w=(landscape?297:210)*unit-2*inset,h=(landscape?210:297)*unit-2*inset
+ paper.width=Math.round(w+(preview?2*inset:0));paper.height=Math.round(h+(preview?2*inset:0))
  const pen=paper.getContext('2d',{alpha:false})
  pen.fillStyle='white';pen.fillRect(0,0,paper.width,paper.height)
- const pos=item.position||'fit',pair=pos==='pair',half=['top','middle','bottom'].includes(pos)
- const width=pair?(paper.width-4*unit)/2:paper.width,height=half?(paper.height-4*unit)/2:paper.height
- const scale=pos==='fit'?g.scale:pos==='full'?'fill':'fit'
- const ratio=(scale==='fill'?Math.max:Math.min)(width/canvas.width,height/canvas.height)*(scale==='small'?.8:1)
- const dw=canvas.width*ratio,dh=canvas.height*ratio
+ if(preview)pen.translate(inset,inset)
  if(!g.colour)pen.filter='grayscale(1)'
- const y=pos==='top'?0:pos==='bottom'?paper.height-dh:(paper.height-dh)/2
- pen.drawImage(canvas,(width-dw)/2,y,dw,dh)
- if(pair)pen.drawImage(canvas,paper.width-(width+dw)/2,y,dw,dh)
- if(size===760&&g.margin){
-  // The backend adds the physical margin to the PDF. Preview that same inset here.
-  canvas.width=paper.width;canvas.height=paper.height
-  ctx.drawImage(paper,0,0)
-  const inset=Math.round(g.margin*unit)
-  paper.width+=2*inset;paper.height+=2*inset
-  pen.fillStyle='white';pen.fillRect(0,0,paper.width,paper.height)
-  pen.drawImage(canvas,inset,inset)
+ const slots=g.slots,cols=slots===1?1:slots===4?2:landscape?slots===8?4:2:slots===8?2:1
+ const rows=slots/cols,gap=3*unit
+ const cw=(w-(cols-1)*gap)/cols,ch=(h-(rows-1)*gap)/rows
+ let source,last
+ for(const [index,entry] of face.entries()){
+  if(preview&&!paper.isConnected)return
+  if(entry!==last){
+   last=entry
+   if(entry.item.pdf){
+    const page=await entry.item.pdf.getPage(entry.number)
+    const raw=page.getViewport({scale:1})
+    const viewport=page.getViewport({scale:Math.max(cw,ch)/Math.max(raw.width,raw.height)})
+    source=document.createElement('canvas')
+    source.width=Math.ceil(viewport.width);source.height=Math.ceil(viewport.height)
+    try{await page.render({canvasContext:source.getContext('2d'),viewport,background:'white'}).promise}
+    finally{page.cleanup()}
+   }else source=entry.item.image
+  }
+  const ratio=(g.scale==='fill'?Math.max:Math.min)(cw/source.width,ch/source.height)*(g.scale==='small'?.8:1)
+  const dw=source.width*ratio,dh=source.height*ratio
+  pen.save()
+  pen.translate(index%cols*(cw+gap),Math.floor(index/cols)*(ch+gap))
+  pen.beginPath();pen.rect(0,0,cw,ch);pen.clip()
+  pen.drawImage(source,(cw-dw)/2,g.align==='top'?0:g.align==='bottom'?ch-dh:(ch-dh)/2,dw,dh)
+  pen.restore()
  }
- canvas.width=canvas.height=1
 }
 function docPicker(index=0,first=false){
  const input='<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" aria-label="Choose documents" data-documents="'+index+'">'
  if(!first)return '<label class="pfPick pressAdd">'+icon('Upload',18)+' Add files'+input+'</label>'
- return '<label class="pfPick pressStart"><span><small>A4 · PAY AT SHOP</small><strong>Upload &amp; print</strong><span>PDF, JPG or PNG</span><b>'+icon('Upload',18)+' Choose files</b></span>'+stageDrawing(2)+input+'</label>'+
+ return '<label class="pfPick pressStart"><span><small>A4 · PAY AT SHOP</small><strong>Upload &amp; print</strong><span>PDF, JPG or PNG</span><b>'+icon('Upload',18)+' Choose files</b></span>'+counterPressArt()+input+'</label>'+
  '<div class="pressTools">'+[...toolsList.slice(1),['resume','FileText','Resume maker','Create one A4 page']].map(([id,ic,title,note])=>btn('studio:'+id,icon(ic,24)+'<b>'+tr(title)+'</b><small>'+tr(note)+'</small>','pressTool')).join('')+'</div>'
 }
-const photoPositions={fit:'Default',top:'Top',middle:'Centre',bottom:'Bottom',pair:'Two across',full:'Fill & trim'}
-function pressOptions(g,n,shop){
+function pressLayouts(g,n,files){
+ const repeated=files.length===1&&pageList(files[0].range,files[0].pages).length===1
+ const buttons=(key,values)=>'<div class="pressChoices">'+values.map(([v,label])=>btn('layout:'+n+':'+key+'-'+v,label,'outline','aria-pressed="'+(g[key]===v)+'"')).join('')+'</div>'
+ return '<div class="pressLayouts"><b>'+(repeated?'Copies of this page per side':'Pages per side')+'</b>'+
+ buttons('slots',[1,2,4,8].map(k=>[k,'<i class="tiles slots'+k+' '+g.orientation+'">'+'<i></i>'.repeat(k)+'</i>'+k]))+
+ '<details '+(g.layoutOpen?'open':'')+'><summary>Position, crop &amp; margins</summary>'+
+ buttons('align',[['top','Top'],['middle','Centre'],['bottom','Bottom']])+
+ buttons('scale',[['fit','Fit all'],['fill','Fill & crop'],['small','80%']])+
+ buttons('margin',[0,5,10,15].map(v=>[v,v+' mm']))+'</details></div>'
+}
+function pressOptions(g,n,shop,files){
  const pick=(label,key,options)=>'<fieldset><legend>'+label+'</legend>'+options.map(([value,title,info])=>'<label><input type="radio" name="'+key+n+'" value="'+value+'" data-group-key="'+key+'" '+(g[key]===value?'checked':'')+'><span><b>'+title+'</b><small>'+info+'</small></span></label>').join('')+'</fieldset>'
  const step=(act,title,symbol,off)=>btn('doc:'+act+':'+n,symbol,'plain','aria-label="'+title+'" '+(off?'disabled':''))
- return '<div class="pressOptions"><div class="pressCopies"><b>Copies</b>'+step('less','One fewer copy','−',g.copies<=1)+'<input aria-label="Copies" data-group-key="copies" type="number" min="1" max="20" value="'+g.copies+'">'+step('more','One more copy','+',g.copies>=20)+'</div>'+
+ return '<div class="pressOptions"><div class="pressCopies"><b>Print sets</b>'+step('less','One fewer copy','−',g.copies<=1)+'<input aria-label="Copies" data-group-key="copies" type="number" min="1" max="20" value="'+g.copies+'">'+step('more','One more copy','+',g.copies>=20)+'</div>'+
  pick('Print colour','colour',[[false,'<i></i>Black & white',money(shop.bw)+' / side'],[true,'<i class="colour"></i>Colour',money(shop.color)+' / side']])+
- pick('Sides','duplex',[[false,'Single-sided','Front only'],[true,'Double-sided','Front & back']])+
- pick('Orientation','orientation',[['portrait','Portrait','210 × 297 mm'],['landscape','Landscape','297 × 210 mm']])+'</div>'
+ pick('Sides','duplex',[[false,'One side',''],[true,'Both sides','']])+
+ (g.duplex&&printFaces(files,false).length===1?'<label class="pressRepeat"><input type="checkbox" data-group-key="repeatBack" '+(g.repeatBack?'checked':'')+'>Repeat on the back</label>':'')+
+ pick('Orientation','orientation',[['portrait','Portrait',''],['landscape','Landscape','']])+'</div>'
 }
-function pressReview(files,g,q,shop){
- const rate=g.colour?shop.color:shop.bw
- return '<div class="pressSummary">'+[g.copies+(g.copies===1?' copy':' copies'),g.colour?'Colour':'B&W',g.duplex?'Double-sided':'Single-sided',g.orientation,g.margin+' mm margins',({fit:'Fit page',fill:'Fill & trim',small:'80% of fit'})[g.scale]+' (default)'].map(t=>'<span>'+t+'</span>').join('')+'</div>'+
- files.map(item=>{
-  const count=pageList(item.range,item.pages).length*g.copies
-  const layout=item.pdf?'Pages '+esc(item.range||'1–'+item.pages):photoPositions[item.position||'fit']+' · '+item.crop+'% crop'
-  return '<div class="row"><div><strong>'+esc(item.name)+'</strong><small>'+layout+' · '+count+' × '+money(rate)+'</small></div><b>'+money(count*rate)+'</b></div>'
- }).join('')+row(q.sides+' printed '+(q.sides===1?'side':'sides'),money(q.total))
+function pressReview(files,g,q){
+ const count=files.length+' file'+(files.length===1?'':'s')
+ return '<div class="pressBill"><strong>'+count+' · '+q.sheets+' A4 '+(q.sheets===1?'sheet':'sheets')+'</strong><b>'+money(q.total)+'</b></div>'+
+ '<p>'+[g.colour?'Colour':'B&W',g.duplex&&q.sides>q.copies?(g.repeatBack?'Repeat on back':'Both sides'):'One side',g.slots+' per side',g.copies+' set'+(g.copies===1?'':'s')].join(' · ')+'</p>'+
+ '<details><summary>Files &amp; settings</summary>'+files.map(i=>'<p>'+esc(i.name)+(i.range?' · '+esc(i.range):'')+'</p>').join('')+
+ '<small>'+[g.orientation,g.margin+' mm',g.scale,g.align].join(' · ')+'</small></details>'
+}
+function fileControls(item,i){
+ const select=item.pdf&&item.pages>1
+ return '<article data-item="'+i+'"><div class="pressFile"><span title="'+esc(item.name)+'">'+esc(item.name)+'</span>'+btn('doc:remove:'+i,icon('X',17),'plain','aria-label="Remove '+esc(item.name)+'"')+'</div>'+
+ (select?'<div class="pressRange">'+['all','current','range'].map((m,k)=>btn('doc:'+m+':'+i,['All '+item.pages,'One page','Range'][k],'outline','aria-pressed="'+((item.mode||'all')===m)+'"')).join('')+'</div>'+
+ (item.mode==='range'?'<input aria-label="Page range" data-doc="range" maxlength="250" placeholder="1-3, 5" value="'+esc(item.range)+'">':item.mode==='current'?'<div class="row">'+btn('doc:prev:'+i,'Previous','plain',item.page<=1?'disabled':'')+'<small>'+item.page+' / '+item.pages+'</small>'+btn('doc:next:'+i,'Next','plain',item.page>=item.pages?'disabled':'')+'</div>':''):'')+'</article>'
+}
+function facePreview(g,n,files){
+ const faces=printFaces(files)
+ g.face=Math.min(g.face,Math.max(0,faces.length-1))
+ if(!faces.length)return '<small>Check your page selection (up to 100 pages).</small>'
+ const side=g.duplex?'Sheet '+(Math.floor(g.face/2)+1)+(g.face%2?' · Back':' · Front'):'Side '+(g.face+1)+' of '+faces.length
+ return '<div class="pfPaper"><canvas aria-label="A4 preview"></canvas></div>'+
+ (faces.length>1?'<div class="row">'+btn('doc:backFace:'+n,icon('ChevronLeft'),'plain','aria-label="Previous side" '+(g.face?'':'disabled'))+'<b>'+side+'</b>'+btn('doc:nextFace:'+n,icon('ChevronRight'),'plain','aria-label="Next side" '+(g.face===faces.length-1?'disabled':''))+'</div>':'')
+}
+function renderFace(root,g,n,files){
+ const el=root.querySelector('[data-pgroup="'+n+'"] .pressPreview')
+ if(!el)return
+ el.innerHTML=facePreview(g,n,files)
+ const canvas=el.querySelector('canvas')
+ if(canvas)paintFace(printFaces(files)[g.face],g,canvas,760).catch(()=>{if(canvas.isConnected)canvas.replaceWith('Preview failed. Check the file.')})
 }
 function drawDocuments(){
  const root=$('#documentCart'),d=documentDraft
  if(!root||!d)return
  if(!d.groups.length)d.groups.push(newPrintGroup())
  if(d.review&&!cartQuote(d)&&!d.started)d.review=false
- const choice=(title,key,g,opts)=>'<label>'+title+'<select data-group-key="'+key+'">'+Object.entries(opts).map(([v,l])=>'<option value="'+v+'" '+(String(g[key])===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'
- d.preview?.disconnect()
- const card=(item,i)=>`<article data-item="${i}"><div class="row"><strong>${esc(item.name)}</strong>${btn('doc:remove:'+i,'Remove','plain')}</div>
- <div class="pfPaper"><canvas aria-label="Print preview"></canvas></div>
- ${item.pages>1?`<div class="row">${btn('doc:prev:'+i,'Previous','plain',item.page<=1?'disabled':'')}<small>${item.page} / ${item.pages}</small>${btn('doc:next:'+i,'Next','plain',item.page>=item.pages?'disabled':'')}</div>`:''}
- ${item.pdf?'<div class="pressRange">'+['all','current','range'].map((m,k)=>btn('doc:'+m+':'+i,['All pages','Current','Range'][k],'outline','aria-pressed="'+((item.mode||'all')===m)+'"')).join('')+'</div>'+(item.mode==='range'?'<label>Print pages<input data-doc="range" maxlength="250" placeholder="1-3, 5" value="'+esc(item.range)+'"></label>':''):btn('doc:position:'+i,'Photo layout · '+photoPositions[item.position||'fit'],'outline')+'<label>Crop from each edge · '+item.crop+'%<input type="range" min="0" max="40" step="1" data-doc="crop" value="'+item.crop+'"></label>'}</article>`
- if(!d.items.length&&d.groups.length===1){root.innerHTML=docPicker(0,true);return}
- root.innerHTML=(d.review?'<h2>Order summary</h2>':'<h2>Print options</h2>')+d.groups.map((g,n)=>{
+ if(!d.items.length&&d.groups.length===1){root.innerHTML=docPicker(0,true);animatePress(root);return}
+ root.innerHTML=(d.review?'<div class="row"><h2>Order summary</h2>'+(!d.started?btn('doc:edit','Edit','outline'):'')+'</div>':'<h2>Print options</h2>')+d.groups.map((g,n)=>{
   const files=groupFiles(d,g),q=documentQuote(files,d.shop)
-  if(g.order)return counterTracking(g.order,g.tracking)
-  return `<section class="pfGroup stack" data-pgroup="${n}"><div class="row"><h3>Group ${n+1} · A4</h3><small>${(files.reduce((a,i)=>a+i.size,0)/1e6).toFixed(1)} / 100 MB</small></div>`+
-   (d.review?pressReview(files,g,q,d.shop):
-   '<div class="pressGrid"><div class="stack">'+files.map(i=>card(i,d.items.indexOf(i))).join('')+docPicker(n)+'</div>'+
-   (files.length?'<div>'+pressOptions(g,n,d.shop)+'<div class="two">'+
-   choice('Margins','margin',g,{0:'None',5:'5 mm',10:'10 mm',15:'15 mm'})+
-   choice('Default scale','scale',g,{fit:'Fit page',fill:'Fill & trim',small:'80% of fit'})+'</div></div>':'')+'</div>'+
-   (d.groups.length>1?btn('doc:drop:'+n,'Remove group','plain'):''))+'</section>'
- }).join('')+(d.review?'<p>Each group gets a separate order and pickup code. Pay at the shop. '+(d.shop.ordering.dispatch?'Approved orders queue for an enrolled printer. Wait for Ready before pickup.':'Automatic printing is off at this shop. The shop must handle your print copy.')+'</p><label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting labels in the margin · S single, F first, L last, G group. Skipped on fill or zero margins.</label><label class="check"><input data-doc="consent"  type="checkbox">Share selected pages with this shop</label>':btn('doc:add','+ Add print group','outline'))+
- '<small>Per group · up to 100 selected pages, '+d.shop.ordering.maxPages+' printed sides and '+money(d.shop.ordering.maxPaise)+'. Prepared PDF input up to 24 MB.</small>'+
- (d.review&&!d.started?btn('doc:edit','Edit groups','outline'):'')+
- '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Place order · Pay at Shop':'Review cart','dark')+'</div><div role="alert"></div>'
- const renderPreview=el=>{
-  if(!el.isConnected)return
-  const item=d.items[el.closest('[data-item]').dataset.item]
-  paintPage(item,item.page,el,760).catch(()=>{if(el.isConnected)el.replaceWith('Preview failed. Check the file.')})
- }
- const previews=root.querySelectorAll('canvas')
- if(previews.length>1&&typeof IntersectionObserver!=='undefined'){
-  d.preview=new IntersectionObserver((entries,observer)=>{
-   for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);renderPreview(entry.target)}
-  },{rootMargin:'200px'})
-  for(const el of previews)d.preview.observe(el)
- }else for(const el of previews)renderPreview(el)
+  if(g.order)return counterTracking(g.order,g.tracking,d.shop,g.number)
+  const label=d.groups.length>1?'<div class="row"><b>Group '+(n+1)+'</b>'+(!d.review?btn('doc:drop:'+n,'Remove group','plain'):'')+'</div>':''
+  const list=files.map(i=>fileControls(i,d.items.indexOf(i))).join('')
+  return '<section class="pfGroup stack" data-pgroup="'+n+'">'+label+
+   (d.review?pressReview(files,g,q):!files?docPicker(n):
+    '<div class="pressGrid"><div class="stack"><div class="pressPreview"></div>'+pressLayouts(g,n,files)+
+    (files.length>1?'<details class="pressFiles" '+(g.filesOpen?'open':'')+'><summary>'+files.length+' files · Manage pages</summary>'+list+'</details>':list)+
+    docPicker(n)+'</div>'+pressOptions(g,n,d.shop,files)+'</div>')+'</section>'
+ }).join('')+(d.review?
+  (d.groups.length>1?'<small>Each group gets a separate pickup code.</small>':'')+
+  (d.shop.ordering.dispatch?'':'<small>The shop will print your order manually.</small>')+
+  '<details><summary>Sorting labels</summary><label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Mark the first and last pages when margins allow.</label></details><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
+  btn('doc:add','+ Add print group','outline')+'<details><summary>File &amp; order limits</summary><small>100 MB per group · 100 pages · '+d.shop.ordering.maxPages+' sides · '+money(d.shop.ordering.maxPaise)+' · 24 MB prepared</small></details>')+
+ '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Order · Pay at shop':'Review cart','dark')+'</div><div role="alert"></div>'
+ if(!d.review)d.groups.forEach((g,n)=>renderFace(root,g,n,groupFiles(d,g)))
  updateDocumentQuote()
 }
 function updateDocumentQuote(){
  const root=$('#documentCart'),d=documentDraft,q=cartQuote(d)
- root.querySelector('output').textContent=q?q.sides+(q.sides===1?' side · ':' sides · ')+money(q.total):d.items.length?'Check groups, ranges and limits':'Add your documents'
+ root.querySelector('output').textContent=q?q.sheets+(q.sheets===1?' sheet · ':' sheets · ')+money(q.total):d.items.length?'Check groups, ranges and limits':'Add your documents'
  root.querySelector('.pfDocPay button').disabled=!q||!!(d.review&&!root.querySelector('[data-doc=consent]').checked)
 }
 document.addEventListener?.('input',({target:t})=>{
@@ -201,7 +221,9 @@ document.addEventListener?.('input',({target:t})=>{
  if(!d||(!key&&!k)||d.lock)return
  if(k){
   const g=d.groups[t.closest('[data-pgroup]').dataset.pgroup]
-  g[k]=['copies','margin'].includes(k)?Number(t.value):['colour','duplex'].includes(k)?t.value==='true':t.value
+  g[k]=k==='repeatBack'?t.checked:k==='copies'?Number(t.value):['colour','duplex'].includes(k)?t.value==='true':t.value
+  if(k==='duplex'&&!g.duplex)g.repeatBack=false
+  if(k==='repeatBack')g.face=g.repeatBack?1:0
   if(k==='copies'){
    const buttons=t.parentElement.querySelectorAll('button')
    buttons[0].disabled=g.copies<=1;buttons[1].disabled=g.copies>=20
@@ -215,11 +237,27 @@ document.addEventListener?.('input',({target:t})=>{
  }else if(key==='mark'){d.mark=t.checked}
  else if(key!=='consent'){
   const i=d.items[t.closest('[data-item]').dataset.item]
-  i[key]=key==='crop'?Number(t.value):t.value
+  i.range=t.value;i.group.face=0;i.group.repeatBack=false
+  renderFace($('#documentCart'),i.group,d.groups.indexOf(i.group),groupFiles(d,i.group))
  }
  updateDocumentQuote()
 })
-document.addEventListener?.('change',e=>{if(e.target.dataset.doc==='crop')drawDocuments()})
+function chooseLayout(n,option){
+ const d=documentDraft,g=d.groups[n]
+ if(d.lock||d.review)return
+ const [key,value]=option.split('-')
+ g[key]=['slots','margin'].includes(key)?Number(value):value
+ g.face=0
+ if(key==='slots')g.repeatBack=false
+ drawDocuments()
+}
+document.addEventListener?.('toggle',({target})=>{
+ const section=target.closest?.('[data-pgroup]')
+ if(!section||!documentDraft||!target.isConnected)return
+ const g=documentDraft.groups[section.dataset.pgroup]
+ if(target.matches('.pressLayouts details'))g.layoutOpen=target.open
+ if(target.matches('.pressFiles'))g.filesOpen=target.open
+},true)
 function uploadGroupPages(body,out){
  const url='/api/documentOrder'
  if(typeof XMLHttpRequest==='undefined')return appFetch(url,{method:'POST',headers:{'X-InkOra':'1'},body})
@@ -270,9 +308,13 @@ async function documentAction(key,index){
     }
     if(existing.status!==404)throw Error('Could not verify your order. Retry shortly.')
    }
+   if(!g.number){
+    const ticket=await api('orderNumber')
+    g.number=ticket.number;g.tracking=ticket.tracking
+   }
    const files=groupFiles(d,g)
    const meta={smartMark:d.mark===true,group:d.groups.length>1?d.groups.indexOf(g)+1:null,slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
-   const count=files.reduce((n,i)=>n+pageList(i.range,i.pages).length,0)
+   const faces=printFaces(files),count=faces.length
    const body=[];let bytes=0,number=0,pending
    // One encoder and one rendering canvas at most, preserving page order.
    async function finishPage(){
@@ -282,17 +324,17 @@ async function documentAction(key,index){
     if(!blob||(bytes+=blob.size)>25000000)throw Error('Print copy too large. Split the order.')
     sizes.push(blob.size);body.push(blob)
    }
-   for(const item of files){
-    const sizes=[]
-    meta.items.push({copies:item.copies,colour:item.colour,sizes})
-    for(const page of pageList(item.range,item.pages)){
-     out.textContent='Preparing page '+(++number)+' / '+count
-     const canvas=document.createElement('canvas')
-     await paintPage(item,page,canvas,2250)
-     await finishPage()
-     pending={sizes,encoded:new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))}
-     canvas.width=canvas.height=1
-    }
+   // Send the combined sequence as one item so the server only inserts a
+   // duplex separator between sets, never between two photos on one sheet.
+   const sizes=[]
+   meta.items.push({copies:g.copies,colour:g.colour,sizes})
+   for(const face of faces){
+    out.textContent='Preparing side '+(++number)+' / '+count
+    const canvas=document.createElement('canvas')
+    await paintFace(face,g,canvas,2250)
+    await finishPage()
+    pending={sizes,encoded:new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))}
+    canvas.width=canvas.height=1
    }
    await finishPage()
    const header=new TextEncoder().encode(JSON.stringify(meta)),prefix=new ArrayBuffer(4)
@@ -328,19 +370,22 @@ async function documentAction(key,index){
   const [g]=d.groups.splice(index,1)
   releaseDraft({items:groupFiles(d,g)});d.items=d.items.filter(i=>i.group!==g)
  }
- else if(key==='remove'){releaseDraft({items:d.items.splice(index,1)});if(!d.items.length)d.review=false}
+ else if(key==='remove'){d.items[index].group.repeatBack=false;releaseDraft({items:d.items.splice(index,1)});if(!d.items.length)d.review=false}
  else if(key==='review')d.review=true
  else if(key==='edit')d.review=false
  else if(key==='more'||key==='less'){
   const input=root.querySelector('[data-pgroup="'+index+'"] [data-group-key="copies"]')
   input.value=Math.min(20,Math.max(1,Math.trunc(Number(input.value))+(key==='more'?1:-1)))
   return input.dispatchEvent(new Event('input',{bubbles:true}))
+ }else if(key==='backFace'||key==='nextFace'){
+  const g=d.groups[index]
+  g.face+=key==='nextFace'?1:-1
+  return renderFace(root,g,Number(index),groupFiles(d,g))
  }else{
   const item=d.items[index]
   if(!item)return
-  if(key==='position')return modal('Where on the page?', '<p>Two across repeats the photo on one side. Fill & trim crops the edges. Default uses group scaling.</p><div class="pressPositions">'+Object.entries(photoPositions).map(([id,title])=>btn('doc:'+id+':'+index,'<i class="'+id+'"></i>'+title,'outline','aria-pressed="'+((item.position||'fit')===id)+'"')).join('')+'</div>')
-  if(Object.hasOwn(photoPositions,key)){item.position=key;dialog.close()}
-  else if(['all','range','current'].includes(key)){
+  item.group.face=0;item.group.repeatBack=false
+  if(['all','range','current'].includes(key)){
    if(key==='all'||(key==='range'&&item.mode!=='range'))item.range=''
    item.mode=key
   }else item.page+=key==='next'?1:-1

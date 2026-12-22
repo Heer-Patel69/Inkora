@@ -6,7 +6,7 @@ if(!app.includes('PrintFlix for Windows · v'+release.version+"'"))throw Error('
 const catalog=fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].trim()
 const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.stringify(require('../migrations').INITIAL_PLANS)+'}};'
 const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))
-const contents={'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
+const contents={'/gsap.min.js':fs.readFileSync(require.resolve('gsap/dist/gsap.min.js')),'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
 }

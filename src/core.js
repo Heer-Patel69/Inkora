@@ -512,6 +512,8 @@ async function action(a){
    return toast((key==='cashSwitch'?'Pay at Shop':'Auto-accept')+(enabled?' turned on':' turned off'))
   }
   if(key==='doc')return documentAction(i,j)
+  if(key==='layout')return chooseLayout(i,j)
+  if(key==='copyNumber'){await navigator.clipboard.writeText(i);return toast('Order number copied')}
   if(key==='contactReview'){await api('staffContactReview',{id:i,status:j});return staffScreen()}
   if(key==='staffReset'){staffGate();return api('staffEnd')}
   if(key==='review'){await api('staffReview',{id:i,status:j});return staffScreen()}
@@ -907,6 +909,7 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&key==='counterStatus')return lookupOrder(b.number)
  if(data.cloud&&['counterPolicy','counterWalkin','counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
  if(data.cloud&&key==='businessContact')return submitBusiness(b,f)
  if(data.cloud&&['staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)

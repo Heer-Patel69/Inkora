@@ -152,3 +152,49 @@ function stageDrawing(n){
  ]
  return '<svg class="pressArt" aria-hidden="true" viewBox="0 0 240 140" width="240" height="140" stroke="#132339" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><ellipse cx="120" cy="126" rx="77" ry="6" stroke="none" fill="#11263d22"/><path d="M24 48h12m-6-6v12m171 39h12m-6-6v12" stroke="#0086a6"/><circle cx="202" cy="23" r="6" fill="#ff528c"/>'+art[n]+'</svg>'
 }
+
+function counterPressArt(){
+ return `<svg class="counterPress" aria-hidden="true" viewBox="0 0 280 230" fill="none" stroke="#122039" stroke-width="3" stroke-linejoin="round">
+ <ellipse fill="#192744" opacity=".14" cx="143" cy="204" rx="113" ry="12" stroke="none"/>
+ <g class="twinkle" stroke-linecap="round"><path d="M34 33v22M23 44h22m199 109v18m-9-9h18" stroke="#066884"/><path d="M232 22v14m-7-7h14" stroke="#dd176b"/></g>
+ <path d="M61 99V46q0-9 10-9h138q10 0 10 9v53" fill="#25344d"/>
+ <g class="inputSheet"><path fill="#fff" d="M82 9h116v70H82z"/><path stroke="#b6c8d7" stroke-width="5" d="M95 24h86M95 36h54"/></g>
+ <path fill="#99d3e2" d="M33 87l20-29q4-7 13-7h147q10 0 14 7l20 29v60H33Z"/>
+ <rect x="30" y="76" width="220" height="87" rx="17" fill="#fff"/>
+ <path fill="#ddf3fc" d="M30 109h220v38q0 16-17 16H47q-17 0-17-16z"/>
+ <path d="M48 92h22" stroke-width="5" stroke-linecap="round"/>
+ <circle cx="228" cy="92" r="5" fill="#00d39b" class="led"/>
+ <g stroke="none"><circle cx="187" cy="92" r="5" fill="#00bcde"/><circle cx="198" cy="92" r="5" fill="#ff428a"/><circle cx="209" cy="92" r="5" fill="#ffce17"/></g>
+ <rect x="62" y="122" width="156" height="33" rx="7" fill="#21324a"/>
+ <path fill="#516381" d="M75 142h130l20 45H55z"/>
+ <svg x="54" y="136" width="172" height="90" overflow="hidden">
+  <g class="printSheet">
+   <path d="M28 -12h116l12 85H16z" fill="#fff"/>
+   <g stroke="none"><path d="M38 9h96l6 39H32Z" fill="#04c6e4"/><circle cx="110" cy="25" r="11" fill="#ffe13a"/>
+   <path d="M32 48l35-31 38 31" fill="#fb3981"/><path d="M72 48l24-22 27 22" fill="#182640"/></g>
+   <path d="M30 59h51m8 0h20" stroke-width="4"/>
+  </g>
+ </svg><path class="scannerBar" stroke="#54e9fd" stroke-width="4" stroke-linecap="round" d="M81 133h25"/>
+ </svg>`
+}
+let pressLibrary
+async function animatePress(root){
+ const svg=root.querySelector('.counterPress')
+ if(!svg||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
+ pressLibrary??=new Promise(resolve=>{
+  const script=document.createElement('script')
+  script.src='/gsap.min.js';script.onload=()=>resolve(window.gsap);script.onerror=()=>resolve(null)
+  document.head.append(script)
+ })
+ const engine=await pressLibrary
+ if(!engine||!svg.isConnected)return
+ const find=name=>svg.querySelector('.'+name)
+ const tl=engine.timeline({repeat:-1,repeatDelay:1.1,onRepeat(){if(!svg.isConnected)tl.kill()}})
+ tl.fromTo(find('inputSheet'),{y:42},{y:0,duration:.5,ease:'power2.out'})
+   .to(find('inputSheet'),{y:45,duration:1.6,ease:'power1.inOut'},.7)
+   .fromTo(find('scannerBar'),{x:0},{x:94,yoyo:true,repeat:5,duration:.28,ease:'sine.inOut'},.65)
+   .fromTo(find('printSheet'),{y:-74},{y:0,duration:1.7,ease:'power1.inOut'},.8)
+   .fromTo(find('led'),{fill:'#ffd128'},{fill:'#00d39b',duration:.2},2.4)
+   .fromTo(find('twinkle'),{opacity:0},{opacity:1,duration:.4},2.3)
+   .to(find('printSheet'),{y:24,opacity:0,duration:.45},4)
+}

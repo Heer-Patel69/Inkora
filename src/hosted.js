@@ -127,8 +127,8 @@ function hostedPage(route,id){
     drawDocuments()
    }
   }).catch(()=>{if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
- }else if(route==='orders'&&!id){
-  main.innerHTML=box('My orders','<p>Enter the private tracking code shown when you requested Pay at Shop.</p>'+form('counterTrack',field('Tracking code','tracking','','required maxlength="36"'),'Track request'))+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
+ }else if((route==='orders'||route==='track')&&!id){
+  main.innerHTML=box('My orders',form('counterStatus',field('Order number','number','','required inputmode="numeric" maxlength="19" placeholder="00000 00000 00000"'),'Track order')+'<div id="orderStatus"></div><details><summary>Use a private receipt code</summary>'+form('counterTrack',field('Private code','tracking','','required maxlength="36"'),'Open receipt')+'</details>')+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
   openPrivateReceipt()
  }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
@@ -277,9 +277,9 @@ function publicCounter(s){
  const items=productList(s),hours=validHours(s.hours)
  return `<div class="shopShell pressShop">${storeHeader({...s,online:!!s.ordering?.payAtShop,hours:null,notice:''})}
  <div class="pfCounter pfPublicOrder">
- <section>${counterIntake(s,s.ordering)}${link('/orders',icon('FileText',22)+'<span><b>Track an order</b><small>Check status with your private code</small></span>'+icon('ArrowRight',18),'pressTrack')}</section>
- <div class="stack">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+
- '<details><summary>Calculate a mixed print estimate</summary>'+counterEstimate(s)+'<small>This calculator is separate from your order.</small></details>')}
+ <section>${counterIntake(s,s.ordering)}${link('/orders',icon('FileText',22)+'<span><b>Track an order</b><small>Enter your order number</small></span>'+icon('ArrowRight',18),'pressTrack')}</section>
+ <div class="stack pressInfo">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+
+ '<details><summary>Estimate price</summary>'+counterEstimate(s)+'<small>This calculator is separate from your order.</small></details>')}
  ${box('Visit the shop',locationDetails({notice:s.notice,hours:hours.length?hours:null})+(hours.length?'':'<p>Hours have not been listed.</p>')+externalMap(s))}
  ${items.length?box('At the counter',items.map(p=>row(esc(p.name),money(p.price))).join('')):''}</div></div></div>`
 
