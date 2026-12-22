@@ -45,10 +45,15 @@ function hostedPage(route,id){
   main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
   document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
  }
+ if(route==='plans'){
+  document.title='PrintFlix · Plans'
+  main.innerHTML=shopPlans()
+  return true
+ }
  if(route==='for-shops'){
   document.title='PrintFlix · For shops'
-  main.innerHTML=forShopsShowcase()
-  setupJourney();setupGsapMotion?.();return true
+  main.innerHTML=ownerGuide()
+  return true
  }
  if(route==='register'||route==='login'&&id==='register'){
 
@@ -115,19 +120,22 @@ function hostedPage(route,id){
   if(!id||['overview','analytics','printers','devices','team','subscription'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
   if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
-  main.innerHTML='<div id="publicShop" aria-live="polite"><p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress></div>'
+  main.innerHTML='<div id="publicShop" aria-live="polite">'+brandLoading('Checking printer and rates…')+'</div>'
   const target=main.querySelector('#publicShop')
+  if(target)moveBrand(target)
   if(target)v1Get('/v1/public/shops/'+encodeURIComponent(id)).then(x=>{
    if(!target.isConnected)return
    document.title='PrintFlix · '+x.name
    target.innerHTML=publicCounter(x)+partnerInvite()
    watchShop(target,x,id)
+   if(scanTransfer?.shop===id&&!x.ordering?.payAtShop)recoverScan()
    if(x.ordering?.payAtShop){
     documentDraft??=newCart(x)
     documentDraft.shop=x
     drawDocuments()
+    if(scanTransfer?.shop===id)receiveScan(id)
    }
-  }).catch(()=>{if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
+  }).catch(()=>{if(target.isConnected&&scanTransfer?.shop===id)recoverScan();if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
  }else if((route==='orders'||route==='track')&&!id){
   main.innerHTML=box('My orders',form('counterStatus',field('Order number','number','','required inputmode="numeric" maxlength="19" placeholder="e.g. 1025"'),'Track order')+'<div id="orderStatus"></div><details><summary>Use a private receipt code</summary>'+form('counterTrack',field('Private code','tracking','','required maxlength="36"'),'Open receipt')+'</details>')+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
   openPrivateReceipt()
@@ -142,7 +150,7 @@ let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<p>Already installed? Open Settings &amp; support → Check &amp; update in the Windows agent. Keep the tray app open for automatic checks at startup and every 15 minutes. Approve the Windows prompt when the printer is idle.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+ return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<p>Already installed? Keep PrintFlix running in the tray. It checks for signed updates at startup and periodically while open. Approve the Windows prompt when the printer is idle.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
 }
 function enrollmentRows(devices,printers){
  if(!Array.isArray(printers))return '<p>Printer approval status unavailable.</p>'
@@ -312,7 +320,7 @@ function watchShop(target,shop,id){
 }
 function publicCounter(s){
  const items=productList(s),hours=validHours(s.hours)
- return `<div class="shopShell pressShop">${storeHeader({...s,online:!!s.ordering?.payAtShop,hours:null,notice:''})}
+ return `<div class="shopShell pressShop">${counterHeading(s)}
  <div class="pfCounter pfPublicOrder">
  <section><div id="shopEta">${pickupClock(s.ordering?.eta,true)}</div>${counterIntake(s,s.ordering)}${link('/orders',icon('FileText',22)+'<span><b>Track an order</b><small>Enter your order number</small></span>'+icon('ArrowRight',18),'pressTrack')}</section>
  <div class="stack pressInfo">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+

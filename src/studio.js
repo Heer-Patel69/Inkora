@@ -1,5 +1,5 @@
 let couponText='',deal=null,tool='',shopPreference=''
-const toolsList=[['files','FileText','Documents','PDF, JPG, PNG'],['camera','ScanLine','Scan a document','Camera or image'],['id','CreditCard','ID card','Front and back on A4'],['photos','LayoutDashboard','Photo sheet','2–12 photos on A4']]
+const toolsList=[['files','FileText','Documents','PDF, JPG, PNG'],['camera','ScanLine','Scan a document','Camera · Multi-page PDF'],['id','CreditCard','ID card','Front and back on A4'],['photos','LayoutDashboard','Photo sheet','2–12 photos on A4']]
 function services(s){
  return '<div class="serviceRow">'+toolsList.map(([id,ic,label,note])=>btn('studio:'+id,'<b>'+icon(ic,24)+'</b><span><strong>'+tr(label)+'</strong><small>'+tr(note)+'</small></span>',tool===id?'service selected':'service')).join('')+'</div>'
 }
@@ -143,6 +143,7 @@ function resumePage(f){
  return canvas
 }
 function studio(id){
+ if(data.cloud&&id==='camera')return startPaperScan()
  if(!path.startsWith('/shop/')&&!path.startsWith('/s/')){
  shopPreference=id
  modal('Choose a shop','<div class="stack">'+shops.filter(x=>x.online).map(s=>btn('pick:'+s.id,esc(s.name)+' · '+money(s.bw)+tr('/page'))).join('')+btn('browse','All shops','dark')+'</div>')

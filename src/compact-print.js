@@ -178,15 +178,17 @@ function counterPressArt(){
  </svg>`
 }
 let pressLibrary
-async function animatePress(root){
- const svg=root.querySelector('.counterPress')
- if(!svg||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
- pressLibrary??=new Promise(resolve=>{
+function motionEngine(){
+ return pressLibrary??=new Promise(resolve=>{
   const script=document.createElement('script')
   script.src='/gsap.min.js';script.onload=()=>resolve(window.gsap);script.onerror=()=>resolve(null)
   document.head.append(script)
  })
- const engine=await pressLibrary
+ }
+async function animatePress(root){
+ const svg=root.querySelector('.counterPress')
+ if(!svg||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
+ const engine=await motionEngine()
  if(!engine||!svg.isConnected)return
  const find=name=>svg.querySelector('.'+name)
  const tl=engine.timeline({repeat:-1,repeatDelay:1.1,onRepeat(){if(!svg.isConnected)tl.kill()}})

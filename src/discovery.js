@@ -25,10 +25,10 @@ function retentionBar(){
  return `<section class="retentionBar"><div class="row"><h3>${tr('Pick up where you left off')}</h3></div><div class="retChips">${cards.join('')}</div></section>`
 }
 function home(){
- main.innerHTML=`<section class="hero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${data.cloud?tr('Request prints'):tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
+ main.innerHTML=`<section class="hero networkHero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${data.cloud?tr('Request prints'):tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
  <p>${data.cloud?'Choose a shop, check the price and request prints. Upload your pages and pay at the counter.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">${tr('Find a print shop')} ${icon('ArrowRight')}</button></form>
- <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${printStory()}</section>
+ <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${data.cloud?shopScene():printStory()}</section>
  ${ribbon()}${retentionBar()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
  <div id="results"></div></section>
  ${inkSentence()}${journey()}${stepsPath()}${community()}${homeBottom()}${mobileDock()}`
@@ -52,7 +52,7 @@ function shopCard(s){
  <div class="cardfoot">${link('/shop/'+s.id,(s.online?(data.cloud?'Order prints':'Print here'):'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
- if(data.loading||data.loadFailed){$('#results').innerHTML=data.loading?'<div class="pressLoading" role="status"><i></i>Loading nearby shops…</div>':btn('refreshState','Retry loading shops');return}
+ if(data.loading||data.loadFailed){$('#results').innerHTML=data.loading?brandLoading('Loading nearby shops…'):btn('refreshState','Retry loading shops');return}
  resizeMap?.disconnect?.()
  const favSet=new Set(savedShops())
  const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(favSet.has(b.id)-favSet.has(a.id))||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))

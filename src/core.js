@@ -96,11 +96,11 @@ function refreshShops(){
 }
 function mayStore(k){return !data?.cloud||k==='pfCookieChoiceV1'||preferenceChoice()==='allow'}
 function cookiePanel(){
- return '<section class="cookiePanel" role="region" aria-label="Cookie preferences"><strong>Cookies and local storage</strong><p>We use a necessary cookie to keep you signed in. With permission, this browser also remembers your language, saved shops and print preferences. You can change your choice in the footer. '+link('/privacy','Privacy policy')+'</p><div class="actions">'+btn('cookies:deny','Necessary only','outline')+btn('cookies:allow','Allow preferences','dark')+'</div></section>'
+ return '<section class="cookiePanel" role="region" aria-label="Cookie preferences"><div class="chooseLanguage" translate="no"><strong>Choose your language</strong>'+languageMenu().replace('id="language"','id="firstLanguage"')+'</div><p>Allow preferences to remember your language, saved shops and print settings on this device. Necessary cookies keep you signed in. '+link('/privacy','Privacy policy')+'</p><div class="actions">'+btn('cookies:deny','Necessary only','outline')+btn('cookies:allow','Allow preferences','dark')+'</div></section>'
 }
 function shell(){
  const curShopLink=selected?link('/s/'+selected.id,icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink'):link('/#near',icon('Store',15)+' <span>'+tr('Shop')+'</span>','outline mobShopLink')
- const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${data.cloud?link('/for-shops','For shops',path==='/for-shops'?'on':''):''}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
+ const drawerLinks=`${link('/','Find shops',path==='/'||path==='/shops'?'on':'')}${data.cloud?link('/for-shops','For shops',path==='/for-shops'?'on':''):''}${link('/plans','Plans',path==='/plans'?'on':'')}${link('/partners','Partners',path==='/partners'?'on':'')}${link('/orders','My orders',path.startsWith('/orders')?'on':'')}${link('/help','Help',path==='/help'?'on':'')}`
  $('header').innerHTML=`<div class="wrap bar">${logo}<nav>${drawerLinks}</nav><div class="actions"><div class="wideLang">${languageMenu()}</div>${data.cloud?'':curShopLink}${link('/merchant',icon('Store')+' Shop owner','outline')}${btn('login',data.phone||data.shop?icon('CircleUserRound')+' Account':'Sign in','dark')}${btn('togglePubMenu',icon('Menu',18),'outline mobMenuBtn','aria-label="Menu" aria-expanded="'+pubMenuOpen+'"')}</div></div>`+(pubMenuOpen?`<button type="button" class="drawerBackdrop" data-act="togglePubMenu" aria-label="Close navigation"></button><aside id="pubDrawer" class="mobDrawer" aria-label="Mobile menu"><div class="drawerHead"><strong>PrintFlix</strong>${btn('togglePubMenu',icon('X',20),'plain drawerClose','aria-label="Close menu"')}</div><div class="drawerLinks">${drawerLinks}${languageMenu()}${link('/merchant',icon('Store',16)+' '+tr('Shop owner dashboard'),path==='/merchant'?'on':'')}${link('/partner',icon('Users',16)+' '+tr(data.cloud?'Apply as a partner':'Partner Portal'),path==='/partner'?'on':'')}${link('/download',icon('Download',16)+' '+tr('Download Agent'),path==='/download'?'on':'')}${link('/legal',icon('ShieldCheck',16)+' '+tr('Legal & privacy'),path==='/legal'?'on':'')}${data.cloud?btn('cookies:open',icon('Cookie',16)+' Cookie settings','plain drawerCookie'):''}</div></aside>`:'')
  $('footer').innerHTML=`<div class="wrap inkFooter">
   <div class="footerTop">
@@ -504,6 +504,8 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
+  if(key==='paper')return scanAction(i,j)
+  if(key==='tour')return shopTour(i)
   if(key==='cashSwitch'||key==='autoCash'){
    const enabled=i==='on'
    if(key==='cashSwitch')await api('cashSwitch',{enabled})
@@ -532,12 +534,16 @@ async function action(a){
   if(key==='cookies'){
    if(i==='open'){if(pubMenuOpen){pubMenuOpen=false;shell()}if(ownerMenuOpen){ownerMenuOpen=false;render()}if(!$('.cookiePanel'))document.body.insertAdjacentHTML('beforeend',cookiePanel());return}
    if(!['allow','deny'].includes(i))return
+   const selected=$('#firstLanguage')?.value
+   const changed=selected&&selected!==lang
+   if(changed){lang=selected;document.documentElement.lang=lang}
    storeSet('pfCookieChoiceV1',i)
    if(i==='deny'){
     for(const k of ['inkora-language','inkSavedShops','inkPrintPref','inkLastShopId','inkGuest'])storeDel(k)
     try{Object.keys(localStorage).filter(k=>/^ink(Draft_|NotifSnd_|OwnerChecklistDismiss_)/.test(k)).forEach(storeDel)}catch{}
    }else storeSet('inkora-language',lang)
    $('.cookiePanel')?.remove()
+   if(changed)return render()
    if(path==='/'||path==='/shops')home()
    return
   }
@@ -1151,7 +1157,7 @@ document.onchange=e=>{
   fr.readAsDataURL(file)
   return
  }
- if(e.target.dataset.local){if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.id==='language'){lang=e.target.value;storeSet('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
+ if(e.target.dataset.local){if(e.target.dataset.local==='qrPhoto'&&e.target.files[0]){const file=e.target.files[0];if(!/^image\/(png|jpeg|jpg)$/i.test(file.type)&&!/\.(png|jpe?g)$/i.test(file.name))return toast('Use PNG or JPG image (SVG disallowed).');const fr=new FileReader();fr.onload=()=>{qrPhotoDraft=fr.result;const img=$('.posterFrame img');if(img)img.src=qrPhotoDraft};fr.readAsDataURL(file)}return}if(e.target.id==='orderStatus'){orderStatus=e.target.value;merchant();return}if(e.target.id==='ownerTab'){tab=e.target.value;loadShopTabData(tab);merchant();return}if(e.target.closest?.('.paperScan')||e.target.id==='firstLanguage')return;if(e.target.id==='language'){lang=e.target.value;storeSet('inkora-language',lang);document.documentElement.lang=lang;render();return}if(e.target.type==='file')run(()=>upload(e.target.dataset.upload,[...e.target.files]))}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();const d=e.target.closest('.drop');if(d)run(()=>upload(d.querySelector('input').dataset.upload,[...e.dataTransfer.files]))}
 let sheetDrag=null

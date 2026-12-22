@@ -14,6 +14,8 @@ for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press
 const pdfRoot=require('node:path').dirname(require.resolve('pdfjs-dist/package.json',{paths:[__dirname+'/pdf-preview']}))
 for(const name of ['pdf.min.mjs','pdf.worker.min.mjs'])contents['/'+name]=fs.readFileSync(pdfRoot+'/build/'+name)
 contents['/pdfjs-license.txt']=fs.readFileSync(pdfRoot+'/LICENSE')
+contents['/scan-pdf.mjs']=fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.esm.min.js'))
+contents['/scan-pdf-license.txt']=fs.readFileSync(require('node:path').join(require('node:path').dirname(require.resolve('pdf-lib/package.json')),'LICENSE.md'))
 const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSync(v,{level:9}).toString('base64')]))
 const notices=fs.readFileSync('src/business.js','utf8').split('const publicNotices=')[1].split('function businessIdentity')[0]
 const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json'))+';\nconst notices='+notices+'\n'+fs.readFileSync('ops/search.mjs','utf8')

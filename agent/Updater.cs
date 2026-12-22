@@ -21,7 +21,7 @@ class UpdateCheckResult {
 }
 
 static class Updater {
- public const string CurrentVersion = "0.4.13";
+ public const string CurrentVersion = "0.4.14";
  static readonly string userUpdateCfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InkOraAgent", "autoupdate.txt");
 
  public static bool AutoUpdateEnabled {
@@ -76,6 +76,12 @@ static class Updater {
   }
  }
 
+ public static bool PrintQueuesIdle(){
+  try{
+   foreach(var q in QueueInfo.Read())if(!q.Virtual&&(q.depth!="0"||q.status=="Busy"))return false;
+   return true;
+  }catch{return false;}
+ }
  public static async Task<string> DownloadAndApplyAsync(UpdateCheckResult info) {
   if (info == null || !info.available || string.IsNullOrEmpty(info.setupUrl) || string.IsNullOrEmpty(info.setupSha256)) return "Already up to date.";
   Uri dlUri;
@@ -91,7 +97,8 @@ static class Updater {
   if (!string.Equals(actualSha, info.setupSha256, StringComparison.OrdinalIgnoreCase)) {
    throw new InvalidDataException("Update checksum mismatch! Expected " + info.setupSha256 + " got " + actualSha);
   }
-  File.WriteAllBytes(tempExe, bytes);
+  if(!PrintQueuesIdle())throw new InvalidOperationException("Printing is active. Update deferred.");
+  using(var output=new FileStream(tempExe,FileMode.CreateNew,FileAccess.Write,FileShare.None))output.Write(bytes,0,bytes.Length);
   using (var verifyProc = Process.Start(new ProcessStartInfo(tempExe, "--verify") { UseShellExecute = false, CreateNoWindow = true })) {
    verifyProc.WaitForExit(15000);
    if (verifyProc.ExitCode != 0) {
@@ -99,11 +106,18 @@ static class Updater {
     throw new InvalidDataException("Installer payload verification failed.");
    }
   }
-  string sid = WindowsIdentity.GetCurrent().User.Value;
   string installDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "InkOraPilot");
   bool installed = File.Exists(Path.Combine(installDir, "InkOraAgent.exe"));
-  string args = installed ? "--update " + sid : "";
-  Process.Start(new ProcessStartInfo(tempExe, args) { UseShellExecute = true, Verb = installed ? "runas" : "" });
-  return installed ? "Updating installed PrintFlix service to v" + info.latestVersion + "..." : "Launched PrintFlix Setup v" + info.latestVersion + ".";
+  if(!installed){
+   Process.Start(new ProcessStartInfo(tempExe){UseShellExecute=true});
+   return "Launched PrintFlix Setup";
+  }
+  // Keep a non-elevated controller alive across replacement of the installed files.
+  using(var setup=Process.Start(new ProcessStartInfo(tempExe,"--apply-update"){UseShellExecute=false,CreateNoWindow=true})){
+   await Task.Run(()=>setup.WaitForExit()).ConfigureAwait(false);
+   if(setup.ExitCode==1223)throw new OperationCanceledException("Update cancelled. PrintFlix will try again later.");
+   if(setup.ExitCode!=0)throw new InvalidOperationException("Setup did not finish. The agent will retry.");
+   return "Updated";
+  }
  }
 }

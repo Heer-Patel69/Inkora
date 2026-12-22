@@ -85,7 +85,7 @@ function plans(dashboard=false){
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'','aria-pressed="'+(cycle===c)+'"')).join('')}</div></div>
  <p class="pfTerms" aria-live="polite">${cycle==='Lifetime'?'One-time software licence · Proposed terms · Recurring WhatsApp services excluded':cycle==='Yearly'?'Pay for 10 months and get 12 · Billed yearly · Message limits reset monthly':'Monthly billing · Compare capacity and features for one shop'}</p>
- <p>30-day trial planned for Monthly and Yearly with mandate consent · One location per subscription · Online merchant fee 4% (pending approval) · Walk-ins 0% · ${data.cloud?'Plan preview only. Billing, automatic printing and WhatsApp are paused. Eligible shops can take manual Pay at Shop requests.':'Catalog v'+(pub?.plans?.[0]?.versionNumber||data.catalog.version)}</p>
+ <p>30-day trial planned for Monthly and Yearly with mandate consent · One location per subscription · Online merchant fee 4% (pending approval) · Walk-ins 0% · ${data.cloud?'Plan preview only. Eligible shops can print automatically. Billing and WhatsApp are pending.':'Catalog v'+(pub?.plans?.[0]?.versionNumber||data.catalog.version)}</p>
  <div class="panel row daPassTopBanner"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'D.A. Pass (Day Pass)')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location D.A. Pass · Unlimited walk-in & web queue for 24h · 0 WhatsApp alerts · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get D.A. Pass ('+money(dpPrice)+')','outline'):link('/register',data.cloud?'Register shop':'Start 30-day free trial','outline')}</div>
  <div class="grid cmyk4">${cards}</div>
  <p>Extra printer ${money(data.catalog.extraPrinter)}/month · Extra PC ${money(data.catalog.extraAgent)}/month (Cyan &amp; Magenta only; Yellow &amp; Key include unlimited devices at one location).</p>
@@ -202,7 +202,7 @@ function switchPlanCycle(next){
  cycle=next
  // Keep the page and its scroll position intact while the visible amounts change.
  const current=$('.plans')
- if(current&&location.pathname==='/plans')current.outerHTML=plans()
+ if(current&&location.pathname==='/plans')current.outerHTML=data.cloud?shopPlans():plans()
  else render()
  $('.plans [aria-pressed=true]')?.focus({preventScroll:true})
  if(typeof requestAnimationFrame!=='function'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return

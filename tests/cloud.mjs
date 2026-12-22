@@ -26,7 +26,11 @@ run(fs.readFileSync('public/app.js','utf8').replace('run(async()=>{await sync();
 run(fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].replace('{pass','data={catalog:{pass')+',cloud:true,stock:[],counter:{},stockHistory:[],orders:[],queue:[],tickets:[],reviews:[],integrations:{},shops:[{id:"test",slug:"test",name:"Test",address:"Address",pin:"123456",bw:100,color:500,published:true}]};shops=data.shops')
 context.plansData=JSON.parse(JSON.stringify((await import('../migrations.js')).default.INITIAL_PLANS))
 run('data.publishedCatalog={plans:plansData}')
-for(const pathname of ['/','/plans','/help','/partners','/register','/login/owner','/download','/s/test','/merchant','/merchant/qr','/merchant/inventory','/merchant/devices','/merchant/hours','/merchant/products',...run('cloudPaths').map(k=>'/merchant/'+k)]){
+assert.equal(run('validSheet(sheetBounds())'),true)
+assert.equal(run('validSheet([[0,0],[1,1],[1,0],[0,1]])'),false,'reject crossed scan corners')
+assert.equal(run('validSheet([[0,0],[0,0],[1,1],[0,1]])'),false,'reject collapsed paper')
+assert.equal(run('planPrice({prices:[{visible:false,cycle:"monthly",amountPaise:999}]}, "monthly")'),undefined)
+for(const pathname of ['/','/for-shops','/plans','/help','/partners','/register','/login/owner','/download','/s/test','/merchant','/merchant/qr','/merchant/inventory','/merchant/devices','/merchant/hours','/merchant/products',...run('cloudPaths').map(k=>'/merchant/'+k)]){
  context.location.pathname=pathname
  if(pathname==='/merchant')run('data.shop=shops[0]')
  run('main.innerHTML=""; render()')

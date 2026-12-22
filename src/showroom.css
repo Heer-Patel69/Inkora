@@ -1,0 +1,238 @@
+/* The wordmark stays legible while the three printed sheets align. */
+body>header{padding-top:0}
+body>header:before,.bootShop:after{display:none}
+header .logo .pfBrandMorph,.bootShop .pfBrandMorph{animation:none;filter:none;color:#101926;background:none;-webkit-text-fill-color:currentColor;opacity:1}
+header .logo .pfLogoMark path{animation:none}
+.brandWait{display:grid;justify-items:center;align-content:center;min-height:46dvh;gap:8px;color:#102337}
+.brandWait svg,.bootShop svg{overflow:visible}
+.brandWait strong{font-size:30px;letter-spacing:-.06em}
+.brandWait small{color:#566679}
+@media(prefers-reduced-motion:no-preference){
+ .bootShop .pfLogoMark{animation:stackIntro 1.7s cubic-bezier(.4,0,.2,1) infinite}
+ .bootShop .pfLogoMark path{animation:pressLayer 1.7s ease-in-out infinite;transform-origin:center}
+ .bootShop .pfLogoMark .tileC{--spread:-12px}
+ .bootShop .pfLogoMark .tileY{--spread:12px}
+ .bootShop .pfBrandMorph{animation:wordIn .58s ease-out both}
+}
+@keyframes wordIn{from{transform:scale(.82) translateX(-12px);opacity:.45}}
+@keyframes stackIntro{0%,100%{transform:scale(.8)}45%{transform:scale(1.16)}80%{transform:scale(.98)}}
+@keyframes pressLayer{0%,100%{transform:translateY(var(--spread,0)) scaleX(.72)}50%,75%{transform:none}}
+.chooseLanguage{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px}
+.chooseLanguage select{width:auto;min-width:108px;font-size:16px;background:#e7f9fc}
+.cookiePanel{border-top:3px solid #00badc}
+.pressShop .shophero.shopStamp{display:flex;flex-wrap:wrap;padding:15px 20px;gap:10px;background:#12263c;color:white;border:none;border-radius:18px}
+.shopStamp .stampName{display:flex;align-items:center;gap:16px;min-width:0;flex:1 1 320px}
+.stampName>div{min-width:0}
+.shopStamp .stampBack{display:inline-flex;align-items:center;justify-content:center;gap:3px;color:#afeefd;white-space:nowrap;min-height:40px}
+.pressShop .shopStamp h1{font-size:clamp(20px,2vw,29px);margin:0;letter-spacing:-.035em;color:white;line-height:1.2}
+.pressShop .shopStamp p{margin:3px 0 0;font-size:14px;color:#c5d7e7;overflow-wrap:anywhere}
+.pressShop .shopStamp .actions>*{background:#203c56;border:1px solid #405a70;color:white;min-height:40px;padding:9px 12px;font-size:14px}
+.pressShop .shopStamp .actions .maplink{color:#09243b;background:#60def5;border:none}
+.pressShop .shopStamp .actions .badge{color:#98f7d1;border:0;background:none}
+.pressShop .shopStamp .actions .grey{color:#ffe282}
+.pressShop .shopStamp .savedBtn svg{fill:#ffd222}
+.pressShop #shopEta .pickupClock{padding:9px 14px;border-radius:13px}
+#shopEta .pickupClock>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#shopEta .pickupClock strong{font-size:1rem}
+#shopEta .pickupClock i{zoom:.77}
+dialog:has(.paperScan){width:min(620px,96vw);max-height:95dvh;overscroll-behavior:contain}
+.paperScan,.paperList{display:grid;gap:14px}
+.paperScan .lens{position:relative;background:#102337;border-radius:15px;overflow:hidden}
+.lens video{display:block;width:100%;height:46dvh;object-fit:contain}
+.lens>div{position:absolute;inset:8% 12%;border:2px dashed #ffffff97;border-radius:8px}
+.paperBar,.scanPages figcaption{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.paperBar>*{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:14px;flex:auto}
+.paperBar input[hidden]{display:none}
+.edgeFrame{position:relative;justify-self:center;margin:8px auto;width:100%;max-width:calc(100% - 22px)}
+.edgeFrame canvas{display:block;width:100%;height:auto;max-width:100%;max-height:none}
+.edgeFrame svg{position:absolute;inset:0;width:100%;height:100%;fill:#00cfee1c;stroke:#00e7ff;stroke-width:.75}
+.edgeFrame button{position:absolute;transform:translate(-50%,-50%);padding:8px;min-height:42px;width:42px;height:42px;touch-action:none;border:0;background:transparent;cursor:grab}
+.edgeFrame button:before{content:"";display:block;background:white;width:21px;height:21px;border:4px solid #009bbf;border-radius:100%;box-shadow:0 1px 6px #1236}
+.scanPages{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));background:#edf3f6;border-radius:14px;padding:12px;gap:14px;max-height:51dvh;overflow:auto}
+.scanPages figure{margin:0;text-align:center}
+.scanPages img{max-width:100%;height:clamp(100px,23vh,190px);object-fit:contain;filter:drop-shadow(0 3px 6px #1232)}
+.scanPages figcaption,.scanPages button{font-size:14px}
+.paperList button{display:grid;gap:6px;text-align:left;justify-content:start}
+.paperScan [role=alert]{color:#a21943}
+.networkHero.hero{background:#f1fafb;grid-template-columns:1fr 1.04fr;gap:1%;align-items:center}
+.shopScene{width:100%;max-width:700px;min-width:0;letter-spacing:normal;justify-self:center;margin:0;position:relative;isolation:isolate}
+.shopScene>svg{display:block;position:static;width:100%;max-height:none;height:auto;overflow:visible;font-family:Inter,Arial,sans-serif}
+.shopScene figcaption{display:flex;justify-content:center;gap:6%;font-size:clamp(12px,1vw,15px);font-weight:750;color:#16304a;margin-top:5px}
+.shopScene figcaption span{padding-top:6px;border-top:3px solid #00bddd}
+.shopScene figcaption span:nth-child(2){border-color:#ec4088}
+.shopScene figcaption span:last-child{border-color:#ffcb1e}
+@media(prefers-reduced-motion:no-preference){
+ .shopOutput{animation:feedTicket 4.8s ease-in-out 2;transform-origin:50% 0;transform-box:fill-box}
+ .fileTrail{animation:dotsFlow 4.8s linear 2}
+ .shopDone{animation:readyTicket 4.8s ease 2}
+ .demoTicket{animation:ticketIn .4s ease-out}
+ .chatPreview>span:not(:first-child){animation:ticketIn .38s ease-out calc(var(--step)*.38s) backwards}
+}
+@keyframes feedTicket{0%,22%{transform:scaleY(.06)}60%,95%{transform:scaleY(1)}}
+@keyframes readyTicket{0%,54%{opacity:0}68%,100%{opacity:1}}
+@keyframes dotsFlow{to{stroke-dashoffset:-168}}
+@keyframes ticketIn{from{opacity:.25;transform:translateY(8px)}}
+.showroom{--ink:#112438;--muted:#415469;--line:#dae4ec;--tint:#f3f7fa;display:block;width:100%;max-width:1240px;margin:22px auto 74px;color:var(--ink)}
+.showroom :is(h1,h2,h3,p,figure){margin:0}
+.showroom h1{font-size:clamp(40px,4.4vw,65px);letter-spacing:-.057em;line-height:1.055;text-wrap:balance}
+.showroom h1 em{font-style:normal;color:#006e88}
+.showroom h2{font-size:clamp(29px,3vw,45px);letter-spacing:-.046em;line-height:1.1;max-width:24ch;text-wrap:balance}
+.showroom h3{font-size:clamp(20px,1.8vw,26px);letter-spacing:-.032em;line-height:1.15}
+.showroom p{font-size:clamp(16px,1.3vw,19px);line-height:1.55;color:var(--muted);max-width:62ch}
+.showroom small{display:block;color:var(--muted);font-size:14px;line-height:1.5}
+.labelInk{display:inline-flex;align-items:center;gap:9px;font-size:12px;font-weight:800;letter-spacing:.105em;text-transform:uppercase;color:#03647b;line-height:1.5}
+.labelInk:before{content:"";height:12px;width:22px;flex:none;background:linear-gradient(115deg,#00bddc 30%,transparent 30% 36%,#ff438b 36% 63%,transparent 63% 69%,#ffcf15 69%);transform:skew(-10deg)}
+.ownerLead,.compareDesk,.tourBox,.gainDesk,.setupDesk,.faqDesk,.supplyDesk,.quoteTool{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5%}
+.ownerLead,.endDesk,.quoteTool,.supplyDesk,.tourBox{background:#ebf8fb;padding:clamp(22px,4vw,54px);border-radius:25px}
+.ownerLead{grid-template-columns:1fr 1.03fr;gap:2%}
+.ownerLead>div,.showroom .ownerSection,.ownerSection>div:not(.ownerBento,.tourBox,.tourTabs,.pairCompare,.miniPlans,.supplyArt),.quoteTool>div{display:grid;justify-items:start;align-content:center;gap:17px;min-width:0}
+.showroom .ownerSection{margin:clamp(46px,6vw,88px) 0;gap:24px;justify-items:stretch}
+.showroom .ownerSection:is(.compareDesk,.setupDesk,.faqDesk,.gainDesk,.supplyDesk){gap:clamp(25px,6vw,80px)}
+.showroom .actions{display:flex;flex-wrap:wrap;gap:10px}
+.showroom .dark,.showroom .outline{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:12px 18px;border-radius:11px;font-size:16px;width:fit-content}
+.pairCompare{display:grid;grid-template-columns:.85fr 1.15fr;align-items:stretch}
+.pairCompare>*{padding:13px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px}
+.pairCompare span{color:var(--muted)}
+.pairCompare strong{background:#effafd}
+.pairCompare svg{flex:none;color:#007289}
+.tourTabs,.billSwitch{display:flex;gap:5px;flex-wrap:wrap}
+.tourTabs>button,.billSwitch>button{flex:auto;min-height:44px;text-align:center;justify-content:center;border-radius:10px;background:#f1f5f8;font-weight:700}
+.showroom button[aria-pressed=true]{background:#12263c;color:white}
+.tourBox{background:#f1f5f8;min-height:315px}
+.tourBox>div{display:grid;gap:15px;justify-items:start}
+.tourBox h3{font-size:clamp(25px,2.4vw,35px)}
+.tourBox .tourFrame{justify-items:center}
+.demoTicket{display:grid;align-items:center;grid-template-columns:auto 1fr;gap:5px 18px;padding:24px;background:white;border-top:5px solid #00bddc;border-radius:14px;box-shadow:0 12px 22px #0c263910;width:min(360px,100%)}
+.demoTicket svg{grid-row:span 2}
+.demoTicket b{font-size:20px}
+.tourMeter{grid-column:1/-1;background:#eaf0f4;height:6px;border-radius:9px;overflow:hidden;margin-top:14px}
+.tourMeter i{display:block;background:#ec4088;height:100%}
+.automationDesk{grid-template-columns:1fr .7fr 1.16fr;align-items:center}
+.showroom .demoPoster{background:#ffd946;justify-items:center!important;text-align:center;padding:20px;border-radius:14px;transform:rotate(-4deg);box-shadow:5px 5px #16253b}
+.demoPoster b{font-size:22px}
+.demoPoster svg:last-of-type{padding:7px;background:white;border-radius:8px}
+.showroom .ownerSection .chatPreview{background:#eaf7f2;border-radius:20px;padding:24px;gap:9px}
+.chatPreview>span:not(:first-child){background:white;padding:9px 13px;font-size:14px;border-radius:10px;box-shadow:0 2px 3px #00261709}
+.chatPreview>span:nth-child(3),.chatPreview>span:nth-child(5),.chatPreview>span:nth-child(7){justify-self:end;background:#b9efda}
+.ownerBento,.planTerms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ownerBento article,.planTerms article,.timeTool{border:1px solid var(--line);padding:clamp(18px,2vw,31px);border-radius:18px;display:grid;gap:15px;align-content:start}
+.ownerBento article:first-child{grid-column:span 2;background:#12263c;color:white}
+.ownerBento article:first-child :is(small,p){color:#caddf1}
+.ownerBento p,.planTerms p{font-size:16px}
+.ownerBento article:nth-child(2){background:#fff6d8}
+.ownerBento article>strong{font-size:30px}
+.demoQueue>div{display:grid;grid-template-columns:1.1fr .85fr 1fr .85fr 1fr;align-items:center;border-top:1px solid #ffffff36;padding:15px 0;font-size:14px;gap:9px}
+.demoQueue span:first-child{font-weight:750;color:#65e5fa}
+.miniChart{height:62px;display:flex;align-items:end;gap:4%}
+.miniChart i{background:#006e88;width:10%;border-radius:6px 6px 0 0}
+.miniChart i:nth-child(6){background:#ed448c}
+.supplyDesk{background:#fff6e7}
+.supplyArt{display:flex;flex-wrap:wrap;justify-content:center;align-items:end;gap:10px}
+.supplyArt b{background:#fff;border:3px solid;padding:15px 9px;border-radius:8px;box-shadow:0 6px #132539;text-align:center;font-size:clamp(15px,1.7vw,24px)}
+.supplyArt b:first-child{transform:rotate(-9deg);background:#72e5f7}
+.supplyArt b:nth-child(2){background:#ff97bb;transform:rotate(4deg)}
+.supplyArt b:nth-child(3){border-radius:16px 16px 8px 8px;background:#ffd329}
+.supplyArt small{width:100%;text-align:center;margin-top:22px}
+.gainDesk ul,.setupDesk ol{margin:0;padding:0;list-style:none}
+.gainDesk li,.setupDesk li{display:flex;align-items:center;gap:12px;padding:11px 0;font-weight:600}
+.gainDesk li b{color:#ad255b;font-variant-numeric:tabular-nums}
+.setupDesk li{counter-increment:step}
+.setupDesk li:before{content:counter(step);width:38px;height:38px;display:grid;place-items:center;flex:none;background:#d6f8fc;border-radius:100%;font-weight:800}
+.gainDesk .timeTool{background:#f4f8fc}
+.showroom .two{display:grid;grid-template-columns:1fr 1fr;gap:13px;width:100%}
+.showroom .two label{font-size:14px;display:grid;align-content:space-between;gap:6px;min-width:0}
+.showroom input{background:white;width:100%;min-width:0}
+.showroom output{font-size:clamp(18px,1.6vw,23px);font-weight:750;color:#00607a}
+.faqDesk{align-items:start}
+.faqDesk details{width:100%;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.faqDesk summary{font-weight:700;cursor:pointer}
+.faqDesk details p{margin-top:10px;font-size:16px}
+.endDesk .shopScene{max-width:360px}
+.miniPlans,.planRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.ink0{--inkColor:#00bddd}.ink1{--inkColor:#f74691}.ink2{--inkColor:#ffcc1d}.ink3{--inkColor:#142136}
+.miniPlans a,.planRow article{background:white;display:grid;align-content:start;gap:9px;border:1px solid var(--line);border-top:6px solid var(--inkColor);border-radius:16px;padding:clamp(16px,1.8vw,26px);color:var(--ink)}
+.miniPlans b{font-size:26px}
+.planIntro{text-align:center;display:grid;justify-items:center;gap:14px;margin:40px auto 30px}
+.planIntro h1{font-size:clamp(35px,4.2vw,56px)}
+.planIntro p{max-width:none}
+.billSwitch{padding:4px;border-radius:14px;background:#f1f5f8}
+.planShop .planRow h2{font-size:26px;letter-spacing:-.035em}
+.planRow article p{font-size:15px}
+.planRow article>strong{font-size:clamp(29px,2.8vw,41px);letter-spacing:-.05em;margin-top:7px;line-height:1}
+.planRow article>span{font-size:14px;font-weight:600}
+.planRow dl{margin:7px 0;display:grid;gap:8px;padding:14px 0;border-block:1px solid var(--line)}
+.planRow dl>div{display:flex;justify-content:space-between;gap:6px;font-size:15px}
+.planRow dd{margin:0;font-weight:750}
+.planRow .dark{width:100%;margin-top:10px}
+.planShop .pricingNote{max-width:none;font-size:15px;margin:22px 0 35px}
+.quoteTool{background:#edf6f8}
+.compareScroll{display:block!important;overflow:auto;max-width:100%}
+.compareScroll table{width:100%;min-width:680px;border-collapse:collapse}
+.compareScroll :is(th,td){padding:14px 12px;border-bottom:1px solid var(--line);text-align:center}
+.compareScroll th:first-child{text-align:left;position:sticky;left:0;background:white;max-width:155px}
+.compareScroll thead th{background:#eff5f9}
+.yesPlan{color:#056653}
+@media(max-width:1000px){
+ .miniPlans,.planRow{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .automationDesk{grid-template-columns:1fr 1fr}
+ .automationDesk>div:first-child{grid-column:1/-1}
+ .ownerBento,.planTerms{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ownerLead{grid-template-columns:1fr;gap:22px}
+}
+@media(max-width:790px){
+ .networkHero.hero,.showroom .ownerSection,.ownerLead,.tourBox,.quoteTool,.ownerBento{grid-template-columns:minmax(0,1fr);gap:22px}
+ .networkHero .shopScene{max-width:470px}
+ .ownerBento article:first-child{grid-column:auto}
+ .showroom .ownerSection .demoPoster{width:190px;justify-self:center}
+ .showroom .ownerSection{margin:42px 0}
+ .showroom .ownerLead h1{font-size:clamp(30px,7.8vw,44px)}
+ .tourTabs{display:grid;grid-template-columns:repeat(5,1fr)}
+ .tourTabs button{padding:8px 2px;font-size:12px}
+ .showroom .demoQueue>div{grid-template-columns:1fr 1fr;font-size:14px}
+ .demoQueue span:first-child{grid-column:span 2}
+ .pressShop .shophero.shopStamp{padding:12px 14px;gap:7px;border-radius:14px;display:grid}
+ .shopStamp .stampName{gap:9px}
+ .stampName .stampBack{background:#ffffff14;border-radius:9px;min-width:34px;min-height:38px}
+ .shopStamp .stampBack span,.pressShop .shopStamp button span{display:none}
+ .pressShop .shopStamp p{font-size:12px}
+ .pressShop .shopStamp .actions{gap:5px;justify-content:start}
+ .pressShop .shopStamp .actions>*{font-size:12px;min-height:38px;padding:7px 10px}
+ .pressShop .shopStamp .actions .badge{margin-right:auto;padding:4px 0}
+ #shopEta .pickupClock{gap:8px}
+ #shopEta .pickupClock>div{gap:4px;display:grid}
+ #shopEta .pickupClock small{font-size:12px}
+ #shopEta .pickupClock strong{font-size:15px}
+ .pressShop .pfPublicOrder{gap:12px}
+ .pressShop #documentCart .pressStart{border-radius:18px}
+ .planIntro{margin-top:18px}
+ .billSwitch>button{font-size:14px;padding-inline:10px}
+ .miniPlans{gap:8px}
+ .showroom .two{grid-template-columns:1fr 1fr}
+}
+@media(max-width:580px){
+ .planRow{grid-template-columns:1fr}
+ .planRow article{grid-template-columns:1fr auto;gap:8px}
+ .planRow article h2,.planRow article>p{grid-column:1}
+ .planRow article>strong{grid-column:2;grid-row:1;text-align:right;margin:0}
+ .planRow article>small{grid-column:2;grid-row:2;text-align:right;max-width:125px}
+ .planRow article :is(dl,span,a){grid-column:1/-1}
+ .planRow article>span{font-size:14px}
+ .planRow .dark{margin:0}
+ .miniPlans a{padding:12px}
+ .miniPlans b{font-size:22px}
+}
+@media(max-width:375px){
+ .pressShop .shopStamp .actions>*{padding:6px}
+ .pressShop .shopStamp .actions .maplink{font-size:11px}
+ .pressShop .shopStamp .actions .badge{font-size:11px}
+ .billSwitch>button{padding:8px 6px}
+ .showroom .tourTabs{grid-template-columns:repeat(3,1fr)}
+}
+
+.shopStamp .stampBack .pfSr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.shopStamp .stampBack:focus-visible,.shopStamp button:focus-visible{outline:3px solid #ffde3d;outline-offset:2px}
+.shopScene text{font-family:Arial,sans-serif}
+html:not([lang=en]) .showroom :is(h1,h2,h3){letter-spacing:normal;line-height:1.24}
+html:not([lang=en]) .showroom h1{font-size:clamp(29px,3.5vw,56px)}
+html:not([lang=en]) .showroom .billSwitch>button{white-space:normal}
+@media(max-width:580px){.planShop+.dock{display:none}.planRow article>strong{font-size:clamp(22px,6.8vw,32px)}}

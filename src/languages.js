@@ -230,6 +230,28 @@ Demo renewal adds 30 days. No money will be charged.|ડેમોમાં 30 �
 How printing works|પ્રિન્ટ કેવી રીતે થાય છે|प्रिंट कैसे होता है
 My orders & support|મારા ઓર્ડર અને મદદ|मेरे ऑर्डर और सहायता
 Pickup, cancellation & privacy|પિકઅપ, રદ અને ગોપનીયતા|पिकअप, रद्द करना और गोपनीयता
+Scan documents|દસ્તાવેજ સ્કૅન કરો|दस्तावेज़ स्कैन करें
+Scan a document|દસ્તાવેજ સ્કૅન કરો|दस्तावेज़ स्कैन करें
+Camera · Multi-page PDF|કૅમેરા · બહુ-પૃષ્ઠ PDF|कैमरा · मल्टी-पेज PDF
+Capture|ફોટો લો|फ़ोटो लें
+Flip camera|કૅમેરા બદલો|कैमरा बदलें
+Use photo|ફોટો પસંદ કરો|फ़ोटो चुनें
+Auto edges|આપમેળે કિનારીઓ|अपने आप किनारे चुनें
+Full image|આખો ફોટો|पूरी फ़ोटो
+Keep page|પૃષ્ઠ રાખો|पेज रखें
+Retake|ફરી લો|फिर से लें
+Drag the four corners to the paper edges.|ચારેય ખૂણા કાગળની ધાર સુધી ખેંચો.|चारों कोनों को कागज़ के किनारों तक खींचें।
++ Scan next page|+ આગળનું પૃષ્ઠ સ્કૅન કરો|+ अगला पेज स्कैन करें
+Save PDF|PDF સાચવો|PDF सेव करें
+Choose a print shop|પ્રિન્ટની દુકાન પસંદ કરો|प्रिंट की दुकान चुनें
+Use my location|મારું સ્થાન વાપરો|मेरी लोकेशन इस्तेमाल करें
+Back to pages|પૃષ્ઠો પર પાછા જાઓ|पेज पर वापस जाएँ
+Checking printer and rates…|પ્રિન્ટર અને દર તપાસી રહ્યા છીએ…|प्रिंटर और दाम देख रहे हैं…
+Your customers order.|તમારા ગ્રાહકો ઓર્ડર આપે.|आपके ग्राहक ऑर्डर दें।
+Your printers do the work.|તમારા પ્રિન્ટર કામ કરે.|आपके प्रिंटर काम करें।
+See how it works|કેવી રીતે કામ કરે છે|कैसे काम करता है
+Register your shop|તમારી દુકાન નોંધાવો|अपनी दुकान रजिस्टर करें
+The right plan for the way you print.|તમારી પ્રિન્ટ માટે યોગ્ય પ્લાન.|अपनी प्रिंटिंग के लिए सही प्लान चुनें।
 Close|બંધ કરો|बंद करें
 Saved|સાચવ્યું|सहेजा गया`.split('\n').map(line=>{const [k,...v]=line.split('|');return [k,v]}))
 function tr(key){

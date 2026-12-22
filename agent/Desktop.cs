@@ -21,6 +21,7 @@ class Desktop:Form{
  bool running,alive;
  string issue="",alert="";
  UpdateCheckResult updateInfo=null;
+ DateTime retryAfter=DateTime.MinValue;
  bool updateChecking=false,autoUpdateStarted=false;
  NotifyIcon tray;
  Label title=new Label(),note=new Label(),foot=new Label();
@@ -30,7 +31,7 @@ class Desktop:Form{
  ComboBox period=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=145};
  bool wide=false,windowsView=false;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=8000};
- readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=900000};
+ readonly System.Windows.Forms.Timer updateTimer=new System.Windows.Forms.Timer{Interval=180000};
  void Add(FlowLayoutPanel parent,string label,Action click){
  var b=Brand.Button(label);b.UseMnemonic=false;b.Click+=(s,e)=>click();
  if(parent==side){b.Width=185;b.AutoSize=false;b.BackColor=Color.FromArgb(34,41,53);b.ForeColor=Color.White;b.FlatAppearance.BorderSize=0;b.TextAlign=ContentAlignment.MiddleLeft;}
@@ -56,20 +57,21 @@ class Desktop:Form{
  var menu=new ContextMenuStrip();menu.Items.Add("Open PrintFlix",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
  tray=new NotifyIcon{Icon=Icon,Visible=true,Text="PrintFlix",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
- FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{updateTimer.Start();var initial=CheckUpdatesAsync(false);await RefreshData();timer.Start();await initial;};Go(0);
+ FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{updateTimer.Start();await RefreshData();timer.Start();await CheckUpdatesAsync(false);};Go(0);
  }
  async Task CheckUpdatesAsync(bool manual){
-  if(updateChecking||(!manual&&!Updater.AutoUpdateEnabled))return;
+  if(updateChecking||(!manual&&(!Updater.AutoUpdateEnabled||DateTime.UtcNow<retryAfter)))return;
   updateChecking=true;
   try{
    var res=await Updater.CheckAsync(state.endpoint);
    updateInfo=res;
    if(res.available&&!autoUpdateStarted&&(manual||Updater.AutoUpdateEnabled)){
-    bool isIdle=state.counters==null||state.counters.today==null||state.counters.today.printingJobs==0;
+    bool isIdle=await Task.Run(()=>Updater.PrintQueuesIdle())&&!running&&(state.counters==null||state.counters.today==null||state.counters.today.printingJobs==0);
     if(isIdle&&(manual||!string.IsNullOrEmpty(res.latestVersion))){
      autoUpdateStarted=true;
      await Updater.DownloadAndApplyAsync(res);
-     tray.Visible=false;Application.Exit();return;
+     // A successful install closes this process. A cancelled prompt leaves the tray connected.
+     autoUpdateStarted=false;return;
     }
    }
    if(manual&&res.available&&!autoUpdateStarted)MessageBox.Show("Printing is active. Updates resume when idle.","PrintFlix");
@@ -77,6 +79,7 @@ class Desktop:Form{
    else if(manual&&!res.available)MessageBox.Show("Latest published update installed (v"+Updater.CurrentVersion+"). Printer enrollment and shop approval are separate settings.","PrintFlix");
   }catch(Exception ex){
    autoUpdateStarted=false;
+   retryAfter=DateTime.UtcNow.AddMinutes(ex is OperationCanceledException?60:10);
    if(manual)MessageBox.Show("Auto-update error: "+ex.Message,"PrintFlix");
   }finally{updateChecking=false;Draw();}
  }
@@ -232,6 +235,7 @@ class Desktop:Form{
  var d=new Desktop();
  if(args.Length==0||args[0]=="--desktop")InkAgent.StartPrintClient();
  if(args.Length==2&&args[0]=="--capture"){d.Shown+=(s,e)=>{for(int i=0;i<nav.Length;i++){d.Go(i);d.Refresh();using(var b=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(b,new Rectangle(0,0,d.Width,d.Height));b.Save(Path.Combine(args[1],"screen"+i+".png"));}}Application.Exit();};}
+ if(args.Length==2&&args[0]=="--desktop"&&args[1]=="--background"){d.WindowState=FormWindowState.Minimized;d.Shown+=(s,e)=>d.Hide();}
  Application.Run(d);return 0;}
  }
  [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);

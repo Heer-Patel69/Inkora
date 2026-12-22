@@ -41,8 +41,27 @@ static void Sc(string args){Run(Path.Combine(Environment.SystemDirectory,"sc.exe
  if(e.Name=="")continue;
  Directory.CreateDirectory(Path.GetDirectoryName(file));e.ExtractToFile(file,false);
  }}}
+ // Called by an installed tray after checking the signed pilot manifest and package.
+ // Only the service installer needs administrator approval. Reopen the tray as the operator.
+ static int ApplyUpdate(){
+  using(var user=WindowsIdentity.GetCurrent()){
+   if(new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator))return 2;
+   var target=Path.Combine(install,"InkOraAgent.exe");
+   if(!File.Exists(target))return 2;
+   try{
+    using(var update=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--update "+user.User.Value){UseShellExecute=true,Verb="runas"})){
+     update.WaitForExit();
+     if(update.ExitCode!=0)return update.ExitCode;
+    }
+   }catch(System.ComponentModel.Win32Exception ex){return ex.NativeErrorCode==1223?1223:1;}
+   using(var service=new ServiceController(name))service.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(40));
+   Process.Start(new ProcessStartInfo(target,"--desktop --background"){UseShellExecute=false,WorkingDirectory=install,CreateNoWindow=true});
+   return 0;
+  }
+ }
  [STAThread] static int Main(string[] args){
  try{
+ if(args.Length==1&&args[0]=="--apply-update")return ApplyUpdate();
  if(args.Length==1&&args[0]=="--verify"){
  using(var a=new ZipArchive(typeof(Setup).Assembly.GetManifestResourceStream("payload"))){
  foreach(var e in a.Entries)using(var s=e.Open())s.CopyTo(Stream.Null);
