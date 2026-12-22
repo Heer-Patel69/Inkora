@@ -8,7 +8,7 @@ function cashControls(){
  const control=(key,label,on,note)=>'<div class="pfCashSetting"><div><b>'+label+'</b><small>'+note+'</small></div>'+
   btn(key+':'+(on?'off':'on'),(on?'ON':'OFF')+'<i></i>','pfCashSwitch','role="switch" aria-label="'+label+'" aria-checked="'+on+'"')+'</div>'
  return box('Cash order settings',
-  control('cashSwitch','Pay at Shop',cfg.enabled,cfg.enabled&&!cfg.available?'Enabled. Check shop hours and availability.':'Allow customers to pay at pickup.')+
+  control('cashSwitch','Pay at Shop',cfg.enabled,cfg.reason==='printer_offline'?'Orders paused until a printer reconnects.':cfg.enabled&&!cfg.available?'Enabled. Check shop hours and availability.':'Allow customers to pay at pickup.')+
   control('autoCash','Auto-accept all uploads',p.mode==='auto',p.mode==='risk'?'Risk mode active. Auto-accept up to '+money(p.limit)+'.':p.mode==='auto'?'New uploads skip owner approval.':'Review each new upload before accepting.')+
   '<small>Cash is recorded only when you confirm payment. Changes apply to new orders.</small>'+
   (data.report.dispatch?'':link('/merchant/devices','Automatic printing is off · Check devices','outline'))+

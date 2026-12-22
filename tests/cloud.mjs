@@ -194,3 +194,11 @@ assert.deepEqual(released,['first','last','worker'])
 const handoff=run("counterTracking({...data.counterOrders[0],state:'COUNTER_READY',reference:'0001',pickup:'00000001',marked:true,sortGroup:2,quote:{totalPages:1,totalPaise:200}},crypto.randomUUID())")
 assert.match(handoff,/S - 0001 · G02/)
 assert.match(handoff,/Authorise pickup/)
+
+const offlineQueue=run(`data.orderSettings={available:false,reason:'printer_offline'}
+ data.report={active:{due:0,pending:0,accepted:0,paid:1,ready:0}}
+ data.counterOrders=[{state:'COUNTER_CASH_CONFIRMED',phase:'queued',quote:{fileUntil:'2000-01-01'}}]
+ counterBanner({published:true,slug:'demo'})+activeQueue()`)
+assert.match(offlineQueue,/Printer offline/)
+assert.match(offlineQueue,/0<\/strong>Paid · in progress/)
+assert.match(offlineQueue,/1 paid with expired files/)

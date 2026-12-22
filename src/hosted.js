@@ -332,7 +332,7 @@ function ownerSnapshot(s,products,qr){
  const shortcuts=[['pricing','SlidersHorizontal','A4 rates',money(s.bw)+' / '+money(s.color)],['inventory','Package','Inventory',Array.isArray(data.stock)?data.stock.length+' items':'Unavailable'],['products','ShoppingBag','Products',products.length+' listed'],['hours','Clock','Hours','Edit schedule'],['profit','ChartColumn','Profit','Estimate margin'],['analytics','Store','Walk-ins','Record a sale']]
  const recent=counterData().slice(0,5)
  const requests=Array.isArray(data.counterOrders)?recent.map(o=>link('/merchant/orders',
-  '<span><b>#'+esc(o.reference||o.id.slice(0,8))+'</b><small>'+esc(date(o.created_at))+'</small></span><span>'+esc(counterState(o))+'</span><strong>'+money(o.quote.totalPaise)+'</strong>'+icon('ChevronRight',16),'pfRecentItem')).join('')||
+  '<span><b>#'+esc(o.number||o.reference||o.id.slice(0,8))+'</b><small>'+esc(date(o.created_at))+'</small></span><span>'+esc(counterState(o))+'</span><strong>'+money(o.quote.totalPaise)+'</strong>'+icon('ChevronRight',16),'pfRecentItem')).join('')||
   '<div class="pfEmpty">'+icon('ShoppingBag',24)+'<strong>No counter requests yet</strong><p>'+(cfg?.available?'Share your shop QR to receive requests.':'Check your opening hours and Pay at Shop settings.')+'</p></div>':'<p>Requests unavailable. Refresh to retry.</p>'
  return counterBanner(s)+activeQueue()+reportPanel('overview')+`
  <div class="pfDeskGrid">

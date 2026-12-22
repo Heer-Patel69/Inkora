@@ -37,6 +37,11 @@ async function api(route,{token,method='GET',body,headers={}}={}){
 const shops='/rest/v1/pf_shops',auth='/auth/v1/'
 const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_shop_cards',{method:'POST',body:{p_slug:slug}}))
  .map(s=>({...s,online:s.ordering?.payAtShop===true,colour:s.ordering?.colour!==false,wait:s.ordering?.eta??null,km:null}))
+// Keep the owner's configured switches separate from live admission.
+function liveSettings(settings,ordering){
+ if(!settings)return null
+ return {...settings,available:settings.available&&ordering?.payAtShop===true,reason:ordering?.reason||'unavailable',eta:ordering?.eta??null}
+}
 const clean=(val,min,max)=>{if(typeof val!=='string'||val.trim().length<min||val.trim().length>max)fail(400,'Check the required fields.');return val.trim()}
 function profile(b){
  const pin=clean(b.pin,6,6)
@@ -147,10 +152,11 @@ async function handle(req,res){
  if(p==='/api/counterInbox'){
   if(!token)fail(401,'Sign in first.')
   const [own,counterOrders,report,orderSettings]=await Promise.all([
-   api(shops+'?select=id&limit=1',{token}),rpc('pf_owner_counter_requests',{},token),
+   api(shops+'?select=id,handle&limit=1',{token}),rpc('pf_owner_counter_requests',{},token),
    rpc('pf_owner_report',{},token),rpc('pf_my_order_settings',{},token)])
   if(!own.length)fail(403,'Owner account required.')
-  return send({tenant:own[0].id,counterOrders,report,orderSettings})
+  const ordering=await rpc('pf_order_availability',{p_slug:own[0].handle}).catch(()=>null)
+  return send({tenant:own[0].id,counterOrders,report,orderSettings:liveSettings(orderSettings,ordering)})
  }
  if(p==='/api/counterWalkin'){
   if(!token)fail(401,'Sign in first.')
@@ -236,7 +242,7 @@ async function handle(req,res){
    rpc('pf_owner_counter_requests',{},token).catch(()=>null),
    rpc('pf_owner_report',{},token).catch(()=>null)
   ]):[null,[],null]
-  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings,report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
+  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,list.find(item=>item.id===s?.handle)?.ordering),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)
  const changedShop=id=>{

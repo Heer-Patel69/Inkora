@@ -14,18 +14,22 @@ function reportCards(cards){
 }
 function counterBanner(s){
  const c=data.orderSettings,r=data.report
- const note=!s.published?'Publish your shop to receive orders':!c?'Check your connection':c.available?'Taking Pay at Shop orders':!c.open?'Counter closed':!c.enabled?'Pay at Shop is off':r?.withinHours===false?'Outside opening hours':r?.cashAllowed===false?'Ordering paused by platform':'Orders temporarily unavailable'
+ const note=!s.published?'Publish your shop to receive orders':!c?'Check your connection':c.reason==='printer_offline'?'Printer offline · Orders paused':c.available?'Taking Pay at Shop orders':!c.open?'Counter closed':!c.enabled?'Pay at Shop is off':r?.withinHours===false?'Outside opening hours':r?.cashAllowed===false?'Ordering paused by platform':'Orders temporarily unavailable'
  const open=s.published&&c?.available
  return `<div class="pfStatusBar"><div>${icon('Store',23)}<span><b>${note}</b><small>${s.published?'Public listing':'Private listing'} · ${c?.maxPages?c.maxPages+' sides per order · '+money(c.maxPaise)+' limit':'Check order limits'}</small></span></div>
  <div class="actions">${s.published?link('/s/'+encodeURIComponent(s.slug),'Open shop '+icon('ArrowUpRight',16),'outline'):''}
  ${link('/merchant/analytics','Record walk-in','outline')}
- ${open?link('/merchant/qr','Share QR','dark'):link(r?.withinHours===false?'/merchant/hours':'/merchant/pricing','Review settings','dark')}</div></div>`
+ ${c?.reason==='printer_offline'?link('/merchant/printers','Check printers','dark'):open?link('/merchant/qr','Share QR','dark'):link(r?.withinHours===false?'/merchant/hours':'/merchant/pricing','Review settings','dark')}</div></div>`
 }
 function activeQueue(){
  const a=data.report?.active
  if(!a)return ''
+ const expired=counterData().filter(o=>o.state==='COUNTER_CASH_CONFIRMED'&&fileTimedOut(o)).length
+ const estimate=data.orderSettings?.eta
  return `<section class="pfActivity"><div class="row"><h3>In the queue now</h3>${link('/merchant/queue',money(a.due)+' unpaid estimate '+icon('ChevronRight',15),'pfInline')}</div>
- <div class="pfPipeline">${[['Review',a.pending],['Accepted',a.accepted],['Paid · in progress',a.paid],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+name,'pfStage')).join('')}</div></section>`
+ <div class="pfPipeline">${[['Review',a.pending],['Accepted',a.accepted],['Paid · in progress',Math.max(0,a.paid-expired)],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+name,'pfStage')).join('')}</div>
+ ${estimate?pickupClock(estimate,true):''}
+ ${expired?link('/merchant/orders',expired+' paid with expired files · Review history','pfInline'):''}</section>`
 }
 function reportBody(view){
  const days=data.report.daily.slice(-ledgerDays), t=rangeTotals(days),walk=view==='analytics'
