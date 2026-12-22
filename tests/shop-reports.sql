@@ -11,6 +11,10 @@ begin
  if public.pf_my_order_settings()->>'enabled'<>'false' or public.pf_my_order_settings()->>'open'<>'true' then raise exception 'Closing cash changed hours';end if;
  perform public.pf_cash_switch(true);
  select version into v from public.pf_shops where id=sid;
+ update printflix.operation_controls set enabled=true where scope='global' and feature='dispatch';
+ insert into printflix.operation_controls values(sid::text,'dispatch',true);
+ insert into printflix.dispatch_devices(shop_id,device,printer,secret_hash,enabled,can_colour,can_duplex,last_idle_poll,service_seen,summary_seen,reported_status)
+ values(sid,'fixture','online',repeat('0',64),true,true,true,now(),now(),now(),'Idle');
  if not exists(select 1 from public.pf_shop_cards(slug) x where x->'ordering'->>'payAtShop'='true') then raise exception 'Card not taking requests';end if;
  o:=public.pf_create_counter_request(slug,req,tok,3,2,false,v);
  if (o->'quote'->>'totalPaise')::integer<>1200 or public.pf_create_counter_request(slug,req,tok,3,2,false,v)->>'id'<>o->>'id' then raise exception 'Bad quote or replay';end if;

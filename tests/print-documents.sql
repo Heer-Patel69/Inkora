@@ -7,6 +7,10 @@ begin
  insert into public.pf_shops(owner_id,name,address,pin,published,paused) values(uid,'Shop test '||uid::text,'Test address','382421',true,false) returning id,handle into sid,slug;
  perform public.pf_save_order_settings(true,true,100,50000,60);
  select version into v from public.pf_shops where id=sid;
+ update printflix.operation_controls set enabled=true where scope='global' and feature='dispatch';
+ insert into printflix.operation_controls values(sid::text,'dispatch',true);
+ insert into printflix.dispatch_devices(shop_id,device,printer,secret_hash,enabled,can_colour,can_duplex,last_idle_poll,service_seen,summary_seen,reported_status)
+ values(sid,'fixture','online',repeat('0',64),true,true,true,now(),now(),now(),'Idle');
  if not exists(select 1 from public.pf_shop_cards(slug) x where x->'ordering'->>'payAtShop'='true') then raise exception 'Card not taking requests';end if;
  if public.pf_next_label(slug) is distinct from '0001' then raise exception 'First ticket';end if;
  begin
@@ -14,6 +18,9 @@ begin
   raise exception 'Mismatch accepted';
  exception when others then if sqlerrm<>'Label changed' then raise; end if;end;
  o:=public.pf_sorted_document(slug,req,tok,3,1,true,v,obj,repeat('a',64),2,'0001',2)->'order';
+ -- Model a grandfathered owner-print upload for the manual file access and pickup checks.
+ if o->'quote'->>'automation' is distinct from 'true' then raise exception 'New job is not automated';end if;
+ update printflix.orders set quote=jsonb_set(quote,'{automation}','false') where id=(o->>'id')::uuid;
  if o->>'reference' is distinct from '0001' or o->>'sortGroup' is distinct from '2' or o->>'marked' is distinct from 'true' then raise exception 'Wrong ticket';end if;
  if o->>'documentMode'<>'UPLOADED' or (o->'quote'->>'totalPaise')::int<>1600 or o::text like '%'||obj::text||'%' then raise exception 'Document quote or privacy failed';end if;
  if public.pf_create_document_request(slug,req,tok,3,1,true,v,gen_random_uuid(),repeat('a',64),2)->>'stored'<>'false' then raise exception 'Replay failed';end if;
@@ -70,6 +77,7 @@ begin
  j:=printflix.claim_document(sid,'pc2',true,true);
  if j.lease is null or j.lease=old_ticket or printflix.document_progress(sid,'pc1',j.order_id,old_ticket,'submitting',0) then raise exception 'lease';end if;
  if not printflix.document_progress(sid,'pc2',j.order_id,j.lease,'submitting',0) or not printflix.document_progress(sid,'pc2',j.order_id,j.lease,'review',1) or (printflix.claim_document(sid,'pc1',true,true)).order_id is not null then raise exception 'uncertain job';end if;
+ delete from printflix.dispatch_devices where shop_id=sid and device='fixture';
  insert into printflix.relay_trust(digest) values(encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'));
  if public.pf_dispatch(sid,repeat('1',24),repeat('b',32),repeat('a',64),'claim') is not null then raise exception 'Auto-enrollment printed';end if;
  if public.pf_printer_enrollment()->0->>'enabled' is distinct from 'false' then raise exception 'Missing disabled candidate';end if;
@@ -79,7 +87,6 @@ begin
   raise exception 'Other user granted enrollment';
  exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',uid::text,true);
- insert into printflix.operation_controls values(sid::text,'dispatch',true);
  if public.pf_printer_enrollment(repeat('1',24),repeat('b',32),true)->0->>'enabled' is distinct from 'true' then raise exception 'Failed enrollment';end if;
  begin
   perform public.pf_service_status(sid,repeat('1',24),repeat('x',64),null);
@@ -92,7 +99,8 @@ begin
  if public.pf_printer_enrollment()->0->>'serviceSeen' is null or public.pf_printer_enrollment()->0->>'reportedStatus' is distinct from 'Paper out'
    or public.pf_printer_enrollment()->0->>'lastPoll' is not null then raise exception 'Service status mixed with idle claims';end if;
  perform public.pf_printer_enrollment(repeat('1',24),repeat('b',32),false);
- insert into printflix.dispatch_devices values(sid,'pc1','printer1',encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),true);
+ insert into printflix.dispatch_devices(shop_id,device,printer,secret_hash,enabled,can_colour,can_duplex,last_idle_poll,service_seen,summary_seen,reported_status)
+ values(sid,'pc1','printer1',encode(sha256(convert_to(repeat('a',64),'UTF8')),'hex'),true,true,true,now(),now(),now(),'Idle');
  o:=public.pf_create_document_request(slug,gen_random_uuid(),gen_random_uuid(),2,0,false,v,gen_random_uuid(),repeat('e',64),1)->'order';
  if o->'quote'->>'automation' is distinct from 'true' then raise exception 'Not enrolled';end if;
 
@@ -141,6 +149,9 @@ begin
  if (public.pf_owner_report()->'active'->>'due')::int<400 then raise exception 'Unpaid pickup omitted';end if;
  if public.pf_dispatch(sid,'pc1','printer1',repeat('a',64),'review',old_ticket)->>'ok' is distinct from 'true' then raise exception 'Late ack rejected';end if;
  perform public.pf_owner_counter_action((o->>'id')::uuid,'cash',400);
+ -- The earlier cancelled upload is now automated too. Acknowledge it independently.
+ if not (obj=any(public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64)))) then raise exception 'Cancelled file missing';end if;
+ perform public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64),array[obj]);
  if cardinality(public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64)))<>1 then raise exception 'Cleanup scope';end if;
  perform public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64),array[(d->>'object')::uuid]);
  if cardinality(public.pf_dispatch_cleanup(sid,'pc1','printer1',repeat('a',64)))<>0 then raise exception 'Cleanup receipt';end if;

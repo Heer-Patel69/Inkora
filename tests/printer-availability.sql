@@ -43,6 +43,7 @@ begin
  perform public.pf_complete_print(sid,pc,hp,proof,lease,code,1,1,7);
  d:=public.pf_track_counter(token,false);
  if d->>'state' is distinct from 'COUNTER_READY' or d->>'payment' is distinct from 'AWAITING_CASH' or (select count(*) from printflix.counter_events where order_id=job and event='ready')<>1 then raise exception 'Ready idempotency';end if;
+ if cardinality(public.pf_dispatch_cleanup(sid,pc,hp,proof)) is distinct from 1 then raise exception 'Missing automatic cleanup';end if;
  if (public.pf_create_counter_request(slug,gen_random_uuid(),gen_random_uuid(),1,1,false,v)->>'number')::bigint is distinct from num+1 then raise exception 'Sequence';end if;
 end $test$;
 rollback;
