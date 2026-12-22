@@ -504,6 +504,8 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
+  if(key==='trackMode')return switchOrderMode(i)
+  if(key==='replayCounter')return animateShopDesk()
   if(key==='member')return membershipAction(i,j)
   if(key==='paper')return scanAction(i,j)
   if(key==='tour')return shopTour(i)
@@ -1124,7 +1126,6 @@ document.oninput=({target:t})=>{
 }
 document.onchange=e=>{
  if(e.target.hasAttribute('data-documents'))return run(()=>addDocuments([...e.target.files],e.target.dataset.documents))
- if(e.target.id==='policySelect')return go(e.target.value)
  if(e.target.dataset.layoutAck!==undefined){groups[e.target.dataset.layoutAck].layoutAck=e.target.checked;return}
  if(e.target.dataset.markConsent!==undefined){markConsent=!!e.target.checked;return}
  if(e.target.dataset.prodMedia&&e.target.files?.[0]&&data.shop){

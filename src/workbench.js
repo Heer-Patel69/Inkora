@@ -52,7 +52,7 @@ function motionLayout(){
  e.animate([{opacity:0,transform:'translateY(42px) scale(.965)'},{opacity:1,transform:'none'}],{duration:650,delay:n*75,fill:'backwards',easing:'cubic-bezier(.16,1,.3,1)'})
  }
  }),{threshold:.08})
- $$('main h2,.steps article,.features>div,.tier,.joinInk,.miniPlans,.service,.kpi,.analyticsGrid>section,.faqs details,.voices,.ownerBanner').forEach(el=>{if(!el.closest('.dashboard'))motionWatch.observe(el)})
+ $$('main h2,.steps article,.features>div,.tier,.joinInk,.miniPlans,.service,.kpi,.analyticsGrid>section,.faqs details,.voices,.ownerBanner').forEach(el=>{if(!el.closest('.dashboard,.showroom,.orderHub,.policyHub,.pfTracking'))motionWatch.observe(el)})
 }
 if(typeof window.addEventListener==='function'){
  let frame=0

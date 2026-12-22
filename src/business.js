@@ -69,7 +69,13 @@ function businessPage(route,id){
  }
  if(publicNotices[k]){
   const [title,body]=publicNotices[k]
-  main.innerHTML='<section class="pfPolicy pfBizNotice"><label>Policy<select id="policySelect">'+Object.entries(publicNotices).map(([p,v])=>'<option value="/'+p+'" '+(p===k?'selected':'')+'>'+v[0]+'</option>').join('')+'</select></label><h1>'+title+'</h1><small>Current pilot notice · v1.0 · 18 December 2026</small><p>'+esc(body)+'</p><p>Final legal policies and commercial terms require founder and professional review before production activation.</p>'+businessIdentity()+link('/contact/'+(k==='grievance'?'grievance':k==='data-deletion'?'deletion':''),'Contact support','dark')+'</section>'
+  main.innerHTML=policyRail(k)+'<article class="noticePaper"><span class="pfKicker"><i></i>PrintFlix policies</span><h1>'+title+'</h1><small>Current pilot notice · v1.0 · 18 December 2026</small><p>'+esc(body)+'</p><p>Final legal policies and commercial terms require founder and professional review before production activation.</p>'+businessIdentity()+link('/contact/'+(k==='grievance'?'grievance':k==='data-deletion'?'deletion':''),'Contact support','dark')+'</article></div>'
+  const current=$('.policyHub [aria-current]')
+  if(current?.parentElement){
+   const nav=current.parentElement
+   nav.scrollLeft=current.offsetLeft-nav.offsetLeft-12
+   nav.parentElement.scrollTop=Math.max(0,current.offsetTop-72)
+  }
   return true
  }
  return false

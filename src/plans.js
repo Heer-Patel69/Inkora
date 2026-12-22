@@ -206,17 +206,18 @@ function switchPlanCycle(next){
  else render()
  $('.plans [aria-pressed=true]')?.focus({preventScroll:true})
  if(typeof requestAnimationFrame!=='function'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
- const prices=amounts(),start=performance.now()
- function frame(t){
-  const phase=Math.min(1,Math.max(0,(t-start)/480))
-  prices.forEach((el,index)=>{
-   if(!el.isConnected||!el.dataset.planAmount||!from[index])return
-   const end=Number(el.dataset.planAmount)
-   el.textContent=money(phase===1?end:100*Math.round((end+(from[index]-end)*(1-phase)**3)/100))
-  })
-  if(phase<1&&prices.some(el=>el.isConnected))requestAnimationFrame(frame)
- }
- frame(start)
+ amounts().forEach((el,index)=>{
+  if(!from[index]||!el.dataset.planAmount)return
+  const prev=money(from[index]),now=el.textContent
+  if(prev===now)return
+  let same=0
+  while(same<now.length-1&&prev[same]===now[same])same++
+  const tail=document.createElement('span')
+  tail.style.display='inline-block'
+  tail.textContent=now.slice(same)
+  el.replaceChildren(now.slice(0,same),tail)
+  tail.animate?.([{opacity:.25,transform:'translateY(-.25em)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'})
+ })
  $$('.plans .pfTerms,.plans .price small,.plans .saveNote,.plans .tierCap,.plans .waPill,.plans .included').forEach(el=>{
   el.animate?.([{opacity:.35,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:410,easing:'ease-out'})
  })

@@ -122,6 +122,11 @@ async function handle(req,res){
 
  const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+ if(p==='/api/planQuote'){
+  const quote=require('./plan-quote.cjs')(publishedCatalog,catalog,b)
+  if(!quote)fail(400,'Select a published plan, billing cycle and valid device counts.')
+  return send(quote)
+ }
  if(p==='/api/printerEnrollment'){
   if(!token)fail(401,'Sign in first.')
   const params={}

@@ -1,0 +1,141 @@
+/* The public HTML remains usable before the app starts, including with JS off. */
+main:has(.searchIntro) .bootShop{min-height:0;height:92px;display:flex;align-items:center;justify-content:center;gap:10px;padding:16px}
+.searchIntro{width:min(1100px,92%);margin:3vh auto;line-height:1.6;padding:clamp(20px,4vw,56px);background:#eefbff;border-radius:24px}
+.searchIntro h1{font-size:clamp(26px,3vw,50px)}
+.searchIntro nav{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;margin-top:25px;position:static}
+.searchIntro nav a{display:block;white-space:normal;padding:10px;font-weight:600;font-size:15px;color:#123044;background:white;border-radius:10px;overflow-wrap:normal}
+main.wrap:has(>.ownerShow,>.planShop,>.orderHub,>.policyHub){width:calc(100% - clamp(32px,6vw,112px));max-width:1820px;margin-inline:auto}
+.showroom.ownerShow,.showroom.planShop,.orderHub,.policyHub{max-width:none;width:100%;margin:clamp(18px,2vw,36px) auto 56px;color:#111925}
+.counterCover,.planShop .planIntro,.lookupCover,.noticePaper:before,.ownerShow .endDesk{background:radial-gradient(ellipse at right top,#ffdced,transparent 52%),radial-gradient(ellipse at bottom right,#fff5af,transparent 43%),linear-gradient(108deg,#cff7ff,#f8fcff)}
+.counterCover,.planShop .planIntro,.lookupCover{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:4%;padding:clamp(28px,4.4vw,82px);border-radius:clamp(22px,2vw,36px);margin:0}
+.counterCover>div,.planIntro>div,.lookupCover>div{min-width:0}
+.ownerShow .counterCover h1,.lookupCover h1,.planShop .planIntro h1{font-size:clamp(46px,5.1vw,98px);line-height:1.01;letter-spacing:-.049em;font-weight:700;color:#0d141f;margin:10px 0;text-wrap:initial}
+.counterCover h1 em,.lookupCover em,.planIntro h1 em{font-style:normal;color:inherit!important;position:relative;z-index:0;white-space:nowrap}
+.counterCover em:before,.lookupCover em:before,.planIntro h1 em:before{content:"";position:absolute;inset:auto -1% 5%;height:.16em;transform:rotate(-2deg);background:#ffda26;z-index:-1;border-radius:26%}
+.ownerShow .counterCover p,.lookupCover p,.planShop .planIntro p{font-size:clamp(17px,1.31vw,24px);line-height:1.55;color:#3d5062;max-width:52ch;margin:0}
+.ownerShow .counterCover .actions{margin:8px 0}
+.counterCover small a{color:#005c70;font-weight:700}
+.counterArt{position:relative;min-width:0;isolation:isolate}
+.counterArt:before{content:"";position:absolute;inset:-8%;background:radial-gradient(#32517133 1px,transparent 1.4px) 0 0/7px 7px;mask:radial-gradient(circle,#000,transparent 72%);z-index:-1}
+.counterArt>svg{width:100%;height:auto;max-height:520px;display:block;font-family:Arial,sans-serif;overflow:visible}
+.counterArt figcaption,.counterArt button,.dayStrip>div,.lookupCard button,.orderFoot,.lookupModes,.policyHub aside h2,.policyHub nav a,.waBand b{display:flex;align-items:center;gap:10px}
+.counterArt figcaption{justify-content:center;font-weight:650;font-size:14px;color:#304259}
+.counterArt button{background:#ffffffbf;border-radius:30px;padding:8px 14px;min-height:36px}
+.ownerShow .ownerSection{margin:clamp(38px,4.4vw,78px) 0}
+.ownerShow .ownerSection>div:where(.miniPlans,.tourTabs,.ownerBento,.pairCompare,.tourBox){width:100%}
+.ownerShow .ownerSection h2{max-width:30ch}
+.ownerShow .ownerSection.automationDesk{grid-template-columns:1fr 1fr;gap:6%;background:#f2f9fb;padding:clamp(24px,4vw,68px);border-radius:25px}
+.ownerShow .ownerSection .chatPreview{background:white;gap:7px;justify-self:stretch}
+.ownerShow .ownerSection .chatPreview span:not(.labelInk){font-size:15px}
+.ownerShow .ownerSection .miniPlans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;justify-self:stretch}
+.ownerShow .miniPlans a{width:100%}
+.ownerShow .tourBox{background:linear-gradient(110deg,#e2f9fd,#fff4d0);min-height:305px}
+.ownerShow .demoTicket{width:min(400px,100%);box-shadow:5px 5px #ffda31,10px 10px #fa5492,15px 15px #00bbd7}
+.ownerShow .ownerSection .ownerBento{justify-self:stretch}
+.ownerShow .gainDesk,.ownerShow .setupDesk,.ownerShow .faqDesk,.ownerShow .compareDesk{padding-inline:clamp(0px,2.2vw,40px)}
+.ownerShow .shopPrices .dark{justify-self:center}
+.planShop .planIntro{grid-template-columns:1.5fr 1fr;padding:clamp(24px,3vw,54px);justify-items:stretch;text-align:left}
+.planShop .planIntro h1{font-size:clamp(40px,3.8vw,68px)}
+.planShop .planIntro p{font-size:clamp(16px,1.15vw,20px);max-width:68ch}
+.billArea{display:grid;gap:12px;justify-items:start}
+.billArea .billSwitch{display:flex;background:white;flex-wrap:wrap;max-width:100%}
+.billArea button{padding:11px 17px}
+.dayStrip,.ownerShow .shopPrices>.dayStrip{background:white;border:1px solid #cddae1;border-radius:17px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 25px;padding:16px clamp(18px,1.8vw,35px);width:100%}
+.planShop .dayStrip{margin:18px 0}
+.dayStrip>div{flex-wrap:wrap}.dayStrip>div>span{font-size:13px;padding:5px 9px;border-radius:7px;background:#fff1a8}
+.dayStrip strong{font-size:27px;letter-spacing:-.04em}
+.dayStrip p{flex:1 1 300px;font-size:16px}
+.planShop .planRow{gap:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;background:white;border:0}
+.planShop .planRow article{padding:clamp(16px,1.65vw,30px);gap:10px}
+.planShop .planRow article>small{min-height:20px}
+.planShop .planRow article .dark{margin:3px 0 6px;width:100%;background:var(--inkColor);color:#071b26;border:0}
+.planShop .planRow article.ink1 .dark{background:#bb0067;color:white}
+.planShop .planRow article.ink3 .dark{color:white}
+.planShop .planRow article:is(:hover,:focus-within) .dark{box-shadow:0 2px 0 #101a2d36;filter:brightness(.95)}
+.planShop .planRow [data-plan-amount]{font-variant-numeric:tabular-nums;white-space:nowrap}
+.waBand{padding:13px 12px;background:color-mix(in srgb,var(--inkColor) 10%,white);display:grid;gap:5px;border-radius:12px}
+.waBand b{font-size:14px}.waBand small{font-size:13px}.waBand strong{font-size:clamp(15px,1.08vw,20px)}
+.planShop .planRow dl{margin:0;border-top:none;padding:6px 0 12px}
+.planShop .pricingNote,#planCheck{padding:15px 18px;background:#ebf9fc;color:#1d4254;border-radius:12px;line-height:1.55}
+.planShop .ownerSection.benefitCalc{grid-template-columns:1.1fr 1fr;justify-items:stretch}
+.planShop .benefitCalc .benefitInputs{width:100%}
+.policyHub{display:grid;grid-template-columns:clamp(260px,21vw,340px) minmax(0,1fr);gap:clamp(22px,3vw,54px);align-items:start}
+.policyHub aside,.noticePaper,.lookupCard,#orderStatus:not(:empty),.orderHub #orderExample{border:1px solid #dce5ec;border-radius:22px;background:white;padding:clamp(18px,2vw,34px)}
+.policyHub aside{position:sticky;top:16px;max-height:calc(100dvh - 32px);padding:18px 12px;overflow:auto}
+.policyHub aside h2{font-size:21px;letter-spacing:-.04em;padding:0 12px 12px;margin:0}
+.policyHub aside nav{display:grid;gap:3px;position:static;overflow:visible}
+.policyHub aside nav a{padding:11px 12px;justify-content:space-between;font-size:15px;font-weight:600;color:#3e5365;border-radius:10px}
+.policyHub aside nav a:is([aria-current],:hover){background:#d9f7ff;color:#004d64}
+.noticePaper{isolation:isolate;position:relative;overflow:hidden;padding:clamp(26px,3.5vw,66px)}
+.noticePaper:before{content:"";position:absolute;inset:0 0 auto;height:220px;z-index:-1;mask:linear-gradient(black,transparent)}
+.noticePaper h1{font-size:clamp(34px,3.4vw,62px);line-height:1.1;letter-spacing:-.055em;margin:18px 0 12px}
+.noticePaper p{max-width:76ch;font-size:clamp(17px,1.17vw,21px);line-height:1.75;color:#33455a;margin:22px 0}
+.noticePaper .pfIdentity{padding:22px 0;border-top:1px solid #dee7ef;line-height:1.55}
+.lookupCover{grid-template-columns:1fr 1fr}
+.lookupCover h1{font-size:clamp(44px,4.9vw,88px);margin:20px 0}
+.lookupCard{box-shadow:0 12px 36px #27364212;display:grid;gap:20px}
+.lookupModes{background:#eef3f6;gap:3px;padding:4px;border-radius:12px}
+.lookupModes button{flex:1;justify-content:center;min-width:0;padding:8px 4px;font-size:15px}
+.lookupModes [aria-pressed=true]{background:#132438;color:white}
+.lookupCard [hidden],#orderStatus[hidden]{display:none}
+.lookupCard form button{justify-content:center}
+.lookupCard form small{display:block;color:#516277}
+#orderStatus:not(:empty){margin:20px 0}
+#orderStatus>strong:before{content:"Order #"}
+.pickupGuide{margin:42px 0 24px}
+.pickupGuide h2{margin:14px 0 20px;letter-spacing:-.04em;font-size:clamp(27px,2.3vw,42px)}
+#orderExample{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:22px}
+#orderExample .panel{box-shadow:none;border:none;margin:0}
+.orderFoot{flex-wrap:wrap;justify-content:space-between}
+@media(max-width:1100px){
+ .planShop .planRow{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .billArea button{padding-inline:10px}
+}
+@media(max-width:900px){
+ .counterCover,.planShop .planIntro,.lookupCover,.ownerShow .ownerSection.automationDesk,#orderExample,.policyHub,.planShop .ownerSection.benefitCalc{grid-template-columns:minmax(0,1fr);gap:22px}
+ .policyHub aside{position:static;max-height:none;min-width:0}
+ .policyHub aside nav{display:flex;overflow:auto;gap:6px}
+ .policyHub aside nav a{flex:none;background:#f5f7fa}
+ .ownerShow .ownerSection .miniPlans{grid-template-columns:1fr 1fr}
+ .counterArt{max-width:550px;justify-self:center}
+}
+@media(max-width:600px){
+ main.wrap:has(>.ownerShow,>.planShop,>.orderHub,>.policyHub){width:calc(100% - 24px)}
+ .counterCover,.planShop .planIntro,.lookupCover,.ownerShow .ownerSection.automationDesk,.noticePaper{padding:21px 16px}
+ .ownerShow .counterCover h1,.lookupCover h1,.planShop .planIntro h1{font-size:clamp(33px,9vw,48px)}
+ .counterArt figcaption,.counterArt button{font-size:12px;gap:5px}
+ .planShop .planRow{grid-template-columns:minmax(0,1fr)}
+ .billArea button,.lookupModes button{font-size:13px}
+ .dayStrip p{flex-basis:100%}
+ .lookupCard,#orderExample{padding:12px}
+ .ownerShow .miniPlans a{padding:14px}
+ .ownerShow .demoTicket{grid-template-columns:1fr;justify-items:center;padding:14px;text-align:center}
+ .ownerShow .demoTicket svg{grid-row:auto}
+ .ownerShow .tourBox{padding:24px 20px}
+ .policyHub aside nav a{font-size:14px}
+ .policyHub aside h2{font-size:18px}
+ #orderExample .panel{padding:7px}
+}
+
+.noticePaper .pfIdentity p{margin:0;font-size:16px}
+.policyHub nav{position:relative!important;scrollbar-width:thin}
+.policyHub aside{scrollbar-width:thin}
+.ownerShow .automationDesk .chatPreview{grid-column:auto}
+.ownerShow .shopPrices .miniPlans a{min-width:0}
+.ownerShow .miniPlans a:hover{border-color:var(--inkColor);background:color-mix(in srgb,var(--inkColor) 8%,white)}
+#orderStatus .pressStage,.pfTracking .pressStage{background:linear-gradient(115deg,#d4f8ff,#f8fcff 42%,#ffe2ef 85%,#fff2bd);margin-top:12px}
+#orderStatus .pressArt{max-width:300px}
+.trackRail{list-style:none;display:flex;gap:5px;padding:0;margin:14px 0 22px;font-size:clamp(11px,1.1vw,15px)}
+.trackRail li{flex:1;min-width:0;text-align:center;color:#556470;padding:9px 0;border-top:5px solid #e0e6ed}
+.trackRail li.done{border-color:#00bbdc;color:#06445a}
+.trackRail li[aria-current]{border-color:#ec008c;color:#151923;font-weight:750}
+@media(min-width:1050px){
+ .pfTracking{max-width:1280px}
+ .pfTracking>section:has(.pressStage){display:grid;grid-template-columns:1fr 1fr;gap:14px 28px;align-content:start}
+ .pfTracking>section:has(.pressStage)>*{grid-column:1}
+ .pfTracking>section:has(.pressStage)>.panel{grid-column:2;grid-row:1/7}
+ .pfTracking>section .pressStage{display:grid;justify-items:center;text-align:center;padding:32px;margin:0}
+ .pfTracking>section .pressStage .pressArt{width:65%}
+}
+@media(max-width:900px){.ownerShow .automationDesk .chatPreview{grid-column:1}}
+@media(max-width:420px){.trackRail{gap:2px;font-size:10px}.trackRail li{overflow-wrap:anywhere}}

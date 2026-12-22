@@ -12,7 +12,7 @@ function benefitGroups(life){
  ['Printer routing',has('smart_multi_printer'),'Route orders to compatible printers',1],
  ['Printers',cap('Printers'),'Included printer allowance'],['Windows PCs',cap('Agents'),'Agent installations per shop']]],
  ['QR and website orders',[['QR and web queue',has('online_queue'),'Customers use your QR or shop link',1],['Unlimited orders',p=>p.entitlements.unlimitedOrders,'No plan quota on QR and website orders'],['Order tracking',has('online_queue'),'Customers can check order status']]],
- ['WhatsApp · Planned',[['WhatsApp ordering (planned)',wa,'Coming soon. Message limits are separate from orders',1],['Messages per month',p=>wa(p)?p.entitlements.waMonthlyQuota:0,'No rollover or overage terms have been announced'],['WhatsApp analytics',p=>wa(p)&&has('whatsapp_analytics')(p),'Usage reports once available']]],
+ ['WhatsApp · Planned',[['WhatsApp ordering (planned)',wa,'Coming soon. Message limits are separate from orders'],['Messages per month',p=>wa(p)?p.entitlements.waMonthlyQuota:0,'No rollover or overage terms have been announced'],['WhatsApp analytics',p=>wa(p)&&has('whatsapp_analytics')(p),'Usage reports once available']]],
  ['Payments and payouts',[['Pay at Shop',has('online_queue'),'Eligible shops can take cash at the counter'],['Online settlements',()=> 'Planned','Separate verification and fees may apply']]],
  ['Business management',[['Walk-in tracking',has('walkin_tracking'),'Manual counter sales'],['Remote management',has('remote_management'),'Manage your shop from another device',1]]],
  ['Inventory',[['Stock register',()=> 'Pilot','Manual shop stock entries. Paid allowances pending']]],
@@ -116,7 +116,7 @@ function membershipDesk(s,pc){
  <section class="panel stack"><h3>Usage and limits</h3><div id="deviceLimits" class="memberPanels"></div><details><summary>Device usage</summary>${pc}</details></section>
  <section class="panel"><h3>Billing history</h3><p>No paid subscription schedule. Invoice downloads, payment retries and refunds are unavailable in the pilot.</p>${btn('member:cancel','Cancel subscription','outline')}</section>`
 }
-function membershipAction(type,id){
+async function membershipAction(type,id){
  if(type==='supply'){
   $('#supplyGallery').innerHTML=supplyGallery(+id)
   for(const b of $$('.supplyFilters button'))b.setAttribute('aria-pressed',String(b.dataset.act==='member:supply:'+id))
@@ -126,15 +126,26 @@ function membershipAction(type,id){
  if(type==='coupon')return modal('Apply coupon','<p>No launch or referral offers are active. Coupon verification and discounts will be available with billing.</p><label>Coupon code<input disabled placeholder="No active offers"></label>')
  if(type==='cancel')return modal('Cancel subscription','<p>No paid subscription to cancel. Pilot access, pending orders and shop records stay unchanged. Contact support for account closure or outstanding payments.</p>'+link('/contact','Contact support','dark'))
  if(type==='billing')return modal('Manage billing','<p>No active trial, renewal, payment method or recurring charge. Billing changes and invoice exports are paused.</p>'+link('/subscription-policy','Subscription terms','outline'))
- const p=planList().find(x=>x.id===id)
+ const p=id==='daypass'?dayOffer():planList().find(x=>x.id===id)
  if(!p)return
- const period=location.pathname==='/plans'?cycle:'Monthly',rate=planPrice(p,period.toLowerCase()),old=currentMember()
+ const pass=id==='daypass',period=pass?'Day Pass':location.pathname==='/plans'?cycle:'Monthly',old=currentMember()
+ const selected=pass?'day_pass':period.toLowerCase()
+ const rate=planPrice(p,selected)
  const changes=benefitGroups(period==='Lifetime').flatMap(x=>x[1]).filter(([,get])=>!old||get(old)!==get(p))
  const exceeds=[...document.querySelectorAll('#deviceLimits [data-limit]')].some(el=>Number(el.dataset.used)>memberCap(p,el.dataset.limit))
- modal('Review '+esc(planName(p)),`<div class="stack"><b>Plan preview · Billing paused</b>${row('Current access',esc(old?planName(old):data.shop?.plan||'No active membership'))+row(period+' list price',rate?money(rate):'Pending')+row('Taxes and gateway fees','Pending')+row('Discount','None')+row('Due today','₹0 · Preview only')}
- ${exceeds?'<b>Your device usage exceeds this allowance. No devices will be removed.</b>':''}
- <details><summary>${old?'Changes from '+esc(planName(old)):'Included benefits and limits'}</summary>${changes.map(([label,get])=>row(label,(old?benefitIcon(get(old))+' → ':'')+benefitIcon(get(p)))).join('')||'No change'}</details>
- <p>${period==='Lifetime'?'No recurring allowance or trial.':'A 30-day trial is planned before recurring charges. No start date, first billing date or AutoPay mandate is scheduled.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>
+ modal('Review '+esc(planName(p)),`<div class="stack"><b>Plan preview · Billing paused</b><div id="planCheck" role="status">Checking the published price…</div>${row('Current access',esc(old?planName(old):data.shop?.plan||'No active membership'))+row(period+' list price',rate?money(rate):'Pending')+row('Taxes and gateway fees','Pending')+row('Discount','None')+row('Due today','₹0 · Preview only')}
+ ${!pass&&exceeds?'<b>Your device usage exceeds this allowance. No devices will be removed.</b>':''}
+ ${pass?'<p>24 hours of queue and printing access. Device limits pending. No recurring WhatsApp allowance or trial.</p>':`<details><summary>${old?'Changes from '+esc(planName(old)):'Included benefits and limits'}</summary>${changes.map(([label,get])=>row(label,(old?benefitIcon(get(old))+' → ':'')+benefitIcon(get(p)))).join('')||'No change'}</details>
+ <p>${period==='Lifetime'?'No recurring allowance or trial.':'A 30-day trial is planned before recurring charges. No start date, first billing date or AutoPay mandate is scheduled.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
  <small>KYC is separate from membership and eligible Pay at Shop orders. Online settlements may require verification.</small>
  <div class="actions">${btn('member:coupon','Coupon')}${link('/subscription-policy','Terms','outline')}${data.shop?link('/contact','Ask about this plan','dark'):link('/register','Register shop','dark')}</div></div>`)
+ const check=$('#planCheck')
+ if(!check)return
+ const count=name=>pass?1:Number(document.querySelector('.quoteTool [name="'+name+'"]')?.value??1)
+ const printers=count('shopPrinters'),computers=count('shopPCs')
+ try{
+  const quote=await api('planQuote',{plan:id,cycle:selected,printers,computers})
+  if(quote.plan!==id||quote.cycle!==selected||quote.base!==rate||quote.checkoutEnabled!==false)throw Error()
+  check.textContent=pass?'Confirmed for 24 hours · '+money(quote.total):printers+' printer'+(printers===1?'':'s')+' · '+computers+' PC'+(computers===1?'':'s')+' · '+money(quote.total)+(quote.extraMonthly?' · '+money(quote.extraMonthly)+'/mo for extra devices '+(selected==='lifetime'?'billed separately':'included in total'):'')+' · '+(quote.limits.messages?quote.limits.messages.toLocaleString('en-IN')+' planned messages/month':'No WhatsApp allowance')
+ }catch{check.textContent='Could not confirm this estimate. Check device counts and reopen the plan.'}
 }

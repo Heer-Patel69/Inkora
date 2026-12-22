@@ -125,19 +125,20 @@ function ownerGuide(){
  ['How much does it cost?','Monthly plan prices are listed above. Subscription checkout is pending.'],
  ['Can I buy supplies?','Wholesale ordering and member discounts are planned.']
  ]
- return `<div class="showroom">
- <section class="ownerLead"><div><span class="labelInk">Built for print &amp; stationery shops</span>
- <h1>Your customers order.<br><em>Your printers do the work.</em></h1>
- <p>Take print orders by QR, review the settings and send approved files straight to a connected printer. Keep serving the next customer.</p>
- <div class="actions">${link('/register','Register your shop '+icon('ArrowRight'),'dark')}${link('#how','See how it works','outline')}</div>
- <small>${planList().length?'From '+money(planPrice(planList()[0],'monthly'))+' per month':'Plan preview'} · Windows PC and compatible printer required</small></div>${shopScene(true)}</section>
- <section class="ownerSection compareDesk"><div><span class="labelInk">At the counter</span><h2>Less back and forth for every file.</h2><p>Customers can check rates and choose their settings before they reach your shop.</p></div>
+ return `<div class="showroom ownerShow">
+ <section class="ownerLead counterCover"><div><span class="pfKicker"><i></i>PrintFlix for shops</span>
+ <h1>Fewer calls.<br>More time to <em>print.</em></h1>
+ <p>Let customers check your rates and request prints from their phone. You decide which orders to accept and collect payment at the counter.</p>
+ <div class="actions">${link('/register','Register your shop '+icon('ArrowRight',18),'dark')}${link('#how','See how it works','outline')}</div>
+ <small>${link('/login/owner','Owner sign in')} · Automatic printing requires a compatible Windows PC.</small></div>
+ ${counterArtwork()}</section>
+ <section class="ownerSection compareDesk"><div><span class="labelInk">At the counter</span><h2>One busy counter. Fewer manual steps.</h2><p>Print shop software for photocopy centres and stationery shops in India. Share rates, collect files, manage the queue and track pickup from one dashboard.</p></div>
  <div class="pairCompare"><b>By hand</b><b>With PrintFlix</b>${[['Answer price calls','Rates on your QR page'],['Find files in chats','Orders with print settings'],['Download and set up','Route eligible jobs'],['Call out names','Track status and pickup'],['Write up daily sales','Record cash and walk-ins']].map(([a,b])=>'<span>'+a+'</span><strong>'+icon('Check',16)+b+'</strong>').join('')}</div></section>
- <section class="ownerSection" id="how"><span class="labelInk">Interactive walkthrough</span><h2>One QR code. Your own digital print counter.</h2>
+ <section class="ownerSection" id="how"><span class="labelInk">Interactive walkthrough</span><h2>From a QR scan to pickup.</h2>
  <div class="tourTabs">${['Shop QR','Options','Queue','Print','Pickup'].map((v,i)=>btn('tour:'+i,'0'+(i+1)+' '+v,'plain','aria-pressed="'+(i===0)+'"')).join('')}</div>
  <div class="tourBox" id="tourPreview" aria-live="polite">${tourPreview(0)}</div></section>
- <section class="ownerSection automationDesk"><div><span class="labelInk">Windows Agent</span><h2>Every order. One organized queue.</h2><p>Accept a file yourself or set an auto-accept rule. Physical printing needs separate printer approval and a connected PC.</p>${link('#compatibility','Explore printing automation '+icon('ArrowRight'),'dark')}</div><div class="demoPoster">${logoMark(36)}<b>Scan to print</b>${icon('QrCode',88)}<small>Demo poster · Shop QR</small></div>
- <div class="chatPreview"><span class="labelInk">WhatsApp · In development</span><h3>Your shop’s WhatsApp. A smarter print counter.</h3>
+ <section class="ownerSection automationDesk"><div><span class="labelInk">Windows Agent</span><h2>Automatic printing for your shop.</h2><p>Once you approve an order, the Windows Agent checks the printer and sends the file with the customer’s settings. Keep the PC awake and the printer connected.</p>${link('#compatibility','Check compatibility '+icon('ArrowRight'),'dark')}</div>
+ <div class="chatPreview"><span class="labelInk">WhatsApp · In development</span><h3>How WhatsApp orders could work.</h3>
  ${['Hi, I want to print a PDF.','Please upload your document.','Notes.pdf · 4 pages','B&W or colour? Copies, pages and sides?','B&W · 2 copies · All · One side','₹16 · Pay at shop','Received · #1025 in the print queue','Ready for pickup'].map((m,i)=>'<span style="--step:'+i+'">'+m+'</span>').join('')}
  <small>Illustrative chat. Business number approval and plan allowances apply. Online payment is pending.</small></div></section>
  ${shopExamples()}
@@ -146,37 +147,39 @@ function ownerGuide(){
  <div class="timeTool"><h3>How much time could you save?</h3><div class="two">${['Orders per day','Working days / month','Manual minutes / order','Automated minutes / order'].map((v,i)=>field(v,'minutes'+i,[20,26,3,1][i],'type="number" required min="0" step="'+(i<2?'1':'0.1')+'" max="'+[10000,31,1440,1440][i]+'"')).join('')}</div><output aria-live="polite">40 min / day · 17.3 hours / month</output><small>Estimated from your inputs. Actual handling time varies.</small></div></section>
  <section class="ownerSection setupDesk" id="compatibility"><div><span class="labelInk">Compatibility guide</span><h2>Connect your existing setup.</h2><p>Use a 64-bit Windows PC, an installed printer driver, a reachable IPP printer with A4 loaded and a stable internet connection. Keep the agent and tray running. Test each additional printer before enabling it.</p><p>If all compatible printers disconnect, new orders pause. The shop can still record walk-ins once online.</p>${link('/download','Download Windows Agent '+icon('Download'),'dark')}</div>
  <ol>${['Register your shop','Add your address, hours and rates','Install and pair the Windows Agent','Check and approve compatible printers','Publish your QR poster','Enable Pay at Shop and take orders'].map(v=>'<li>'+v+'</li>').join('')}</ol></section>
- <section class="ownerSection"><span class="labelInk">Monthly pricing · Preview</span><h2>A plan for every kind of print shop.</h2><div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b> / month','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
+ <section class="ownerSection shopPrices"><span class="labelInk">Plans · Preview</span><h2>Choose a plan for your counter.</h2>${dayStrip(dayOffer())}<div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b> / month','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
  <section class="ownerSection faqDesk"><h2>Shop owner FAQ</h2><div>${faq.map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}</div></section>
  <section class="ownerLead endDesk"><div><h2>Make your print shop ready for what’s next.</h2><p>Connect your printers and give customers a simpler way to print.</p><div class="actions">${link('/register','Register your shop','dark')}${link('/contact','Talk to PrintFlix','outline')}</div></div><div class="pressMark" aria-hidden="true">${logoMark(140)}</div></section></div>`
 }
 
 function shopPlans(){
  const list=planList(),period=cycle.toLowerCase(),life=period==='lifetime'
- const day=data.publishedCatalog?.plans?.find(p=>p.id==='daypass')
+ const day=dayOffer()
  const caps=memberCap
  const names=['Single counter','Growing print shop','Multi-counter centre','High-volume centre']
  const rates=list.map(p=>planPrice(p,period))
  const fee=data.publishedPlans?.billingRules
  const benefits=benefitGroups(life)
  return `<div class="plans showroom planShop">
- <div class="planIntro"><span class="labelInk">PrintFlix membership</span><h1>Automate your shop. Save on supplies. Grow your business.</h1>
- <p>Choose a plan for your print volume, equipment and team.</p>
- <div class="perks"><b>${icon('Printer',17)} Print automation</b><b>${icon('ChartColumn',17)} Shop management</b><b>${icon('Package',17)} Wholesale savings · Planned</b></div>
- <small>30-day free trial planned for monthly and yearly plans. Paid subscriptions are paused.</small>
+ <div class="planIntro"><div><span class="pfKicker"><i></i>PrintFlix membership</span>
+ <h1>Plans for your <em>print shop.</em></h1>
+ <p>Compare one shop’s printers, computers and team. Choose automation for busy hours or start with QR orders and a manual queue.</p></div>
+ <div class="billArea"><b>Billing cycle</b>
  <div class="billSwitch">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),'plain','aria-pressed="'+(cycle===c)+'"')).join('')}</div>
- <small aria-live="polite">${life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Full yearly price · Savings compared with 12 monthly payments':'Monthly prices per shop'} · Billing is not active</small></div>
+ <small aria-live="polite">${life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Full yearly price · Savings compared with 12 monthly payments':'Monthly prices per shop'} · Billing is paused</small></div></div>
+ ${dayStrip(day)}
  <div class="planRow">${list.map((p,i)=>{
  const price=rates[i],base=planPrice(p,'monthly'),saving=12*base-price
  return `<article class="ink${i}" tabindex="0"><h2>${esc(planName(p))}${currentMember()?.id===p.id?' · Current':''}</h2><p>${names[i]}</p>
  <strong data-plan-amount="${price||''}">${price?money(price):'Unavailable'}</strong>
  <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?'Per year · Save '+money(saving):'Per year'}</small>
+ ${btn('member:plan:'+p.id,'Review '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}
+ <div class="waBand">${messageAllowance(p,life)}</div>
  <dl>${[['PCs','Agents'],['Printers','Printers'],['Staff','Employees']].map(([l,k])=>'<div><dt>'+l+'</dt><dd>'+caps(p,k)+'</dd></div>').join('')}</dl>
  <ul class="memberList">${benefits.flatMap(g=>g[1]).filter(r=>r[3]).map(([title,get])=>'<li>'+benefitIcon(get(p))+' '+title+'</li>').join('')}</ul>
- <small>WhatsApp messages · ${!life&&p.entitlements.waMonthlyQuota?p.entitlements.waMonthlyQuota.toLocaleString('en-IN')+'/mo · Planned':'Excluded'}</small>
- ${btn('member:plan:'+p.id,'Review '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}</article>`
+</article>`
  }).join('')}</div>
- <p class="pricingNote">Catalogue preview. Physical printing needs separate shop approval. WhatsApp, team access and other integrations depend on rollout. Registration does not start a paid subscription.</p>
+ <p class="pricingNote"><b>WhatsApp is coming soon.</b> One order can use several outgoing messages. Yearly plans have a monthly message allowance. Lifetime excludes WhatsApp. Print automation requires approved equipment.</p>
  <section class="quoteTool"><div><h2>Price your setup</h2><p>Extra printer ${money(data.catalog.extraPrinter)} / month · Extra PC ${money(data.catalog.extraAgent)} / month on Cyan and Magenta.</p><small>Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</small></div>
  <div><div class="two">${field('Printers','shopPrinters',1,'min="1" max="500" type="number" required')}${field('Windows PCs','shopPCs',1,'min="1" max="500" type="number" required')}</div><output aria-live="polite">${setupPrice(1,1)}</output></div></section>
  ${compareBenefits(list,benefits)}

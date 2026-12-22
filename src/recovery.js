@@ -63,7 +63,8 @@ function orderBanner(o){
  const message={Received:'Waiting for the shop to accept your order.',Accepted:'The shop has accepted your request.',Queued:'Waiting for the printer to start.',Printing:'Keep this screen open for pickup updates.',Ready:'Show your pickup code at the counter.',Collected:'Your order has been collected.'}[stage]
  const banner=frame==null?'':'<div class="pressStage" aria-live="polite">'+stageDrawing(frame)+'<div><small>PAY AT SHOP</small><h2>'+stage+'</h2><p>'+(message||'Waiting for the shop to confirm your prints.')+'</p></div></div>'
  const waiting=[0,1,2].includes(frame)&&q.automation
- return (banner||'<h2>'+esc(stage)+'</h2>')+(waiting?(pickupClock(o.eta,o.state==='COUNTER_PENDING')||(o.eta===null?'<p>Waiting for a compatible printer. Pickup time unavailable.</p>':'')):'')
+ const steps=frame!=null&&frame<5?'<ol class="trackRail" aria-label="Order progress">'+['Received','Queued','Printing','Ready','Collected'].map((name,i)=>'<li '+(frame===i?'aria-current="step"':'')+' class="'+(i<=frame?'done':'')+'">'+(frame===i?stage:name)+'</li>').join('')+'</ol>':''
+ return (banner||'<h2>'+esc(stage)+'</h2>')+steps+(waiting?(pickupClock(o.eta,o.state==='COUNTER_PENDING')||(o.eta===null?'<p>Waiting for a compatible printer. Pickup time unavailable.</p>':'')):'')
 }
 function formatNumber(number){return number.length===15?number.match(/.{5}/g).join(' '):esc(number)}
 async function lookupOrder(value){

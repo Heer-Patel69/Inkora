@@ -46,13 +46,14 @@ function hostedPage(route,id){
   document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
  }
  if(route==='plans'){
-  document.title='PrintFlix · Plans'
+  document.title='Print shop plans and pricing · PrintFlix'
   main.innerHTML=shopPlans()
   return true
  }
  if(route==='for-shops'){
-  document.title='PrintFlix · For shops'
+  document.title='Print shop software for QR orders and automatic printing · PrintFlix'
   main.innerHTML=ownerGuide()
+  animateShopDesk()
   return true
  }
  if(route==='register'||route==='login'&&id==='register'){
@@ -137,7 +138,7 @@ function hostedPage(route,id){
    }
   }).catch(()=>{if(target.isConnected&&scanTransfer?.shop===id)recoverScan();if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
  }else if((route==='orders'||route==='track')&&!id){
-  main.innerHTML=box('My orders',form('counterStatus',field('Order number','number','','required inputmode="numeric" maxlength="19" placeholder="e.g. 1025"'),'Track order')+'<div id="orderStatus"></div><details><summary>Use a private receipt code</summary>'+form('counterTrack',field('Private code','tracking','','required maxlength="36"'),'Open receipt')+'</details>')+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
+  main.innerHTML=orderHub()
   openPrivateReceipt()
  }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
