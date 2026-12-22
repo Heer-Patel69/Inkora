@@ -504,6 +504,7 @@ function render(){
 async function action(a){
  const [key,i,j]=a.split(':')
  if(data.cloud){
+  if(key==='member')return membershipAction(i,j)
   if(key==='paper')return scanAction(i,j)
   if(key==='tour')return shopTour(i)
   if(key==='cashSwitch'||key==='autoCash'){

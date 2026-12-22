@@ -101,7 +101,7 @@ function hostedPage(route,id){
   case 'offline':content=walkinForm()+walkinHistory()+reportPanel('analytics');break
   case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
   case 'reports':content=reportPanel('profit')+counterSummary();break
-  case 'wholesale':content=box('Wholesale marketplace','<p>Browse supplies. Wholesale checkout is paused.</p>'+link('/marketplace','Explore supplies','dark'));break
+  case 'wholesale':content=supplyDesk(s);break
   case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
   case 'payments':content=reportPanel('payments')+cashHistory()+walkinHistory()+box('Online payments & settlements','Online payment processing and payouts are unavailable. Pay at Shop remains independent. Cash recorded by the merchant is not a gateway transaction.');break
@@ -113,7 +113,7 @@ function hostedPage(route,id){
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
-  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard pfDesk"><aside aria-label="Shop sections">'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   watchInbox(section,s)
   const side=$('.dashboard aside')
   if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
@@ -150,7 +150,7 @@ let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<p>Already installed? Keep PrintFlix running in the tray. It checks for signed updates at startup and periodically while open. Approve the Windows prompt when the printer is idle.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+ return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<p>Already installed? Keep PrintFlix running in the tray. It checks for signed updates at startup and periodically while open. Approve the Windows prompt when the printer is idle. Under Settings &amp; support, turn on Keep awake on AC to prevent idle sleep while plugged in. Manual sleep and lid close still pause printing.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
 }
 function enrollmentRows(devices,printers){
  if(!Array.isArray(printers))return '<p>Printer approval status unavailable.</p>'
@@ -177,6 +177,7 @@ async function showPCs(){
  try{
   const [{devices},printers]=await Promise.all([api('deviceStatus'),api('printerEnrollment').catch(()=>null)])
   if(!el.isConnected)return
+  if($('#deviceLimits'))showDeviceLimits(devices,printers)
   el.innerHTML=(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (/^0\.4\.[0-9]$/.test(d.version)?'<p>This version monitors printers only. Auto-update checks for a published release. Customer printing needs a newer agent and an approved printer.</p>':'')+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+

@@ -154,33 +154,34 @@ function ownerGuide(){
 function shopPlans(){
  const list=planList(),period=cycle.toLowerCase(),life=period==='lifetime'
  const day=data.publishedCatalog?.plans?.find(p=>p.id==='daypass')
- const caps=(p,k)=>p.entitlements['unlimited'+k]?'Unlimited':p.entitlements['max'+k]
- const feature=(p,f)=>p.entitlements.features.includes(f)
- const messages=p=>life||!p.entitlements.waMonthlyQuota?'Excluded':p.entitlements.waMonthlyQuota.toLocaleString('en-IN')+' / month'
+ const caps=memberCap
  const names=['Single counter','Growing print shop','Multi-counter centre','High-volume centre']
  const rates=list.map(p=>planPrice(p,period))
  const fee=data.publishedPlans?.billingRules
- const compare=[['Windows computers',p=>caps(p,'Agents')],['Printers',p=>caps(p,'Printers')],['Staff accounts',p=>caps(p,'Employees')],['QR and web queue',p=>feature(p,'online_queue')],['Walk-in tracking',p=>feature(p,'walkin_tracking')],['Analytics and reports',p=>feature(p,'analytics_reports')],['Remote management',p=>feature(p,'remote_management')],['Automatic printing',p=>feature(p,'automation')],['Multi-printer routing',p=>feature(p,'smart_multi_printer')],['Staff roles',p=>feature(p,'team_staff')],['Push notifications',p=>feature(p,'push_notifications')],['WhatsApp messages (planned)',messages],['WhatsApp analytics',p=>!life&&feature(p,'whatsapp_analytics')],['Priority support',p=>feature(p,'priority_support')]]
- const display=v=>typeof v==='boolean'?v?'<b class="yesPlan">Included</b>':'—':esc(v)
+ const benefits=benefitGroups(life)
  return `<div class="plans showroom planShop">
- <div class="planIntro"><span class="labelInk">Simple pricing for print businesses</span><h1>The right plan for the way you print.</h1>
- <p>Compare the cost for one shop, from a single printer to a busy print centre.</p>
+ <div class="planIntro"><span class="labelInk">PrintFlix membership</span><h1>Automate your shop. Save on supplies. Grow your business.</h1>
+ <p>Choose a plan for your print volume, equipment and team.</p>
+ <div class="perks"><b>${icon('Printer',17)} Print automation</b><b>${icon('ChartColumn',17)} Shop management</b><b>${icon('Package',17)} Wholesale savings · Planned</b></div>
+ <small>30-day free trial planned for monthly and yearly plans. Paid subscriptions are paused.</small>
  <div class="billSwitch">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),'plain','aria-pressed="'+(cycle===c)+'"')).join('')}</div>
  <small aria-live="polite">${life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Full yearly price · Savings compared with 12 monthly payments':'Monthly prices per shop'} · Billing is not active</small></div>
  <div class="planRow">${list.map((p,i)=>{
  const price=rates[i],base=planPrice(p,'monthly'),saving=12*base-price
- return `<article class="ink${i}"><h2>${esc(planName(p))}</h2><p>${names[i]}</p>
+ return `<article class="ink${i}" tabindex="0"><h2>${esc(planName(p))}${currentMember()?.id===p.id?' · Current':''}</h2><p>${names[i]}</p>
  <strong data-plan-amount="${price||''}">${price?money(price):'Unavailable'}</strong>
  <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?'Per year · Save '+money(saving):'Per year'}</small>
  <dl>${[['PCs','Agents'],['Printers','Printers'],['Staff','Employees']].map(([l,k])=>'<div><dt>'+l+'</dt><dd>'+caps(p,k)+'</dd></div>').join('')}</dl>
- <span>${feature(p,'automation')?'Automation included':'QR queue & walk-ins'}</span>
- <span>WhatsApp preview · ${messages(p)}</span>${link('/register','Register shop '+icon('ArrowRight',16),'dark')}</article>`
+ <ul class="memberList">${benefits.flatMap(g=>g[1]).filter(r=>r[3]).map(([title,get])=>'<li>'+benefitIcon(get(p))+' '+title+'</li>').join('')}</ul>
+ <small>WhatsApp messages · ${!life&&p.entitlements.waMonthlyQuota?p.entitlements.waMonthlyQuota.toLocaleString('en-IN')+'/mo · Planned':'Excluded'}</small>
+ ${btn('member:plan:'+p.id,'Review '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}</article>`
  }).join('')}</div>
  <p class="pricingNote">Catalogue preview. Physical printing needs separate shop approval. WhatsApp, team access and other integrations depend on rollout. Registration does not start a paid subscription.</p>
  <section class="quoteTool"><div><h2>Price your setup</h2><p>Extra printer ${money(data.catalog.extraPrinter)} / month · Extra PC ${money(data.catalog.extraAgent)} / month on Cyan and Magenta.</p><small>Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</small></div>
  <div><div class="two">${field('Printers','shopPrinters',1,'min="1" max="500" type="number" required')}${field('Windows PCs','shopPCs',1,'min="1" max="500" type="number" required')}</div><output aria-live="polite">${setupPrice(1,1)}</output></div></section>
- <section class="ownerSection"><h2>Full 4-Plan Comparison</h2><div class="compareScroll" tabindex="0" role="region" aria-label="Plan features"><table><thead><tr><th>Per location</th>${list.map(p=>'<th>'+esc(planName(p))+'</th>').join('')}</tr></thead><tbody>
- ${compare.map(([label,get])=>'<tr><th scope="row">'+label+'</th>'+list.map(p=>'<td>'+display(get(p))+'</td>').join('')+'</tr>').join('')}</tbody></table></div></section>
+ ${compareBenefits(list,benefits)}
+ ${savingsTool()}
+ ${messageTool()}
  <section class="ownerSection planTerms">
  <article><h3>Trial and Day Pass</h3><p>A 30-day trial is planned for monthly and annual plans with mandate consent. ${day?'Day Pass preview · '+money(planPrice(day,'day_pass'))+'. Device limits pending.':''}</p></article>
  <article><h3>Transaction charges</h3><p>${(fee?.merchantOfflineFeeBps??0)/100}% walk-in commission. Proposed online merchant fee ${(fee?.merchantOnlineFeeBps??400)/100}%. Online payments and settlements are pending verification and approval.</p></article>

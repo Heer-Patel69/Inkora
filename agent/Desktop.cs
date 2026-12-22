@@ -37,6 +37,32 @@ class Desktop:Form{
  if(parent==side){b.Width=185;b.AutoSize=false;b.BackColor=Color.FromArgb(34,41,53);b.ForeColor=Color.White;b.FlatAppearance.BorderSize=0;b.TextAlign=ContentAlignment.MiddleLeft;}
  parent.Controls.Add(b);
  }
+ [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+ static extern uint SetThreadExecutionState(uint flags);
+ readonly string awakePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"InkOraAgent","awake-ac.txt");
+ bool keepAwake;
+ void ApplyPower(){
+ // UI thread owns the request. Allow screen lock, lid close and manual sleep.
+ bool request=keepAwake&&SystemInformation.PowerStatus.PowerLineStatus==PowerLineStatus.Online;
+ if(SetThreadExecutionState(request?0x80000001u:0x80000000u)==0)issue="Windows could not change the sleep request.";
+ }
+ void SetPower(){
+ try{
+ Directory.CreateDirectory(Path.GetDirectoryName(awakePath));
+ if(keepAwake)File.Delete(awakePath);else File.WriteAllText(awakePath,"1");
+ keepAwake=!keepAwake;ApplyPower();Go(5);
+ }catch(Exception){MessageBox.Show("Could not save sleep preference.","PrintFlix");}
+ }
+ protected override void WndProc(ref Message m){
+ base.WndProc(ref m);
+ if(m.Msg!=0x218||!IsHandleCreated||IsDisposed)return;
+ int mode=m.WParam.ToInt32();
+ if(mode==10||mode==18||mode==7||mode==6)ApplyPower();
+ if(mode==18||mode==7||mode==6){
+ timer.Stop();timer.Start();
+ BeginInvoke(new Action(async delegate{await RefreshData();}));
+ }
+ }
  void Open(){Show();WindowState=FormWindowState.Normal;Activate();}
  void Web(){Process.Start(Brand.Site+"merchant/devices");}
  Desktop(){
@@ -57,7 +83,7 @@ class Desktop:Form{
  var menu=new ContextMenuStrip();menu.Items.Add("Open PrintFlix",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
  tray=new NotifyIcon{Icon=Icon,Visible=true,Text="PrintFlix",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
- FormClosed+=(s,e)=>tray.Dispose();timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{updateTimer.Start();await RefreshData();timer.Start();await CheckUpdatesAsync(false);};Go(0);
+ FormClosed+=(s,e)=>{SetThreadExecutionState(0x80000000u);tray.Dispose();};timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{keepAwake=File.Exists(awakePath);ApplyPower();updateTimer.Start();await RefreshData();timer.Start();await CheckUpdatesAsync(false);};Go(0);
  }
  async Task CheckUpdatesAsync(bool manual){
   if(updateChecking||(!manual&&(!Updater.AutoUpdateEnabled||DateTime.UtcNow<retryAfter)))return;
@@ -154,6 +180,7 @@ class Desktop:Form{
  if(n==4||n==5)Add(actions,"Owner controls",Web);
  if(n==5){
   actions.Controls.Add(new Label{AutoSize=true,Text="Live server: printflix.in",Margin=new Padding(4,10,6,0)});
+  Add(actions,keepAwake?"Keep awake on AC: On":"Keep awake on AC: Off",SetPower);
   Add(actions,"Check & update",async()=>await CheckUpdatesAsync(true));
   Add(actions,Updater.AutoUpdateEnabled?"Auto-update: On":"Auto-update: Off",()=>{Updater.AutoUpdateEnabled=!Updater.AutoUpdateEnabled;Go(5);});
   if(state.paired)Add(actions,"Disconnect PC",async()=>await RefreshData("unpair"));

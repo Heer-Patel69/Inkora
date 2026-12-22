@@ -108,7 +108,11 @@ async function addDocuments(files,index){
  }catch(e){toast(e.message)}
  finally{d.lock=false;d.review=false;if(d===documentDraft)drawDocuments()}
 }
-async function paintFace(face,g,paper,size){
+// Reserve space before the server adds its existing first/last order marks.
+function printLayout(g,mark){
+ return mark?{...g,margin:Math.max(10,g.margin)}:g
+}
+async function paintFace(face,g,paper,size,stamp=''){
  const landscape=g.orientation==='landscape',unit=size/297
  const inset=g.margin*unit,preview=size===760
  const w=(landscape?297:210)*unit-2*inset,h=(landscape?210:297)*unit-2*inset
@@ -117,9 +121,10 @@ async function paintFace(face,g,paper,size){
  pen.fillStyle='white';pen.fillRect(0,0,paper.width,paper.height)
  if(preview)pen.translate(inset,inset)
  if(!g.colour)pen.filter='grayscale(1)'
+ const usable=h-(stamp?5*unit:0)
  const slots=g.slots,cols=slots===1?1:slots===4?2:landscape?slots===8?4:2:slots===8?2:1
  const rows=slots/cols,gap=3*unit
- const cw=(w-(cols-1)*gap)/cols,ch=(h-(rows-1)*gap)/rows
+ const cw=(w-(cols-1)*gap)/cols,ch=(usable-(rows-1)*gap)/rows
  let source,last
  for(const [index,entry] of face.entries()){
   if(preview&&!paper.isConnected)return
@@ -135,13 +140,22 @@ async function paintFace(face,g,paper,size){
     finally{page.cleanup()}
    }else source=entry.item.image
   }
-  const ratio=(g.scale==='fill'?Math.max:Math.min)(cw/source.width,ch/source.height)*(g.scale==='small'?.8:1)
-  const dw=source.width*ratio,dh=source.height*ratio
+  // Rotate inside the cell, never across its clipping boundary.
+  const turn=g.autoFit!==false&&(landscape||slots>1)&&(cw-ch)*(source.width-source.height)<0
+  const sw=turn?source.height:source.width,sh=turn?source.width:source.height
+  const ratio=(g.scale==='fill'?Math.max:Math.min)(cw/sw,ch/sh)*(g.scale==='small'?.8:1)
+  const dw=sw*ratio,dh=sh*ratio
   pen.save()
   pen.translate(index%cols*(cw+gap),Math.floor(index/cols)*(ch+gap))
   pen.beginPath();pen.rect(0,0,cw,ch);pen.clip()
-  pen.drawImage(source,(cw-dw)/2,g.align==='top'?0:g.align==='bottom'?ch-dh:(ch-dh)/2,dw,dh)
+  pen.translate((cw-dw)/2,g.align==='top'?0:g.align==='bottom'?ch-dh:(ch-dh)/2)
+  if(turn){pen.translate(dw,0);pen.rotate(Math.PI/2)}
+  pen.drawImage(source,0,0,turn?dh:dw,turn?dw:dh)
   pen.restore()
+ }
+ if(stamp){
+  pen.fillStyle='#222';pen.font='bold '+(3.1*unit)+'px Arial'
+  pen.fillText(stamp,0,h-unit)
  }
 }
 function docPicker(index=0,first=false){
@@ -168,14 +182,15 @@ function pressOptions(g,n,shop,files){
  pick('Print colour','colour',[[false,'<i></i>Black & white',money(shop.bw)+' / side'],[true,'<i class="colour"></i>Colour',money(shop.color)+' / side']])+
  pick('Sides','duplex',[[false,'One side',''],[true,'Both sides','']])+
  (g.duplex&&printFaces(files,false).length===1?'<label class="pressRepeat"><input type="checkbox" data-group-key="repeatBack" '+(g.repeatBack?'checked':'')+'>Repeat on the back</label>':'')+
- pick('Orientation','orientation',[['portrait','Portrait',''],['landscape','Landscape','']])+'</div>'
+ pick('Orientation','orientation',[['portrait','Portrait',''],['landscape','Landscape','']])+
+ (g.slots>1||g.orientation==='landscape'?'<label class="pressRepeat"><input data-group-key="autoFit" type="checkbox" '+(g.autoFit!==false?'checked':'')+'>Rotate to fit each slot</label>':'')+'</div>'
 }
 function pressReview(files,g,q){
  const count=files.length+' file'+(files.length===1?'':'s')
  return '<div class="pressBill"><strong>'+count+' · '+q.sheets+' A4 '+(q.sheets===1?'sheet':'sheets')+'</strong><b>'+money(q.total)+'</b></div>'+
- '<p>'+[g.colour?'Colour':'B&W',g.duplex&&q.sides>q.copies?(g.repeatBack?'Repeat on back':'Both sides'):'One side',g.slots+' per side',g.copies+' set'+(g.copies===1?'':'s')].join(' · ')+'</p>'+
+ '<p>'+[g.colour?'Colour':'B&W',g.duplex&&q.sides>q.copies?(g.repeatBack?'Repeat on back':'Both sides'):'One side',g.orientation,g.slots+' per side',g.copies+' set'+(g.copies===1?'':'s · collated')].join(' · ')+'</p>'+
  '<details><summary>Files &amp; settings</summary>'+files.map(i=>'<p>'+esc(i.name)+(i.range?' · '+esc(i.range):'')+'</p>').join('')+
- '<small>'+[g.orientation,g.margin+' mm',g.scale,g.align].join(' · ')+'</small></details>'
+ '<small>'+[g.orientation,printLayout(g,documentDraft.mark).margin+' mm',g.scale,g.align].join(' · ')+'</small></details>'
 }
 function fileControls(item,i){
  const select=item.pdf&&item.pages>1
@@ -217,7 +232,7 @@ function drawDocuments(){
  }).join('')+(d.review?
   (d.groups.length>1?'<small>Each group gets a separate pickup code.</small>':'')+
   (d.shop.ordering.dispatch?'':'<small>The shop will print your order manually.</small>')+
-  '<details><summary>Sorting labels</summary><label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Mark the first and last pages when margins allow.</label></details><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
+  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Sorting labels · first and last side of each set</label><small>Reserves at least 10 mm margins. Complete sets print in order.</small><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
   btn('doc:add','+ Add print group','outline')+'<details><summary>File &amp; order limits</summary><small>100 MB per group · 100 pages · '+d.shop.ordering.maxPages+' sides · '+money(d.shop.ordering.maxPaise)+' · 24 MB prepared</small></details>')+
  '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Order · Pay at shop':'Review cart','dark')+'</div><div role="alert"></div>'
  if(!d.review)d.groups.forEach((g,n)=>renderFace(root,g,n,groupFiles(d,g)))
@@ -238,7 +253,7 @@ document.addEventListener?.('input',({target:t})=>{
  if(!d||(!key&&!k)||d.lock)return
  if(k){
   const g=d.groups[t.closest('[data-pgroup]').dataset.pgroup]
-  g[k]=k==='repeatBack'?t.checked:k==='copies'?Number(t.value):['colour','duplex'].includes(k)?t.value==='true':t.value
+  g[k]=['autoFit','repeatBack'].includes(k)?t.checked:k==='copies'?Number(t.value):['colour','duplex'].includes(k)?t.value==='true':t.value
   if(k==='duplex'&&!g.duplex)g.repeatBack=false
   if(k==='repeatBack')g.face=g.repeatBack?1:0
   if(k==='copies'){
@@ -251,7 +266,7 @@ document.addEventListener?.('input',({target:t})=>{
    $('#documentCart').querySelector('[data-pgroup="'+d.groups.indexOf(g)+'"] [data-group-key="'+k+'"]'+(t.type==='radio'?'[value="'+t.value+'"]':'')).focus({preventScroll:true})
    return
   }
- }else if(key==='mark'){d.mark=t.checked}
+ }else if(key==='mark'){d.mark=t.checked;drawDocuments();return}
  else if(key!=='consent'){
   const i=d.items[t.closest('[data-item]').dataset.item]
   i.range=t.value;i.group.face=0;i.group.repeatBack=false
@@ -326,7 +341,9 @@ async function documentAction(key,index){
     if(existing.status!==404)throw Error('Could not verify your order. Retry shortly.')
    }
    const files=groupFiles(d,g)
-   const meta={smartMark:d.mark===true,group:d.groups.length>1?d.groups.indexOf(g)+1:null,slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
+   const layout=printLayout(g,d.mark)
+   // The JPEG already includes any crop. The server accepts sorting marks only with a safe inset and fit metadata.
+   const meta={smartMark:d.mark===true,group:d.groups.length>1?d.groups.indexOf(g)+1:null,slug:d.shop.id,version:d.shop.version,paper:'A4',margin:layout.margin,orientation:g.orientation,scale:d.mark?'fit':g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
    const faces=printFaces(files),count=faces.length
    const body=[];let bytes=0,number=0,pending
    // One encoder and one rendering canvas at most, preserving page order.
@@ -344,7 +361,8 @@ async function documentAction(key,index){
    for(const face of faces){
     out.textContent='Preparing side '+(++number)+' / '+count
     const canvas=document.createElement('canvas')
-    await paintFace(face,g,canvas,2250)
+    const stamp=d.mark&&(number===1||number===count)?(count===1?'SINGLE':number===1?'FIRST':'LAST')+'  /  '+number+' of '+count+'  /  '+g.request.slice(0,6).toUpperCase():''
+    await paintFace(face,layout,canvas,2250,stamp)
     await finishPage()
     pending={sizes,encoded:new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))}
     canvas.width=canvas.height=1

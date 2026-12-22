@@ -1,0 +1,67 @@
+.planShop .planIntro h1{max-width:25ch;text-wrap:balance}
+.perks,.perks b,.supplyFilters,.deskBanner,#supplyGallery footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.perks{justify-content:center;gap:8px 23px;font-size:14px}
+.perks svg{color:#00778a}
+.planShop .ink0{--inkColor:#00b8d9}.planShop .ink1{--inkColor:#ec008c}.planShop .ink2{--inkColor:#ffd600}.planShop .ink3{--inkColor:#171717}
+.planShop .planRow{padding:10px;gap:10px;border-radius:22px;background:#f1f4f7;border:1px solid #dfe5ea}
+.planShop .planRow article{border:1px solid #dce2e9;position:relative;border-radius:14px;overflow:hidden;padding:24px 17px 17px;display:flex;flex-direction:column;min-width:0}
+.planShop .planRow article:before{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--inkColor)}
+.planShop article:is(:hover,:focus-within,.activeTier)[class^=ink]{border-color:var(--inkColor);background:color-mix(in srgb,var(--inkColor) 7%,white);box-shadow:0 8px 16px color-mix(in srgb,var(--inkColor) 17%,transparent)}
+.planShop .planRow article:is(:hover,:focus-within) .dark{background:var(--inkColor);color:#111;border-color:transparent}
+.planShop .planRow :is(.ink1,.ink3):is(:hover,:focus-within) .dark{color:white;background:color-mix(in srgb,var(--inkColor) 76%,black)}
+.planShop .planRow article .dark{margin-top:auto}
+.planShop .planRow article>small{min-height:38px;max-width:none;text-align:left}
+.planShop .planRow article>strong{text-align:left}
+.memberList{padding:0;margin:0;list-style:none;display:grid;gap:10px;font-size:14px}
+.memberList li{display:flex;align-items:center;gap:8px}
+.memberYes,.memberNo{display:inline-grid;place-items:center;font:800 14px/1 Arial;min-width:20px;height:20px;border-radius:50%;background:#d9f9ea;color:#006342}
+.memberNo{background:#ffebed;color:#b11c38}
+@media(prefers-reduced-motion:no-preference){
+ .planShop .planRow article,.planShop .planRow article .dark{transition:background .25s,border-color .25s,transform .25s,box-shadow .25s}
+ .planShop .planRow article:is(:hover,:focus-within){transform:translateY(-4px)}
+}
+.memberCompare .compareScroll{max-height:64vh;border-radius:14px;border:1px solid #dfe5ea}
+.memberCompare thead th{position:sticky;top:0;z-index:2;background:#152337!important;color:white}
+.memberCompare thead th:first-child{z-index:3}
+.memberCompare th[colspan]{background:#ecf7fa!important}
+.memberCompare th button{background:none;padding:0;min-height:32px;text-align:left;color:#073b4d;font-weight:750;border:none}
+.memberCompare th button:before{content:"−  "}
+.memberCompare .folded button:before{content:"+  "}
+.memberCompare .folded tr:not(:first-child),.memberCompare:has(input:checked) .commonFeature,.memberCompare:has(input:checked) tbody:not(:has(.differentFeature)){display:none}
+.memberCompare summary{font-size:14px;line-height:1.35;padding:0;cursor:pointer}
+.memberCompare details{border:0;padding:0}
+.benefitCalc,.benefitInputs,.memberPanels,#supplyGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
+.benefitCalc{background:#f5f8fa;padding:clamp(16px,3vw,36px);border-radius:18px;align-items:center}
+.benefitCalc h2{font-size:clamp(23px,2vw,32px);letter-spacing:-.035em;margin:12px 0}
+.benefitInputs{margin-top:20px}
+.benefitInputs label{font-size:13px;display:grid;gap:6px;align-content:end;font-weight:650;min-width:0}
+.benefitInputs :is(input,select){width:100%;min-width:0;background:white;font-size:16px}
+.benefitCalc output,#deviceLimits>div{padding:20px;border-radius:13px;border:1px solid #dde4ec;background:white;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.benefitCalc output>strong,#deviceLimits strong{font-size:28px;letter-spacing:-.04em}
+.benefitCalc output small{color:#465871;font-size:13px}
+.savingBar{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:8px;font-size:13px}
+.savingBar i{height:9px;background:var(--inkColor);border-radius:4px}
+.pfDesk aside .shopRail{background:#272727;color:white;border-radius:9px;padding:12px;margin:4px;font-size:14px;overflow-wrap:anywhere}
+.pfDesk aside .shopRail small{padding:3px 0 0}
+main .pfDesk aside{border-radius:12px;background:#171717}
+main .pfDesk aside button.dark{background:#292929;box-shadow:inset 3px 0 #00b8d9;color:white}
+main .pfDesk aside button.dark svg{color:#00d3ef}
+.deskBanner{padding:18px;background:#fff;border:1px solid var(--inkColor,#00b8d9);border-radius:14px;justify-content:space-between}
+.deskBanner>div{flex:1 1 330px;min-width:0}
+.deskBanner h2{letter-spacing:-.04em;font-size:clamp(22px,2vw,30px);margin:7px 0}
+.deskBanner .dark{background:#00bdd9;color:#111}
+.deskBanner p,#supplyGallery p{color:#435977;font-size:14px;margin:0}
+.deskBanner small,#supplyGallery small{display:inline-block;border-radius:6px;background:#d8f7ff;color:#123353;font-weight:600;padding:4px 7px;font-size:12px}
+.supplyFilters{gap:6px}
+.supplyFilters .outline,#supplyGallery .dark{min-height:36px;padding:7px 10px;border-radius:8px;font-size:13px}
+.supplyFilters [aria-pressed=true]{background:#181818;color:white}
+#supplyGallery{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+#supplyGallery article{background:white;border:1px solid #dce3ea;border-radius:13px;padding:16px;display:flex;align-items:flex-start;flex-direction:column;gap:8px}
+#supplyGallery article>div{border-radius:8px;border:1px solid #e1e7ed;background:#f6f8fa;height:114px;width:100%;display:grid;place-items:center;color:#62738a}
+#supplyGallery article:nth-child(2)>div{color:#dd0072}
+#supplyGallery article:nth-child(2) small{background:#dcfaed;color:#125339}
+#supplyGallery h3{font-size:17px;letter-spacing:-.025em;margin:0}
+#supplyGallery footer{margin:10px 0 0;width:100%;justify-content:space-between;padding:14px 0 0;border-top:1px solid #e0e7ed;background:white;color:#111;font-size:14px}
+#deviceLimits progress{max-width:100%;accent-color:#00839b}
+.memberPanels h3{margin-bottom:14px}
+@media(max-width:780px){.benefitCalc,.memberPanels{grid-template-columns:1fr}.benefitInputs{gap:10px}.planShop .planRow article>small{min-height:0}.planShop .planRow article{padding:19px 14px}.planShop .planRow article .dark{margin-top:10px}.planShop .planRow{gap:15px}.memberCompare th:first-child{max-width:119px}.benefitCalc output{padding:12px}}

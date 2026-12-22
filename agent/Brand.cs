@@ -1,8 +1,8 @@
 using System.Reflection;
 using System.Drawing;
 using System.Windows.Forms;
-[assembly:AssemblyVersion("0.4.14.0")]
-[assembly:AssemblyFileVersion("0.4.14.0")]
+[assembly:AssemblyVersion("0.4.15.0")]
+[assembly:AssemblyFileVersion("0.4.15.0")]
 [assembly:AssemblyProduct("PrintFlix")]
 class Brand{
  public const string Site="https://printflix.in/";

@@ -131,8 +131,7 @@ document.addEventListener?.('change',applyOrderFilter)
 function shopTools(section,s,products){
  const pc='<div id="pcList" class="stack" aria-live="polite">Checking connection…</div>'
  switch(section){
- case 'subscription':return box('Your shop plan',row('Location',esc(s.name))+row('Current access',esc(s.plan||'Pilot'))+row('Paid billing',data.report?.billing?'Check availability':'Paused')+row('Trial and AutoPay','No active schedule')+
-  (data.publishedCatalog?.plans||[]).filter(p=>p.id!=='daypass').map(p=>row(esc(p.name.en),money(p.prices.find(x=>x.cycle==='monthly').amountPaise)+'/mo')).join('')+link('/plans','Compare all plans and limits','dark'))+box('Device usage',pc)
+ case 'subscription':return membershipDesk(s,pc)
  case 'team':return box('Account access',row(esc(s.name),esc(data.shopRole||'Owner'))+row('Shop created',data.report?.created?date(data.report.created):'Unavailable')+row('Staff invitations','Paused')+link('/merchant/settings','Manage shop settings','outline'))+box('Device access',pc+link('/merchant/devices','Pair a PC','outline'))
  case 'kyc':{
   const k=data.report?.kyc

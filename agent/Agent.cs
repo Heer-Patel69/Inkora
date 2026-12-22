@@ -172,15 +172,16 @@ partial class InkAgent:ApplicationContext {
  var paper=settings.PaperSizes.Cast<PaperSize>().FirstOrDefault(p=>p.Kind==PaperKind.A4);
  if(paper==null)throw new InvalidDataException("A4 not supported");
  print.DefaultPageSettings.PaperSize=paper;
- print.DefaultPageSettings.Landscape=j.landscape;print.DefaultPageSettings.Color=j.colour.Any(c=>c);
+ // PDF faces already have their final orientation and set order. Keep the
+ // driver in portrait coordinates and rotate the raster exactly once.
+ print.DefaultPageSettings.Landscape=false;
+ print.OriginAtMargins=false;
+ print.DefaultPageSettings.Margins=new Margins(0,0,0,0);
+ print.DefaultPageSettings.Color=j.colour.Any(c=>c);
  int i=0;
  print.PrintPage+=(sender,e)=>{
  using(var bmp=doc.Render(i,j.colour[i],false)){
- var area=e.PageSettings.PrintableArea;
- if(area.Width<=0||area.Height<=0)throw new InvalidDataException("No printable area");
- float scale=Math.Min(area.Width/bmp.Width,area.Height/bmp.Height);
- float w=bmp.Width*scale,h=bmp.Height*scale;
- e.Graphics.DrawImage(bmp,new RectangleF(area.Left-e.PageSettings.HardMarginX+(area.Width-w)/2,area.Top-e.PageSettings.HardMarginY+(area.Height-h)/2,w,h));
+ DrawFace(e.Graphics,e.PageSettings.PrintableArea,bmp);
  }
  e.HasMorePages=++i<doc.PageCount;
  };
@@ -188,6 +189,21 @@ partial class InkAgent:ApplicationContext {
  if(i!=doc.PageCount)throw new Exception("Incomplete spool");
  }
  }
+ }
+ internal static void DrawFace(Graphics graphics,RectangleF area,Bitmap bmp){
+ if(bmp.Width>bmp.Height)bmp.RotateFlip(RotateFlipType.Rotate270FlipNone);
+ var target=PageTarget(area,bmp.Width,bmp.Height);
+ // PrintDocument's origin is the printable corner. Use explicit hundredths
+ // of an inch instead of assuming the printer's raster DPI or hard margins.
+ graphics.PageUnit=GraphicsUnit.Inch;
+ graphics.PageScale=.01f;
+ graphics.DrawImage(bmp,target,new RectangleF(0,0,bmp.Width,bmp.Height),GraphicsUnit.Pixel);
+ }
+ internal static RectangleF PageTarget(RectangleF area,int width,int height){
+ if(area.Width<=0||area.Height<=0||width<=0||height<=0)throw new InvalidDataException("No printable area");
+ float scale=Math.Min(area.Width/width,area.Height/height);
+ float w=width*scale,h=height*scale;
+ return new RectangleF((area.Width-w)/2,(area.Height-h)/2,w,h);
  }
  // Keep only the active render copy. Windows closes the delete-on-close handle even on process exit.
  static void RenderTemporary(Job j,byte[] bytes,DriverSession driver=null){
@@ -317,6 +333,8 @@ partial class InkAgent:ApplicationContext {
   }
   return false;
  }
+ // Consume wake notifications in the existing loop. Never start a second dispatcher.
+ static readonly SemaphoreSlim wakeSignal=new SemaphoreSlim(0,1);
  static async Task Loop(){
  int wait=2000;
  while(!stopping){
@@ -338,7 +356,7 @@ partial class InkAgent:ApplicationContext {
  }else Status(paused?"Paused":j.physical==simulation?"Mode mismatch - check setup":j.shop+" | "+(asService?"Owner tests only":"Demo")+" | "+total+" processed");
  }catch(AgentApiException aex){Status(aex.Code=="TOKEN_REVOKED"?"Device unpaired — re-pair":"Error: "+aex.Message);wait=Math.Min(30000,wait*2);}
  catch{Status("Server unreachable ("+host+")");wait=Math.Min(30000,wait*2);}
- await Task.Delay(wait);
+ if(await wakeSignal.WaitAsync(wait))wait=2000;
  }
  }
  static async void Pair(object sender,EventArgs args){

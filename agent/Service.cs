@@ -18,7 +18,7 @@ partial class InkAgent {
  }
  sealed class Background:ServiceBase {
  Task worker;
- public Background(){ServiceName="InkOraPilot";CanStop=true;CanShutdown=true;}
+ public Background(){ServiceName="InkOraPilot";CanStop=true;CanShutdown=true;CanHandlePowerEvent=true;}
  protected override void OnStart(string[] args){
  stopping=false;
  var credential=Path.Combine(machineRoot,"device.dat");
@@ -28,6 +28,13 @@ partial class InkAgent {
  simulation=true;
  worker=Task.Run(async ()=>{Journal.Open(machineRoot);StartBridge();await Task.WhenAll(Loop(),Journal.Observe());});
  worker.ContinueWith(t=>Environment.Exit(1),TaskContinuationOptions.OnlyOnFaulted);
+ }
+ protected override bool OnPowerEvent(PowerBroadcastStatus mode){
+ if(mode==PowerBroadcastStatus.ResumeAutomatic||mode==PowerBroadcastStatus.ResumeSuspend||mode==PowerBroadcastStatus.ResumeCritical){
+ lock(drivers)drivers.Clear();
+ try{wakeSignal.Release();}catch(SemaphoreFullException){}
+ }
+ return true;
  }
  protected override void OnStop(){stopping=true;RequestAdditionalTime(30000);worker.Wait(25000);}
  protected override void OnShutdown(){stopping=true;worker.Wait(10000);}
