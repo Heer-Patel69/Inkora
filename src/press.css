@@ -174,3 +174,33 @@
 #documentCart .pressRepeat input{opacity:1;position:static;width:20px;height:20px}
 #documentCart details,.pfTracking details,.pressShop .pfPublicOrder>.pressInfo details{padding:0}
 .pressNumber a{display:block;margin-top:6px;color:#00566a;font-weight:600;font-size:14px}
+
+/* Pickup estimate and moving registration marks */
+#shopEta:empty{display:none}
+.pickupClock{display:flex;align-items:center;gap:12px;border:1px solid #b7e8ef;background:#edfbfd;color:#102236;padding:13px 16px;border-radius:17px;font-variant-numeric:tabular-nums}
+.pickupClock strong,.pickupClock small{display:block;line-height:1.35}
+.pickupClock strong{font-size:1.18rem;letter-spacing:-.03em}
+.pickupClock small,.pickupClock span{font-size:.78rem;color:#23606c;font-weight:600}
+.pickupClock span{margin-left:auto;text-align:right;max-width:11ch}
+.pickupClock i{position:relative;flex:none;width:36px;height:36px;border:3px solid #153148;border-top-color:#00adc9;border-radius:50%;background:white}
+.pickupClock i:before,.pickupClock i:after{content:"";position:absolute;bottom:50%;left:calc(50% - 1.5px);width:3px;height:11px;transform-origin:bottom;background:#132b43;border-radius:3px;transform:rotate(30deg)}
+.pickupClock i:after{height:8px;transform:rotate(115deg);background:#dd246b}
+.pressOptions input:disabled+span{opacity:.56;cursor:not-allowed}
+body>header{position:relative;border-image:none;border-top:0;padding-top:4px}
+body>header:before,.bootShop:after{content:"";position:absolute;inset:0 0 auto;height:4px;pointer-events:none;background:linear-gradient(100deg,#00c7ef 0 24%,#ff4394 25% 49%,#ffcf15 50% 74%,#10141b 75% 99%,#00c7ef 100%);background-size:100% 100%}
+.bootShop{position:relative;isolation:isolate}
+.bootShop:after{inset:calc(50% + 48px) auto auto;width:192px;height:5px;border-radius:8px}
+.pressLoading{display:flex;gap:18px;align-items:center;justify-content:center;min-height:170px;color:#213449;font-weight:650}
+.pressLoading i{width:9px;height:9px;margin-inline:18px;border-radius:50%;background:#ff4394;box-shadow:-13px 0 #00c7ef,13px 0 #ffcf15,26px 0 #10141b;transform:translateX(-6px)}
+@media(prefers-reduced-motion:no-preference){
+ body>header:before{animation:pfRegister 2.4s cubic-bezier(.22,.7,.29,1) both}
+ body:has(.pressLoading)>header:before,.bootShop:after{animation:pfRegister 1.65s ease-in-out infinite}
+ .pressLoading i{animation:pfInkPass 1.2s ease-in-out infinite}
+ .pickupClock i:before{animation:pfTick 1.2s cubic-bezier(.2,.7,.2,1) both}
+ .bootShop .pfLogoMark{overflow:visible;animation:pfLift 1.65s ease-in-out infinite}
+}
+@keyframes pfRegister{0%{background-position:0 0;clip-path:inset(0 100% 0 0)}45%{clip-path:inset(0);background-position:32vw 0}100%{background-position:0 0;clip-path:inset(0)}}
+@keyframes pfTick{from{transform:rotate(-190deg)}to{transform:rotate(30deg)}}
+@keyframes pfLift{50%{transform:translateY(-4px) rotate(-6deg)}}
+@keyframes pfInkPass{50%{box-shadow:-13px -6px #00c7ef,13px 6px #ffcf15,26px -4px #10141b;transform:translate(-6px,1px) scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.bootShop *,.bootShop path,header .logo *{animation:none!important}}

@@ -26,6 +26,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
   if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
   if(data.code==='P0001'&&route.includes('/rpc/pf_')){
+   if(data.message==='No compatible printer online. Try again when the printer is connected.')fail(409,data.message)
    const messages=new Map([['Pickup not authorized','Check the order number and ask the customer to confirm pickup on their private receipt.'],['Label changed','Another order took that number. Retry to assign a new number.'],['Shop rollout required','This shop has not been approved for physical dispatch yet.'],['Check physical count','The order changed. Check the printed sides and refresh.'],['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
    fail(409,messages.get(data.message)||'Operation unavailable. Check limits, status or current rates and try again.')
   }
@@ -35,7 +36,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
 }
 const shops='/rest/v1/pf_shops',auth='/auth/v1/'
 const directory=async(slug=null)=>(await api('/rest/v1/rpc/pf_shop_cards',{method:'POST',body:{p_slug:slug}}))
- .map(s=>({...s,online:s.ordering?.payAtShop===true,colour:true,wait:null,km:null}))
+ .map(s=>({...s,online:s.ordering?.payAtShop===true,colour:s.ordering?.colour!==false,wait:s.ordering?.eta??null,km:null}))
 const clean=(val,min,max)=>{if(typeof val!=='string'||val.trim().length<min||val.trim().length>max)fail(400,'Check the required fields.');return val.trim()}
 function profile(b){
  const pin=clean(b.pin,6,6)

@@ -89,6 +89,14 @@ async function agentPrint(request,env,op,ctx){
   if(!pdf)return fileError('Document missing',410)
   await env.PRINT_DOCS.put(holdPath(active.object),pdf.body,{customMetadata:pdf.customMetadata})
  }
+ if(op==='review'&&Number.isInteger(b.ippId)&&b.ippId>0&&/^[A-F0-9]{10}$/.test(b.id)&&Number.isInteger(b.impressions)&&Number.isInteger(b.sheets)){
+  const result=await printRpc(env,'pf_complete_print',{sid:shop,pc:device,printer:b.identity,ticket:b.ticket,job_code:b.id,ipp_id:b.ippId,impressions:b.impressions,sheets:b.sheets})
+  if(result.ok&&(await result.json())?.ok===true){
+   ctx.waitUntil(reconcileCloud(env,shop,device,b.identity).catch(()=>console.error('Printer cleanup deferred')))
+   return Response.json({ok:true})
+  }
+  if(result.status>=500)return fileError('Completion pending',503)
+ }
  const rpc=await relay(op)
  if(!rpc.ok)return op==='claim'&&rpc.status<500?Response.json({physical:false}):fileError('Dispatch unavailable',409)
  const job=await rpc.json()
@@ -124,7 +132,7 @@ async function observeService(request,env,ctx,path){
   const key=sid+'/'+pc+'/'+path,now=Date.now()
   if(seenReports.get(key)>now)return
   for(const [k,until] of seenReports)if(until<=now)seenReports.delete(k)
-  seenReports.set(key,now+22000)
+  seenReports.set(key,now+5000)
   const readings=summary?Object.fromEntries(b.local.slice(0,40)
    .filter(q=>/^[a-f0-9]{32}$/.test(q?.identity)&&typeof q.status==='string')
    .map(q=>[q.identity,q.status.slice(0,32)])):null
@@ -138,11 +146,22 @@ async function observeService(request,env,ctx,path){
 
 // Only the issuer can return a private credential, and callers cannot choose
 // the number it issues. Public lookups get a status projection only.
+function printRpc(env,name,values){
+ return fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/'+name,{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({...values,proof:env.PF_RELAY})})
+}
 async function orderStatusRoute(request,env,path){
  if(!env.PF_RELAY)return fileError('Tracking temporarily unavailable.')
  if(request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>128)return fileError('Invalid request.',400)
  const issue=path==='/api/orderNumber'
  const number=issue?crypto.getRandomValues(new Uint8Array(6)).reduce((v,b)=>v*256+b,0).toString().padStart(15,'0'):(await request.json().catch(()=>null))?.number
+ if(!issue&&typeof number==='string'&&/^[1-9]\d{3,11}$/.test(number)&&Number(number)>1000){
+  const result=await printRpc(env,'pf_number_status',{num:Number(number)})
+  if(!result.ok)return fileError('Please try again shortly.',503)
+  const status=await result.json()
+  if(!status)return fileError('Order not found. Check the number.',404)
+  const {state,phase,eta,quote}=status
+  return Response.json({state,phase,eta,quote:{automation:!!quote?.automation}},{headers:{'Cache-Control':'private, no-store'}})
+ }
  if(typeof number!=='string'||!/^\d{15}$/.test(number))return fileError('Check your order number.',400)
  const enc=new TextEncoder()
  const secret=await crypto.subtle.importKey('raw',enc.encode(env.PF_RELAY),{name:'HMAC',hash:'SHA-256'},false,['sign'])

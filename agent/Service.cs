@@ -72,10 +72,10 @@ partial class InkAgent {
  }
  public static void Pending(Job j,string key){
   if(db==IntPtr.Zero)throw new IOException("Journal unavailable");
-  var raw=Encoding.UTF8.GetBytes(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{j.ticket,j.identity}));
+  var raw=Encoding.UTF8.GetBytes(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new{j.ticket,j.identity,j.id,j.ippId,j.impressions,j.sheets}));
   var cipher=ProtectedData.Protect(raw,null,DataProtectionScope.CurrentUser);
   Array.Clear(raw,0,raw.Length);
-  Sql("INSERT INTO pf_review VALUES('"+Scope(j.ticket)+"','"+Scope(key)+"','"+Convert.ToBase64String(cipher)+"',strftime('%s','now'))");
+  Sql("INSERT OR REPLACE INTO pf_review VALUES('"+Scope(j.ticket)+"','"+Scope(key)+"','"+Convert.ToBase64String(cipher)+"',strftime('%s','now'))");
  }
  public static async Task Reconcile(string paired){
   if(db==IntPtr.Zero||host!=Brand.Site||paired=="")return;
@@ -85,7 +85,7 @@ partial class InkAgent {
     var bytes=ProtectedData.Unprotect(Convert.FromBase64String(record),null,DataProtectionScope.CurrentUser);
     var j=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Job>(Encoding.UTF8.GetString(bytes));
     Array.Clear(bytes,0,bytes.Length);
-    var response=await Request("v1/agents/print/review",new{ticket=j.ticket,identity=j.identity});
+    var response=await Request("v1/agents/print/review",new{ticket=j.ticket,identity=j.identity,j.id,j.ippId,j.impressions,j.sheets});
     if(Encoding.UTF8.GetString(response)=="{\"ok\":true}")Sql("DELETE FROM pf_review WHERE attempt='"+Scope(j.ticket)+"'");
    }catch(Exception){Status("Print outcome awaiting reconciliation");}
   }

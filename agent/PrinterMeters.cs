@@ -13,6 +13,7 @@ sealed class PrinterMeters {
  public DateTime observedUtc;
  public string identity,ink="Unknown",source="Unavailable",probe="IPP unavailable",health="Unknown";
  public int? impressions;
+ string endpoint;
  public bool a4Ready,duplex;
  public string Total {get{return impressions.HasValue?impressions.Value.ToString():"Unknown";}}
  static readonly Dictionary<string,PrinterMeters> cache=new Dictionary<string,PrinterMeters>();
@@ -31,14 +32,15 @@ sealed class PrinterMeters {
   byte[] bytes=Encoding.UTF8.GetBytes(s);
   w.Write((byte)(bytes.Length>>8));w.Write((byte)bytes.Length);w.Write(bytes);
  }
- static byte[] Query(string uri){
+ static byte[] Query(string uri,bool completed=false){
   using(var stream=new MemoryStream())using(var w=new BinaryWriter(stream)){
-   w.Write(new byte[]{1,1,0,11,0,0,0,1,1});
+   w.Write(new byte[]{1,1,0,(byte)(completed?10:11),0,0,0,1,1});
    w.Write((byte)71);WriteText(w,"attributes-charset");WriteText(w,"utf-8");
    w.Write((byte)72);WriteText(w,"attributes-natural-language");WriteText(w,"en");
    w.Write((byte)69);WriteText(w,"printer-uri");WriteText(w,uri);
+   if(completed){w.Write((byte)68);WriteText(w,"which-jobs");WriteText(w,"completed");}
    string key="requested-attributes";
-   foreach(string name in new[]{"printer-uuid","printer-state","printer-state-reasons","printer-is-accepting-jobs","queued-job-count","printer-impressions-completed","marker-levels","marker-names","media-ready","sides-supported"}){
+   foreach(string name in completed?new[]{"job-id","job-name","job-state","job-state-reasons","job-impressions-completed","job-media-sheets-completed"}:new[]{"printer-uuid","printer-state","printer-state-reasons","printer-is-accepting-jobs","queued-job-count","printer-impressions-completed","marker-levels","marker-names","media-ready","sides-supported"}){
     w.Write((byte)68);WriteText(w,key);WriteText(w,name);key="";
    }
    w.Write((byte)3);return stream.ToArray();
@@ -83,6 +85,59 @@ sealed class PrinterMeters {
   if(levels.Count>0)result.ink=String.Join(", ",levels.Select((n,i)=>(i<names.Count?names[i]:"Supply")+" "+(n>=0&&n<=100?n+"%":"Unknown")));
   result.observedUtc=DateTime.UtcNow;return result;
  }
+ // Require a terminal record from the same printer, not a Windows queue event.
+ internal static int CompletedId(byte[] bytes,string label,int pages,bool duplex){
+  using(var r=new BinaryReader(new MemoryStream(bytes))){
+   var h=r.ReadBytes(8);
+   if(h.Length!=8||h[2]!=0||h[3]>2||h[4]!=0||h[5]!=0||h[6]!=0||h[7]!=1)return 0;
+   int id=0,state=0,impressions=-1,sheets=-1,match=0;
+   string key="",name="";
+   bool job=false,safe=true,reported=false;
+   for(;;){
+    int tag=r.ReadByte();
+    if(tag<16){
+     if(job&&name==label){
+      if(match!=0||id<=0||state!=9||!safe||!reported||impressions!=pages||sheets!=(duplex?(pages+1)/2:pages))return 0;
+      match=id;
+     }
+     if(tag==3)return match;
+     job=tag==2;id=state=0;impressions=sheets=-1;key=name="";safe=true;reported=false;continue;
+    }
+    string k=Encoding.UTF8.GetString(Value(r));if(k!="")key=k;
+    byte[] value=Value(r);if(!job)continue;
+    if(key=="job-name"){
+     if(tag==66)name=Encoding.UTF8.GetString(value);
+     // nameWithLanguage (0x36) prefixes the name with a language and two lengths.
+     if(tag==54)using(var text=new BinaryReader(new MemoryStream(value))){
+      Value(text);name=Encoding.UTF8.GetString(Value(text));if(text.BaseStream.Position!=value.Length)return 0;
+     }
+    }
+    if(key=="job-state-reasons"&&tag==68){
+     string reason=Encoding.UTF8.GetString(value);
+     reported=true;safe&=reason=="none"||reason=="job-completed-successfully";
+    }
+    if(value.Length!=4)continue;
+    int n=IPAddress.NetworkToHostOrder(BitConverter.ToInt32(value,0));
+    if(key=="job-state"&&tag==35)state=n;
+    if(tag!=33)continue;
+    if(key=="job-id")id=n;
+    if(key=="job-impressions-completed")impressions=n;
+    if(key=="job-media-sheets-completed")sheets=n;
+   }
+  }
+ }
+ public async Task<int> Completed(string label,int pages,bool duplex){
+  if(String.IsNullOrEmpty(endpoint)||String.IsNullOrEmpty(identity))return 0;
+  try{
+   using(var body=new ByteArrayContent(Query("ipp"+endpoint.Substring(4),true))){
+    body.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("application/ipp");
+    using(var res=await client.PostAsync(endpoint,body).ConfigureAwait(false)){
+     if(res.IsSuccessStatusCode)return CompletedId(await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false),label,pages,duplex);
+    }
+   }
+  }catch{}
+  return 0;
+ }
  public static async Task<PrinterMeters> Fetch(string name,string port,bool unused){
   var result=new PrinterMeters();
   try{
@@ -113,7 +168,7 @@ sealed class PrinterMeters {
      // response and exact UUID match on every WSD probe, including pre-print.
      if(res.IsSuccessStatusCode&&(mime!=null?mime.MediaType=="application/ipp":expected!=null)){
       var reading=Parse(await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
-      if(expected==null||reading.identity==expected)result=reading;
+      if(expected==null||reading.identity==expected){result=reading;result.endpoint=(tls?"https://":"http://")+target;}
      }
     }
    }

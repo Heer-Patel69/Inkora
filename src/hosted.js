@@ -33,7 +33,7 @@ function hostedPage(route,id){
  if(documentDraft&&(!['shop','s'].includes(route)||documentDraft.shop.id!==id)){releaseDraft(documentDraft);documentDraft=null}
  const s=data.shop
  if((data.loading||data.loadFailed)&&route==='merchant'&&!s&&!shop(id)){
-  main.innerHTML=box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress>':btn('refreshState','Try again'))
+  main.innerHTML=box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<div class="pressLoading"><i></i>Checking printer and rates…</div>':btn('refreshState','Try again'))
   return true
  }
  watchOwner(route==='merchant'?s?.id:undefined)
@@ -121,6 +121,7 @@ function hostedPage(route,id){
    if(!target.isConnected)return
    document.title='PrintFlix · '+x.name
    target.innerHTML=publicCounter(x)+partnerInvite()
+   watchShop(target,x,id)
    if(x.ordering?.payAtShop){
     documentDraft??=newCart(x)
     documentDraft.shop=x
@@ -128,7 +129,7 @@ function hostedPage(route,id){
    }
   }).catch(()=>{if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
  }else if((route==='orders'||route==='track')&&!id){
-  main.innerHTML=box('My orders',form('counterStatus',field('Order number','number','','required inputmode="numeric" maxlength="19" placeholder="00000 00000 00000"'),'Track order')+'<div id="orderStatus"></div><details><summary>Use a private receipt code</summary>'+form('counterTrack',field('Private code','tracking','','required maxlength="36"'),'Open receipt')+'</details>')+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
+  main.innerHTML=box('My orders',form('counterStatus',field('Order number','number','','required inputmode="numeric" maxlength="19" placeholder="e.g. 1025"'),'Track order')+'<div id="orderStatus"></div><details><summary>Use a private receipt code</summary>'+form('counterTrack',field('Private code','tracking','','required maxlength="36"'),'Open receipt')+'</details>')+'<details><summary>See a sample pickup</summary><div id="orderExample" class="stack">'+orderExampleBody(2)+'</div></details>'
   openPrivateReceipt()
  }else if(['track','orders'].includes(route))main.innerHTML=box(({admin:'Administration',partner:'Partner portal',orders:'My orders',track:'Order tracking'})[route],'<p>Access is paused during the pilot.</p>'+link('/help','Help','outline'))
  else return false
@@ -273,11 +274,47 @@ async function cloudForm(key,b,f){
  if(key==='joinProgram')main.innerHTML=box('Application received','<p>Thanks for applying. Your details are with PrintFlix for review.</p>'+link('/partners','Back to partner program','dark'))
 }
 
+function watchShop(target,shop,id){
+ async function refresh(){
+  if(!target.isConnected||!target.querySelector('.pressShop'))return
+  if(!document.hidden&&!documentDraft?.lock)try{
+   const next=await v1Get('/v1/public/shops/'+encodeURIComponent(id))
+   if(!target.isConnected||!target.querySelector('.pressShop')||documentDraft?.lock)return
+   const p=next.ordering,old=shop.ordering
+   if(p&&JSON.stringify(old)!==JSON.stringify(p)){
+    shop.ordering=p
+    if(!documentDraft?.items.length&&!target.querySelector('details[open]')){
+     target.innerHTML=publicCounter(shop)+partnerInvite()
+     if(p.payAtShop){
+      documentDraft??=newCart(shop)
+      documentDraft.shop=shop
+      drawDocuments()
+     }
+    }else{
+     const badge=target.querySelector('.shophero .badge')
+     if(badge)badge.outerHTML=status(shopOrderLabel(shop),p.payAtShop)
+     target.querySelector('#shopEta').innerHTML=p.payAtShop?pickupClock(p.eta,true):'<p>Orders paused. Your files are still here.</p>'
+     const bring=target.querySelector('#counterRequest')
+     if(bring){
+      bring.querySelector('button.dark').disabled=!p.payAtShop
+      bring.querySelector('option[value=yes]').disabled=p.colour===false
+     }
+     if(documentDraft?.items.length){
+      if(['colour','duplex','colourDuplex'].some(k=>p[k]!==old?.[k]))drawDocuments()
+      else updateDocumentQuote()
+     }
+    }
+   }
+  }catch{} // Admission is checked again in the order transaction.
+  if(target.isConnected)setTimeout(refresh,12000)
+ }
+ setTimeout(refresh,12000)
+}
 function publicCounter(s){
  const items=productList(s),hours=validHours(s.hours)
  return `<div class="shopShell pressShop">${storeHeader({...s,online:!!s.ordering?.payAtShop,hours:null,notice:''})}
  <div class="pfCounter pfPublicOrder">
- <section>${counterIntake(s,s.ordering)}${link('/orders',icon('FileText',22)+'<span><b>Track an order</b><small>Enter your order number</small></span>'+icon('ArrowRight',18),'pressTrack')}</section>
+ <section><div id="shopEta">${pickupClock(s.ordering?.eta,true)}</div>${counterIntake(s,s.ordering)}${link('/orders',icon('FileText',22)+'<span><b>Track an order</b><small>Enter your order number</small></span>'+icon('ArrowRight',18),'pressTrack')}</section>
  <div class="stack pressInfo">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+
  '<details><summary>Estimate price</summary>'+counterEstimate(s)+'<small>This calculator is separate from your order.</small></details>')}
  ${box('Visit the shop',locationDetails({notice:s.notice,hours:hours.length?hours:null})+(hours.length?'':'<p>Hours have not been listed.</p>')+externalMap(s))}

@@ -47,12 +47,12 @@ function shopCard(s){
  const d=distance(s),isSaved=savedShops().includes(s.id)
  return `<article class="card ${mapView&&s.id===focusShop?'chosen':''}">
  <div class="identity">${storefront(shops.indexOf(s))}<div><h3 translate="no">${esc(s.name)}</h3><div class="muted">${icon('MapPin',15)}${esc(tr(s.address.split(',')[0]))}${geo&&d!=null?' · ~'+Number(d.toFixed(1))+' km (approx.)':!hasPoint(s)?' · <small>Location pin not set</small>':''}</div></div>${mapView&&hasPoint(s)?btn('focus:'+s.id,icon('LocateFixed'),'plain','aria-label="Show on map"'):''}</div>
- <div class="row">${status(s.preview?'Preview only':data.cloud?shopOrderLabel(s):s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${data.cloud?(s.online?'Pay at Shop':'View hours'):s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
+ <div class="row">${status(s.preview?'Preview only':data.cloud?shopOrderLabel(s):s.online?'Online':'Offline',s.online)}<span class="muted">${icon('Clock',16)}${data.cloud?(s.online?(s.ordering?.eta?'~'+s.ordering.eta+' min':'Pay at Shop'):'View hours'):s.online?'~'+s.wait+' '+tr('min wait'):'Unavailable'}</span></div>
  <div class="rates"><div><i></i>B&W <strong>${money(s.bw)}</strong>/page</div><div><i class="cmy"></i>Colour <strong>${s.colour?money(s.color):'—'}</strong>${s.colour?'/page':''}</div></div>
  <div class="cardfoot">${link('/shop/'+s.id,(s.online?(data.cloud?'Order prints':'Print here'):'View shop')+icon('ArrowRight',18),'shopbtn')}${btn('toggleSaveShop:'+s.id,isSaved?'★':'☆','outline saveShopBtn'+(isSaved?' saved':''),'aria-label="Save shop" aria-pressed="'+(isSaved?'true':'false')+'"')}${mapView?externalMap(s):''}</div></article>`
 }
 function cards(){
- if(data.loading||data.loadFailed){$('#results').innerHTML=data.loading?'<p aria-live="polite">Loading nearby shops…</p>':btn('refreshState','Retry loading shops');return}
+ if(data.loading||data.loadFailed){$('#results').innerHTML=data.loading?'<div class="pressLoading" role="status"><i></i>Loading nearby shops…</div>':btn('refreshState','Retry loading shops');return}
  resizeMap?.disconnect?.()
  const favSet=new Set(savedShops())
  const list=shops.filter(s=>(s.name+' '+s.address+' '+s.pin+' '+s.address.split(',').flatMap(x=>dictionary.get(x.trim())||[]).join(' ')).toLowerCase().includes(query.trim().toLowerCase())&&(filter==='All shops'||s.online&&(filter!=='Colour'||s.colour))).sort((a,b)=>b.online-a.online||(favSet.has(b.id)-favSet.has(a.id))||(sort==='Nearest'?(distance(a)??1e5)-(distance(b)??1e5):sort==='Shortest wait'?a.wait-b.wait:a.bw-b.bw))
@@ -267,6 +267,7 @@ function positionMap(key,i){
 }
 
 function shopOrderLabel(s){
+ if(s.ordering?.reason==='printer_offline')return 'Printer offline'
  if(s.ordering?.payAtShop)return 'Taking orders'
  if(['hours','closed'].includes(s.ordering?.reason))return 'Closed'
  return s.ordering?'Orders paused':'Checking availability'

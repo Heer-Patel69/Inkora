@@ -14,7 +14,7 @@ using System.Net.Http.Headers;
  class Job {
  public string ticket,id,shop,secret,error,code,authorization,queue,identity;
  public bool duplex,landscape,physical;
- public int printer,copies;
+ public int printer,copies,ippId,impressions,sheets;
  public bool[] colour;
  public string[] printers;
 }
@@ -290,6 +290,23 @@ partial class InkAgent:ApplicationContext {
     try{await Task.Run(()=>RenderTemporary(j,pdf,driver));}
     finally{
      Journal.Mark(j,"review");
+    }
+    // A lost acknowledgement can only replay proof, never the print.
+    var started=DateTime.UtcNow;
+    var paired=key;
+    while(!stopping&&!pairing&&paired==key&&DateTime.UtcNow-started<TimeSpan.FromSeconds(90)){
+     await Task.Delay(2000);
+     var device=await PrinterMeters.Fetch(current.name,current.port,false);
+     if(device.identity!=j.identity)break;
+     int result=await device.Completed("PrintFlix "+j.id,j.colour.Length,j.duplex);
+     if(result>0){
+      var verified=await PrinterMeters.Fetch(current.name,current.port,false);
+      if(verified.identity!=j.identity)break;
+      j.ippId=result;j.impressions=j.colour.Length;j.sheets=j.duplex?(j.impressions+1)/2:j.impressions;
+      Journal.Pending(j,paired);
+      break;
+     }
+     if(DateTime.UtcNow-started>TimeSpan.FromSeconds(12)&&device.health=="Idle")break;
     }
     // Legacy Framework csc cannot await in finally. On failure the durable
     // report is reconciled at the start of the next poll, never reprinted.

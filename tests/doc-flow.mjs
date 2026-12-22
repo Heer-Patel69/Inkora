@@ -66,7 +66,7 @@ for(const bad of [{sourceBytes:100000001},{paper:'A3'},{margin:-10},{scale:'fake
 // End-to-end Pages routing with mock device auth and DB. Untrusted clients cannot set shop or PC.
 const actualFetch=globalThis.fetch
 const relayEnv={PF_PUBLIC_KEY:'test',PF_RELAY:'a'.repeat(64),PRINTFLIX:{fetch:async req=>{assert.equal(new URL(req.url).pathname,'/v1/agents/heartbeat');return Response.json({device:'pairedPC',shop:'trustedShop'})}},PRINT_DOCS:{head:async()=>({customMetadata:{sha:'0'.repeat(64),pages:'1',orientation:'portrait'}})}}
-const command=(op,auth=true)=>pages.fetch(new Request('https://printflix.pages.dev/v1/agents/print/'+op,{method:'POST',headers:{'X-InkOra':'agent','Content-Length':'56',Authorization:auth?'Bearer '+'a'.repeat(76):''},body:JSON.stringify({identity:'printer',shop:'forged',device:'other'})}),relayEnv,ctx)
+const command=(op,auth=true,evidence={})=>pages.fetch(new Request('https://printflix.pages.dev/v1/agents/print/'+op,{method:'POST',headers:{'X-InkOra':'agent','Content-Length':'56',Authorization:auth?'Bearer '+'a'.repeat(76):''},body:JSON.stringify({identity:'printer',shop:'forged',device:'other',...evidence})}),relayEnv,ctx)
 try{
  globalThis.fetch=async(url,init)=>{
   assert.equal(init.redirect,'manual')
@@ -148,3 +148,45 @@ const tracked=await track('orderStatus',{number:issued.number,cancel:'yes',prese
 assert.deepEqual(lookup,{tracking:issued.tracking})
 assert.match(tracked.headers.get('Cache-Control'),/no-store/)
 assert.deepEqual(await tracked.json(),{state:'COUNTER_ACCEPTED',phase:'queued',quote:{automation:true}})
+
+const nativeFetch=globalThis.fetch
+try{
+ globalThis.fetch=async(url,init)=>{
+  assert.match(String(url),/\/rpc\/pf_number_status$/)
+  assert.deepEqual(JSON.parse(init.body),{num:1025,proof:'synthetic'})
+  return Response.json({state:'COUNTER_ACCEPTED',phase:'queued',eta:3,reference:'private',quote:{automation:true,totalPaise:200}})
+ }
+ const short=await track('orderStatus',{number:'1025'})
+ assert.match(short.headers.get('Cache-Control'),/no-store/)
+ assert.deepEqual(await short.json(),{state:'COUNTER_ACCEPTED',phase:'queued',eta:3,quote:{automation:true}})
+}finally{globalThis.fetch=nativeFetch}
+
+const proof={ticket:crypto.randomUUID(),id:'ABCDEF1234',ippId:15,impressions:2,sheets:1}
+const storedId=crypto.randomUUID()
+let removed=[],reviewed=0
+try{
+ relayEnv.PRINT_DOCS.delete=async keys=>{removed.push(...keys)}
+ globalThis.fetch=async(url,init)=>{
+  const b=JSON.parse(init.body)
+  assert.equal(b.sid,'trustedShop')
+  assert.equal(b.pc,'pairedPC')
+  if(url.endsWith('/pf_dispatch_cleanup'))return Response.json(b.removed.length?[]:[storedId])
+  if(url.endsWith('/pf_complete_print')){
+   assert.equal(b.ticket,proof.ticket)
+   assert.equal(b.job_code,proof.id)
+   assert.equal(b.ipp_id,proof.ippId)
+   return Response.json(b.impressions===2?{ok:true}:null)
+  }
+  assert.equal(b.op,'review')
+  reviewed++
+  return Response.json({ok:true})
+ }
+ assert.equal((await command('review',true,proof)).status,200)
+ await Promise.all(work)
+ assert.equal(reviewed,0)
+ assert.deepEqual(removed,['temporary/pay-at-shop/24h/v1/'+storedId+'.pdf','in-flight/pay-at-shop/v2/'+storedId+'.pdf'])
+ await command('review',true,{...proof,impressions:1})
+ await command('review',true,{ticket:proof.ticket})
+ assert.equal(reviewed,2)
+ assert.equal(removed.length,2)
+}finally{globalThis.fetch=nativeFetch}

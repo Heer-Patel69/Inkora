@@ -51,7 +51,18 @@ function newPrintGroup(){
 }
 function newCart(shop){return {shop,items:[],groups:[newPrintGroup()]}}
 function groupFiles(d,g){return d.items.filter(i=>i.group===g)}
+function printerIssue(d){
+ const p=d.shop.ordering
+ if(p.payAtShop===false)return p.reason==='printer_offline'?'Printer offline':'Orders paused'
+ for(const g of d.groups){
+  if(g.colour&&p.colour===false)return 'Colour unavailable'
+  if(g.duplex&&p.duplex===false)return 'Choose one side'
+  if(g.colour&&g.duplex&&p.colourDuplex===false)return 'Colour needs one side'
+ }
+ return ''
+}
 function cartQuote(d){
+ if(printerIssue(d))return null
  let total=0,sides=0,sheets=0
  for(const g of d.groups){
   const files=groupFiles(d,g)
@@ -150,7 +161,8 @@ function pressLayouts(g,n,files){
  buttons('margin',[0,5,10,15].map(v=>[v,v+' mm']))+'</details></div>'
 }
 function pressOptions(g,n,shop,files){
- const pick=(label,key,options)=>'<fieldset><legend>'+label+'</legend>'+options.map(([value,title,info])=>'<label><input type="radio" name="'+key+n+'" value="'+value+'" data-group-key="'+key+'" '+(g[key]===value?'checked':'')+'><span><b>'+title+'</b><small>'+info+'</small></span></label>').join('')+'</fieldset>'
+ const unavailable=(key,value)=>value===true&&(shop.ordering[key]===false||key==='duplex'&&g.colour&&shop.ordering.colourDuplex===false)
+ const pick=(label,key,options)=>'<fieldset><legend>'+label+'</legend>'+options.map(([value,title,info])=>'<label><input type="radio" name="'+key+n+'" value="'+value+'" data-group-key="'+key+'" '+(g[key]===value?'checked ':'')+(unavailable(key,value)?'disabled':'')+'><span><b>'+title+'</b><small>'+(unavailable(key,value)?'Unavailable':info)+'</small></span></label>').join('')+'</fieldset>'
  const step=(act,title,symbol,off)=>btn('doc:'+act+':'+n,symbol,'plain','aria-label="'+title+'" '+(off?'disabled':''))
  return '<div class="pressOptions"><div class="pressCopies"><b>Print sets</b>'+step('less','One fewer copy','−',g.copies<=1)+'<input aria-label="Copies" data-group-key="copies" type="number" min="1" max="20" value="'+g.copies+'">'+step('more','One more copy','+',g.copies>=20)+'</div>'+
  pick('Print colour','colour',[[false,'<i></i>Black & white',money(shop.bw)+' / side'],[true,'<i class="colour"></i>Colour',money(shop.color)+' / side']])+
@@ -213,7 +225,12 @@ function drawDocuments(){
 }
 function updateDocumentQuote(){
  const root=$('#documentCart'),d=documentDraft,q=cartQuote(d)
- root.querySelector('output').textContent=q?q.sheets+(q.sheets===1?' sheet · ':' sheets · ')+money(q.total):d.items.length?'Check groups, ranges and limits':'Add your documents'
+ const clock=$('#shopEta')
+ if(clock&&d.shop.ordering.eta){
+  const seconds=d.groups.reduce((sum,g)=>sum+(documentQuote(groupFiles(d,g),d.shop)?.sides||0)*(g.colour?15:8),0)
+  clock.innerHTML=pickupClock(d.shop.ordering.eta+Math.floor(seconds/60),true)
+ }
+ root.querySelector('output').textContent=printerIssue(d)||(q?q.sheets+(q.sheets===1?' sheet · ':' sheets · ')+money(q.total):d.items.length?'Check groups, ranges and limits':'Add your documents')
  root.querySelector('.pfDocPay button').disabled=!q||!!(d.review&&!root.querySelector('[data-doc=consent]').checked)
 }
 document.addEventListener?.('input',({target:t})=>{
@@ -307,10 +324,6 @@ async function documentAction(key,index){
      continue
     }
     if(existing.status!==404)throw Error('Could not verify your order. Retry shortly.')
-   }
-   if(!g.number){
-    const ticket=await api('orderNumber')
-    g.number=ticket.number;g.tracking=ticket.tracking
    }
    const files=groupFiles(d,g)
    const meta={smartMark:d.mark===true,group:d.groups.length>1?d.groups.indexOf(g)+1:null,slug:d.shop.id,version:d.shop.version,paper:'A4',margin:g.margin,orientation:g.orientation,scale:g.scale,sourceBytes:files.reduce((n,i)=>n+i.size,0),duplex:g.duplex,request:g.request,tracking:g.tracking,items:[]}
