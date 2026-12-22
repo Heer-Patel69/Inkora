@@ -16,7 +16,16 @@ for(const name of ['pdf.min.mjs','pdf.worker.min.mjs'])contents['/'+name]=fs.rea
 contents['/pdfjs-license.txt']=fs.readFileSync(pdfRoot+'/LICENSE')
 contents['/scan-pdf.mjs']=fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.esm.min.js'))
 contents['/scan-pdf-license.txt']=fs.readFileSync(require('node:path').join(require('node:path').dirname(require.resolve('pdf-lib/package.json')),'LICENSE.md'))
+// A custom domain may cache script and stylesheet paths across deployments.
+// Give the HTML content-specific URLs while retaining old paths for open tabs.
+const aliasesByPath={}
+for(const path of ['/app.js','/icons.js','/style.css']){
+ const hash=require('node:crypto').createHash('sha256').update(contents[path]).digest('hex').slice(0,16)
+ const name='/static/'+hash+path
+ contents['/index.html']=contents['/index.html'].replace('"'+path+'"','"'+name+'"')
+ aliasesByPath[name]=path
+}
 const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSync(v,{level:9}).toString('base64')]))
 const notices=fs.readFileSync('src/business.js','utf8').split('const publicNotices=')[1].split('function businessIdentity')[0]
 const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json'))+';\nconst notices='+notices+'\n'+fs.readFileSync('ops/search.mjs','utf8')
-fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
+fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
