@@ -23,11 +23,12 @@ export default {async fetch(request,env,ctx){
   const detail=shopPath&&validShop(shopPath[2])
   if(p==='/sitemap.xml'||detail||p==='/'){
    let timer
-   try{shops=await Promise.race([directoryCards(env),new Promise((_,reject)=>{timer=setTimeout(reject,p==='/'?500:15000)})])}
-   catch{if(p!=='/')return new Response('Directory unavailable',{status:503,headers:{'Retry-After':'60'}})}
+   try{shops=await Promise.race([directoryCards(env),new Promise((_,reject)=>{timer=setTimeout(reject,detail?2000:p==='/'?350:15000)})])}
+   catch{if(detail)shops=null
+    else if(p!=='/')return new Response('Directory unavailable',{status:503,headers:{'Retry-After':'60'}})}
    finally{clearTimeout(timer)}
    if(p==='/sitemap.xml')return searchFile(p,shops)
-   if(detail){
+   if(detail&&shops){
     if(!shops.some(s=>s.id===shopPath[2]))return new Response('Shop unavailable',{status:404,headers:{'X-Robots-Tag':'noindex'}})
     path='/s/'+shopPath[2]
    }
@@ -40,7 +41,7 @@ export default {async fetch(request,env,ctx){
    const bytes=Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0))
    const pageTitles={'/about':'About PrintFlix','/contact':'Contact PrintFlix','/marketplace':'Wholesale marketplace','/for-shops':'Printing automation for shops','/plans':'PrintFlix plans and pricing','/partners':'Partner programme','/terms':'Terms and conditions','/privacy':'Privacy policy','/refund-policy':'Refund and cancellation','/shipping-policy':'Shipping and delivery','/printing-policy':'Printing policy','/subscription-policy':'Subscription policy','/merchant-agreement':'Merchant agreement','/settlement-policy':'Settlement policy','/partner-terms':'Partner terms','/grievance':'Grievance redressal','/data-deletion':'Data deletion','/acceptable-use':'Acceptable use','/security':'Security','/wholesale-policy':'Wholesale marketplace policy'}
    let body=request.method==='HEAD'?null:new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
-   if(html&&(Object.hasOwn(pages,path)||detail)){
+   if(html&&(Object.hasOwn(pages,path)||(detail&&shops))){
     if(body)body=publicHtml(await new Response(body).text(),path,shops)
     delete headers['X-Robots-Tag']
    }

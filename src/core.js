@@ -773,6 +773,7 @@ async function action(a){
  if(!composed)return
  const file=composed
  dialog.close();composed=null
+ if(data.cloud)return addDocuments([file],0)
  if(groups.at(-1).files.length)groups.push(newGroup())
  const g=groups.at(-1);g.name=tr(toolsList.find(t=>t[0]===tool)[2]);g.mode=tool==='photos'&&selected.colour?'Colour':'B&W'
  await upload(groups.length-1,[file]);$('.file')?.scrollIntoView({block:'nearest'});return
@@ -813,7 +814,14 @@ async function action(a){
  }
  if(key==='toggleCoupon'){await api('toggleCoupon',{code:i});await sync();merchant();return}
  if(key==='addTier')return $('#tiers').insertAdjacentHTML('beforeend',tier())
- if(key==='view'){mapView=i==='1';return refreshShops()}
+ if(key==='view'){
+  mapView=i==='1'
+  for(const b of document.querySelectorAll('#near [data-act^="view:"]')){
+   const active=b.dataset.act===a
+   b.classList.toggle('activeView',active);b.setAttribute('aria-pressed',active)
+  }
+  return cards()
+ }
  if(['focus','zoom','ownerMapZoom','fit','pin','retryMap'].includes(key))return positionMap(key,i)
  if(key==='plan')return choosePlan(i)
  if(key==='cycle')return switchPlanCycle(i)
@@ -835,7 +843,14 @@ async function action(a){
  if(key==='customer')return login()
  if(key==='owner'||key==='register')return login(true,null,key==='register')
  if(key==='demo'){ownerOffsets.clear();tab='Overview';const login='campus@demo.local';const {code}=await api('otp',{login});await api('verify',{code});await sync();scrollTo(0,0);return render()}
- if(key==='geo')return navigator.geolocation.getCurrentPosition(p=>{geo=p.coords;query='';home();$('#near').scrollIntoView()},()=>toast('Location unavailable. Enter your area or PIN code.'))
+ if(key==='geo'){
+  const fail=()=>toast('Location unavailable. Enter your area or PIN code.')
+  if(!navigator.geolocation)return fail()
+  return navigator.geolocation.getCurrentPosition(p=>{
+   if(!$('#near'))return
+   geo=p.coords;query='';$('#search input').value='';cards();$('#near').scrollIntoView()
+  },fail,{timeout:6000,maximumAge:120000})
+ }
  if(key==='clear'){query='';geo=null;filter='All shops';return refreshShops()}
  if(key==='sort'||key==='filter')return modal(key==='sort'?'Sort by':'Show shops','<div class="stack">'+(key==='sort'?['Nearest','Shortest wait','Lowest B&W price']:['All shops','Online only','Colour']).map(x=>btn('set'+key+':'+x,x,x===(key==='sort'?sort:filter)?'dark':'outline')).join('')+'</div>')
  if(key.startsWith('set')){if(key==='setsort')sort=i;else filter=i;dialog.close();return refreshShops()}

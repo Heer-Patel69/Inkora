@@ -32,3 +32,10 @@ assert.equal((await get('/api/state',{method:'POST',headers:{Origin:'https://inv
 assert.equal((await get('/api/state',{method:'POST',headers:{Origin:base},body:'{}'})).status,200)
 assert.equal((await worker.fetch(new Request('https://www.printflix.in/partners?x=1'),env)).headers.get('location'),base+'/partners?x=1')
 console.log('Passed',urls.length,'URLs, schema, privacy, origin and redirect checks')
+
+// A failed directory lookup must not prevent a QR visitor loading the app.
+// Only verified public listings may be indexed.
+const fallback=await worker.fetch(new Request(base+'/s/demo'),{PRINTFLIX:{fetch:async()=>new Response('',{status:503})}},{})
+assert.equal(fallback.status,200)
+assert.equal(fallback.headers.get('x-robots-tag'),'noindex')
+assert.match(await fallback.text(),/bootShop/)

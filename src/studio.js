@@ -103,20 +103,60 @@ async function applyPromo(){
  if(!data.phone)return login(false,applyPromo)
  deal=await api('estimate',requestBody());quote()
 }
+const resumeFields=['Profile','Experience','Education','Skills']
+function resumeForm(){
+ const body=field('Full name','person','','required maxlength="65"')+field('Contact details','contact','','required maxlength="90"')+
+  resumeFields.map(title=>'<label>'+title+'<textarea rows="3" name="'+title+'" maxlength="700"></textarea></label>').join('')
+ return form('compose',body+'<small>One A4 page. Only the finished page is shared when you submit your order.</small><div id="sheetPreview"></div>','Preview A4')
+}
+function resumePage(f){
+ const canvas=document.createElement('canvas')
+ canvas.width=1591;canvas.height=2250
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,1591,2250)
+ ctx.fillStyle='#0085a0';ctx.fillRect(110,117,95,12)
+ let y=225
+ function paragraph(value,font,line,color){
+  ctx.font=font+' "Segoe UI", sans-serif';ctx.fillStyle=color
+  const draw=lineText=>{
+   if(y>2130||ctx.measureText(lineText).width>1370)throw Error('Shorten the text or break long lines to fit one page.')
+   ctx.fillText(lineText,110,y);y+=line
+  }
+  for(const part of value.trim().split('\n')){
+   let text=''
+   for(const word of part.split(/\s+/)){
+    const next=text?text+' '+word:word
+    if(text&&ctx.measureText(next).width>1370){draw(text);text=word}
+    else text=next
+   }
+   draw(text)
+  }
+ }
+ paragraph(f.elements.person.value,'700 74px',88,'#132338')
+ paragraph(f.elements.contact.value,'36px',51,'#384958')
+ for(const title of resumeFields){
+  const value=f.elements[title].value.trim()
+  if(!value)continue
+  y+=55;paragraph(title,'700 44px',66,'#00697a')
+  paragraph(value,'36px',51,'#182537')
+ }
+ return canvas
+}
 function studio(id){
  if(!path.startsWith('/shop/')&&!path.startsWith('/s/')){
  shopPreference=id
  modal('Choose a shop','<div class="stack">'+shops.filter(x=>x.online).map(s=>btn('pick:'+s.id,esc(s.name)+' · '+money(s.bw)+tr('/page'))).join('')+btn('browse','All shops','dark')+'</div>')
  return
  }
- tool=id
+ tool=id;composed=null
+ if(data.cloud&&id==='resume')return modal('Resume maker',resumeForm())
  if(id==='files'){document.querySelector('[data-upload="0"]').click();return}
  const img=(label,k,attrs='')=>'<label>'+tr(label)+'<input type="file" accept="image/png,image/jpeg" data-local="1" name="'+k+'" required '+attrs+'></label>'
  const body=id==='id'?img('Front','front')+img('Back','back'):id==='camera'?img('Camera or image','front','capture="environment"'):img('Choose photos','front','multiple')+'<label>'+tr('Photos per sheet')+select('slots',['2','4','6','8','10','12'],'4')+'</label>'
- modal(tr(toolsList.find(t=>t[0]===id)[2]),form('compose',body+'<small>Use sample images only. Review the sheet before uploading.</small><div id="sheetPreview"></div>','Preview A4'))
+ modal(tr(toolsList.find(t=>t[0]===id)[2]),form('compose',body+'<small>'+(data.cloud?'Prepared on this device. Check the preview before adding it to your order.':'Use sample images only. Review the sheet before uploading.')+'</small><div id="sheetPreview"></div>','Preview A4'))
 }
 let composed
-async function compose(f){
+async function photoPage(f){
  const files=Array.from(f.elements.front.files)
  if(tool==='id')files.push(f.elements.back.files[0])
  const n=tool==='photos'?Number(f.elements.slots.value):files.length
@@ -135,9 +175,15 @@ async function compose(f){
  const x=100+(i%cols+.5)*cw-w/2,y=tool==='id'?500+850*i:100+(Math.floor(i/cols)+.5)*ch-h/2
  ctx.drawImage(bmp,x,y,w,h);bmp.close()
  }
+ return canvas
+}
+async function compose(f){
+ const canvas=tool==='resume'?resumePage(f):await photoPage(f)
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95))
+ if(!blob||!f.isConnected||!dialog.open)return
  composed=new File([blob],tool+'-A4.jpg',{type:'image/jpeg'})
  const el=$('#sheetPreview');el.replaceChildren(canvas);el.insertAdjacentHTML('beforeend',btn('useSheet','Add to order','dark'))
+ el.scrollIntoView({block:'nearest'})
 }
 async function openShopUrl(value,gen){
  const id=shopCode(value,location.origin)

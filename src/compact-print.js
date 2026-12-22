@@ -138,13 +138,17 @@ function orderExampleBody(n){
 }
 
 function stageDrawing(n){
- const paper='<rect width="68" height="86" rx="6" fill="white"/><path d="M13 39h42M13 51h42M13 63h22"/><path stroke="#009bb8" stroke-width="8" d="M13 20h23"/>'
+ const page='<rect width="72" height="91" rx="5" fill="white"/><path stroke-width="5" d="M11 17h29"/><path stroke="#c1d4df" d="M11 29h49M11 36h36M11 79h37"/><path fill="#01c9ea" stroke="none" d="M11 69V45h50v24z"/><circle cx="50" cy="53" r="6" fill="#ffdb32" stroke="none"/><path d="M11 69l17-20 19 20" fill="#fa4489" stroke="none"/>'
+ const sheet=(x,y,a=0)=>'<g transform="translate('+x+' '+y+') rotate('+a+' 36 45)">'+page+'</g>'
+ const tick='<circle cx="153" cy="89" r="21" fill="#65edc6"/><path d="M143 89l7 7 14-15" stroke-width="5"/>'
  const art=[
-  '<g transform="translate(83 20)">'+paper+'</g><g class="pfMoving"><circle cx="151" cy="84" r="21" fill="#34dbb1"/><path d="M141 84l7 7 14-15"/></g>',
-  '<g transform="translate(48 33)">'+paper+'</g><g transform="translate(82 24)">'+paper+'</g><g class="pfMoving"><g transform="translate(116 15)">'+paper+'</g></g>',
-  '<rect x="85" y="12" width="70" height="48" fill="white"/><rect x="60" y="37" width="120" height="54" rx="10" fill="#10c5e3"/><circle cx="163" cy="51" r="4" fill="#ffda41"/><path d="M78 71h84"/><g class="pfMoving"><path fill="white" d="M86 72h68v42H86z"/><path d="M98 86h44m-44 12h26"/></g>',
-  '<path fill="#ffce36" d="M59 46h122v62H59z"/><g class="pfMoving"><g transform="translate(86 12)">'+paper+'</g></g><path fill="#ffe483" d="M59 50l61 34 61-34v61H59z"/>',
-  '<g class="pfMoving"><rect x="76" y="42" width="88" height="70" rx="9" fill="#fc89bb"/><path d="M101 53V35a19 19 0 0 1 38 0v18"/><path d="M102 77l12 12 24-25" stroke-width="6"/></g>'
+  sheet(78,20,-8)+'<g class="pressStamp">'+tick+'</g>',
+  sheet(49,23,-13)+sheet(84,17)+'<g class="pressShuffle">'+sheet(119,24,13)+'</g>',
+  '<rect x="53" y="29" width="134" height="70" rx="10" fill="#17243a"/>'+sheet(84,7)+'<rect x="42" y="39" width="156" height="58" rx="13" fill="#fff"/><path d="M43 67h154v17q0 12-12 12H55q-12 0-12-12Z" fill="#b3f0fa"/><circle cx="179" cy="53" r="4" fill="#50deb4"/><path d="M58 53h20" stroke-width="5"/><rect x="71" y="74" width="98" height="13" rx="6" fill="#132339"/><g class="pressFeed"><path d="M80 81h80l7 39H73Z" fill="white"/><path stroke="#00bedf" stroke-width="12" d="M91 94h57"/><path stroke="#ff3787" stroke-width="12" d="M111 94h37"/><path stroke="#ffda20" stroke-width="12" d="M130 94h18"/><path d="M86 109h44m6 0h16"/></g><path d="M77 80h86" stroke-width="5"/>',
+  '<path fill="#ffce36" d="M54 43h132v69H54z"/><g class="pressLift">'+sheet(83,14,-5)+'</g><path fill="#ffe483" d="M54 49l66 33 66-33v63H54z"/>'+tick,
+  '<g class="pressStamp"><rect x="72" y="41" width="96" height="75" rx="9" fill="#ff77b2"/><path d="M99 51V33a21 21 0 0 1 42 0v18" stroke-width="5"/>'+tick+'</g>',
+  '<path d="M70 80a23 23 0 0 1 0-46 39 39 0 0 1 74-3 25 25 0 1 1 18 49Z" fill="#b6f5ff"/><g class="pressLift">'+sheet(83,32)+'<circle cx="152" cy="63" r="22" fill="#ffdc38"/><path d="M152 74V51m-10 10 10-10 10 10" stroke-width="5"/></g>',
+  sheet(74,17,-4)+'<g class="pressShuffle"><circle cx="151" cy="76" r="23" fill="#b6f5ff" fill-opacity=".8"/><path d="M168 94l17 17" stroke-width="9"/></g>'
  ]
- return '<svg viewBox="0 0 240 140" width="240" height="140" stroke="#132235" stroke-width="3" stroke-linejoin="round" fill="none"><ellipse cx="120" cy="123" rx="76" ry="6" stroke="none" fill="#13223518"/>'+art[n]+'</svg>'
+ return '<svg class="pressArt" aria-hidden="true" viewBox="0 0 240 140" width="240" height="140" stroke="#132339" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><ellipse cx="120" cy="126" rx="77" ry="6" stroke="none" fill="#11263d22"/><path d="M24 48h12m-6-6v12m171 39h12m-6-6v12" stroke="#0086a6"/><circle cx="202" cy="23" r="6" fill="#ff528c"/>'+art[n]+'</svg>'
 }

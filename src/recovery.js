@@ -26,7 +26,7 @@ function counterIntake(s,settings){
   return box('Orders unavailable',esc(why[settings.reason]||'This shop is not taking requests right now.')+btn('refreshState','Check again','outline'))
  }
  const req=crypto.randomUUID(),track=crypto.randomUUID()
- return '<span class="pfKicker"><i></i>A4 printing</span><h2>Order prints</h2><div id="documentCart" class="stack">'+docPicker()+'</div><details><summary>Bring a file instead</summary><p>Bring your file to the shop. Pay at the counter after the owner checks your document. This request does not upload a file.</p>'+form('counterRequest',`
+ return '<div id="documentCart" class="stack"></div><details><summary>Bring a file instead</summary><p>Bring your file to the shop. Pay at the counter after the owner checks your document. This request does not upload a file.</p>'+form('counterRequest',`
   <input type="hidden" name="slug" value="${esc(s.id)}"><input type="hidden" name="version" value="${esc(s.version)}"><input type="hidden" name="request" value="${req}"><input type="hidden" name="tracking" value="${track}">
   <div class="two">${field('Document pages','pages',1,'type="number" min="1" max="'+Number(settings.maxPages)+'" required')}${field('Copies','copies',1,'type="number" min="1" max="20" required')}</div>
   <label>Print colour<select name="color"><option value="no" data-unit="${Number(s.bw)}">Black and white · ${money(s.bw)} / side</option><option value="yes" data-unit="${Number(s.color)}">Colour · ${money(s.color)} / side</option></select></label>
@@ -48,14 +48,18 @@ function sortingNote(o){
  const marks=o.marked?(o.quote.totalPages===1?'S - '+number:'F - '+number+' · L - '+number):''
  return group||marks?row('Sorting',[marks,group].filter(Boolean).join(' · ')):''
 }
-function counterTracking(o,key){
+function counterTracking(o,key,store){
  const q=o.quote||{},token=packTrack(key)
  const numbered=/^[0-9]{4}$/.test(o.reference)
  const stage=(q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)&&({held:'On hold',queued:'Queued',leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase])||{COUNTER_PENDING:'Received',COUNTER_ACCEPTED:'Accepted',COUNTER_READY:'Ready',COUNTER_COLLECTED:'Collected',COUNTER_CASH_CONFIRMED:({leased:'Queued',submitting:'Printing',review:'Checking printer output'})[o.phase]||'Payment received'}[o.state]||counterState(o)
- const frame={Received:0,Accepted:1,Queued:1,Printing:2,Ready:3,Collected:4}[stage]
- return (frame!=null?'<div class="pfScene" aria-hidden="true">'+stageDrawing(frame)+'</div>':'')+box(stage,
+ const frame={Received:0,Accepted:0,Queued:1,Printing:2,Ready:3,Collected:4,'Checking printer output':6,'Payment received':0}[stage]
+ const message={Received:'Waiting for the shop to accept your order.',Accepted:'The shop has accepted your request.',Queued:'Waiting for the printer to start.',Printing:'Keep this screen open for pickup updates.',Ready:'Show your pickup code at the counter.',Collected:'Your order has been collected.'}[stage]
+ const banner=frame==null?'':'<div class="pressStage" aria-live="polite">'+stageDrawing(frame)+'<div><small>PAY AT SHOP</small><h2>'+stage+'</h2><p>'+(message||'Waiting for the shop to confirm your prints.')+'</p></div></div>'
+ return banner+box(banner?'Order details':stage,
   '<b class="pfRef">'+esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())+'</b>'+
   sortingNote(o)+
+  (store?'<div class="pressLocation"><b>'+esc(store.name)+'</b><p>'+esc([store.address,store.pin].filter(Boolean).join(', '))+'</p>'+externalMap(store)+'</div>':'')+
+  (q.documents&&typeof q.duplex==='boolean'?row('A4',q.duplex?'Double-sided':'Single-sided')+row('Print colour',q.color?'Colour':'Black & white'):'')+
   (numbered?'<p>Your order number is your pickup code. Keep your tracking link private.</p>':'')+
   (numbered&&o.state==='COUNTER_READY'?
    (Date.parse(o.presentUntil)>Date.now()?'<p>Pickup authorised for two minutes. Show this receipt to the shop.</p>':
@@ -63,7 +67,7 @@ function counterTracking(o,key){
     (o.pickup?'<details><summary>Private backup PIN</summary>'+esc(o.pickup)+'</details>':''):
    o.pickup?row('Pickup code','<strong>'+esc(o.pickup)+'</strong>'):'')+
   row('Amount',money(q.totalPaise))+row('Requested sides',esc(q.totalPages))+row('Confirmed printed sides',o.confirmedSides==null?'Awaiting confirmation':esc(o.confirmedSides))+
-  row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'?'':row('Unpaid expiry',date(o.expires_at))))+
+  row('Payment',o.payment==='CASH_RECORDED'?'Cash recorded by shop':'Not paid')+(o.cash_received_at?row('Cash recorded',date(o.cash_received_at)):(['submitting','review'].includes(o.phase)||o.state==='COUNTER_READY'||!o.expires_at?'':row('Unpaid expiry',date(o.expires_at))))+
   (q.documents&&!q.automation&&['COUNTER_ACCEPTED','COUNTER_CASH_CONFIRMED'].includes(o.state)?'<p>Automatic printing is off for this order. Wait for the shop to confirm pickup.</p>':'')+
   (o.phase==='held'?'<p>The shop has put printing on hold. Contact the shop before placing another order.</p>':'')+
   (o.phase==='review'?'<p>The shop is checking the printed pages. Please keep this order and avoid placing it again.</p>':'')+
@@ -71,13 +75,13 @@ function counterTracking(o,key){
   (!['submitting','review'].includes(o.phase)&&['COUNTER_PENDING','COUNTER_ACCEPTED'].includes(o.state)?form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="cancel" value="yes">','Cancel unpaid request'):'')+
   link('/orders','Track another order','outline'))
 }
-function showReceipts(groups){
+function showReceipts(groups,store){
  main.innerHTML='<div class="pfTracking stack"></div>'
  const root=main.firstElementChild
  for(const g of groups){
   const section=document.createElement('section')
   root.append(section)
-  const draw=()=>{section.innerHTML=counterTracking(g.order,g.tracking)+'<small role="status"></small>'}
+  const draw=()=>{section.innerHTML=counterTracking(g.order,g.tracking,store)+'<small role="status"></small>'}
   draw()
   const refresh=async()=>{
    if(!section.isConnected||['COUNTER_EXPIRED','COUNTER_CANCELLED','COUNTER_COLLECTED'].includes(g.order.state))return

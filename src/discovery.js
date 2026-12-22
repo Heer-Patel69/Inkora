@@ -1,8 +1,8 @@
 let mapView=false,focusShop='',viewport,resizeMap,mapGen=0
-const tileStates=new Map()
+
 const hasPoint=s=>Number.isFinite(Number(s?.lat))&&Number.isFinite(Number(s?.lon))&&s?.lat!==null&&s?.lon!==null&&(Number(s.lat)!==0||Number(s.lon)!==0)
 const externalMap=s=>hasPoint(s)?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon)+'">'+icon('Navigation',15)+' '+tr('Open directions')+'</a>':s?.address?'<a class="maplink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query='+encodeURIComponent(s.address+' '+(s.pin||''))+'">Find address on OpenStreetMap</a>':''
-function disposeMap(){mapGen++;resizeMap?.disconnect?.();resizeMap=null;tileStates.clear()}
+function disposeMap(){mapGen++;resizeMap?.disconnect?.();resizeMap=null}
 function retentionBar(){
  const favIds=savedShops(),lastId=storeGet('inkLastShopId'),pref=savedPrintPref()
  const ready=(data.orders||[]).find(o=>o.status==='Ready'||o.status==='Printing'||o.status==='Queued')
@@ -72,22 +72,40 @@ function projected(s,z){
  const scale=256*2**z,lat=Math.max(-85,Math.min(85,Number(s.lat)))*Math.PI/180
  return [(Number(s.lon)+180)/360*scale,(1-Math.asinh(Math.tan(lat))/Math.PI)/2*scale]
 }
-function updateMapNotice(visibleKeys){
+function mapTile(key,i,j,z,x,y,tiles,notify){
+ let img=document.getElementById(key)
+ if(!img){
+  img=new Image(256,256);img.alt='';img.id=key;img.draggable=false
+  img.referrerPolicy='strict-origin-when-cross-origin'
+  img.decoding='async'
+  if(i===Math.floor(x/256)&&j===Math.floor(y/256))img.fetchPriority='high'
+  img.dataset.state='loading'
+  const finish=state=>{
+   if(!img.isConnected)return
+   img.dataset.state=state;img.hidden=state==='failed'
+   notify()
+  }
+  const deadline=setTimeout(()=>finish('slow'),4000)
+  img.onerror=()=>{clearTimeout(deadline);finish('failed')}
+  img.onload=()=>{clearTimeout(deadline);finish('loaded')}
+  tiles.append(img)
+  img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
+ }
+ return img
+}
+function updateMapNotice(){
  const el=$('#mapnotice');if(!el)return
- let failCount=0,loadCount=0
- for(const k of visibleKeys){const st=tileStates.get(k);if(st==='failed')failCount++;else if(st==='loaded')loadCount++}
- if(!failCount){el.hidden=true;return}
- const sp=el.querySelector('span')
- if(sp)sp.textContent=tr(loadCount>0?'Map partially unavailable':'Map unavailable. Browse shops by address.')
- el.hidden=false
+ const states=[...$('#tiles').children].map(img=>img.dataset.state)
+ el.hidden=!states.some(st=>st==='failed'||st==='slow')
+ if(el.hidden)return
+ el.querySelector('span').textContent=tr(states.includes('loaded')?'Map partially unavailable':'Map unavailable. Browse shops by address.')
 }
 function mountMap(points,keepVp=false,pointsKey=''){
  const el=$('#atlas');if(!el)return
  const gen=++mapGen
- tileStates.clear()
  let drag
  function fit(){
-  const ew=Math.max(320,el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
+  const ew=(el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
   let z=points.length===1?15:16,x,y
   do{
    const coords=points.map(p=>projected(p,z))
@@ -124,26 +142,17 @@ function paintMap(){
  if(!viewport)return
  const {x,y,z,points}=viewport,el=$('#atlas'),tiles=$('#tiles')
  if(!el||!tiles)return
- const ew=Math.max(320,el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
- const l=x-ew/2,t=y-eh/2,gen=mapGen
- const keep=new Set(),visibleKeys=[]
+ const ew=(el.clientWidth||640),eh=Math.max(280,el.clientHeight||420)
+ const l=x-ew/2,t=y-eh/2
+ const keep=new Set()
  for(let i=Math.floor(l/256);i<(l+ew)/256;i++)for(let j=Math.floor(t/256);j<(t+eh)/256;j++){
   if(i<0||j<0||Math.max(i,j)>=2**z)continue
   const key='tile-'+z+'-'+i+'-'+j
-  visibleKeys.push(key)
-  let img=document.getElementById(key)
-  if(!img){
-   tileStates.set(key,'loading')
-   img=new Image(256,256);img.alt='';img.id=key;img.draggable=false;img.referrerPolicy='strict-origin-when-cross-origin'
-   img.onerror=()=>{if(gen!==mapGen)return;tileStates.set(key,'failed');img.hidden=true;updateMapNotice(visibleKeys)}
-   img.onload=()=>{if(gen!==mapGen)return;tileStates.set(key,'loaded');img.hidden=false;updateMapNotice(visibleKeys)}
-   img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png'
-   tiles.append(img)
-  }
+  const img=mapTile(key,i,j,z,x,y,tiles,updateMapNotice)
   img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
  }
  for(const img of [...tiles.children])if(!keep.has(img))img.remove()
- updateMapNotice(visibleKeys)
+ updateMapNotice()
  $('#pins').innerHTML=points.filter(s=>!s.fallback).map(s=>{
   const [px,py]=projected(s,z)
   const compact=points.filter(p=>!p.fallback).some(other=>{const [ox,oy]=projected(other,z);return other!==s&&Math.abs(ox-px)<77&&Math.abs(oy-py)<36})
@@ -170,6 +179,10 @@ function updateOwnerMapFromInputs(){
  }
  paintOwnerMap()
 }
+function ownerMapNotice(){
+ const el=$('#ownerMapNotice')
+ if(el)el.hidden=!$('#ownerTiles').querySelector('[data-state="failed"],[data-state="slow"]')
+}
 function paintOwnerMap(){
  const el=$('#ownerAtlas'),tiles=$('#ownerTiles'),pins=$('#ownerPins')
  if(!el||!tiles||!ownerMapVp||typeof Image==='undefined'||typeof document?.getElementById!=='function')return
@@ -179,11 +192,11 @@ function paintOwnerMap(){
  for(let i=Math.floor(l/256);i<(l+ew)/256;i++)for(let j=Math.floor(t/256);j<(t+eh)/256;j++){
   if(i<0||j<0||Math.max(i,j)>=2**z)continue
   const key='otile-'+z+'-'+i+'-'+j
-  let img=document.getElementById(key)
-  if(!img){img=new Image(256,256);img.alt='';img.id=key;img.draggable=false;img.referrerPolicy='strict-origin-when-cross-origin';img.src='https://tile.openstreetmap.org/'+z+'/'+i+'/'+j+'.png';tiles.append(img)}
+  const img=mapTile(key,i,j,z,x,y,tiles,ownerMapNotice)
   img.style.left=Math.round(i*256-l)+'px';img.style.top=Math.round(j*256-t)+'px';keep.add(img)
  }
  for(const img of [...tiles.children])if(!keep.has(img))img.remove()
+ ownerMapNotice()
  if(Number.isFinite(pinLat)&&Number.isFinite(pinLon)){
   const [px,py]=projected({lat:pinLat,lon:pinLon},z)
   pins.innerHTML='<span class="pin picked ownerPinDot" style="left:'+(px-l)+'px;top:'+(py-t)+'px">'+icon('MapPin',15)+' Shop pin</span>'
@@ -230,8 +243,12 @@ function mountOwnerMapPicker(s){
  f.elements?.lon?.addEventListener?.('change',updateOwnerMapFromInputs)
 }
 function positionMap(key,i){
- if(!viewport)return
- if(key==='retryMap'){for(const el of [...($('#tiles')?.children||[])])el.remove();tileStates.clear();return paintMap()}
+ if(key==='retryMap'){
+  const owner=!!$('#ownerAtlas'),tiles=$(owner?'#ownerTiles':'#tiles')
+  for(const img of [...tiles.children])if(img.dataset.state!=='loaded')img.remove()
+  return owner?paintOwnerMap():paintMap()
+ }
+ if(!viewport&&key!=='ownerMapZoom')return
  if(key==='fit')return viewport.fit()
  if(key==='zoom'||key==='ownerMapZoom'){
   const vp=key==='ownerMapZoom'?ownerMapVp:viewport;if(!vp)return

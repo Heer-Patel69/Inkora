@@ -32,7 +32,7 @@ function watchOwner(id){
 function hostedPage(route,id){
  if(documentDraft&&(!['shop','s'].includes(route)||documentDraft.shop.id!==id)){releaseDraft(documentDraft);documentDraft=null}
  const s=data.shop
- if((data.loading||data.loadFailed)&&['merchant','shop','s'].includes(route)&&!s&&!shop(id)){
+ if((data.loading||data.loadFailed)&&route==='merchant'&&!s&&!shop(id)){
   main.innerHTML=box(data.loading?'Connecting to your shop…':'Could not load the shop',data.loading?'<p>Checking rates and order availability…</p><progress aria-label="Loading shop"></progress>':btn('refreshState','Try again'))
   return true
  }
@@ -198,7 +198,7 @@ async function bootPublic(){
  if(['/','/shops'].includes(location.pathname)){
   if(!dialog.open&&!pubMenuOpen)shell()
   if($('#results'))cards()
- }else if(/^\/(merchant|shop|s)(\/|$)/.test(location.pathname))render()
+ }else if(/^\/merchant(\/|$)/.test(location.pathname))render()
  else if(!pubMenuOpen&&!dialog.open)shell()
 }
 
@@ -236,7 +236,7 @@ async function pushAction(mode){
 function mapSettings(s){
  const coord='type="number" step="any" required'
  const osmHref=hasPoint(s)?'https://www.openstreetmap.org/?mlat='+Number(s.lat)+'&amp;mlon='+Number(s.lon)+'#map=17/'+Number(s.lat)+'/'+Number(s.lon):'https://www.openstreetmap.org/'
- return box('Shop map pin','<p>Click on OpenStreetMap to drop your shop pin, or use your phone GPS at the counter. Published shops show this exact pin to customers.</p><div id="ownerAtlas" class="ownerAtlas" aria-label="Pick shop location on OpenStreetMap"><div id="ownerTiles"></div><div id="ownerPins"></div><div class="controls">'+btn('ownerMapZoom:1','+','','aria-label="Zoom in"')+btn('ownerMapZoom:-1','−','','aria-label="Zoom out"')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>'+form('savePin','<div class="actions">'+btn('pinHere',icon('LocateFixed',16)+' Use current location','outline')+'<a id="ownerOsmLink" class="maplink" target="_blank" rel="noopener noreferrer" href="'+osmHref+'">'+icon('Navigation',15)+' Preview on OpenStreetMap</a></div><div class="two">'+field('Latitude','lat',s.lat??'',coord+' min="-85" max="85"')+field('Longitude','lon',s.lon??'',coord+' min="-180" max="180"')+'</div>','Save map pin')+(hasPoint(s)?btn('clearPin','Remove pin','plain'):''))
+ return box('Shop map pin','<p>Click on OpenStreetMap to drop your shop pin, or use your phone GPS at the counter. Published shops show this exact pin to customers.</p><div id="ownerMapNotice" role="status" hidden>Map is slow. Use GPS or enter coordinates. '+btn('retryMap','Retry map','outline')+'</div><div id="ownerAtlas" class="ownerAtlas" aria-label="Pick shop location on OpenStreetMap"><div id="ownerTiles"></div><div id="ownerPins"></div><div class="controls">'+btn('ownerMapZoom:1','+','','aria-label="Zoom in"')+btn('ownerMapZoom:-1','−','','aria-label="Zoom out"')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>'+form('savePin','<div class="actions">'+btn('pinHere',icon('LocateFixed',16)+' Use current location','outline')+'<a id="ownerOsmLink" class="maplink" target="_blank" rel="noopener noreferrer" href="'+osmHref+'">'+icon('Navigation',15)+' Preview on OpenStreetMap</a></div><div class="two">'+field('Latitude','lat',s.lat??'',coord+' min="-85" max="85"')+field('Longitude','lon',s.lon??'',coord+' min="-180" max="180"')+'</div>','Save map pin')+(hasPoint(s)?btn('clearPin','Remove pin','plain'):''))
 }
 let staffExpiry
 function staffGate(code=false){
@@ -275,9 +275,9 @@ async function cloudForm(key,b,f){
 
 function publicCounter(s){
  const items=productList(s),hours=validHours(s.hours)
- return `<div class="shopShell">${storeHeader({...s,online:!!s.ordering?.payAtShop,hours:null,notice:''})}
+ return `<div class="shopShell pressShop">${storeHeader({...s,online:!!s.ordering?.payAtShop,hours:null,notice:''})}
  <div class="pfCounter pfPublicOrder">
- <section>${counterIntake(s,s.ordering)}${link('/orders','Track a request '+icon('ArrowRight',16),'pfInline')}</section>
+ <section>${counterIntake(s,s.ordering)}${link('/orders',icon('FileText',22)+'<span><b>Track an order</b><small>Check status with your private code</small></span>'+icon('ArrowRight',18),'pressTrack')}</section>
  <div class="stack">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+
  '<details><summary>Calculate a mixed print estimate</summary>'+counterEstimate(s)+'<small>This calculator is separate from your order.</small></details>')}
  ${box('Visit the shop',locationDetails({notice:s.notice,hours:hours.length?hours:null})+(hours.length?'':'<p>Hours have not been listed.</p>')+externalMap(s))}
