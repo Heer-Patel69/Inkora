@@ -1,6 +1,9 @@
 // Static UI copy only. Order data, account fields and legal master text stay on device.
 for(const line of `QR only|सिर्फ़ QR|ફક્ત QR
 List publicly|सूची में दिखाएँ|યાદીમાં બતાવો
+Report period|रिपोर्ट की अवधि|રિપોર્ટનો સમયગાળો
+Pickup code or backup PIN|पिकअप कोड या बैकअप PIN|પિકઅપ કોડ અથવા બૅકઅપ PIN
+side|तरफ़|બાજુ
 QR and direct link only|सिर्फ़ QR और लिंक|ફક્ત QR અને લિંક
 Limits & payment|सीमा और भुगतान|મર્યાદા અને ચુકવણી
 4 digits after customer authorises pickup (2 min) or 8-digit backup PIN|ग्राहक की मंज़ूरी के 2 मिनट में 4 अंक या 8 अंकों का बैकअप PIN|ગ્રાહકની મંજૂરીની 2 મિનિટમાં 4 અંક અથવા 8 અંકનો બેકઅપ PIN

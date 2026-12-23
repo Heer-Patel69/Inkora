@@ -12,7 +12,7 @@
 .clause>button{background:transparent;font-size:14px;padding:0}
 /* Owner workspace */
 .pfDesk #dash .recentBoard{align-items:start}
-.pfDesk #dash .recentScroll{max-height:clamp(370px,68dvh,870px);overflow:auto;scrollbar-width:thin;padding-right:6px}
+.pfDesk #dash .recentScroll{max-height:clamp(250px,48dvh,540px);overflow:auto;scrollbar-width:thin;padding-right:6px}
 .pfDesk #dash .pfRecentItem{font-size:16px;padding:14px 4px}
 .pfDesk #dash .pfRecentItem:hover{background:#f1fbff}
 .pfDesk #dash .cashFold{margin:0;background:white;border:1px solid #dbe4ee;border-radius:14px;padding:0 16px}
@@ -33,8 +33,8 @@
 .pfDesk #dash .ticketGrid .ticketMeta .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;background:none;color:#55667b;font-size:13px;border-radius:0;line-height:1.42}
 .pfDesk #dash .ticketGrid .ticketMeta .row strong{font-size:13px;text-align:right;color:#1a2b3e;overflow-wrap:anywhere}
 .pfDesk #dash .ticketActions{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0;padding:8px 0 0;background:none;border:0}
-.pfDesk #dash .ticketActions form{display:grid;gap:7px;flex:1 1 125px;padding:0;min-width:0}
-.pfDesk #dash .ticketActions :is(button,input,.outline){font-size:14px;padding:8px;min-height:41px;width:100%}
+.pfDesk #dash .ticketActions form{display:grid;gap:7px;flex:0 1 auto;padding:0;min-width:0}
+.pfDesk #dash .ticketActions :is(button,input,.outline){font-size:14px;padding:8px;min-height:41px;max-width:100%}
 .pfDesk #dash .ticketActions input[type=checkbox]{width:19px;height:19px;min-height:0;flex:none}
 .pfDesk #dash .ticketActions :is(label,p),.ticketMeta small{font-size:13px;line-height:1.4}
 .pfDesk #dash .ticketActions :is(p,details,form:has(label)){flex-basis:100%}
@@ -54,7 +54,7 @@
 .bankPanel h3{display:flex;align-items:center;gap:10px}
 .bankPanel details{padding:0;border:none}
 .bankPanel summary{cursor:pointer;font-weight:650;color:#00718b}
-@media(max-width:600px){.pfDesk #dash .ticketGrid .pfCounterRow{padding:12px}.pfDesk #dash .ticketTools button{width:100%}.pfDesk #dash section.panel:has(>.ticketGrid){padding:10px}.ticketGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.pfDesk #dash .ticketGrid .pfCounterRow{padding:12px}.pfDesk #dash section.panel:has(>.ticketGrid){padding:10px}.ticketGrid{grid-template-columns:minmax(0,1fr)}}
 
 /* Shop walkthrough */
 .ownerShow .ownerSection .miniPlans{max-width:none}
@@ -126,11 +126,6 @@ main .pfDesk #dash{gap:12px;align-content:start}
 .pfDesk #dash .pfStatusBar .actions{gap:6px}
 .pfDesk #dash .pfStatusBar .actions>*{min-height:35px;padding:7px 11px;font-size:13px}
 .pfDesk #dash .pfStatusBar small{font-size:12px}
-.pfDesk #dash .pfActivity{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:0}
-.pfDesk #dash .pfActivity h3{display:none}
-.pfDesk #dash .pfActivity>.row{order:1;margin:0;padding:0}
-.pfDesk #dash .pfPipeline{display:flex;flex:1 1 540px;flex-wrap:wrap;gap:6px}
-.pfDesk #dash .pfPipeline .pfStage{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:7px 11px;min-height:36px;flex:1 0 auto;border-radius:10px;font-size:13px}
 .pfDesk #dash .pfStage strong{font-size:19px}
 .pfDesk #dash .counterSwitches{display:flex;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid #dce5ed;border-radius:12px;padding:9px 13px;gap:10px 20px;grid-column:1/-1}
 .pfDesk #dash .counterSwitches .pfCashSetting{padding:0;gap:10px;border:0;font-size:14px;flex:1 1 235px}
@@ -141,17 +136,14 @@ main .pfDesk #dash{gap:12px;align-content:start}
 .pfDesk #dash .counterSwitches details[open]{flex-basis:100%}
 .counterSwitches details small{display:block}
 .pfDesk #dash :is(.counterSwitches,.ticketInfo,.trustGuide) summary{padding:4px 0;color:#006781;cursor:pointer;font-weight:650;font-size:13px}
-.pfDesk #dash .ticketGrid{grid-template-columns:1fr;gap:8px}
-.pfDesk #dash .ticketGrid .pfCounterRow{display:grid;grid-template-columns:minmax(195px,1fr) minmax(0,1.25fr);align-items:center;gap:5px 18px;padding:10px 14px;border-radius:10px;border-width:1px 1px 1px 4px;border-left-color:#08bcd6;box-shadow:none}
+.pfDesk #dash .ticketGrid{grid-template-columns:minmax(0,1fr);gap:8px}
+.pfDesk #dash .ticketGrid .pfCounterRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,46%);align-items:center;gap:5px 18px;padding:10px 14px;border-radius:10px;border-width:1px 1px 1px 4px;border-left-color:#08bcd6;box-shadow:none}
 .pfDesk #dash .ticketGrid [data-state="COUNTER_READY"]{border-left-color:#08ab7b}
 .pfDesk #dash .ticketGrid [data-state="COUNTER_PENDING"]{border-left-color:#ffbc10}
 .pfDesk #dash .ticketGrid .pfCounterRow>header{font-size:15px;grid-column:1;display:flex;justify-content:space-between;gap:6px}
 .pfDesk #dash .ticketGrid .ticketState{grid-column:1;justify-content:flex-start;gap:6px;flex-wrap:wrap}
 .pfDesk #dash .ticketInfo{grid-column:1}
-.pfDesk #dash .ticketGrid .ticketActions{grid-column:2;grid-row:1/4;padding:0;margin:0;align-items:center;gap:5px}
-.pfDesk #dash .ticketGrid form:has([name=pickup]){display:flex;align-items:end;flex-wrap:wrap}
-.pfDesk #dash .ticketGrid form:has([name=pickup]) label{flex:1 1 172px;gap:3px}
-.pfDesk #dash .ticketGrid form:has([name=pickup]) button{width:auto}
+.pfDesk #dash .ticketGrid .ticketActions{grid-column:2;grid-row:1/4;padding:0;margin:0;align-items:center;gap:8px}
 .pfDesk #dash .ticketGrid .ticketActions :is(button,input:not([type=checkbox])){min-height:36px;font-size:13px;padding:7px 10px}
 .pfDesk #dash .ticketGrid .ticketActions :is(p,small){margin:0;flex-basis:100%}
 .pfDesk #dash .setupGuide{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.15fr;gap:24px;align-items:center;background:linear-gradient(105deg,#def9ff,#fff 75%);padding:22px;border-radius:16px;border:1px solid #d5e4ed}
@@ -180,18 +172,14 @@ main .pfDesk #dash{gap:12px;align-content:start}
  .ownerTop select{margin-left:auto;max-width:93px}
  .ownerTop .logo{font-size:20px}
  .pfDesk #dash .pfStatusBar .actions>*{padding:6px 8px;font-size:12px}
- .pfDesk #dash .pfPipeline .pfStage{flex-basis:45%;padding:5px 7px}
+
  .pfDesk #dash .setupGuide{padding:14px}
  .pfDesk #dash .ticketGrid .pfCounterRow{padding:9px}
- .pfDesk #dash .ticketGrid form:has([name=pickup]) button{flex:1 1 auto}
  .pfDesk #dash .ticketGrid .ticketState span{white-space:normal}
 }
 
-.pfDesk #dash .ticketGrid .ticketActions form:has([name=pickup]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;min-height:0;height:auto;gap:7px}
-.pfDesk #dash .ticketGrid .ticketActions form:has([name=pickup]) :is(p,small){grid-column:1/-1}
 .pfDesk #dash .ticketGrid .pfCounterRow{border-block-color:#dce5ed}
 @media(max-width:760px){
- .pfDesk #dash .ticketGrid .ticketActions form:has([name=pickup]){grid-template-columns:1fr}
  .pfDesk #dash .ticketTools,.pfDesk #dash .ticketTools .pfOrderFilter{display:flex;flex-wrap:wrap;gap:6px}
  .pfDesk #dash .ticketTools .pfOrderFilter{flex:1 1 100%}
  .pfDesk #dash .ticketTools .pfOrderFilter label{flex:1 1 120px;min-width:0}
@@ -201,4 +189,124 @@ main .pfDesk #dash{gap:12px;align-content:start}
  .pfDesk #dash .pfStatusBar .actions:not(:has([data-act^="listing"])) {grid-template-columns:repeat(3,1fr)}
  .pfDesk #dash .pfStatusBar .actions>*{padding:6px 4px}
  .pfDesk #dash .pfStatusBar .actions a svg{display:none}
+}
+
+/* Owner counter. Keep queue layout separate from the period report. */
+.pfDesk #dash{container:desk / inline-size;font-variant-numeric:tabular-nums}
+.pfDesk #dash :is(.queueSummary,#pfReport,.pfDeskGrid,.counterBoard>.stack){min-width:0;gap:12px}
+.pfDesk #dash .queueSummary{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;grid-column:1/-1}
+.queueHeading{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+.pfDesk #dash .queueHeading h3,.reportHead>div:first-child{margin-right:auto}
+.pfDesk #dash .queueWarning{color:#964411}
+.pfDesk #dash .pfPipeline{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pfDesk #dash .pfPipeline:has(.pickupClock){grid-template-columns:repeat(4,minmax(0,1fr)) minmax(235px,1.55fr)}
+.pfDesk #dash .pfStage{display:flex;flex-wrap:nowrap;align-items:center;gap:9px;min-height:52px;padding:8px 12px;font-size:14px;font-weight:550;line-height:1.3}
+.pfDesk #dash .pfStage strong{font-size:22px}
+.pfDesk #dash .pickupClock{border-radius:13px;padding:7px 12px;gap:9px}
+.pfDesk #dash .pickupClock i{zoom:.78}
+.pfDesk #dash .pickupClock strong{font-size:16px}
+.pfDesk #dash .pickupClock :is(small,span){font-size:12px}
+.pfDesk #pfReport{align-items:stretch;grid-column:1/-1}
+.pfDesk #pfReport>.row{padding:0;border:none}
+.pfDesk #pfReport:is([data-view=payments],[data-view=profit],[data-view=reports]){
+ background:white;border:1px solid var(--line);padding:clamp(14px,1.6vw,24px);border-radius:17px
+}
+.pfDesk #dash .reportHead h3{margin-bottom:5px}
+.pfDesk #dash .reportHead>.outline{padding:8px 14px;min-height:42px}
+.pfDesk #dash .receiptBreakdown{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+.receiptBreakdown h4{display:flex;align-items:center;gap:8px;font-size:14px;margin:0;font-weight:600}
+.receiptBreakdown article{align-content:stretch;grid-template-rows:1fr auto auto;gap:14px;min-width:0}
+.receiptBreakdown article:last-child{background:#171f2c;color:white}
+.receiptMix{display:flex;background:#ffffff30;border-radius:8px;overflow:hidden}
+.receiptMix i:nth-child(2){--bar:#ed4088}
+.receiptMix i:nth-child(3){--bar:#efba0d}
+.dailyLedger{border:1px solid var(--line);border-radius:12px}
+.dailyLedger tbody tr:hover{background:#effaff}
+.pfDesk #dash .pfDeskGrid{align-items:start}
+.pfDesk #dash .pfDeskGrid>*{min-width:0}
+.pfDesk #dash .counterBoard>.stack{align-self:start}
+.pfDesk #dash .pfMonitor #pcList,.pfDesk #dash .receiptHistory>.panel,.pfDesk #dash .counterBoard .panel:has(>article),.pfDesk #dash #pfReport details[open]{
+ max-height:clamp(250px,48dvh,540px);overflow:auto;scrollbar-width:thin
+}
+.pfDesk #dash .pcBrief{display:grid;gap:8px;font-size:14px}
+.pfDesk #dash .pcBrief .row{padding-block:3px}
+.pfDesk #dash .pcBrief .row:first-child{font-weight:650}
+.pfDesk #dash .pfMonitor #pcList{gap:14px}
+.pfDesk #dash .receiptHistory{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pfDesk #dash .receiptHistory article{border-top:1px solid var(--line);padding-top:9px}
+.pfDesk #dash .receiptHistory details{margin:0;padding:3px 0;border:0;font-size:13px;overflow-wrap:anywhere}
+.pfDesk #dash :is(.counterBoard,.receiptHistory,#pfReport,.bankPanel) .panel{gap:13px}
+.pfDesk #dash :is(.panel>form,.panel) > :is(button,a.outline,a.dark):not(.pfCashSwitch){align-self:flex-start;width:fit-content;max-width:100%;min-height:38px;padding:8px 14px;font-size:14px}
+.pfDesk #dash .ticketGrid .ticketActions{justify-content:flex-end;gap:8px;min-width:0}
+.pfDesk #dash .ticketActions form:has(label){display:grid;grid-template-columns:minmax(0,1fr) auto;max-width:430px;gap:5px 10px;align-items:end}
+.pfDesk #dash .ticketActions form:has(label) button{grid-area:1/2}
+.pfDesk #dash .ticketActions form:has(label) :is(p,small){grid-column:1/-1;line-height:1.35;font-size:12px}
+.pfDesk #dash .ticketActions form:has([name=amount]){max-width:340px}
+.pfDesk #dash .ticketActions label{min-width:0;gap:4px}
+.pfDesk #dash .ticketActions label:not(.check) input{width:100%;min-width:0}
+.pfDesk #dash .ticketActions button{width:fit-content;justify-self:end}
+.pfDesk #dash .ticketActions :is(button,.outline){line-height:1.3}
+.pfDesk #dash .ticketActions form:has([name=pickup]) input{letter-spacing:.12em}
+.pfDesk #dash .ticketTools{align-items:flex-start}
+.pfDesk #dash .ticketTools button{margin-top:24px;align-self:flex-start;min-height:46px}
+.pfDesk #dash .ticketGrid .pfCounterRow:is([data-state=COUNTER_COLLECTED],[data-state=COUNTER_CANCELLED],[data-state=COUNTER_EXPIRED]){border-left-color:#b0becc}
+.pfDesk #dash :is(.pfTools,.pfTotals,.receiptBreakdown) svg{flex:none}
+.pfDesk #dash .pfShortcut{min-width:0;overflow-wrap:anywhere;padding:12px;gap:9px}
+@container desk (max-width:930px){
+ .pfDesk #dash .pfPipeline:has(.pickupClock){grid-template-columns:repeat(4,minmax(0,1fr))}
+ .pfDesk #dash .pickupClock{grid-column:1/-1}
+ .pfDesk #dash .pickupClock div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+ .pfDesk #dash .pfTools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pfDesk #dash .receiptBreakdown article{padding:14px}
+}
+@container desk (max-width:760px){
+ .pfDesk #dash :is(.pfDeskGrid,.receiptHistory){grid-template-columns:minmax(0,1fr)}
+ .pfDesk #dash :is(.pfTotals,.receiptBreakdown,.pfPipeline,.pfPipeline:has(.pickupClock)){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .pfDesk #dash .ticketGrid .pfCounterRow{grid-template-columns:minmax(0,1fr)}
+ .pfDesk #dash .ticketGrid .ticketActions{grid-area:auto/1;justify-content:flex-start}
+ .pfDesk #dash .ticketTools button{margin:0;min-height:36px;align-self:flex-end}
+ .pfDesk #dash .ticketTools .pfOrderFilter{flex-basis:100%}
+ .pfDesk #dash .reportHead>div:first-child{flex-basis:100%}
+ .pfDesk #dash .queueHeading .queueWarning{order:2;flex-basis:100%}
+ .pfDesk #dash .queueHeading .pfInline{font-size:13px}
+ .pfDesk #dash .pfStage{gap:6px;font-size:13px;padding:6px 9px}
+ .pfDesk #dash .receiptBreakdown h4{font-size:13px;flex-wrap:wrap;gap:5px}
+ .pfDesk #dash .pfSwitch button{padding-inline:8px}
+ .pfDesk #dash .ticketGrid .ticketActions :is(button,input:not([type=checkbox])){min-height:42px}
+}
+@container desk (max-width:430px){
+ .pfDesk #dash .ticketActions form:has(label){grid-template-columns:minmax(0,1fr);gap:7px}
+ .pfDesk #dash .ticketActions form:has(label) button{grid-area:auto;justify-self:start}
+ .pfDesk #dash .ticketGrid .ticketActions input:not([type=checkbox]){font-size:16px}
+ .pfDesk #dash .reportHead{gap:8px}
+ .pfDesk #dash .reportHead>.outline{padding:7px 9px}
+ .pfDesk #dash .pfStage strong{font-size:19px}
+}
+
+.compactLedger{display:none}
+.pfDesk #dash #margin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:12px}
+.pfDesk #dash #margin label,.pfDesk #dash #margin input{min-width:0;width:100%}
+.pfDesk #dash #margin output{grid-column:2/-1;grid-row:2;align-self:center}
+.pfDesk #dash .counterBoard .panel:has(>article){max-height:clamp(215px,30dvh,325px)}
+.pfDesk #dash .pfCounterRow .ticketActions label.check{align-items:center;display:flex}
+.pfDesk #dash .pfCounterRow .ticketActions label.check input[type=checkbox]{margin:0}
+.pfDesk #dash .pfCounterRow .ticketActions p{max-width:100%}
+.pfDesk #dash .pfCounterRow .ticketActions details{min-width:0}
+.pfDesk #dash .pfCounterRow .ticketActions details summary{cursor:pointer}
+.pfDesk #dash .pfCounterRow .ticketActions form:has([name=sides]){display:flex;flex-direction:column;align-items:start}
+.pfDesk #dash :is(.pfDeskGrid,.pfTotal,.pfTools),.pfDesk #dash>.panel{animation:none}
+@container desk (max-width:760px){
+ .pfDesk #dash #margin{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pfDesk #dash #margin output{grid-column:1/-1;grid-row:auto}
+ .pfDesk #dash #margin label:nth-child(3){grid-column:1/-1}
+ .dailyLedger table{display:none}
+ .compactLedger{display:block}
+ .pfDesk #dash .compactLedger details{padding:0 12px;margin:0;border:none;border-top:1px solid var(--line);border-radius:0}
+ .pfDesk #dash .compactLedger details:first-of-type{background:#dff9ff}
+ .pfDesk #dash .compactLedger :is(summary,.row),.compactLedger>div{padding:12px 0;font-size:14px}
+ .pfDesk #dash .compactLedger summary{cursor:pointer}
+ .compactLedger>div{background:#102336;color:white;padding-inline:12px;display:flex;justify-content:space-between}
+ .compactLedger summary strong{float:right}
+ .pfDesk #dash .compactLedger .row{padding:6px 0;font-size:13px}
+ .pfDesk #dash .counterBoard .panel:has(>article){max-height:42dvh}
 }

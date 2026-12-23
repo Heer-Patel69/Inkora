@@ -26,10 +26,14 @@ function activeQueue(){
  if(!a)return ''
  const expired=counterData().filter(o=>o.state==='COUNTER_CASH_CONFIRMED'&&fileTimedOut(o)).length
  const estimate=data.orderSettings?.eta
- return `<section class="pfActivity"><div class="row"><h3>In the queue now</h3>${link('/merchant/queue',money(a.due)+' unpaid estimate '+icon('ChevronRight',15),'pfInline')}</div>
- <div class="pfPipeline">${[['Review',a.pending],['Accepted',a.accepted],['Paid · in progress',Math.max(0,a.paid-expired)],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+name,'pfStage')).join('')}</div>
- ${estimate?pickupClock(estimate,true):''}
- ${expired?link('/merchant/orders',expired+' paid with expired files · Review history','pfInline'):''}</section>`
+ return `<section class="queueSummary"><div class="queueHeading"><h3>In the queue now</h3>
+ ${expired?link('/merchant/orders',icon('Clock',15)+expired+' paid with expired files · Review history','pfInline queueWarning'):''}
+ ${link('/merchant/queue',money(a.due)+' unpaid estimate '+icon('ChevronRight',15),'pfInline')}</div>
+ <div class="pfPipeline">${[['Review',a.pending],['Accepted',a.accepted],['Paid · in progress',Math.max(0,a.paid-expired)],['Ready for pickup',a.ready]].map(([name,v])=>link('/merchant/queue','<strong>'+v+'</strong>'+tr(name),'pfStage')).join('')}
+ ${pickupClock(estimate,true)}</div></section>`
+}
+function periodSelector(){
+ return '<div class="pfSwitch" role="group" aria-label="'+tr('Report period')+'">'+[1,7,30].map(n=>btn('reportRange:'+n,tr(n===1?'Today':n+' days'),'plain','aria-pressed="'+(ledgerDays===n)+'"')).join('')+'</div>'
 }
 function reportBody(view){
  const days=data.report.daily.slice(-ledgerDays), t=rangeTotals(days),walk=view==='analytics'
@@ -38,10 +42,19 @@ function reportBody(view){
  const peak=Math.max(1,...days.map(value))
  if(['payments','profit','reports'].includes(view)){
   const title={payments:'Payment breakdown',profit:'Earnings estimate',reports:'Daily report'}[view]
-  const toolbar=`<div class="reportHead"><div><h3>${tr(title)}</h3><small>${days[0].day} – ${days.at(-1).day} · IST</small></div><div class="pfSwitch">${[1,7,30].map(n=>btn('reportRange:'+n,n===1?'Today':n+' days','plain','aria-pressed="'+(ledgerDays===n)+'"')).join('')}</div>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>`
+  const toolbar=`<div class="reportHead"><div><h3>${tr(title)}</h3><small>${days[0].day} – ${days.at(-1).day} · IST</small></div>${periodSelector()}${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>`
   if(view==='profit')return toolbar+`<div class="pfDeskGrid"><div class="incomePaper"><small>Recorded receipts</small><strong>${money(t.total)}</strong>${row('QR cash',money(t.qr))+row('Walk-in sales',money(t.cash+t.upi))}</div>${marginPeriod(t)}</div>`
-  if(view==='payments')return toolbar+`<div class="receiptBreakdown">${[['QR cash',t.qr],['Walk-in cash',t.cash],['Walk-in UPI',t.upi]].map(([label,v])=>`<article>${tr(label)}<strong>${money(v)}</strong><span><i style="width:${100*v/Math.max(1,t.total)}%"></i></span></article>`).join('')}</div>${row('Total received',money(t.total))}<small>Cash and walk-in receipts are collected directly by the shop.</small>`
-  return toolbar+`<div class="dailyLedger" tabindex="0"><table><thead><tr>${['Date','QR requests','Walk-ins','B&W sides','Colour sides','Collected','Receipts'].map(h=>'<th>'+tr(h)+'</th>').join('')}</tr></thead><tbody>${days.slice().reverse().map(d=>{const a=rangeTotals([d]);return '<tr>'+[d.day,a.requests,a.walkins,a.bw,a.colour,a.collected,money(a.total)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>'}).join('')}</tbody><tfoot><tr>${[tr('Total'),t.requests,t.walkins,t.bw,t.colour,t.collected,money(t.total)].map(v=>'<th>'+v+'</th>').join('')}</tr></tfoot></table></div><small>Receipts use payment dates. Sides count completed walk-ins and QR orders marked ready.</small>`
+  if(view==='payments')return toolbar+`<div class="receiptBreakdown">${[['QR cash',t.qr,'QrCode'],['Walk-in cash',t.cash,'Wallet'],['Walk-in UPI',t.upi,'Smartphone'],['Total received',t.total,'IndianRupee']].map(([label,v,ic],index)=>`<article><h4>${icon(ic,17)}${tr(label)}</h4><strong>${money(v)}</strong>${index===3?'<div class="receiptMix" aria-hidden="true">'+[t.qr,t.cash,t.upi].map(value=>'<i style="flex-grow:'+value+'"></i>').join('')+'</div>':'<span aria-hidden="true"><i style="width:'+100*v/Math.max(1,t.total)+'%"></i></span>'}</article>`).join('')}</div><small>Cash and walk-in receipts are collected directly by the shop.</small>`
+  const headers=['Date','QR requests','Walk-ins','B&W sides','Colour sides','Collected','Receipts'].map(tr)
+  const line=(date,a)=>[date,a.requests,a.walkins,a.bw,a.colour,a.collected,money(a.total)]
+  const rows=days.slice().reverse().map(d=>line(d.day,rangeTotals([d])))
+  const totals=line(tr('Total'),t)
+  const cells=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'
+  const compact=values=>'<details><summary><b>'+esc(values[0])+'</b><strong>'+esc(values.at(-1))+'</strong></summary>'+
+   values.slice(1,-1).map((v,i)=>row(headers[i+1],v)).join('')+'</details>'
+  return toolbar+`<div class="dailyLedger" tabindex="0"><table><thead>${cells(headers,'th')}</thead>
+  <tbody>${rows.map(r=>cells(r,'td')).join('')}</tbody><tfoot>${cells(totals,'th')}</tfoot></table>
+  <div class="compactLedger"><div><b>${headers[0]}</b><b>${headers.at(-1)}</b></div>${compact(totals)+rows.map(compact).join('')}</div></div><small>Receipts use payment dates. Sides count completed walk-ins and QR orders marked ready.</small>`
  }
  const cards=walk?[
   ['Walk-ins',t.walkins,'Completed jobs','analytics','ShoppingBag'],['Cash',money(t.cash),'Walk-ins','payments','Wallet'],
@@ -53,7 +66,7 @@ function reportBody(view){
   ['Printed sides',bw+col,bw+' B&W · '+col+' colour','profit','Printer']
  ]
  return `<div class="row"><h3>${walk?'Walk-in activity':'Counter activity'}</h3>
- <div class="pfSwitch">${[1,7,30].map(n=>btn('reportRange:'+n,n===1?'Today':n+' days','plain','aria-pressed="'+(ledgerDays===n)+'"')).join('')}</div></div>
+ ${periodSelector()}</div>
  ${reportCards(cards)}
  <div class="pfDeskGrid"><section class="panel stack"><div class="row"><h3>${walk?'Walk-in sales':'Sales by day'}</h3>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>
  <small>${days[0].day} – ${days.at(-1).day} · IST</small>
@@ -75,7 +88,7 @@ function requestTrends(days){
  </section><section class="panel stack pfMix"><h3>Requested print sides</h3><small>Latest 100 requests · all dates</small>${Array.isArray(data.counterOrders)?counterMix(counterData()):'Requests unavailable'}</section></div>`
 }
 function reportPanel(view){
- return data.report?.daily?.length?'<section id="pfReport" class="stack pfActivity" data-view="'+view+'">'+reportBody(view)+'</section>':
+ return data.report?.daily?.length?'<section id="pfReport" class="stack" data-view="'+view+'">'+reportBody(view)+'</section>':
   '<div class="row">Daily totals unavailable. '+btn('refreshState','Retry','outline')+'</div>'+(view==='analytics'?'':counterSummary())
 }
 function exportReport(view){

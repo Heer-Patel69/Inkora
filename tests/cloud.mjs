@@ -232,6 +232,8 @@ const offlineQueue=run(`data.orderSettings={available:false,reason:'printer_offl
 assert.match(offlineQueue,/Printer offline/)
 assert.match(offlineQueue,/0<\/strong>Paid · in progress/)
 assert.match(offlineQueue,/1 paid with expired files/)
+assert.match(offlineQueue,/class="queueSummary"/)
+assert.equal((offlineQueue.match(/class="pfStage"/g)||[]).length,4)
 
 assert.match(run('tourPreview(0)'),/demoBeam/)
 assert.match(run('tourPreview(3)'),/demoSheet/)
@@ -239,6 +241,10 @@ assert.match(run('bankPanel()'),/Account holder name[\s\S]*Account number[\s\S]*
 assert.doesNotMatch(run('bankPanel()'),/<form| name="/)
 run("data.report={daily:[{day:'2026-12-22',received:100,walk_cash:200,walk_upi:300}]}")
 for(const [view,marker] of [['payments','receiptBreakdown'],['profit','incomePaper'],['reports','dailyLedger']]){
- const html=run('reportBody("'+view+'")')
+ const html=run('reportPanel("'+view+'")')
+ assert.doesNotMatch(html,/queueSummary|pfActivity/)
+ assert.match(html,/role="group" aria-label="Report period"/)
+ if(view==='payments')assert.equal(html.match(/<article>/g).length,4)
+ if(view==='reports')assert.match(html,/compactLedger[\s\S]*Total[\s\S]*2026-12-22/)
  assert.ok(html.includes(marker)&&html.includes('₹6'))
 }

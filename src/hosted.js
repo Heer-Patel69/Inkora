@@ -96,18 +96,18 @@ function hostedPage(route,id){
   case 'products':content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'devices':case 'printers':content=(id==='devices'?deviceGuide():'')+box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline')));break
   case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
-  case 'analytics':content='<div class="pfDeskGrid">'+walkinForm()+box('Printer counters','<small>Hardware readings can include jobs outside PrintFlix.</small><div id="pcList" class="stack">Checking printers...</div>')+'</div>'+reportPanel('analytics')+walkinHistory();break
+  case 'analytics':content=reportPanel('analytics')+'<div class="pfDeskGrid counterBoard">'+walkinForm()+'<div class="stack">'+deviceSummary('Printer counters')+walkinHistory()+'</div></div>';break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'coupons':content=couponPreview(s);break
-  case 'sales':content=reportPanel('sales')+cashHistory()+walkinHistory();break
+  case 'sales':content=reportPanel('sales')+receiptHistory();break
   case 'online':content=box('Online payments','Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.')+counterOwnerOrders();break
-  case 'offline':content='<div id="pcList"></div>'+walkinForm()+walkinHistory()+reportPanel('analytics');break
+  case 'offline':content='<div class="pfDeskGrid counterBoard">'+walkinForm()+'<div class="stack"><div id="pcList"></div>'+walkinHistory()+'</div></div>'+reportPanel('analytics');break
   case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
   case 'reports':content=reportPanel('reports');break
   case 'wholesale':content=supplyDesk(s);break
   case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
-  case 'payments':content=reportPanel('payments')+bankPanel()+cashHistory()+walkinHistory();break
+  case 'payments':content=reportPanel('payments')+bankPanel()+receiptHistory();break
   case 'team':case 'kyc':case 'whatsapp':case 'subscription':case 'support':content=shopTools(id,s,products);break
   default:content=ownerSnapshot(s,products,qr)
   }
@@ -178,6 +178,16 @@ function enrollmentRows(devices,printers){
    '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+capabilities+printerRoute(p)+routing+button+'</div>'
  }).join(''))
 }
+function receiptHistory(){
+ return '<div class="pfDeskGrid receiptHistory">'+cashHistory()+walkinHistory()+'</div>'
+}
+function deviceSummary(title){
+ return `<section class="panel stack pfMonitor">
+  <div class="row"><h3>${tr(title)}</h3>${link('/merchant/printers',tr('Printers')+icon('ChevronRight',15),'pfInline')}</div>
+  <div class="stack" id="pcList" tabindex="0" aria-label="${tr(title)}" aria-live="polite">Checking connection…</div>
+  ${link('/merchant/devices',icon('Monitor',17)+' '+tr('Device setup'),'outline')}
+ </section>`
+}
 async function showPCs(){
  const el=$('#pcList')
  if(!el||document.hidden)return
@@ -187,6 +197,15 @@ async function showPCs(){
   if($('#deviceLimits'))showDeviceLimits(devices,printers)
   const meters=copyMeters(printers)
   if($('#dash')?.dataset.section==='offline'){el.innerHTML=meters;return}
+  // Keep enrolment, disconnect and routing controls on the device management pages.
+  if(el.closest('.pfMonitor')){
+   const top=el.scrollTop
+   const pcs=devices.map(d=>'<div class="pcBrief">'+row(esc(d.pc),status(tr(d.online?'Connected':'Offline'),d.online))+
+    (d.online?d.local.map(q=>row(esc(q.name),esc(q.status))).join(''):'')+'</div>').join('')
+   el.innerHTML=(pcs||'<small>'+tr('No PCs paired yet')+'</small>')+meters
+   el.scrollTop=top
+   return
+  }
   el.innerHTML=meters+(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (/^0\.4\.[0-9]$/.test(d.version)?'<p>This version monitors printers only. Auto-update checks for a published release. Customer printing needs a newer agent and an approved printer.</p>':'')+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
@@ -353,22 +372,17 @@ function ownerSnapshot(s,products,qr){
   '<span><b>#'+esc(o.number||o.reference||o.id.slice(0,8))+'</b><small>'+esc(date(o.created_at))+'</small></span><span>'+esc(counterState(o))+'</span><strong>'+money(o.quote.totalPaise)+'</strong>'+icon('ChevronRight',16),'pfRecentItem')).join('')||
   '<div class="pfEmpty">'+icon('ShoppingBag',24)+'<strong>No counter requests yet</strong><p>'+(cfg?.available?'Share your shop QR to receive requests.':'Check your opening hours and Pay at Shop settings.')+'</p></div>':'<p>Requests unavailable. Refresh to retry.</p>'
  return counterBanner(s)+activeQueue()+reportPanel('overview')+`
- <div class="pfDeskGrid recentBoard">
+ <div class="pfDeskGrid recentBoard counterBoard">
+  <div class="stack">
   <section class="panel stack pfRequests">
    <div class="row"><h3>Recent requests</h3>${link('/merchant/orders','All orders '+icon('ArrowRight',15),'pfInline')}</div>
-   <div class="recentScroll" tabindex="0">${requests}</div>
+   <div class="recentScroll" tabindex="0" aria-label="${tr('Recent requests')}">${requests}</div>
    <div class="row">${available}${link('/merchant/queue','View queue '+icon('ChevronRight',15),'pfInline')}</div>
   </section>
-  <section class="panel stack pfMonitor">
-   <div class="row"><h3>Connected PCs</h3>${link('/merchant/devices','Device setup '+icon('ChevronRight',15),'pfInline')}</div>
-   <div class="stack" id="pcList" aria-live="polite">Checking connection…</div>
-   ${link('/merchant/devices',icon('Monitor',17)+' Connect your PC','outline')}
-  </section>
- </div>
- <section class="pfTools">${shortcuts.map(([path,ic,t,v])=>link('/merchant/'+path,icon(ic,20)+'<span><b>'+esc(t)+'</b><small>'+esc(v)+'</small></span>','pfShortcut')).join('')}</section>
- <div class="pfDeskGrid">
-  ${counterSettings()}
-  <div class="pfQrHome">${qr}</div>
+   <section class="pfTools">${shortcuts.map(([path,ic,t,v])=>link('/merchant/'+path,icon(ic,20)+'<span><b>'+esc(t)+'</b><small>'+esc(v)+'</small></span>','pfShortcut')).join('')}</section>
+   ${counterSettings()}
+  </div>
+  <div class="stack">${deviceSummary('Connected PCs')}<div class="pfQrHome">${qr}</div></div>
  </div>`
 }
 
