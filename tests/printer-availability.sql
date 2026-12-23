@@ -45,5 +45,26 @@ begin
  if d->>'state' is distinct from 'COUNTER_READY' or d->>'payment' is distinct from 'AWAITING_CASH' or (select count(*) from printflix.counter_events where order_id=job and event='ready')<>1 then raise exception 'Ready idempotency';end if;
  if cardinality(public.pf_dispatch_cleanup(sid,pc,hp,proof)) is distinct from 1 then raise exception 'Missing automatic cleanup';end if;
  if (public.pf_create_counter_request(slug,gen_random_uuid(),gen_random_uuid(),1,1,false,v)->>'number')::bigint is distinct from num+1 then raise exception 'Sequence';end if;
+ -- Leave an unresolved print on the original PC, then pair the same HP again.
+ o:=public.pf_sorted_document(slug,gen_random_uuid(),gen_random_uuid(),1,0,false,v,gen_random_uuid(),repeat('a',64),1,null,null)->'order';
+ job:=(o->>'id')::uuid;
+ perform public.pf_owner_counter_action(job,'accept');
+ claim:=public.pf_dispatch(sid,pc,hp,proof,'claim',null,true,false);
+ lease:=(claim->>'ticket')::uuid;
+ perform public.pf_dispatch(sid,pc,hp,proof,'start',lease);
+ perform public.pf_dispatch(sid,pc,hp,proof,'review',lease);
+ o:=public.pf_sorted_document(slug,gen_random_uuid(),gen_random_uuid(),1,0,false,v,gen_random_uuid(),repeat('a',64),1,null,null)->'order';
+ perform public.pf_owner_counter_action((o->>'id')::uuid,'accept');
+ insert into printflix.dispatch_devices(shop_id,device,printer,secret_hash,enabled)
+ values(sid,repeat('e',24),hp,encode(sha256(convert_to(proof,'UTF8')),'hex'),true);
+ perform public.pf_printer_enrollment(pc,hp,false);
+ if public.pf_dispatch(sid,repeat('e',24),hp,proof,'claim',null,true,false) is not null then raise exception 'Fresh review bypassed';end if;
+ update printflix.counter_files set review_at=now()-interval '11 minutes' where order_id=job;
+ perform public.pf_printer_enrollment(pc,hp,true);
+ if public.pf_dispatch(sid,repeat('e',24),hp,proof,'claim',null,true,false) is not null then raise exception 'Active pairing bypassed';end if;
+ perform public.pf_printer_enrollment(pc,hp,false);
+ claim:=public.pf_dispatch(sid,repeat('e',24),hp,proof,'claim',null,true,false);
+ if claim->>'job' is distinct from o->>'id' or not exists(select from printflix.counter_files where order_id=job and phase='review' and confirmed=0)
+ then raise exception 'Retired pairing blocked new work or changed old work';end if;
 end $test$;
 rollback;
