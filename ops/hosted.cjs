@@ -22,12 +22,13 @@ async function api(route,{token,method='GET',body,headers={}}={}){
  const data=await res.json()
  if(res.status===429)fail(429,'Too many attempts. Please wait before trying again.')
  if(!res.ok){
-  if(res.status===401||res.status===403)fail(401,'Session expired. Sign in again.')
+  if(res.status===403)fail(403,'Access denied. Check your shop account and permissions.')
+  if(res.status===401)fail(401,'Session expired. Sign in again.')
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
   if(res.status===409)fail(409,'Shop already registered. Sign in to continue.')
   if(data.code==='P0001'&&route.includes('/rpc/pf_')){
    if(data.message==='No compatible printer online. Try again when the printer is connected.')fail(409,data.message)
-   const messages=new Map([['Pickup not authorized','Check the order number and ask the customer to confirm pickup on their private receipt.'],['Label changed','Another order took that number. Retry to assign a new number.'],['Shop rollout required','This shop has not been approved for physical dispatch yet.'],['Check physical count','The order changed. Check the printed sides and refresh.'],['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
+   const messages=new Map([['Check pickup code','Check the private backup PIN with the customer.'],['Pickup not authorized','Check the 4 digits. Ask the customer to authorise pickup on their private receipt, then retry within 2 minutes.'],['Label changed','Another order took that number. Retry to assign a new number.'],['Shop rollout required','This shop has not been approved for physical dispatch yet.'],['Check physical count','The order changed. Check the printed sides and refresh.'],['Counter busy','The shop has too many requests right now. Please try later.'],['Counter request exceeds limit','Reduce the page count or copies to meet this shop’s limits.'],['Ordering unavailable or rates changed','The shop’s rates or availability changed. Refresh before placing the order.'],['Request expired','This request has expired. Refresh your orders.'],['Action not allowed','The order changed or the amount is incorrect. Check the order before continuing.']])
    fail(409,messages.get(data.message)||'Operation unavailable. Check limits, status or current rates and try again.')
   }
   fail(503,'Database unavailable. Please try again.')
@@ -202,7 +203,7 @@ async function handle(req,res){
   }
   if(b.action==='cash'&&!/^\d{1,4}(\.\d{1,2})?$/.test(String(b.amount)))fail(400,'Enter the exact cash amount.')
   if(!uuid(b.order)||!['accept','reject','cash','ready','collect'].includes(b.action))fail(400,'Invalid action.')
-  if(b.action==='collect'&&/^[0-9]{4}$/.test(b.pickup))return afterOrder(await rpc('pf_collect_ticket',{p_order:b.order,p_label:b.pickup}))
+  if(b.action==='collect'&&/^[0-9]{4}$/.test(b.pickup))return afterOrder(await rpc('pf_collect_ticket',{p_order:b.order,p_label:b.pickup},token))
   return afterOrder(await rpc('pf_owner_counter_action',{p_order:b.order,p_action:b.action,p_verified_paise:b.action==='cash'?Math.round(Number(b.amount)*100):b.action==='collect'&&/^\d{8}$/.test(b.pickup)?Number(b.pickup):null},token))
  }
 
