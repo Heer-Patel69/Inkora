@@ -27,7 +27,7 @@ function compareBenefits(list,groups){
  <div class="compareScroll" tabindex="0" role="region" aria-label="Plan features"><table><thead><tr><th>Per shop</th>${list.map(p=>'<th>'+esc(planName(p))+(currentMember()?.id===p.id?' · Current':'')+'</th>').join('')}</tr></thead>
  ${groups.map(([name,rows])=>`<tbody><tr><th colspan="${list.length+1}"><button type="button" data-benefits aria-expanded="true">${name}</button></th></tr>${rows.map(([label,get,hint])=>{
  const values=list.map(get)
- return `<tr class="${new Set(values).size===1?'commonFeature':'differentFeature'}"><th scope="row"><details><summary title="${hint}">${label}</summary><small>${hint}</small></details></th>${values.map(v=>'<td>'+benefitIcon(v)+'</td>').join('')}</tr>`
+ return `<tr class="${new Set(values).size===1?'commonFeature':'differentFeature'}"><th scope="row"><details><summary title="${esc(tr(hint))}">${label}</summary><small>${hint}</small></details></th>${values.map(v=>'<td>'+benefitIcon(v)+'</td>').join('')}</tr>`
  }).join('')}</tbody>`).join('')}</table></div></section>`
 }
 const sampleReams={cyan:150,magenta:145,yellow:140,key:135}
@@ -62,9 +62,9 @@ function messageTool(){
  <div class="benefitInputs">${memberInput('Orders / month','orders',100)}${memberInput('Outgoing messages / order','perOrder',3)}</div></div><output aria-live="polite">${messageResult(300)}</output></section>`
 }
 function messageResult(count){
- return `<h3>${count.toLocaleString('en-IN')} outgoing messages</h3>${planList().map(p=>{
+ return `<h3>${count.toLocaleString('en-IN')} ${tr('outgoing messages')}</h3>${planList().map(p=>{
  const quota=cycle==='Lifetime'?0:p.entitlements.waMonthlyQuota
- return row(esc(planName(p)),quota?Math.abs(quota-count)+(count>quota?' over':' left'):'Excluded')
+ return row(esc(planName(p)),quota?Math.abs(quota-count)+' '+tr(count>quota?'over':'left'):'Excluded')
  }).join('')}<small>Order confirmations and pickup updates are separate messages. Marketing eligibility, reset date and extra charges are pending. QR orders stay separate.</small>`
 }
 document.addEventListener?.('input',({target:t})=>{
@@ -110,7 +110,7 @@ function showDeviceLimits(devices,printers){
 }
 function membershipDesk(s,pc){
  const plan=currentMember()
- return `<section class="deskBanner ink${planList().indexOf(plan)}"><div><small>My subscription · ${esc(s.name)}</small><h2>${esc(plan?planName(plan):s.plan||'Pilot access')}</h2><p>${plan&&planPrice(plan,'monthly')?'Monthly list price '+money(planPrice(plan,'monthly'))+' · ':''}Paid billing paused · Trial not started</p></div>${btn('member:choose','Change plan','dark')}</section>
+ return `<section class="deskBanner ink${planList().indexOf(plan)}"><div><small>${tr('My subscription')} · ${esc(s.name)}</small><h2>${esc(plan?planName(plan):s.plan||'Pilot access')}</h2><p>${plan&&planPrice(plan,'monthly')?'Monthly list price '+money(planPrice(plan,'monthly'))+' · ':''}Paid billing paused · Trial not started</p></div>${btn('member:choose','Change plan','dark')}</section>
  <div class="memberPanels"><section class="panel"><h3>Billing</h3>${row('Cycle and renewal','Not scheduled')+row('Next payment','None scheduled')+row('Payment method','Not linked')+row('AutoPay','Inactive')}<div class="actions">${btn('member:billing','Manage billing')}${btn('member:coupon','Apply coupon')}</div></section>
  <section class="panel"><h3>Plan benefits</h3>${row('Printing pages',plan?.entitlements.unlimitedPages?'Unlimited':'Pilot limits')+row('QR and web orders',plan?.entitlements.unlimitedOrders?'Unlimited':'Pilot limits')+row('Staff accounts',plan?memberCap(plan,'Employees'):'Invites paused')+row('WhatsApp usage','Coming soon')}<div class="actions">${link('/plans','Compare benefits','outline')}${link('/merchant/wholesale','Member savings','outline')}</div></section></div>
  <section class="panel stack"><h3>Usage and limits</h3><div id="deviceLimits" class="memberPanels"></div><details><summary>Device usage</summary>${pc}</details></section>

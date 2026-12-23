@@ -179,7 +179,7 @@ function ownerGuide(){
  ${shopExamples()}
  <section class="ownerSection supplyDesk"><div><span class="labelInk">Wholesale marketplace · Planned</span><h2>Run your shop smarter. Source your supplies better.</h2><p>Compare supplier offers, plan bulk purchases and reorder essentials. Selected member discounts are under consideration.</p><strong>Supplier → PrintFlix → Your shop</strong></div><div class="supplyArt"><b>70 GSM<br>A4</b><b>75 GSM<br>A4</b><b>INK</b><small>Toner · Cartridges · Accessories · Stationery</small></div></section>
  <section class="ownerSection gainDesk"><div><h2>Less manual work. More room to grow.</h2><ul>${['Skip repeat file downloads','See digital orders in one queue','Keep serving walk-ins while printing','Match pages to pickup codes','Review daily sales','Plan future supply orders'].map((x,i)=>'<li><b>0'+(i+1)+'</b>'+x+'</li>').join('')}</ul></div>
- <div class="timeTool"><h3>How much time could you save?</h3><div class="two">${['Orders per day','Working days / month','Manual minutes / order','Automated minutes / order'].map((v,i)=>field(v,'minutes'+i,[20,26,3,1][i],'type="number" required min="0" step="'+(i<2?'1':'0.1')+'" max="'+[10000,31,1440,1440][i]+'"')).join('')}</div><output aria-live="polite">40 min / day · 17.3 hours / month</output><small>Estimated from your inputs. Actual handling time varies.</small></div></section>
+ <div class="timeTool"><h3>How much time could you save?</h3><div class="two">${['Orders per day','Working days / month','Manual minutes / order','Automated minutes / order'].map((v,i)=>field(v,'minutes'+i,[20,26,3,1][i],'type="number" required min="0" step="'+(i<2?'1':'0.1')+'" max="'+[10000,31,1440,1440][i]+'"')).join('')}</div><output aria-live="polite">40 ${tr('min / day')} · 17.3 ${tr('hours / month')}</output><small>Estimated from your inputs. Actual handling time varies.</small></div></section>
  <section class="ownerSection setupDesk" id="compatibility"><div><span class="labelInk">Compatibility guide</span><h2>Connect your existing setup.</h2><p>Use a 64-bit Windows PC, an installed printer driver, a reachable IPP printer with A4 loaded and a stable internet connection. Keep the agent and tray running. Test each additional printer before enabling it.</p><p>If all compatible printers disconnect, new orders pause. The shop can still record walk-ins once online.</p>${link('/download','Download Windows Agent '+icon('Download'),'dark')}</div>
  <ol>${['Register your shop','Add your address, hours and rates','Install and pair the Windows Agent','Check and approve compatible printers','Publish your QR poster','Enable Pay at Shop and take orders'].map(v=>'<li>'+v+'</li>').join('')}</ol></section>
  <section class="ownerSection shopPrices"><span class="labelInk">Plans · Preview</span><h2>Choose a plan for your counter.</h2>${dayStrip(dayOffer())}<div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b><small>'+tr('Per month')+'</small><strong>'+tr(['Single counter','Growing print shop','Multi-counter centre','High-volume centre'][i])+'</strong>','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
@@ -215,14 +215,14 @@ function shopPlans(){
 </article>`
  }).join('')}</div>
  <p class="pricingNote"><b>WhatsApp is coming soon.</b> One order can use several outgoing messages. Yearly plans have a monthly message allowance. Lifetime excludes WhatsApp. Print automation requires approved equipment.</p>
- <section class="quoteTool"><div><h2>Price your setup</h2><p>Extra printer ${money(data.catalog.extraPrinter)} / month · Extra PC ${money(data.catalog.extraAgent)} / month on Cyan and Magenta.</p><small>Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</small></div>
+ <section class="quoteTool"><div><h2>Price your setup</h2><p>${tr('Extra printer')} ${money(data.catalog.extraPrinter)} ${tr('/ month')} · ${tr('Extra PC')} ${money(data.catalog.extraAgent)} ${tr('/ month')} ${tr('on Cyan and Magenta.')}</p><small>Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</small></div>
  <div><div class="two">${field('Printers','shopPrinters',1,'min="1" max="500" type="number" required')}${field('Windows PCs','shopPCs',1,'min="1" max="500" type="number" required')}</div><output aria-live="polite">${setupPrice(1,1)}</output></div></section>
  ${compareBenefits(list,benefits)}
  ${savingsTool()}
  ${messageTool()}
  <section class="ownerSection planTerms">
- <article><h3>Trial and Day Pass</h3><p>A 30-day trial is planned for monthly and annual plans with mandate consent. ${day?'Day Pass preview · '+money(planPrice(day,'day_pass'))+'. Device limits pending.':''}</p></article>
- <article><h3>Transaction charges</h3><p>${(fee?.merchantOfflineFeeBps??0)/100}% walk-in commission. Proposed online merchant fee ${(fee?.merchantOnlineFeeBps??400)/100}%. Online payments and settlements are pending verification and approval.</p></article>
+ <article><h3>Trial and Day Pass</h3><p>${tr('A 30-day trial is planned for monthly and annual plans with mandate consent.')} ${day?tr('Day Pass')+' · '+money(planPrice(day,'day_pass'))+'. '+tr('Device limits pending.'):''}</p></article>
+ <article><h3>Transaction charges</h3><p>${(fee?.merchantOfflineFeeBps??0)/100}% ${tr('walk-in commission. Proposed online merchant fee')} ${(fee?.merchantOnlineFeeBps??400)/100}%. ${tr('Online payments and settlements are pending verification and approval.')}</p></article>
  <article><h3>Member benefits</h3><p>Wholesale supplies and selected product discounts are planned. No discounts are included in these estimates.</p></article></section>
  <div class="actions">${link('/for-shops','Explore shop automation','outline')}${link('/contact','Talk to PrintFlix','dark')}</div></div>`
 }
@@ -237,7 +237,7 @@ function setupPrice(printers,pcs){
  if(period==='lifetime')return choices.map(p=>esc(p.name)+' · '+money(p.base)+(p.extra?' + '+money(p.extra)+'/mo':'')).join('<br>')
  const best=choices.sort((a,b)=>a.total-b.total)[0]
  if(!best)return 'Pricing unavailable'
- return esc(best.name)+' · '+money(best.total)+(period==='yearly'?' / year':' / month')+'<small>Lowest estimated device cost · '+money(best.base)+' base + '+money(best.total-best.base)+' add-ons</small>'
+ return esc(best.name)+' · '+money(best.total)+' '+tr(period==='yearly'?'/ year':'/ month')+'<small>'+tr('Lowest estimated device cost')+' · '+money(best.base)+' '+tr('base')+' + '+money(best.total-best.base)+' '+tr('add-ons')+'</small>'
 }
 document.addEventListener?.('input',event=>{
  const panel=event.target.closest?.('.timeTool,.quoteTool')
@@ -247,5 +247,5 @@ document.addEventListener?.('input',event=>{
  const [a,b,m,n]=fields.map(f=>Number(f.value))
  if(fields.length===2){out.innerHTML=setupPrice(a,b);return}
  const minutes=a*(m-n)
- out.textContent=Number(minutes.toFixed(1))+' min / day · '+(minutes*b/60).toFixed(1)+' hours / month'
+ out.textContent=Number(minutes.toFixed(1))+' '+tr('min / day')+' · '+(minutes*b/60).toFixed(1)+' '+tr('hours / month')
 })

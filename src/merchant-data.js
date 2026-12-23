@@ -112,7 +112,7 @@ document.addEventListener?.('input',e=>{
  const out=area.querySelector('output')
  if(area.querySelector('input:invalid')){out.textContent='Check your values';return}
  const num=k=>Number(area.querySelector('[name="'+k+'"]').value)
- if(area.dataset.receipts!==undefined){out.textContent='Estimated earnings '+money(Number(area.dataset.receipts)-Math.round(num('expenses')*100));return}
+ if(area.dataset.receipts!==undefined){out.textContent=tr('Estimated earnings')+' '+money(Number(area.dataset.receipts)-Math.round(num('expenses')*100));return}
  const price=num('mono')*area.dataset.unit+num('colour')*area.dataset.colour
  const discount=Math.round(price*num('discount')/100)
  out.textContent=money(price)+' − '+money(discount)+' = '+money(price-discount)
@@ -130,7 +130,7 @@ function applyOrderFilter(e){
   el.hidden=!!((state&&el.dataset.state!==state)||!el.dataset.order.toLowerCase().includes(q))
   if(!el.hidden)count++
  })
- area.querySelector('small').textContent=count+' matching orders'
+ area.querySelector('small').textContent=count+' '+tr('matching orders')
 }
 document.addEventListener?.('input',applyOrderFilter)
 document.addEventListener?.('change',applyOrderFilter)

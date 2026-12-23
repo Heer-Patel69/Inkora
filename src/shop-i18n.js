@@ -242,6 +242,269 @@ Install and pair the Windows Agent|Windows Agent इंस्टॉल करक
 Check and approve compatible printers|संगत प्रिंटर जाँचकर मंज़ूर करें|સુસંગત પ્રિન્ટર તપાસીને મંજૂર કરો
 Publish your QR poster|QR पोस्टर लगाएँ|QR પોસ્ટર લગાવો
 Enable Pay at Shop and take orders|दुकान पर भुगतान चालू करके ऑर्डर लें|દુકાને ચુકવણી ચાલુ કરીને ઑર્ડર લો
+Scan · Send · Print · Collect|स्कैन करें · भेजें · प्रिंट करें · लें|સ્કૅન કરો · મોકલો · પ્રિન્ટ કરો · લો
+Replay|फिर से चलाएँ|ફરી ચલાવો
+Unpaid|भुगतान बाकी|ચુકવણી બાકી
+Next available|अगला उपलब्ध|આગળનું ઉપલબ્ધ
+Counter PC|काउंटर का कंप्यूटर|કાઉન્ટરનું કમ્પ્યુટર
+Connected|जुड़ा है|જોડાયેલ
+Busy|व्यस्त|વ્યસ્ત
+Inventory|स्टॉक|સ્ટૉક
+A4 paper|A4 कागज़|A4 કાગળ
+Black toner|काला टोनर|કાળું ટોનર
+A4 · Colour|A4 · रंगीन|A4 · રંગીન
+INK|स्याही|શાહી
+Toner · Cartridges · Accessories · Stationery|टोनर · कार्ट्रिज · उपकरण · स्टेशनरी|ટોનર · કાર્ટ્રિજ · સાધનો · સ્ટેશનરી
+Download Windows Agent|Windows Agent डाउनलोड करें|Windows Agent ડાઉનલોડ કરો
+What is PrintFlix?|PrintFlix क्या है?|PrintFlix શું છે?
+A print ordering and counter management platform for stationery stores, Xerox shops and print centres.|स्टेशनरी, ज़ेरॉक्स और प्रिंट दुकानों के लिए प्रिंट ऑर्डर और काउंटर प्रबंधन सेवा।|સ્ટેશનરી, ઝેરોક્સ અને પ્રિન્ટ દુકાનો માટે પ્રિન્ટ ઑર્ડર અને કાઉન્ટર સંચાલન સેવા.
+How does automatic printing work?|ऑटो प्रिंट कैसे होता है?|ઑટો પ્રિન્ટ કેવી રીતે થાય છે?
+An approved shop pairs a Windows PC. Accepted uploads go to an available enrolled printer with matching capabilities.|स्वीकृत दुकान Windows PC जोड़ती है। स्वीकृत फ़ाइल ज़रूरी सुविधाओं वाले उपलब्ध पंजीकृत प्रिंटर को जाती है।|મંજૂર દુકાન Windows PC જોડે છે. સ્વીકૃત ફાઇલ જરૂરી સુવિધાવાળા ઉપલબ્ધ નોંધાયેલા પ્રિન્ટર પર જાય છે.
+Can I use my existing printer?|क्या अपना प्रिंटर इस्तेमाल कर सकता हूँ?|મારું હાલનું પ્રિન્ટર વાપરી શકું?
+Tested on a paired HP Smart Tank 580–590 setup. Other models need a compatibility check for driver, A4 support and IPP readings.|HP Smart Tank 580–590 पर परीक्षण हुआ है। दूसरे मॉडल के लिए ड्राइवर, A4 और IPP की जाँच करें।|HP Smart Tank 580–590 પર પરીક્ષણ થયું છે. બીજા મૉડલ માટે ડ્રાઇવર, A4 અને IPP તપાસો.
+Do I need a Windows computer?|क्या Windows कंप्यूटर चाहिए?|Windows કમ્પ્યુટર જોઈએ?
+Yes for printer routing. The customer only needs a browser.|प्रिंटर को ऑर्डर भेजने के लिए हाँ। ग्राहक को केवल ब्राउज़र चाहिए।|પ્રિન્ટરને ઑર્ડર મોકલવા માટે હા. ગ્રાહકને ફક્ત બ્રાઉઝર જોઈએ.
+How do I take QR orders?|QR से ऑर्डर कैसे लूँ?|QRથી ઑર્ડર કેવી રીતે લઉં?
+Publish the shop, enable Pay at Shop and display your shop QR. A live eligible printer must be available.|दुकान प्रकाशित करें, दुकान पर भुगतान चालू करें और QR लगाएँ। योग्य प्रिंटर ऑनलाइन रखें।|દુકાન પ્રકાશિત કરો, દુકાને ચુકવણી ચાલુ કરો અને QR લગાવો. યોગ્ય પ્રિન્ટર ઑનલાઇન રાખો.
+Can I connect WhatsApp?|क्या WhatsApp जोड़ सकता हूँ?|WhatsApp જોડી શકું?
+The integration is in development. Existing business numbers will need eligibility checks and official account approval.|इस पर काम जारी है। मौजूदा बिज़नेस नंबर की पात्रता जाँच और आधिकारिक मंज़ूरी ज़रूरी होगी।|કામ ચાલુ છે. હાલના વ્યવસાય નંબરની પાત્રતા તપાસ અને અધિકૃત મંજૂરી જરૂરી રહેશે.
+Can customers pay at pickup?|क्या ग्राहक पिकअप पर भुगतान कर सकते हैं?|ગ્રાહક પિકઅપ વખતે ચૂકવી શકે?
+Yes. Record cash separately after receiving it. Online checkout is paused.|हाँ। नकद मिलने पर अलग से दर्ज करें। ऑनलाइन भुगतान बंद है।|હા. રોકડ મળે ત્યારે અલગ નોંધો. ઑનલાઇન ચુકવણી બંધ છે.
+Do I need payout KYC?|क्या भुगतान पाने के लिए KYC चाहिए?|ચૂકવણું મેળવવા KYC જોઈએ?
+Pay at Shop can be enabled without payout KYC. Online settlements would require verification and approval.|दुकान पर भुगतान के लिए KYC ज़रूरी नहीं। ऑनलाइन निपटान के लिए सत्यापन और मंज़ूरी चाहिए होगी।|દુકાને ચુકવણી માટે KYC જરૂરી નથી. ઑનલાઇન પતાવટ માટે ચકાસણી અને મંજૂરી જોઈશે.
+Can I connect multiple printers?|क्या कई प्रिंटर जोड़ सकता हूँ?|એકથી વધુ પ્રિન્ટર જોડી શકું?
+Yes, where enrolled and supported. See each plan for computer and printer limits.|हाँ, अगर वे पंजीकृत और समर्थित हैं। कंप्यूटर और प्रिंटर सीमा प्लान में देखें।|હા, જો તે નોંધાયેલા અને સુસંગત હોય. કમ્પ્યુટર અને પ્રિન્ટરની મર્યાદા પ્લાનમાં જુઓ.
+What if a printer goes offline?|प्रिंटर ऑफ़लाइन हो जाए तो क्या होगा?|પ્રિન્ટર ઑફલાઇન થાય તો શું થશે?
+New orders pause without a compatible printer. Another eligible printer can claim waiting work. Submitted work with uncertain output needs review.|योग्य प्रिंटर न होने पर नए ऑर्डर रुकते हैं। कतार के ऑर्डर दूसरा योग्य प्रिंटर ले सकता है। भेजे गए काम की पुष्टि न मिले तो उसे जाँचें।|યોગ્ય પ્રિન્ટર ન હોય તો નવા ઑર્ડર અટકે છે. કતારમાંથી બીજું યોગ્ય પ્રિન્ટર કામ લઈ શકે છે. મોકલેલા કામની પુષ્ટિ ન મળે તો તપાસો.
+What happens to customer files?|ग्राहक की फ़ाइलों का क्या होता है?|ગ્રાહકની ફાઇલોનું શું થાય છે?
+Uploaded print copies use temporary private storage. Cleanup starts after confirmed output or cancellation. Uncertain jobs can stay held for review.|प्रिंट प्रतियाँ अस्थायी निजी स्टोरेज में रहती हैं। प्रिंट की पुष्टि या रद्द होने पर हटाने की प्रक्रिया शुरू होती है। अनिश्चित काम जाँच के लिए रोका जा सकता है।|પ્રિન્ટ નકલો કામચલાઉ ખાનગી સ્ટોરેજમાં રહે છે. પ્રિન્ટની પુષ્ટિ કે રદ થયા પછી હટાવવાની પ્રક્રિયા શરૂ થાય છે. અનિશ્ચિત કામ તપાસ માટે રોકી શકાય.
+How much does it cost?|कितना खर्च होगा?|કેટલો ખર્ચ થશે?
+Monthly plan prices are listed above. Subscription checkout is pending.|मासिक दरें ऊपर हैं। सदस्यता का भुगतान अभी शुरू नहीं हुआ है।|માસિક ભાવ ઉપર છે. સભ્યપદની ચુકવણી હજી શરૂ થઈ નથી.
+Can I buy supplies?|क्या दुकान का सामान खरीद सकता हूँ?|દુકાનનો સામાન ખરીદી શકું?
+Wholesale ordering and member discounts are planned.|थोक ऑर्डर और सदस्य छूट अभी प्रस्तावित हैं।|જથ્થાબંધ ઑર્ડર અને સભ્યોની છૂટ હજી સૂચિત છે.
+Settings unavailable.|सेटिंग उपलब्ध नहीं।|સેટિંગ ઉપલબ્ધ નથી.
+Retry|फिर कोशिश करें|ફરી પ્રયાસ કરો
+Order ID|ऑर्डर नंबर|ઑર્ડર નંબર
+Status|स्थिति|સ્થિતિ
+All statuses|सभी स्थितियाँ|બધી સ્થિતિ
+Accepted — pay at the counter|स्वीकृत — काउंटर पर भुगतान करें|સ્વીકૃત — કાઉન્ટર પર ચૂકવો
+Cash received|नकद मिला|રોકડ મળી
+Cancelled|रद्द|રદ
+Latest 100 requests · Payment and print status are separate.|हाल के 100 ऑर्डर · भुगतान और प्रिंट की स्थिति अलग हैं।|તાજેતરના 100 ઑર્ડર · ચુકવણી અને પ્રિન્ટની સ્થિતિ અલગ છે.
+Created|ऑर्डर समय|ઑર્ડર સમય
+Sorting|छँटाई|ગોઠવણી
+Printer|प्रिंटर|પ્રિન્ટર
+printed|प्रिंट हुआ|પ્રિન્ટ થઈ
+Pickup code after customer authorises pickup, or private backup PIN|ग्राहक की अनुमति के बाद पिकअप कोड या निजी बैकअप PIN|ગ્રાહકની મંજૂરી પછી પિકઅપ કોડ અથવા ખાનગી બૅકઅપ PIN
+review|जाँच|તપાસ
+The agent reported an attempt. Check the Windows print queue and count the pages in the output tray. A partial job stays on hold. Do not send it again.|एजेंट ने प्रिंट भेजा है। Windows कतार जाँचें और निकले पन्ने गिनें। अधूरा काम रुका रहेगा। दोबारा न भेजें।|એજન્ટે પ્રિન્ટ મોકલી છે. Windows કતાર તપાસો અને નીકળેલાં પાનાં ગણો. અધૂરું કામ રોકાશે. ફરી મોકલશો નહીં.
+Only some pages printed|सिर्फ़ कुछ पन्ने निकले|ફક્ત અમુક પાનાં નીકળ્યાં
+Total verified sides|कुल सत्यापित तरफ़ें|કુલ ચકાસેલી બાજુઓ
+I counted these sides on paper.|मैंने कागज़ पर छपी तरफ़ें गिनी हैं।|મેં કાગળ પર છપાયેલી બાજુઓ ગણી છે.
+Save verified count|सत्यापित गिनती सहेजें|ચકાસેલી ગણતરી સાચવો
+I checked every printed page.|मैंने हर पन्ना जाँचा है।|મેં દરેક પાનું તપાસ્યું છે.
+Cash received (₹)|प्राप्त नकद (₹)|મળેલી રોકડ (₹)
+Cash receipts · latest 100 requests|नकद रसीदें · हाल के 100 ऑर्डर|રોકડ રસીદો · તાજેતરના 100 ઑર્ડર
+Verification status|सत्यापन स्थिति|ચકાસણીની સ્થિતિ
+No record|रिकॉर्ड नहीं|નોંધ નથી
+Payout approval|भुगतान की मंज़ूरी|ચૂકવણાની મંજૂરી
+Inactive|निष्क्रिय|નિષ્ક્રિય
+Check settings|सेटिंग जाँचें|સેટિંગ તપાસો
+You can accept counter requests without KYC. Identity uploads and bank transfers are paused.|आप KYC के बिना काउंटर ऑर्डर ले सकते हैं। पहचान पत्र अपलोड और बैंक ट्रांसफ़र बंद हैं।|KYC વગર કાઉન્ટર ઑર્ડર લઈ શકો છો. ઓળખપત્ર અપલોડ અને બૅન્ક ટ્રાન્સફર બંધ છે.
+View receipts|रसीदें देखें|રસીદો જુઓ
+Payout policy|भुगतान नीति|ચૂકવણી નીતિ
+Shop QR poster|दुकान का QR पोस्टर|દુકાનનું QR પોસ્ટર
+Display this A4 poster at the counter. The large code opens your shop. The smaller code explains partner rewards.|यह A4 पोस्टर काउंटर पर लगाएँ। बड़ा कोड दुकान खोलता है। छोटा कोड पार्टनर के लाभ दिखाता है।|આ A4 પોસ્ટર કાઉન્ટર પર લગાવો. મોટો કોડ દુકાન ખોલે છે. નાનો કોડ પાર્ટનરના લાભ બતાવે છે.
+Download A4 PDF|A4 PDF डाउनलोड करें|A4 PDF ડાઉનલોડ કરો
+Download poster PNG|पोस्टर PNG डाउनलोड करें|પોસ્ટર PNG ડાઉનલોડ કરો
+Open shop page|दुकान का पेज खोलें|દુકાનનું પેજ ખોલો
+Need just the shop code?|सिर्फ़ दुकान का कोड चाहिए?|ફક્ત દુકાનનો કોડ જોઈએ?
+Online payments|ऑनलाइन भुगतान|ઑનલાઇન ચુકવણી
+Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.|ऑनलाइन भुगतान बंद है। दुकान पर भुगतान वाले ऑनलाइन ऑर्डर नीचे हैं।|ઑનલાઇન ચુકવણી બંધ છે. દુકાને ચુકવણીવાળા ઑનલાઇન ઑર્ડર નીચે છે.
+Automatic print queue|ऑटो प्रिंट कतार|ઑટો પ્રિન્ટ કતાર
+Dispatch is off. Check printer enrollment and shop settings.|ऑटो प्रिंट बंद है। प्रिंटर पंजीकरण और दुकान की सेटिंग जाँचें।|ઑટો પ્રિન્ટ બંધ છે. પ્રિન્ટર નોંધણી અને દુકાનનું સેટિંગ તપાસો.
+Published|प्रकाशित|પ્રકાશિત
+Business overview|व्यवसाय का सार|વ્યવસાયનો સાર
+Sales|बिक्री|વેચાણ
+Offline sales|ऑफ़लाइन बिक्री|ઑફલાઇન વેચાણ
+Printing operations|प्रिंट संचालन|પ્રિન્ટ સંચાલન
+Finance|वित्त|નાણાં
+KYC & payouts|KYC और भुगतान|KYC અને ચૂકવણું
+Shop management|दुकान प्रबंधन|દુકાન સંચાલન
+Products|उत्पाद|ઉત્પાદનો
+Wholesale marketplace|थोक बाज़ार|જથ્થાબંધ બજાર
+Administration|प्रशासन|વહીવટ
+Refresh|अपडेट करें|તાજું કરો
+Counter closed|काउंटर बंद|કાઉન્ટર બંધ
+Record walk-in|काउंटर बिक्री दर्ज करें|કાઉન્ટર વેચાણ નોંધો
+Review settings|सेटिंग देखें|સેટિંગ જુઓ
+Counter activity|काउंटर का काम|કાઉન્ટરનું કામ
+7 days|7 दिन|7 દિવસ
+30 days|30 दिन|30 દિવસ
+Sales recorded|दर्ज बिक्री|નોંધાયેલ વેચાણ
+QR requests|QR ऑर्डर|QR ઑર્ડર
+Walk-ins|काउंटर ग्राहक|કાઉન્ટર ગ્રાહકો
+Printed sides|छपी तरफ़ें|છપાયેલી બાજુઓ
+Sales by day|दिनवार बिक्री|દિવસ દીઠ વેચાણ
+Daily breakdown|रोज़ का विवरण|દૈનિક વિગતો
+Receipts|रसीदें|રસીદો
+Walk-in cash|काउंटर नकद|કાઉન્ટર રોકડ
+Walk-in UPI|काउंटर UPI|કાઉન્ટર UPI
+Total received|कुल प्राप्त|કુલ મળેલ
+Receipts use payment dates. Sides count completed walk-ins and QR orders marked ready. Printer meters are separate.|रसीदें भुगतान की तारीख से गिनी जाती हैं। छपी तरफ़ों में पूरे काउंटर काम और तैयार QR ऑर्डर शामिल हैं। प्रिंटर मीटर अलग है।|રસીદો ચુકવણીની તારીખથી ગણાય છે. છપાયેલી બાજુઓમાં પૂરાં કાઉન્ટર કામ અને તૈયાર QR ઑર્ડર સામેલ છે. પ્રિન્ટર મીટર અલગ છે.
+Requests by day|दिनवार ऑर्डर|દિવસ દીઠ ઑર્ડર
+Daily request counts|दैनिक ऑर्डर संख्या|દૈનિક ઑર્ડર સંખ્યા
+Requested print sides|माँगी गई प्रिंट तरफ़ें|માગેલી પ્રિન્ટ બાજુઓ
+Latest 100 requests · all dates|हाल के 100 ऑर्डर · सभी तारीखें|તાજેતરના 100 ઑર્ડર · બધી તારીખો
+Black and white|श्वेत-श्याम|કાળું-સફેદ
+Excludes expired and cancelled requests. These are estimates.|रद्द और समाप्त ऑर्डर छोड़कर अनुमान।|રદ અને સમય પૂરો થયેલા ઑર્ડર સિવાયનો અંદાજ.
+Check physical output|निकले हुए पन्ने जाँचें|નીકળેલાં પાનાં તપાસો
+Not taking requests|ऑर्डर बंद हैं|ઑર્ડર બંધ છે
+View queue|कतार देखें|કતાર જુઓ
+Connected PCs|जुड़े कंप्यूटर|જોડાયેલ કમ્પ્યુટર
+No PCs paired yet|अभी कोई कंप्यूटर नहीं जुड़ा|હજી કોઈ કમ્પ્યુટર જોડાયું નથી
+No eligible printer reported. Use the dispatch-enabled Windows service with an idle A4 IPP printer.|योग्य प्रिंटर नहीं मिला। Windows सेवा में प्रिंट भेजना चालू करें और उपलब्ध A4 IPP प्रिंटर जोड़ें।|યોગ્ય પ્રિન્ટર મળ્યું નથી. Windows સેવામાં પ્રિન્ટ મોકલવાનું ચાલુ કરો અને ઉપલબ્ધ A4 IPP પ્રિન્ટર જોડો.
+Connect your PC|कंप्यूटर जोड़ें|કમ્પ્યુટર જોડો
+A4 rates|A4 दरें|A4 ભાવ
+Hours|समय|સમય
+Edit schedule|समय बदलें|સમય બદલો
+Profit|मुनाफ़ा|નફો
+Estimate margin|मार्जिन का अनुमान|માર્જિનનો અંદાજ
+Record a sale|बिक्री दर्ज करें|વેચાણ નોંધો
+Accept customers now (shop open)|अभी ग्राहक लें (दुकान खुली)|હમણાં ગ્રાહક લો (દુકાન ખુલ્લી)
+Enable Pay at Shop requests|दुकान पर भुगतान वाले ऑर्डर चालू करें|દુકાને ચુકવણીવાળા ઑર્ડર ચાલુ કરો
+Maximum printed sides (pages × copies)|अधिकतम प्रिंट (पन्ने × प्रतियाँ)|મહત્તમ પ્રિન્ટ (પાનાં × નકલ)
+Maximum estimated order (₹)|अधिकतम अनुमानित राशि (₹)|મહત્તમ અંદાજિત રકમ (₹)
+Unpaid request expiry (minutes)|बिना भुगतान वाले ऑर्डर की अवधि (मिनट)|ચુકવણી બાકી હોય તે ઑર્ડરની મુદત (મિનિટ)
+Select approval mode in pricing. Record cash separately. Customers can upload a print copy or bring the document.|दरें वाले पेज पर स्वीकृति मोड चुनें। नकद अलग दर्ज करें। ग्राहक फ़ाइल अपलोड कर सकते हैं या साथ ला सकते हैं।|ભાવના પેજ પર મંજૂરી મોડ પસંદ કરો. રોકડ અલગ નોંધો. ગ્રાહક ફાઇલ અપલોડ કરી શકે અથવા સાથે લાવી શકે.
+Save ordering settings|ऑर्डर सेटिंग सहेजें|ઑર્ડર સેટિંગ સાચવો
+Menu|मेन्यू|મેનુ
+QR cash|QR नकद|QR રોકડ
+Cash and walk-in receipts are collected directly by the shop.|नकद और काउंटर की रकम दुकान को सीधे मिलती है।|રોકડ અને કાઉન્ટરની રકમ દુકાનને સીધી મળે છે.
+Recent walk-ins|हाल की काउंटर बिक्री|તાજેતરનું કાઉન્ટર વેચાણ
+No walk-ins recorded yet.|अभी कोई काउंटर बिक्री नहीं।|હજી કોઈ કાઉન્ટર વેચાણ નથી.
+Recorded receipts|दर्ज प्राप्तियाँ|નોંધાયેલી આવક
+Walk-in sales|काउंटर बिक्री|કાઉન્ટર વેચાણ
+Estimate earnings for this period|इस अवधि की कमाई का अनुमान|આ સમયની કમાણીનો અંદાજ
+Costs incurred in this period (₹)|इस अवधि का खर्च (₹)|આ સમયનો ખર્ચ (₹)
+Enter paper, ink and other costs.|कागज़, स्याही और अन्य खर्च भरें।|કાગળ, શાહી અને અન્ય ખર્ચ ભરો.
+Recorded receipts minus costs. Payments and print completion can fall on different dates.|प्राप्त राशि में से खर्च घटाया गया है। भुगतान और प्रिंट की तारीखें अलग हो सकती हैं।|મળેલી રકમમાંથી ખર્ચ બાદ કર્યો છે. ચુકવણી અને પ્રિન્ટની તારીખ અલગ હોઈ શકે.
+Estimate the margin on one A4 job using your listed rates.|अपनी दरों पर एक A4 ऑर्डर का मार्जिन देखें।|તમારા ભાવે એક A4 ઑર્ડરનું માર્જિન જુઓ.
+Black and white pages|श्वेत-श्याम पन्ने|કાળાં-સફેદ પાનાં
+Total job cost (INR)|कुल लागत (₹)|કુલ ખર્ચ (₹)
+Calculate margin|मार्जिन निकालें|માર્જિન ગણો
+Date|तारीख|તારીખ
+B&W sides|श्वेत-श्याम तरफ़ें|કાળી-સફેદ બાજુઓ
+Colour sides|रंगीन तरफ़ें|રંગીન બાજુઓ
+Receipts use payment dates. Sides count completed walk-ins and QR orders marked ready.|रसीदें भुगतान की तारीख से गिनी जाती हैं। छपी तरफ़ों में पूरे काउंटर काम और तैयार QR ऑर्डर शामिल हैं।|રસીદો ચુકવણીની તારીખથી ગણાય છે. છપાયેલી બાજુઓમાં પૂરાં કાઉન્ટર કામ અને તૈયાર QR ઑર્ડર સામેલ છે.
+Paid billing paused · Trial not started|बिलिंग बंद है · ट्रायल शुरू नहीं हुआ|બિલિંગ બંધ છે · ટ્રાયલ શરૂ નથી
+Change plan|प्लान बदलें|પ્લાન બદલો
+Billing|बिलिंग|બિલિંગ
+Cycle and renewal|अवधि और नवीनीकरण|સમયગાળો અને નવીકરણ
+Not scheduled|तारीख तय नहीं|તારીખ નક્કી નથી
+Next payment|अगला भुगतान|આગલી ચુકવણી
+None scheduled|तय नहीं|નક્કી નથી
+Payment method|भुगतान का तरीका|ચુકવણીની રીત
+Not linked|जुड़ा नहीं है|જોડાયેલ નથી
+Manage billing|बिलिंग प्रबंधन|બિલિંગ સંચાલન
+Apply coupon|कूपन लगाएँ|કૂપન લગાવો
+Plan benefits|प्लान के लाभ|પ્લાનના લાભ
+Printing pages|प्रिंट पन्ने|પ્રિન્ટ પાનાં
+Pilot limits|पायलट सीमाएँ|પાઇલટ મર્યાદા
+QR and web orders|QR और वेब ऑर्डर|QR અને વેબ ઑર્ડર
+Invites paused|निमंत्रण बंद हैं|આમંત્રણ બંધ છે
+WhatsApp usage|WhatsApp उपयोग|WhatsApp વપરાશ
+Coming soon|जल्द उपलब्ध|ટૂંક સમયમાં
+Compare benefits|लाभों की तुलना|લાભ સરખાવો
+Member savings|सदस्य बचत|સભ્યની બચત
+Usage and limits|उपयोग और सीमाएँ|વપરાશ અને મર્યાદા
+Enabled printers|चालू प्रिंटर|ચાલુ પ્રિન્ટર
+Device usage|डिवाइस उपयोग|ઉપકરણ વપરાશ
+Billing history|बिलिंग इतिहास|બિલિંગ ઇતિહાસ
+No paid subscription schedule. Invoice downloads, payment retries and refunds are unavailable in the pilot.|सदस्यता भुगतान तय नहीं है। पायलट में इनवॉइस डाउनलोड, दोबारा भुगतान और रिफ़ंड उपलब्ध नहीं हैं।|સભ્યપદની ચુકવણી નક્કી નથી. પાઇલટમાં ઇન્વૉઇસ ડાઉનલોડ, ફરી ચુકવણી અને રિફંડ ઉપલબ્ધ નથી.
+Cancel subscription|सदस्यता रद्द करें|સભ્યપદ રદ કરો
+Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.|Yellow और Key में एक स्थान पर असीमित डिवाइस हैं। अतिरिक्त डिवाइस का मासिक शुल्क आजीवन लाइसेंस से अलग है।|Yellow અને Keyમાં એક સ્થળે અમર્યાદિત ઉપકરણો છે. વધારાનાં ઉપકરણોની માસિક ફી આજીવન લાઇસન્સથી અલગ છે.
+Printing volume per shop|प्रति दुकान प्रिंट की मात्रा|દુકાન દીઠ પ્રિન્ટ જથ્થો
+Requires an approved printer and a paired Windows PC|स्वीकृत प्रिंटर और जुड़ा Windows PC चाहिए|મંજૂર પ્રિન્ટર અને જોડાયેલ Windows PC જોઈએ
+Route orders to compatible printers|योग्य प्रिंटर को ऑर्डर भेजें|યોગ્ય પ્રિન્ટરને ઑર્ડર મોકલો
+Included printer allowance|शामिल प्रिंटर की संख्या|સામેલ પ્રિન્ટરની સંખ્યા
+Agent installations per shop|प्रति दुकान एजेंट इंस्टॉलेशन|દુકાન દીઠ એજન્ટ ઇન્સ્ટૉલેશન
+Customers use your QR or shop link|ग्राहक QR या दुकान का लिंक खोलते हैं|ગ્રાહક QR અથવા દુકાનની લિંક ખોલે છે
+No plan quota on QR and website orders|QR और वेबसाइट ऑर्डर की प्लान सीमा नहीं|QR અને વેબસાઇટ ઑર્ડરની પ્લાન મર્યાદા નથી
+Customers can check order status|ग्राहक ऑर्डर की स्थिति देख सकते हैं|ગ્રાહક ઑર્ડરની સ્થિતિ જોઈ શકે
+Coming soon. Message limits are separate from orders|जल्द उपलब्ध। संदेश और ऑर्डर की सीमाएँ अलग हैं|ટૂંક સમયમાં. સંદેશ અને ઑર્ડરની મર્યાદા અલગ છે
+No rollover or overage terms have been announced|बचे संदेश और अतिरिक्त शुल्क के नियम अभी तय नहीं हैं|બાકી સંદેશ અને વધારાની ફીના નિયમ હજી નક્કી નથી
+Usage reports once available|उपलब्ध होने पर उपयोग रिपोर्ट|ઉપલબ્ધ થાય ત્યારે વપરાશ રિપોર્ટ
+Pay at Shop|दुकान पर भुगतान|દુકાને ચુકવણી
+Eligible shops can take cash at the counter|योग्य दुकानें काउंटर पर नकद ले सकती हैं|પાત્ર દુકાનો કાઉન્ટર પર રોકડ લઈ શકે
+Separate verification and fees may apply|अलग सत्यापन और शुल्क लागू हो सकते हैं|અલગ ચકાસણી અને ફી લાગુ પડી શકે
+Manual counter sales|मैन्युअल काउंटर बिक्री|મેન્યુઅલ કાઉન્ટર વેચાણ
+Manage your shop from another device|दूसरे डिवाइस से दुकान सँभालें|બીજા ઉપકરણથી દુકાન સંભાળો
+Manual shop stock entries. Paid allowances pending|स्टॉक खुद दर्ज करें। भुगतान वाले प्लान की सीमा तय नहीं है|સ્ટૉક જાતે નોંધો. ચૂકવેલ પ્લાનની મર્યાદા નક્કી નથી
+Pilot|पायलट|પાઇલટ
+Reports|रिपोर्ट|રિપોર્ટ
+Business analytics and sales reporting|व्यवसाय विश्लेषण और बिक्री रिपोर्ट|વ્યવસાય વિશ્લેષણ અને વેચાણ રિપોર્ટ
+Included accounts. Invitations are paused|शामिल खाते। निमंत्रण बंद हैं|સામેલ ખાતાં. આમંત્રણ બંધ છે
+Role controls depend on rollout|भूमिका नियंत्रण उपलब्धता पर निर्भर है|ભૂમિકા નિયંત્રણ ઉપલબ્ધતા પર આધારિત છે
+No live wholesale purchasing yet|थोक खरीद अभी उपलब्ध नहीं है|જથ્થાબંધ ખરીદી હજી ઉપલબ્ધ નથી
+Customer discounts subject to availability|उपलब्धता के अनुसार ग्राहक छूट|ઉપલબ્ધતા પ્રમાણે ગ્રાહક છૂટ
+Eligibility and quantity limits depend on supplier agreements|पात्रता और मात्रा सप्लायर के समझौते पर निर्भर हैं|પાત્રતા અને જથ્થો સપ્લાયરના કરાર પર આધારિત છે
+Protected access and automatic file cleanup after confirmation or expiry|सुरक्षित पहुँच। पुष्टि या समय समाप्त होने पर फ़ाइलें अपने आप हटती हैं|સુરક્ષિત પ્રવેશ. પુષ્ટિ કે સમય પૂરો થાય ત્યારે ફાઇલો આપમેળે હટે છે
+Priority handling when available|उपलब्ध होने पर प्राथमिकता|ઉપલબ્ધ હોય ત્યારે પ્રાથમિકતા
+Illustration · Wholesale coming soon|उदाहरण · थोक खरीद जल्द उपलब्ध|ઉદાહરણ · જથ્થાબંધ ખરીદી ટૂંક સમયમાં
+Your membership can help reduce your monthly supply costs.|सदस्यता से मासिक सामग्री खर्च कम हो सकता है।|સભ્યપદથી માસિક સામાન ખર્ચ ઘટી શકે છે.
+Reams per month|प्रति माह रीम|દર મહિને રીમ
+Current ₹ / ream|वर्तमान ₹ प्रति रीम|હાલ ₹ પ્રતિ રીમ
+Member ₹ / ream|सदस्य ₹ प्रति रीम|સભ્ય ₹ પ્રતિ રીમ
+Delivery ₹ / month|डिलीवरी ₹ प्रति माह|ડિલિવરી ₹ દર મહિને
+Other eligible spend ₹|अन्य योग्य खर्च ₹|અન્ય પાત્ર ખર્ચ ₹
+Expected discount %|अनुमानित छूट %|અંદાજિત છૂટ %
+Estimated net per month|अनुमानित मासिक बचत|અંદાજિત માસિક બચત
+Product savings|उत्पाद पर बचत|ઉત્પાદન પર બચત
+Monthly membership|मासिक सदस्यता|માસિક સભ્યપદ
+12 months at this rate|इस दर पर 12 महीने|આ ભાવે 12 મહિના
+Break-even reams|लागत वसूलने के लिए रीम|ખર્ચ વસૂલવા માટે રીમ
+Monthly plan, before taxes. Negative amounts mean added cost. Other plans use sample ream prices. No guaranteed savings.|मासिक प्लान, टैक्स से पहले। ऋणात्मक राशि अतिरिक्त खर्च है। अन्य प्लान के लिए नमूना दरें हैं। बचत की गारंटी नहीं है।|માસિક પ્લાન, કર પહેલાં. ઋણ રકમ વધારાનો ખર્ચ છે. અન્ય પ્લાન માટે નમૂનાના ભાવ છે. બચતની ખાતરી નથી.
+Document → settings → price → payment choice → confirmation → pickup alert|दस्तावेज़ → सेटिंग → कीमत → भुगतान विकल्प → पुष्टि → पिकअप सूचना|દસ્તાવેજ → સેટિંગ → ભાવ → ચુકવણીની પસંદગી → પુષ્ટિ → પિકઅપ સૂચના
+Orders / month|प्रति माह ऑर्डर|દર મહિને ઑર્ડર
+Outgoing messages / order|प्रति ऑर्डर भेजे गए संदेश|ઑર્ડર દીઠ મોકલેલા સંદેશ
+Excluded|शामिल नहीं|સામેલ નથી
+Order confirmations and pickup updates are separate messages. Marketing eligibility, reset date and extra charges are pending. QR orders stay separate.|ऑर्डर की पुष्टि और पिकअप के संदेश अलग हैं। मार्केटिंग पात्रता, रीसेट तारीख और अतिरिक्त शुल्क लंबित हैं। QR ऑर्डर अलग हैं।|ઑર્ડરની પુષ્ટિ અને પિકઅપના સંદેશ અલગ છે. માર્કેટિંગ પાત્રતા, રીસેટ તારીખ અને વધારાની ફી બાકી છે. QR ઑર્ડર અલગ છે.
+Wholesale supplies and selected product discounts are planned. No discounts are included in these estimates.|थोक सामग्री और चुनिंदा छूट प्रस्तावित हैं। इन अनुमानों में छूट शामिल नहीं है।|જથ્થાબંધ સામાન અને પસંદગીની છૂટ સૂચિત છે. આ અંદાજમાં છૂટ સામેલ નથી.
+Search by ID|ऑर्डर नंबर खोजें|ઑર્ડર નંબર શોધો
+matching orders|मिलते ऑर्डर|મળતા ઑર્ડર
+Payment time unavailable|भुगतान का समय उपलब्ध नहीं|ચુકવણીનો સમય ઉપલબ્ધ નથી
+My subscription|मेरी सदस्यता|મારું સભ્યપદ
+outgoing messages|भेजे गए संदेश|મોકલેલા સંદેશ
+left|बाकी|બાકી
+over|अधिक|વધારે
+min / day|मिनट प्रति दिन|મિનિટ દરરોજ
+hours / month|घंटे प्रति माह|કલાક દર મહિને
+Lowest estimated device cost|न्यूनतम अनुमानित डिवाइस खर्च|ન્યૂનતમ અંદાજિત ઉપકરણ ખર્ચ
+base|मूल कीमत|મૂળ ભાવ
+add-ons|अतिरिक्त सुविधाएँ|વધારાની સુવિધાઓ
+/ year|/ साल|/ વર્ષ
+/ month|/ महीना|/ મહિનો
+Extra printer|अतिरिक्त प्रिंटर|વધારાનું પ્રિન્ટર
+Extra PC|अतिरिक्त कंप्यूटर|વધારાનું કમ્પ્યુટર
+on Cyan and Magenta.|Cyan और Magenta पर।|Cyan અને Magenta પર.
+A 30-day trial is planned for monthly and annual plans with mandate consent.|मासिक और सालाना प्लान में ऑटोपे सहमति के साथ 30 दिन का ट्रायल प्रस्तावित है।|માસિક અને વાર્ષિક પ્લાનમાં ઑટોપે સંમતિ સાથે 30 દિવસની ટ્રાયલ સૂચિત છે.
+Device limits pending.|डिवाइस की सीमा तय नहीं है।|ઉપકરણની મર્યાદા નક્કી નથી.
+walk-in commission. Proposed online merchant fee|काउंटर कमीशन। प्रस्तावित ऑनलाइन व्यापारी शुल्क|કાઉન્ટર કમિશન. સૂચિત ઑનલાઇન વેપારી ફી
+Online payments and settlements are pending verification and approval.|ऑनलाइन भुगतान और निपटान के लिए सत्यापन और मंज़ूरी बाकी है।|ઑનલાઇન ચુકવણી અને પતાવટ માટે ચકાસણી અને મંજૂરી બાકી છે.
+KYC is separate from membership and eligible Pay at Shop orders. Online settlements may require verification.|सदस्यता और योग्य नकद ऑर्डर KYC से अलग हैं। ऑनलाइन निपटान में सत्यापन लग सकता है।|સભ્યપદ અને પાત્ર રોકડ ઑર્ડર KYCથી અલગ છે. ઑનલાઇન પતાવટમાં ચકાસણી જરૂરી હોઈ શકે.
+24 hours of queue and printing access. Device limits pending. No recurring WhatsApp allowance or trial.|24 घंटे के लिए कतार और प्रिंट। डिवाइस सीमा तय नहीं। मासिक WhatsApp या ट्रायल शामिल नहीं।|24 કલાક માટે કતાર અને પ્રિન્ટ. ઉપકરણ મર્યાદા બાકી. માસિક WhatsApp કે ટ્રાયલ સામેલ નથી.
+Counter requests are available.|काउंटर ऑर्डर चालू हैं।|કાઉન્ટર ઑર્ડર ચાલુ છે.
+Counter requests are unavailable.|काउंटर ऑर्डर बंद हैं।|કાઉન્ટર ઑર્ડર બંધ છે.
+Pay at Shop works without payout KYC.|दुकान पर भुगतान के लिए KYC ज़रूरी नहीं।|દુકાને ચુકવણી માટે KYC જરૂરી નથી.
+Automatic routing is off. No printer will start automatically.|ऑटो प्रिंट बंद है। कोई प्रिंटर अपने आप शुरू नहीं होगा।|ઑટો પ્રિન્ટ બંધ છે. પ્રિન્ટર આપમેળે શરૂ નહીં થાય.
+Automatic routing enabled for enrolled printers. Check device status before opening.|पंजीकृत प्रिंटर के लिए ऑटो प्रिंट चालू है। खोलने से पहले स्थिति जाँचें।|નોંધાયેલ પ્રિન્ટર માટે ઑટો પ્રિન્ટ ચાલુ છે. ખોલતાં પહેલાં સ્થિતિ તપાસો.
+Auto-accept all uploads|सभी अपलोड अपने आप स्वीकार करें|બધા અપલોડ આપમેળે સ્વીકારો
+New uploads skip owner approval.|नए अपलोड के लिए मालिक की मंज़ूरी नहीं लगेगी।|નવા અપલોડ માટે માલિકની મંજૂરી નહીં લાગે.
+Allow customers to pay at pickup.|ग्राहक को पिकअप पर भुगतान करने दें।|ગ્રાહકને પિકઅપ વખતે ચુકવણી કરવા દો.
+Review each new upload before accepting.|स्वीकार करने से पहले हर अपलोड जाँचें।|સ્વીકારતાં પહેલાં દરેક અપલોડ તપાસો.
+Estimated earnings|अनुमानित कमाई|અંદાજિત કમાણી
+Check your values|राशि जाँचें|રકમ તપાસો
 Confirm prints ready|प्रिंट तैयार हैं|પ્રિન્ટ તૈયાર છે`.split('\n')){
  const [key,hi,gu]=line.split('|')
  dictionary.set(key,[gu,hi])

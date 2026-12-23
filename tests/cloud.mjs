@@ -96,6 +96,7 @@ assert.match(run('data.counterOrders=null;counterSummary()'),/unavailable/)
 assert.match(run('counterIntake({},null)'),/Retry/)
 assert.match(run("data.counterOrders=[{state:'COUNTER_COLLECTED',id:'paid-order',payment:'CASH_RECORDED',quote:{totalPaise:450},cash_received_at:'2026-12-18T00:00:00Z'}];cashHistory()"),/paid-order/)
 assert.doesNotMatch(run('counterOwnerOrders(true)'),/paid-order/)
+assert.match(run('data.counterOrders[0].number=1002;delete data.counterOrders[0].cash_received_at;cashHistory()'),/#1002.*Payment time unavailable.*paid-order/)
 assert.match(run('counterOwnerOrders(false)'),/paid-order/)
 
 // UI regression checks on the hosted state contract. Never touch the production API.
