@@ -14,7 +14,7 @@ const publishedCatalog={plans:require('../migrations').INITIAL_PLANS,integration
 const site='https://printflix.in'
 const origins=[process.env.RENDER_EXTERNAL_URL,site,'https://printflix.pages.dev'].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
-const assets={'/app.js':'text/javascript','/style.css':'text/css','/referral.svg':'image/svg+xml','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
+const assets={'/counter-setup.mp4':'video/mp4','/app.js':'text/javascript','/style.css':'text/css','/referral.svg':'image/svg+xml','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
 async function api(route,{token,method='GET',body,headers={}}={}){
  const res=await fetch(db+route,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(11000)})
@@ -128,6 +128,19 @@ async function handle(req,res){
   if(!quote)fail(400,'Select a published plan, billing cycle and valid device counts.')
   return send(quote)
  }
+ if(p==='/api/listing'){
+  if(!token)fail(401,'Sign in first.')
+  if(typeof b.listed!=='boolean'||!Number.isSafeInteger(b.version))fail(400,'Refresh shop details.')
+  const rows=await api(shops+'?published=eq.true&version=eq.'+b.version+'&select=listed',{method:'PATCH',token,headers:{Prefer:'return=representation'},body:{listed:b.listed}})
+  if(rows.length!==1)fail(409,'Shop changed. Refresh before editing visibility.')
+  return send(rows[0])
+ }
+ if(p==='/api/routing'){
+  if(!token)fail(401,'Sign in first.')
+  if(!/^[0-9a-f]{24}$/.test(b.device)||!/^[0-9a-f]{32}$/.test(b.printer)||![b.mono,b.colour,b.duplex].every(v=>typeof v==='boolean')||!(b.mono||b.colour))fail(400,'Select B&W or colour, or disable routing.')
+  await rpc('pf_routing',{p_device:b.device,p_printer:b.printer,p_mono:b.mono,p_colour:b.colour,p_duplex:b.duplex},token)
+  return send({ok:true})
+ }
  if(p==='/api/printerEnrollment'){
   if(!token)fail(401,'Sign in first.')
   const params={}
@@ -235,7 +248,7 @@ async function handle(req,res){
   return send({})
  }
  if(p==='/api/state'){
-  const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,handle,name,address,pin,bw,color,published,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
+  const [list,own]=await Promise.all([directory(),token?api(shops+'?select=id,slug,handle,name,address,pin,bw,color,published,listed,paused,version&limit=1',{token}).catch(e=>{if(e.code!==401)throw e;setCookie('',0);return []}):[]])
   const [stock,history,counters]=own.length?await Promise.all([
    api('/rest/v1/rpc/pf_stock',{token,method:'POST',body:{}}),
    api('/rest/v1/rpc/pf_recent_stock',{token,method:'POST',body:{}}),
@@ -248,7 +261,7 @@ async function handle(req,res){
    rpc('pf_owner_counter_requests',{},token).catch(()=>null),
    rpc('pf_owner_report',{},token).catch(()=>null)
   ]):[null,[],null]
-  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,list.find(item=>item.id===s?.handle)?.ordering),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
+  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,s?.published?(list.find(item=>item.id===s.handle)?.ordering||await rpc('pf_order_availability',{p_slug:s.handle})):null),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)
  const changedShop=id=>{

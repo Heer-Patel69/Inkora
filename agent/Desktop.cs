@@ -196,7 +196,7 @@ class Desktop:Form{
  p.Connect(1600);
  if(!p.GetAccessControl().GetOwner(typeof(SecurityIdentifier)).Equals(new SecurityIdentifier(WellKnownSidType.LocalServiceSid,null)))throw new UnauthorizedAccessException();
  var w=new BinaryWriter(p);w.Write(command);w.Flush();return new JavaScriptSerializer().Deserialize<Summary>(new BinaryReader(p).ReadString());}});
- state=next;alive=true;
+ state=next;alive=true;NotifyOrders();
  }catch{alive=false;issue="Service unavailable. Start or repair PrintFlix on this PC.";}
  try{local=await Task.Run(async delegate{
   var rows=QueueInfo.Read();
@@ -213,6 +213,14 @@ class Desktop:Form{
  if(columns.StartsWith("Shop overview")||columns.StartsWith("Diagnostics"))grid.Columns[1].AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill;
  foreach(var r in rows){int i=grid.Rows.Add(r);if(r[0]==prev)grid.CurrentCell=grid.Rows[i].Cells[0];}
  if(grid.Rows.Count==0)grid.Rows.Add("No records available");
+ }
+ readonly NewOrderAlerts orderAlerts=new NewOrderAlerts();
+ void NotifyOrders(){
+  if(!alive||!state.paired||state.stale||state.error!=null)return;
+  foreach(long number in orderAlerts.Changes(state.shopId,state.orderNumbers)){
+   // Use the native Windows notification sound and respect Focus Assist.
+   tray.ShowBalloonTip(6000,"PrintFlix · New order #"+number,"Open your shop dashboard to review this order.",ToolTipIcon.Info);
+  }
  }
  void Draw(){
  var empty=new string[0][];var problems=(state.faults??empty).Concat(local.Where(q=>q.Alert).Select(q=>new[]{Environment.MachineName,q.name,q.status,"Check printer"})).ToArray();
@@ -268,4 +276,16 @@ class Desktop:Form{
  [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool ShowWindow(IntPtr h,int n);
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr h);
+}
+
+sealed class NewOrderAlerts{
+ string shop;
+ long seen=-1;
+ public long[] Changes(string id,long[] numbers){
+  if(String.IsNullOrEmpty(id)||numbers==null)return new long[0];
+  long latest=numbers.DefaultIfEmpty(0L).Max();
+  if(id!=shop||seen<0){shop=id;seen=latest;return new long[0];}
+  var added=numbers.Where(n=>n>seen).Distinct().OrderBy(n=>n).ToArray();
+  seen=Math.Max(seen,latest);return added;
+ }
 }

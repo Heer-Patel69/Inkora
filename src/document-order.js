@@ -46,15 +46,17 @@ function releaseDraft(d){
  Promise.allSettled(tasks).then(()=>worker?.destroy())
 }
 let documentDraft
-function newPrintGroup(){
- return {request:crypto.randomUUID(),tracking:crypto.randomUUID(),colour:false,copies:1,duplex:false,orientation:'portrait',margin:5,scale:'fit',align:'middle',slots:1,face:0}
+function newPrintGroup(shop){
+ return {request:crypto.randomUUID(),tracking:crypto.randomUUID(),colour:shop?.ordering?.mono===false,copies:1,duplex:false,orientation:'portrait',margin:5,scale:'fit',align:'middle',slots:1,face:0}
 }
-function newCart(shop){return {shop,items:[],groups:[newPrintGroup()]}}
+function newCart(shop){return {shop,items:[],groups:[newPrintGroup(shop)]}}
 function groupFiles(d,g){return d.items.filter(i=>i.group===g)}
 function printerIssue(d){
  const p=d.shop.ordering
  if(p.payAtShop===false)return p.reason==='printer_offline'?'Printer offline':'Orders paused'
  for(const g of d.groups){
+  if(!g.colour&&p.mono===false)return 'B&W unavailable'
+  if(!g.colour&&g.duplex&&p.monoDuplex===false)return 'B&W needs one side'
   if(g.colour&&p.colour===false)return 'Colour unavailable'
   if(g.duplex&&p.duplex===false)return 'Choose one side'
   if(g.colour&&g.duplex&&p.colourDuplex===false)return 'Colour needs one side'
@@ -175,7 +177,11 @@ function pressLayouts(g,n,files){
  buttons('margin',[0,5,10,15].map(v=>[v,v+' mm']))+'</details></div>'
 }
 function pressOptions(g,n,shop,files){
- const unavailable=(key,value)=>value===true&&(shop.ordering[key]===false||key==='duplex'&&g.colour&&shop.ordering.colourDuplex===false)
+ const unavailable=(key,value)=>{
+  const p=shop.ordering
+  if(key==='colour')return value?p.colour===false:p.mono===false
+  return value===true&&(p[key]===false||key==='duplex'&&(g.colour?p.colourDuplex:p.monoDuplex)===false)
+ }
  const pick=(label,key,options)=>'<fieldset><legend>'+label+'</legend>'+options.map(([value,title,info])=>'<label><input type="radio" name="'+key+n+'" value="'+value+'" data-group-key="'+key+'" '+(g[key]===value?'checked ':'')+(unavailable(key,value)?'disabled':'')+'><span><b>'+title+'</b><small>'+(unavailable(key,value)?'Unavailable':info)+'</small></span></label>').join('')+'</fieldset>'
  const step=(act,title,symbol,off)=>btn('doc:'+act+':'+n,symbol,'plain','aria-label="'+title+'" '+(off?'disabled':''))
  return '<div class="pressOptions"><div class="pressCopies"><b>Print sets</b>'+step('less','One fewer copy','−',g.copies<=1)+'<input aria-label="Copies" data-group-key="copies" type="number" min="1" max="20" value="'+g.copies+'">'+step('more','One more copy','+',g.copies>=20)+'</div>'+
@@ -216,7 +222,7 @@ function renderFace(root,g,n,files){
 function drawDocuments(){
  const root=$('#documentCart'),d=documentDraft
  if(!root||!d)return
- if(!d.groups.length)d.groups.push(newPrintGroup())
+ if(!d.groups.length)d.groups.push(newPrintGroup(d.shop))
  if(d.review&&!cartQuote(d)&&!d.started)d.review=false
  if(!d.items.length&&d.groups.length===1){root.innerHTML=docPicker(0,true);animatePress(root);return}
  root.innerHTML=(d.review?'<div class="row"><h2>Order summary</h2>'+(!d.started?btn('doc:edit','Edit','outline'):'')+'</div>':'<h2>Print options</h2>')+d.groups.map((g,n)=>{
@@ -396,7 +402,7 @@ async function documentAction(key,index){
   finally{root.inert=false;d.lock=false}
   return
  }
- if(key==='add')d.groups.push(newPrintGroup())
+ if(key==='add')d.groups.push(newPrintGroup(d.shop))
  else if(key==='drop'){
   const [g]=d.groups.splice(index,1)
   releaseDraft({items:groupFiles(d,g)});d.items=d.items.filter(i=>i.group!==g)

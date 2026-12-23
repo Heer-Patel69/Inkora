@@ -1,5 +1,23 @@
 // Static UI copy only. Order data, account fields and legal master text stay on device.
-for(const line of `PrintFlix for shops|दुकानों के लिए PrintFlix|દુકાનો માટે PrintFlix
+for(const line of `QR only|सिर्फ़ QR|ફક્ત QR
+List publicly|सूची में दिखाएँ|યાદીમાં બતાવો
+QR and direct link only|सिर्फ़ QR और लिंक|ફક્ત QR અને લિંક
+Limits & payment|सीमा और भुगतान|મર્યાદા અને ચુકવણી
+4 digits after customer authorises pickup (2 min) or 8-digit backup PIN|ग्राहक की मंज़ूरी के 2 मिनट में 4 अंक या 8 अंकों का बैकअप PIN|ગ્રાહકની મંજૂરીની 2 મિનિટમાં 4 અંક અથવા 8 અંકનો બેકઅપ PIN
+Printer copies|प्रिंटर की कॉपी|પ્રિન્ટરની નકલ
+Xerox sides|फ़ोटोकॉपी साइड|ઝેરોક્સ બાજુઓ
+Lifetime|अब तक|અત્યાર સુધી
+Save routing|प्रिंटर सेटिंग सेव करें|પ્રિન્ટર સેટિંગ સાચવો
+Set up your counter|काउंटर सेट करें|કાઉન્ટર સેટ કરો
+Copy button totals are separate from sales.|कॉपी की गिनती बिक्री से अलग है।|નકલની ગણતરી વેચાણથી અલગ છે.
+No copy meter reported. A printer can show Idle after a copy.|कॉपी की गिनती नहीं मिली। कॉपी के बाद प्रिंटर Idle दिख सकता है।|નકલની ગણતરી મળી નથી. નકલ પછી પ્રિન્ટર Idle બતાવી શકે છે.
+Connect the Windows PC and printer to the same network. Load A4 paper.|PC और प्रिंटर एक नेटवर्क पर रखें। A4 पेपर डालें।|PC અને પ્રિન્ટરને એક નેટવર્ક પર રાખો. A4 કાગળ મૂકો.
+Download PrintFlix here. Check the version and installer hash before opening.|यहाँ से PrintFlix डाउनलोड करें। वर्ज़न और हैश मिलाएँ।|અહીંથી PrintFlix ડાઉનલોડ કરો. વર્ઝન અને હેશ ચકાસો.
+Select Pair a Windows PC below. Enter the code in Pair shop within 5 minutes.|नीचे PC जोड़ें। 5 मिनट में एजेंट के Pair shop में कोड डालें।|નીચે PC જોડો. 5 મિનિટમાં એજન્ટના Pair shop માં કોડ નાખો.
+Check the printer UUID, approve the matching printer, then save routing.|प्रिंटर का UUID मिलाकर मंज़ूरी दें और सेटिंग सेव करें।|પ્રિન્ટરનો UUID ચકાસીને મંજૂરી આપો અને સેટિંગ સાચવો.
+Open pricing, set rates and hours, publish, then enable Pay at Shop.|दर और समय सेट करें। दुकान प्रकाशित करके Pay at Shop चालू करें।|ભાવ અને સમય સેટ કરો. દુકાન પ્રકાશિત કરીને Pay at Shop ચાલુ કરો.
+Check Orders for new requests. Record payment and confirm pickup after handoff.|ऑर्डर देखें। पैसे मिलने पर दर्ज करें और प्रिंट देने के बाद पिकअप की पुष्टि करें।|ઓર્ડર જુઓ. પૈસા મળ્યા પછી નોંધો અને પ્રિન્ટ આપ્યા પછી પિકઅપની પુષ્ટિ કરો.
+PrintFlix for shops|दुकानों के लिए PrintFlix|દુકાનો માટે PrintFlix
 Fewer calls.|कम फ़ोन कॉल।|ઓછા ફોન કૉલ.
 More time to|ज़्यादा समय|વધુ સમય
 print.|प्रिंट के लिए।|પ્રિન્ટ માટે.

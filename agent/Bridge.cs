@@ -21,6 +21,8 @@ class AgentCounters{
 class Summary{
  public string shop,cap,error,sync,monitor,endpoint,reasonCode;
  public string[][] printers,pcs,jobs,faults;
+ public long[] orderNumbers;
+ public string shopId;
  public WindowsObservation[] windows;
  public AgentCounters counters;
  public bool paired,stale;
@@ -191,9 +193,10 @@ partial class InkAgent{
  var local=queues.Where(q=>!q.Virtual&&!q.name.StartsWith(@"\\")&&!String.IsNullOrEmpty(q.port)).Take(40).Select(q=>{
   var m=q.port.StartsWith("WSD-",StringComparison.OrdinalIgnoreCase)?PrinterMeters.Fetch(q.name,q.port,false).GetAwaiter().GetResult():PrinterMeters.Read(q.name,q.port);
   string status=TestStatus(q,m);
-  return new{q.name,status,m.identity,m.ink,m.impressions,m.source,ageMs=m.observedUtc==DateTime.MinValue?-1:(int)(DateTime.UtcNow-m.observedUtc).TotalMilliseconds,a4=q.capabilities.Contains(" / A4")};
+  var copies=asService&&host==Brand.Site?m.CopyMeter(q.name,machineRoot).GetAwaiter().GetResult():null;
+  return new{q.name,status,m.identity,m.ink,m.impressions,m.source,copies,ageMs=m.observedUtc==DateTime.MinValue?-1:(int)(DateTime.UtcNow-m.observedUtc).TotalMilliseconds,a4=q.capabilities.Contains(" / A4")};
  }).ToArray();
- var bytes=await Request("v1/agents/shop-summary",new{pc=Environment.MachineName,local,testProtocol=1}).ConfigureAwait(false);
+ var bytes=await Request("v1/agents/shop-summary",new{pc=Environment.MachineName,local,testProtocol=1,panel=1}).ConfigureAwait(false);
  var snap=codec.Deserialize<Summary>(Encoding.UTF8.GetString(bytes));
  snap.sync=DateTime.Now.ToString("g");snap.paired=true;snap.stale=false;snap.error=null;snap.reasonCode="";snap.endpoint=host;
  last=snap;

@@ -30,18 +30,32 @@ export default {async fetch(request,env,ctx){
    finally{clearTimeout(timer)}
    if(p==='/sitemap.xml')return searchFile(p,shops)
    if(detail&&shops){
-    if(!shops.some(s=>s.id===shopPath[2]))return new Response('Shop unavailable',{status:404,headers:{'X-Robots-Tag':'noindex'}})
-    path='/s/'+shopPath[2]
+    if(!shops.some(s=>s.id===shopPath[2])){
+     const direct=await env.PRINTFLIX.fetch(new Request(upstream+'/v1/public/shops/'+shopPath[2],{headers:{Origin:upstream}}))
+     if(!direct.ok)return new Response('Shop unavailable',{status:direct.status,headers:{'X-Robots-Tag':'noindex'}})
+     shops=null // QR-only. Serve the app shell without indexing or structured data.
+    }else path='/s/'+shopPath[2]
    }
   }
   const html=p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
   const key=html?'/index.html':p
   if(!/^\/(shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)&&Object.hasOwn(assets,key)){
-   const content={'xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
+   const content={'mp4':'video/mp4','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
    const headers={'Content-Type':content+'; charset=utf-8','Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; connect-src 'self' wss://printflix.in wss://printflix.pages.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
    const bytes=Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0))
    const pageTitles={'/about':'About PrintFlix','/contact':'Contact PrintFlix','/marketplace':'Wholesale marketplace','/for-shops':'Printing automation for shops','/plans':'PrintFlix plans and pricing','/partners':'Partner programme','/terms':'Terms and conditions','/privacy':'Privacy policy','/refund-policy':'Refund and cancellation','/shipping-policy':'Shipping and delivery','/printing-policy':'Printing policy','/subscription-policy':'Subscription policy','/merchant-agreement':'Merchant agreement','/settlement-policy':'Settlement policy','/partner-terms':'Partner terms','/grievance':'Grievance redressal','/data-deletion':'Data deletion','/acceptable-use':'Acceptable use','/security':'Security','/wholesale-policy':'Wholesale marketplace policy'}
    let body=request.method==='HEAD'?null:new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
+   if(key==='/counter-setup.mp4'){
+    const video=await new Response(new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    headers['Accept-Ranges']='bytes'
+    headers['Cache-Control']='public,max-age=3600'
+    const parts=/^bytes=(\d+)-(\d*)$/.exec(request.headers.get('Range')||'')
+    const start=parts?Number(parts[1]):0,end=parts?.[2]?Math.min(Number(parts[2]),video.byteLength-1):video.byteLength-1
+    if(start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+video.byteLength}})
+    if(parts)headers['Content-Range']='bytes '+start+'-'+end+'/'+video.byteLength
+    headers['Content-Length']=String(end-start+1)
+    return new Response(request.method==='HEAD'?null:video.slice(start,end+1),{status:parts?206:200,headers})
+   }
    if(html&&(Object.hasOwn(pages,path)||(detail&&shops))){
     if(body)body=publicHtml(await new Response(body).text(),path,shops)
     delete headers['X-Robots-Tag']

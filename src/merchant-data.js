@@ -16,9 +16,9 @@ function counterBanner(s){
  const c=data.orderSettings,r=data.report
  const note=!s.published?'Publish your shop to receive orders':!c?'Check your connection':c.reason==='printer_offline'?'Printer offline · Orders paused':c.available?'Taking Pay at Shop orders':!c.open?'Counter closed':!c.enabled?'Pay at Shop is off':r?.withinHours===false?'Outside opening hours':r?.cashAllowed===false?'Ordering paused by platform':'Orders temporarily unavailable'
  const open=s.published&&c?.available
- return `<div class="pfStatusBar"><div>${icon('Store',23)}<span><b>${note}</b><small>${s.published?'Public listing':'Private listing'} · ${c?.maxPages?c.maxPages+' sides per order · '+money(c.maxPaise)+' limit':'Check order limits'}</small></span></div>
- <div class="actions">${s.published?link('/s/'+encodeURIComponent(s.slug),'Open shop '+icon('ArrowUpRight',16),'outline'):''}
- ${link('/merchant/analytics','Record walk-in','outline')}
+ return `<div class="pfStatusBar"><div>${icon('Store',23)}<span><b>${note}</b><small>${s.published?s.listed===false?'QR and direct link only':'Public listing':'Private listing'} · ${c?.maxPages?c.maxPages+' sides per order · '+money(c.maxPaise)+' limit':'Check order limits'}</small></span></div>
+ <div class="actions">${s.published&&tab==='Overview'?btn('listing:'+(s.listed===false?'show':'hide'),icon(s.listed===false?'Eye':'EyeOff',15)+(s.listed===false?' List publicly':' QR only'),'outline','title="Keep the shop open by link and QR. Anyone with the link can visit."'):''} ${s.published?link('/s/'+encodeURIComponent(s.slug),'Open shop '+icon('ArrowUpRight',16),'outline'):''}
+ ${link('/merchant/offline','Record walk-in','outline')}
  ${c?.reason==='printer_offline'?link('/merchant/printers','Check printers','dark'):open?link('/merchant/qr','Share QR','dark'):link(r?.withinHours===false?'/merchant/hours':'/merchant/pricing','Review settings','dark')}</div></div>`
 }
 function activeQueue(){

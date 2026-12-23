@@ -83,7 +83,7 @@ function hostedPage(route,id){
   const settings=box('A4 rates', '<p>'+esc(s.address)+' &middot; '+esc(s.pin)+'</p>'+form('cloudSettings',
    '<input type="hidden" name="version" value="'+s.version+'">'+field('Black and white per page (INR)','bw',s.bw/100,'type="number" min="0.01" step="0.01" max="1000" required')+
    field('Colour per page (INR)','color',s.color/100,'type="number" min="0.01" step="0.01" max="1000" required')+
-   '<label class="check"><input name="published" type="checkbox" '+(s.published?'checked':'')+'>Publish my shop name, address and rates on the public directory.</label>','Save shop settings'))
+   '<label class="check"><input name="published" type="checkbox" '+(s.published?'checked':'')+'>Publish the shop page. Choose public or QR only in Overview.</label>','Save shop settings'))
   const qr=box('Shop QR code',s.published?'<img width="216" height="216" src="'+code+'" alt="Your shop QR code"><small style="overflow-wrap:anywhere">https://printflix.in'+url+'</small><div class="actions">'+link(url,'Open shop','outline')+'<a class="dark" download="PrintFlix.svg" href="'+code+'">SVG</a><a class="dark" download="PrintFlix.png" href="'+code+'&amp;format=png">PNG</a></div>':'<p>Publish your shop to activate its permanent QR link.</p>'+link('/merchant/pricing','Set rates and publish','dark'))
   let content
   switch(id){
@@ -94,15 +94,15 @@ function hostedPage(route,id){
    (data.stock.length?data.stock.map(item=>row(esc(item.sku),esc(item.units))).join(''):'<p>Add the paper or supplies currently on hand.</p>')+
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
-  case 'devices':case 'printers':content=box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline')));break
+  case 'devices':case 'printers':content=(id==='devices'?deviceGuide():'')+box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline')));break
   case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'analytics':content='<div class="pfDeskGrid">'+walkinForm()+box('Printer counters','<small>Hardware readings can include jobs outside PrintFlix.</small><div id="pcList" class="stack">Checking printers...</div>')+'</div>'+reportPanel('analytics')+walkinHistory();break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'coupons':content=couponPreview(s);break
   case 'sales':content=reportPanel('sales')+cashHistory()+walkinHistory();break
   case 'online':content=box('Online payments','Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.')+counterOwnerOrders();break
-  case 'offline':content=walkinForm()+walkinHistory()+reportPanel('analytics');break
-  case 'cash':content='<details class="cashFold"><summary>Cash order settings</summary>'+cashControls()+'</details>'+counterOwnerOrders()+cashHistory();break
+  case 'offline':content='<div id="pcList"></div>'+walkinForm()+walkinHistory()+reportPanel('analytics');break
+  case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
   case 'reports':content=reportPanel('reports');break
   case 'wholesale':content=supplyDesk(s);break
   case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
@@ -116,7 +116,7 @@ function hostedPage(route,id){
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
-  main.innerHTML='<div class="row title"><h1>'+esc(s.name)+'</h1><div class="actions">'+btn('push:menu',icon('Bell',21),'outline alertBell','aria-label="Shop notifications" title="Shop notifications"')+''+status(s.published?'Published':'Private',s.published)+'</div></div><div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   watchInbox(section,s)
   const side=$('.dashboard aside')
   if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
@@ -124,7 +124,7 @@ function hostedPage(route,id){
    const id=new URLSearchParams(location.search).get('number'),input=$('.pfOrderFilter input')
    if(id&&input){input.value=id;applyOrderFilter({target:input});input.scrollIntoView({block:'center'})}
   }
-  if(!id||['overview','analytics','printers','devices','team','subscription'].includes(id)){showPCs();pcTimer=setInterval(showPCs,25000)}
+  if(!id||['overview','offline','analytics','printers','devices','team','subscription'].includes(id)){showPCs();pcTimer=setInterval(showPCs,15000);}
   if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
   main.innerHTML='<div id="publicShop" aria-live="polite">'+brandLoading('Checking printer and rates…')+'</div>'
@@ -157,7 +157,7 @@ let pcTimer
 const productList=x=>Array.isArray(x.products)?x.products.filter(p=>typeof p?.name==='string'&&Number.isSafeInteger(p.price)):[]
 const validHours=x=>Array.isArray(x)&&x.length===7&&x.every(h=>h&&[h.from,h.to].every(t=>typeof t==='string'&&/^[0-9]{2}:[0-9]{2}$/.test(t)))?x:[]
 function downloadPC(){
- return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<p>Already installed? Keep PrintFlix running in the tray. It checks for signed updates at startup and periodically while open. Approve the Windows prompt when the printer is idle. Under Settings &amp; support, turn on Keep awake on AC to prevent idle sleep while plugged in. Manual sleep and lid close still pause printing.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
+ return box('PrintFlix for Windows · v__WINDOWS_RELEASE__','<details class="trustGuide"><summary>Windows download warning &amp; privacy</summary><p>Use printflix.in only. If Edge says this file is uncommon, check the source, version and SHA-256 below. Only for a verified match, open the download menu and select Keep. Stop if flagged unsafe or the hash differs.</p><code>__SETUP_HASH__</code><p>The agent reads printer identity, status, page counters and job information. It processes approved print files on this PC. Windows and printer queues can hold copies. No payment is recorded by reading the meter.</p></details><p>Already installed? Keep PrintFlix running in the tray. It checks for signed updates at startup and periodically while open. Approve the Windows prompt when the printer is idle. Under Settings &amp; support, turn on Keep awake on AC to prevent idle sleep while plugged in. Manual sleep and lid close still pause printing.</p><p>For a new PC, install the agent and enter your pairing code in Pair shop.</p><a href="/download/PrintFlixSetup.exe" class="dark" download>Download Windows installer</a>'+(location.pathname==='/download'?link('/merchant/devices','Device setup','outline'):''))
 }
 function enrollmentRows(devices,printers){
  if(!Array.isArray(printers))return '<p>Printer approval status unavailable.</p>'
@@ -174,8 +174,8 @@ function enrollmentRows(devices,printers){
    (recent?'<small>Agent recently requested work. Check each order for its print result.</small>':'<small>No recent request for work. Check the Windows service, paper, queue and IPP connection. A busy printer waits until idle.</small>'):''
   const button=p.enabled?btn('printerOff:'+p.device+':'+p.printer,'Disable routing','outline'):
     pc?.online?btn('printerOn:'+p.device+':'+p.printer,'Approve printer','dark'):'Awaiting connected PC'
-  return '<div class="stack">'+row(esc(pc?.pc||'Disconnected PC'),p.enabled?'Approved':'Disabled')+
-   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+capabilities+routing+button+'</div>'
+  return '<div class="stack printerRoute">'+row(esc(p.name||pc?.pc||'Disconnected PC'),p.enabled?'Approved':'Disabled')+(p.name?'<small>'+esc(pc?.pc||'Disconnected PC')+'</small>':'')+
+   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+capabilities+printerRoute(p)+routing+button+'</div>'
  }).join(''))
 }
 async function showPCs(){
@@ -183,9 +183,11 @@ async function showPCs(){
  if(!el||document.hidden)return
  try{
   const [{devices},printers]=await Promise.all([api('deviceStatus'),api('printerEnrollment').catch(()=>null)])
-  if(!el.isConnected)return
+  if(!el.isConnected||el.querySelector('form:focus-within')||[...el.querySelectorAll('form input[type="checkbox"]')].some(i=>i.checked!==i.defaultChecked))return
   if($('#deviceLimits'))showDeviceLimits(devices,printers)
-  el.innerHTML=(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
+  const meters=copyMeters(printers)
+  if($('#dash')?.dataset.section==='offline'){el.innerHTML=meters;return}
+  el.innerHTML=meters+(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (/^0\.4\.[0-9]$/.test(d.version)?'<p>This version monitors printers only. Auto-update checks for a published release. Customer printing needs a newer agent and an approved printer.</p>':'')+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
    (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'<div class="pfNoDevice">'+icon('Monitor',24)+'<span>No PCs paired yet</span></div>')
@@ -368,4 +370,30 @@ function ownerSnapshot(s,products,qr){
   ${counterSettings()}
   <div class="pfQrHome">${qr}</div>
  </div>`
+}
+
+function printerRoute(p){
+ if(!p.enabled||p.allowMono==null||p.colour==null)return ''
+ const option=(key,label,checked,cap)=>'<label class="check"><input type="checkbox" name="'+key+'" '+(checked&&cap?'checked ':'')+(cap?'':'disabled ')+'>'+tr(label)+'</label>'
+ return form('routePrinter','<input type="hidden" name="device" value="'+esc(p.device)+'"><input type="hidden" name="printer" value="'+esc(p.printer)+'"><div class="routeChoices">'+option('mono','B&W',p.allowMono,true)+option('colour','Colour',p.allowColour,p.colour)+option('duplex','Duplex',p.allowDuplex,p.duplex)+'</div><small>New assignments only. Disable routing to stop all jobs on this printer.</small>','Save routing')
+}
+function copyMeters(printers){
+ const seen=new Set()
+ const items=(printers||[]).filter(p=>p.meter).sort((a,b)=>Date.parse(b.meterSeen)-Date.parse(a.meterSeen)).map(p=>{
+  if(seen.has(p.printer))return ''
+  seen.add(p.printer)
+  const m=p.meter
+  return '<div class="copyReadout"><b>'+esc(p.name||'Printer')+'</b><strong>'+m.total+' '+tr('Xerox sides')+'</strong><span>'+m.mono+' '+tr('B&W')+' · '+m.colour+' '+tr('Colour')+'</span><small>'+tr('Lifetime')+' · '+date(p.meterSeen)+'</small></div>'
+ }).join('')
+ return '<section class="copyStrip"><b>'+tr('Printer copies')+'</b>'+items+'<small>'+tr(items?'Copy button totals are separate from sales.':'No copy meter reported. A printer can show Idle after a copy.')+'</small>'+link('/merchant/offline','Record walk-in','pfInline')+'</section>'
+}
+function deviceGuide(){
+ return '<section class="setupGuide"><div><h3>'+tr('Set up your counter')+'</h3><ol>'+[
+  'Connect the Windows PC and printer to the same network. Load A4 paper.',
+  'Download PrintFlix here. Check the version and installer hash before opening.',
+  'Select Pair a Windows PC below. Enter the code in Pair shop within 5 minutes.',
+  'Check the printer UUID, approve the matching printer, then save routing.',
+  'Open pricing, set rates and hours, publish, then enable Pay at Shop.',
+  'Check Orders for new requests. Record payment and confirm pickup after handoff.'
+ ].map(t=>'<li>'+tr(t)+'</li>').join('')+'</ol>'+link('/merchant/pricing','Printers & pricing','outline')+'</div><video controls playsinline preload="metadata" muted aria-label="Windows setup walkthrough" src="/counter-setup.mp4"></video></section>'
 }

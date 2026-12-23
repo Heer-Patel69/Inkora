@@ -120,7 +120,10 @@ function shell(){
   <div class="footerWordmark" aria-hidden="true">PrintFlix</div>
  </div>`
  if(data.cloud){
-  $('footer').innerHTML=businessFooter()
+  if(data.shop&&/^\/merchant(?:\/|$)/.test(path)){
+   $('header').innerHTML='<div class="wrap ownerTop">'+logo+'<strong>'+esc(data.shop.name)+'</strong>'+languageMenu()+btn('push:menu',icon('Bell',18),'plain','aria-label="Shop notifications"')+btn('login',icon('CircleUserRound',20),'outline','aria-label="Account" title="Account"')+'</div>'
+   $('footer').innerHTML=''
+  }else $('footer').innerHTML=businessFooter()
   if(!['allow','deny'].includes(preferenceChoice())&&!$('.cookiePanel'))document.body?.insertAdjacentHTML('beforeend',cookiePanel())
  }
  main.id='mainContent';main.className='wrap'
@@ -509,6 +512,12 @@ async function action(a){
   if(key==='member')return membershipAction(i,j)
   if(key==='paper')return scanAction(i,j)
   if(key==='tour')return shopTour(i)
+  if(key==='listing'){
+   const listed=i==='show'
+   await api('listing',{listed,version:Number(data.shop.version)})
+   await sync();render()
+   return toast(listed?'Shop listed':'QR and direct link only')
+  }
   if(key==='cashSwitch'||key==='autoCash'){
    const enabled=i==='on'
    if(key==='cashSwitch')await api('cashSwitch',{enabled})
@@ -918,6 +927,13 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&key==='routePrinter'){
+  await api('routing',{device:b.device,printer:b.printer,mono:!!b.mono,colour:!!b.colour,duplex:!!b.duplex})
+  f.reset()
+  f.querySelector('button').blur()
+  await showPCs()
+  return toast('Printer settings saved')
+ }
  if(data.cloud&&key==='counterStatus')return lookupOrder(b.number)
  if(data.cloud&&['counterPolicy','counterWalkin','counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
  if(data.cloud&&key==='businessContact')return submitBusiness(b,f)

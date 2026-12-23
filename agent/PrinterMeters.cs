@@ -9,7 +9,49 @@ using System.Threading.Tasks;
 
 // Read only the locally installed printer's IPP endpoint. Never follow redirects,
 // probe arbitrary hosts or infer physical impressions from spooler counts.
+sealed class CopyReading {
+ public int? monochrome,color,total;
+}
+sealed class UsageReport {
+ public PrintUsage printUsage;
+ public sealed class PrintUsage {public CopyReading copyImpressions;}
+}
 sealed class PrinterMeters {
+ // Anonymous, read-only meter on the same UUID-checked local HP. This must
+ // never affect job completion, Windows TLS defaults, or print dispatch.
+ public async Task<object> CopyMeter(string name,string root){
+  if(endpoint==null||String.IsNullOrEmpty(identity)||!name.StartsWith("HP ",StringComparison.OrdinalIgnoreCase))return null;
+  try{
+   var target=new Uri(endpoint);
+   var pin=Path.Combine(root,"usage-"+Guid.ParseExact(identity,"N").ToString("N")+".cer");
+   var req=(HttpWebRequest)WebRequest.Create("https://"+target.Host+"/cdm/deviceUsage/v1/lifetimeCounters");
+   req.Proxy=null;req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.KeepAlive=false;
+   req.ConnectionGroupName="usage-"+identity;
+   req.ServerCertificateValidationCallback=(sender,cert,chain,errors)=>{
+    if(cert==null)return false;
+    // Local embedded web servers have self-signed device certificates.
+    // Trust on first use is confined to this meter and this printer UUID.
+    var der=cert.GetRawCertData();
+    if(!File.Exists(pin)){
+     using(var stream=new FileStream(pin,FileMode.CreateNew,FileAccess.Write))stream.Write(der,0,der.Length);
+    }
+    return File.ReadAllBytes(pin).SequenceEqual(der);
+   };
+   using(var timeout=new System.Threading.Timer(x=>req.Abort(),null,2200,-1))
+   using(var response=(HttpWebResponse)await req.GetResponseAsync().ConfigureAwait(false)){
+    if(response.StatusCode!=HttpStatusCode.OK||response.ContentLength>131072)return null;
+    using(var stream=response.GetResponseStream())using(var sr=new StreamReader(stream)){
+     var chars=new char[131073];int n=await sr.ReadBlockAsync(chars,0,chars.Length).ConfigureAwait(false);
+     if(n==chars.Length)return null;
+     var r=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<UsageReport>(new string(chars,0,n));
+     if(r==null||r.printUsage==null)return null;
+     var c=r.printUsage.copyImpressions;
+     if(c==null||!(c.total>=0&&c.monochrome>=0&&c.color>=0)||c.total!=(long)c.monochrome+c.color)return null;
+     return new{mono=c.monochrome,colour=c.color,c.total};
+    }
+   }
+  }catch{return null;}
+ }
  public DateTime observedUtc;
  public string identity,ink="Unknown",source="Unavailable",probe="IPP unavailable",health="Unknown";
  public int? impressions;

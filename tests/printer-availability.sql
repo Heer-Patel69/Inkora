@@ -22,6 +22,16 @@ begin
  if public.pf_order_availability(slug)->>'payAtShop' is distinct from 'false' then raise exception 'Stale accepted';end if;
  insert into printflix.dispatch_devices(shop_id,device,printer,secret_hash,enabled,can_colour,can_duplex,last_idle_poll,service_seen,summary_seen,reported_status)
  values(sid,pc,repeat('d',32),encode(sha256(convert_to(proof,'UTF8')),'hex'),true,true,false,now(),now(),now(),'Idle');
+ update public.pf_shops set listed=false where id=sid;
+ if exists(select from public.pf_shop_cards() z where z->>'id'=slug) or not exists(select from public.pf_shop_cards(slug)) then raise exception 'Link only';end if;
+ update public.pf_shops set listed=true where id=sid returning version into v;
+ perform public.pf_routing(pc,repeat('d',32),false,true,false);
+ if public.pf_order_availability(slug)->>'mono'<>'false' then raise exception 'Mono not disabled';end if;
+ begin
+  perform public.pf_sorted_document(slug,gen_random_uuid(),gen_random_uuid(),1,0,false,v,gen_random_uuid(),repeat('a',64),1,null,null);
+  raise exception 'Mono accepted';
+ exception when others then if sqlerrm not like 'No compatible%' then raise;end if;end;
+ perform public.pf_routing(pc,repeat('d',32),true,true,false);
  if public.pf_order_availability(slug)->>'printers' is distinct from '1' then raise exception 'Spare printer';end if;
  begin
   perform public.pf_sorted_document(slug,gen_random_uuid(),gen_random_uuid(),1,0,true,v,gen_random_uuid(),repeat('a',64),1,null,null);
@@ -33,6 +43,12 @@ begin
  if public.pf_number_status(proof,num) ?| array['reference','id','pickup','payment'] or public.pf_number_status('bad',num) is not null then raise exception 'Private data';end if;
  perform public.pf_owner_counter_action(job,'accept');
  hp:=repeat('d',32);
+ perform public.pf_agent_panel(sid,pc,proof,jsonb_build_array(jsonb_build_object('identity',hp,'name','HP test','copies','{"mono":14,"colour":1,"total":15}'::jsonb)));
+ if not exists(select from jsonb_array_elements(public.pf_printer_enrollment()) z where z->>'printer'=hp and z->'meter'->>'total'='15') then raise exception 'Meter missing';end if;
+ if not public.pf_order_alerts(sid,pc,proof) @> jsonb_build_array(num) then raise exception 'Missing order alert';end if;
+ perform public.pf_routing(pc,hp,false,true,false);
+ if public.pf_dispatch(sid,pc,hp,proof,'claim',null,true,false) is not null then raise exception 'Wrong route';end if;
+ perform public.pf_routing(pc,hp,true,true,false);
  claim:=public.pf_dispatch(sid,pc,hp,proof,'claim',null,true,false);
  lease:=(claim->>'ticket')::uuid;code:=upper(substr(replace(job::text,'-',''),1,10));
  if public.pf_dispatch(sid,pc,hp,proof,'start',lease)->>'ok' is distinct from 'true' then raise exception 'Start';end if;

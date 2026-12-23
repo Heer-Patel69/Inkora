@@ -4,6 +4,8 @@ const base='https://printflix.in'
 const env={PRINTFLIX:{fetch:async req=>{
  assert.equal(new URL(req.url).origin,'https://printflix.pages.dev')
  assert.equal(req.headers.get('origin'),'https://printflix.pages.dev')
+ if(req.url.endsWith('/v1/public/shops/nope'))return new Response(null,{status:404})
+ if(req.url.endsWith('/v1/public/shops/qr-only'))return Response.json({id:'qr-only'})
  return Response.json({shops:[{id:'demo',name:'A <B> & $&',address:'Test',pin:'123456',bw:200,color:1000}]})
 }}}
 const get=(path,init)=>worker.fetch(new Request(base+path,init),env,{})
@@ -28,6 +30,13 @@ for(const p of ['/merchant','/admin','/orders','/login','/track/private']){
  assert.equal((await get(p)).headers.get('X-Robots-Tag'),'noindex')
 }
 assert.equal((await get('/s/nope')).status,404)
+const unlisted=await get('/s/qr-only')
+assert.equal(unlisted.status,200)
+assert.equal(unlisted.headers.get('x-robots-tag'),'noindex')
+assert(!urls.includes(base+'/s/qr-only'))
+const clip=await get('/counter-setup.mp4',{headers:{Range:'bytes=0-15'}})
+assert.equal(clip.status,206)
+assert.equal((await clip.arrayBuffer()).byteLength,16)
 assert.equal((await get('/api/state',{method:'POST',headers:{Origin:'https://invalid.test'}})).status,403)
 assert.equal((await get('/api/state',{method:'POST',headers:{Origin:base},body:'{}'})).status,200)
 assert.equal((await worker.fetch(new Request('https://www.printflix.in/partners?x=1'),env)).headers.get('location'),base+'/partners?x=1')

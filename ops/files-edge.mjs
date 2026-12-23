@@ -122,6 +122,7 @@ async function observeService(request,env,ctx,path){
  const response=await env.PRINTFLIX.fetch(request)
  if(!response.ok)return response
  const receipt=response.clone()
+ const panel=summary?copy.clone():null
  ctx.waitUntil((async()=>{
   const b=await copy.json()
   if(summary?b?.testProtocol!==1||!Array.isArray(b.local):b?.kind!=='Service')return
@@ -141,13 +142,28 @@ async function observeService(request,env,ctx,path){
    body:JSON.stringify({sid,pc,proof:env.PF_RELAY,readings})})
   if(!r.ok)console.error('Service status unavailable',r.status)
  })().catch(()=>console.error('Service status deferred')))
+ // The upstream pairing determines the shop and PC, never client-supplied IDs.
+ if(panel)try{
+  const payload=await panel.json()
+  if(payload.panel===1&&Array.isArray(payload.local)){
+   const session=await response.clone().json(),pc=session.pcs?.[0]?.[0]
+   const devices=payload.local.slice(0,40).filter(q=>/^[a-f0-9]{32}$/.test(q?.identity)).map(q=>({
+    identity:q.identity,name:String(q.name||'Printer').slice(0,110),copies:q.copies||undefined
+   }))
+   const result=await printRpc(env,'pf_agent_panel',{sid:session.shopId,pc,devices},AbortSignal.timeout(3000))
+   if(result.ok){
+    const numbers=await result.json()
+    if(Array.isArray(numbers))return Response.json({...session,orderNumbers:numbers},{headers:{'Cache-Control':'no-store'}})
+   }
+  }
+ }catch{ /* A meter outage must not interrupt printing. */ }
  return response
 }
 
 // Only the issuer can return a private credential, and callers cannot choose
 // the number it issues. Public lookups get a status projection only.
-function printRpc(env,name,values){
- return fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/'+name,{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({...values,proof:env.PF_RELAY})})
+function printRpc(env,name,values,signal){
+ return fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/'+name,{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},signal,body:JSON.stringify({...values,proof:env.PF_RELAY})})
 }
 async function orderStatusRoute(request,env,path){
  if(!env.PF_RELAY)return fileError('Tracking temporarily unavailable.')

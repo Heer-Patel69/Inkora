@@ -1,6 +1,6 @@
 const fs=require('node:fs')
 const release=require('./ops/windows.json')
-const read=name=>fs.readFileSync('src/'+name+'.js','utf8').replaceAll('__WINDOWS_RELEASE__',release.version)
+const read=name=>fs.readFileSync('src/'+name+'.js','utf8').replaceAll('__WINDOWS_RELEASE__',release.version).replaceAll('__SETUP_HASH__',release.setup.sha256)
 const app='const hostedFaq='+JSON.stringify(require('./src/hosted-faq.json'))+';\n'+['languages','details','discovery','plans','counter','studio','scan-pages','showroom','membership','storefront','products','translations','shop-i18n','motion','access','community','workbench','journey','customer','journey-i18n','production','admin','partner','legal','scanner','compact-print','business','core'].map(read).join('\n')
 fs.writeFileSync('public/app.js',app+'\n'+read('hosted')+'\n'+read('recovery')+'\n'+read('merchant-data')+'\n'+read('document-order'))
 
