@@ -191,3 +191,42 @@ async function orderStatusRoute(request,env,path){
  const {state,phase,quote}=await reply.json()
  return Response.json({state,phase,quote:{automation:!!quote?.automation}},{headers})
 }
+
+async function partnerRoute(request,env,p){
+ if(request.headers.get('X-InkOra')!=='1'||request.headers.get('Origin')!==upstream||Number(request.headers.get('Content-Length'))>1024)return fileError('Invalid request.',400)
+ const b=await request.json().catch(()=>null)
+ if(!b||typeof b!=='object')return fileError('Invalid request.',400)
+ const shop=p==='/api/shopReferral'
+ const token=request.headers.get('cookie')?.match(shop?/(?:^|; *)__Host-pf=([\w.-]+)/:/(?:^|; *)__Host-pfPartner=([\w.-]+)/)?.[1]
+ const send=(data,key)=>Response.json(data,{headers:{'Cache-Control':'private, no-store',...(key===undefined?{}:{'Set-Cookie':'__Host-pfPartner='+key+'; HttpOnly; Secure; Path=/; SameSite=Strict; Max-Age='+(key?900:0)})}})
+ const call=(endpoint,body,jwt)=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/'+endpoint,{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
+ if(p==='/api/partnerEnd'){
+  if(token)await call('auth/v1/logout?scope=local',{},token).catch(()=>{})
+  return send({},'')
+ }
+ let access=token
+ if(p==='/api/partnerStart'||p==='/api/partnerVerify'){
+  const email=String(b.email||'').trim().toLowerCase()
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>120)return fileError('Check your email address.',400)
+  const allowed=await printRpc(env,'pf_partner_can_login',{contact:email},AbortSignal.timeout(8000))
+  if(!allowed.ok)return fileError('Partner access is temporarily unavailable.')
+  const eligible=await allowed.json()
+  if(p==='/api/partnerStart'){
+   if(eligible===true){
+    const r=await call('auth/v1/otp',{email,create_user:true})
+    if(!r.ok)return fileError('Could not send a code. Wait a minute and try again.',429)
+   }
+   return send({sent:true})
+  }
+  if(eligible!==true||!/^\d{6,10}$/.test(b.code))return fileError('Check the code or request a new one.',400)
+  const result=await call('auth/v1/verify',{email,token:b.code,type:'email'})
+  if(!result.ok)return fileError('Check the code or request a new one.',400)
+  access=(await result.json()).access_token
+ }
+ if(!access)return send({signedIn:false})
+ const code=String(b.code??'').trim().toUpperCase()
+ if(shop&&b.code!==undefined&&!/^[A-Z]{1,8}-[0-9]{5}$/.test(code))return fileError('Use a partner code like JIYA-12345.',400)
+ const response=await call('rest/v1/rpc/'+(shop?'pf_shop_referral':'pf_partner_portal'),shop&&code?{p_code:code}:{},access)
+ if(!response.ok)return fileError(response.status===401?'Sign in again to continue.':'Account details are unavailable. Please retry.',response.status)
+ return send({...await response.json(),signedIn:true},access===token?undefined:access)
+}

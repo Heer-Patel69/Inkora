@@ -71,6 +71,19 @@ function counterArtwork(){
  <path d="M547 167q0 18-17 18 17 0 17 18 0-18 17-18-17 0-17-18ZM51 85q0 13-12 13 12 0 12 14 0-14 13-14-13 0-13-13Z" fill="white"/>
  </svg><figcaption>Scan · Send · Print · Collect ${btn('replayCounter',icon('RotateCw',16)+' Replay','plain')}</figcaption></figure>`
 }
+function observeChat(){
+ const chat=$('.chatPreview')
+ if(!chat||!window.IntersectionObserver||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return
+ const messages=chat.querySelectorAll('span:not(.labelInk)')
+ const watcher=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   entry.target.classList.toggle('sent',entry.isIntersecting||entry.boundingClientRect.top<0)
+  }
+ },{rootMargin:'0px 0px -16% 0px'})
+ chat.classList.add('chatScroll')
+ messages.forEach(m=>watcher.observe(m))
+ journeyCleanup=()=>watcher.disconnect()
+}
 async function animateShopDesk(){
  if(!document.createElement)return
  const el=$('.counterArt')

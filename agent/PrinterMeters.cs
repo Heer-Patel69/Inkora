@@ -128,6 +128,8 @@ sealed class PrinterMeters {
   result.observedUtc=DateTime.UtcNow;return result;
  }
  // Require a terminal record from the same printer, not a Windows queue event.
+ // IPP history can appear well after the Windows spooler goes idle.
+ internal static int ProofWindow(int sides){return Math.Min(1800,300+Math.Min(1000,Math.Max(0,sides-1))*15);}
  internal static int CompletedId(byte[] bytes,string label,int pages,bool duplex){
   using(var r=new BinaryReader(new MemoryStream(bytes))){
    var h=r.ReadBytes(8);

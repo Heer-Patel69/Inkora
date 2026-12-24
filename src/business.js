@@ -26,7 +26,7 @@ function businessFooter(){
  const sections=[
  ['Product',['/for-shops','Printing automation'],['/for-shops','QR ordering'],['/merchant','Shop management'],['/for-shops','Features'],['/plans','Pricing'],['/help','How it works']],
  ['Marketplace',['/marketplace','Wholesale marketplace'],['/marketplace/paper','Printing paper'],['/marketplace/ink','Ink & toner'],['/marketplace/supplies','Printing supplies'],['/contact/supplier','Become a supplier']],
- ['Business',['/register','Become a merchant'],['/partners','Partner programme'],['/contact/distribution','Distribution partners'],['/login/owner','Merchant login'],['/partner','Partner access']],
+ ['Business',['/register','Become a merchant'],['/partners','Partner programme'],['/contact/distribution','Distribution partners'],['/login/owner','Merchant login'],['/partner/login','Partner sign in']],
  ['Company',['/about','About us'],['/contact','Contact us'],['/about/mission','Our mission'],['/help','Help centre']],
  ['Legal',...Object.entries(publicNotices).map(([k,v])=>['/'+k,v[0]])]]
  return '<div class="wrap inkFooter pfBusinessFooter"><div class="pfFootIdentity">'+businessIdentity()+'<div class="actions">'+link('/register','Become a merchant','dark')+link('/contact','Get in touch','outline')+'</div></div><div class="pfFootGrid">'+sections.map(([title,...links])=>'<section><h4>'+title+'</h4>'+links.map(([url,label])=>link(url,label)).join('')+'</section>').join('')+'</div><div class="footerMeta"><small>© '+new Date().getFullYear()+' PrintFlix. All rights reserved.</small><small>Current pilot · Online payments and wholesale checkout paused</small></div><div class="footerWordmark" aria-hidden="true">PrintFlix</div></div>'

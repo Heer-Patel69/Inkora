@@ -308,21 +308,31 @@ partial class InkAgent:ApplicationContext {
      Journal.Mark(j,"review");
     }
     // A lost acknowledgement can only replay proof, never the print.
-    var started=DateTime.UtcNow;
+    var elapsed=System.Diagnostics.Stopwatch.StartNew();
     var paired=key;
-    while(!stopping&&!pairing&&paired==key&&DateTime.UtcNow-started<TimeSpan.FromSeconds(90)){
-     await Task.Delay(2000);
+    int pulse=0;
+    while(!stopping&&!pairing&&paired==key&&elapsed.Elapsed.TotalSeconds<PrinterMeters.ProofWindow(j.colour.Length)){
+     await Task.Delay(elapsed.Elapsed.TotalSeconds<30?2000:5000);
+     if(stopping||pairing||paired!=key||host!=Brand.Site)break;
+     if(elapsed.Elapsed.TotalSeconds>=pulse){
+      pulse=(int)elapsed.Elapsed.TotalSeconds+20;
+      try{await Request("v1/agents/heartbeat",new{paused,physical=true,version=Updater.CurrentVersion,kind="Service"});}
+      catch(AgentApiException ex){if(ex.StatusCode==401||ex.Code=="TOKEN_REVOKED")break;}
+      catch{ /* A transient network loss does not invalidate local job evidence. */ }
+     }
      var device=await PrinterMeters.Fetch(current.name,current.port,false);
+     if(String.IsNullOrEmpty(device.identity))continue;
      if(device.identity!=j.identity)break;
      int result=await device.Completed("PrintFlix "+j.id,j.colour.Length,j.duplex);
      if(result>0){
       var verified=await PrinterMeters.Fetch(current.name,current.port,false);
-      if(verified.identity!=j.identity)break;
+      if(String.IsNullOrEmpty(verified.identity))continue;
+      if(verified.identity!=j.identity||paired!=key||stopping||pairing)break;
       j.ippId=result;j.impressions=j.colour.Length;j.sheets=j.duplex?(j.impressions+1)/2:j.impressions;
       Journal.Pending(j,paired);
       break;
      }
-     if(DateTime.UtcNow-started>TimeSpan.FromSeconds(12)&&device.health=="Idle")break;
+     // Idle is neither failure nor proof. Only a matching completed IPP job may mark Ready.
     }
     // Legacy Framework csc cannot await in finally. On failure the durable
     // report is reconciled at the start of the next poll, never reprinted.

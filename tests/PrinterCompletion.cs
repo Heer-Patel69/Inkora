@@ -25,6 +25,7 @@ static class PrinterCompletion {
   }
  }
  static void Main(){
+  if(PrinterMeters.ProofWindow(1)<300||PrinterMeters.ProofWindow(50)<=300||PrinterMeters.ProofWindow(1000)>1800)throw new Exception("Proof deadline");
   foreach(bool local in new[]{true,false}){
    byte[] good=Packet(9,"none",local,1);
    if(PrinterMeters.CompletedId(good,Label,2,true)!=7||

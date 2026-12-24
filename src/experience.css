@@ -310,3 +310,41 @@ main .pfDesk #dash{gap:12px;align-content:start}
  .pfDesk #dash .compactLedger .row{padding:6px 0;font-size:13px}
  .pfDesk #dash .counterBoard .panel:has(>article){max-height:42dvh}
 }
+
+/* A4 layout and local PDF selection */
+#documentCart .sheetOptions{display:grid;gap:8px;border-top:1px solid #d9e6eb;margin-top:15px;padding-top:14px}
+#documentCart .sheetOptions .pressChoices{margin:0 0 5px}
+#documentCart .sheetOptions button{font-size:13px;padding:8px 2px}
+#documentCart .sheetOptions .check{padding:10px;background:#e9faff;border-radius:12px}
+#documentCart .galleryOpen{width:100%;color:#04556b;background:#e6fbff;border-color:#76d5e7;margin-block:6px}
+dialog:has(.pagePicker){width:min(630px,96vw);padding:clamp(12px,3vw,24px);max-height:92dvh}
+.pagePicker{display:grid;gap:10px;min-width:0}
+.pageTiles{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:4px;overflow:auto;max-height:53dvh;align-content:start;background:#f1f5f8;border-radius:12px}
+.pageTiles button{height:auto!important;min-height:max-content;grid-template-columns:minmax(0,1fr);color:#152235;display:grid;grid-template-rows:auto auto;position:relative;min-width:0;padding:6px;gap:5px;border:2px solid #dbe7ed;border-radius:12px;background:white;font-size:14px}
+.pageTiles canvas{width:100%;height:clamp(78px,14dvh,144px);object-fit:contain;background:white}
+.pageTiles [aria-pressed=true]{background:#d6f9ff;border-color:#0087a4}
+.pageTiles [aria-pressed=true]::after{content:'✓';position:absolute;right:4px;top:4px;color:white;background:#006c82;border-radius:50%;width:23px;line-height:23px}
+.pageFooter{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px;align-items:center;text-align:center;font-size:14px}
+.pageFooter button{min-width:40px;padding:8px 12px}
+.pagePicker small:empty{display:none}
+@media(max-width:500px){.pageTiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}}
+.partnerEntry{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));align-items:start;gap:15px}
+.partnerEntry form{display:grid;gap:10px;justify-items:start}
+.refCode{background:linear-gradient(110deg,#ccf9ff,#fff2bd);padding:20px;border-radius:16px}
+.refCode h2{letter-spacing:.035em;margin:8px 0}
+.ownerShow .chatPreview.chatScroll>span:not(.labelInk){animation:none;opacity:0;transform:translateY(13px) scale(.96);transition:opacity .24s,transform .36s cubic-bezier(.2,.8,.25,1);transform-origin:left bottom}
+.ownerShow .chatPreview.chatScroll>span:nth-child(odd):not(.labelInk){justify-self:end;background:#cefae0;transform-origin:right bottom}
+.ownerShow .chatPreview.chatScroll>span.sent:not(.labelInk){opacity:1;transform:none}
+.pfDesk #dash,.pfDesk aside,.pfDesk #dash .recentScroll,.pfDesk #dash .pfMonitor #pcList,.ownerShow .faqDesk>div,.pfDesk #dash .recentBoard>.stack{scrollbar-width:none;overscroll-behavior-y:auto}
+@media(min-width:901px){
+ .ownerShow .faqDesk>h2{position:sticky;top:100px}
+ .ownerShow .faqDesk>div{max-height:65dvh;overflow:auto;padding:4px}
+ .ownerShow .automationDesk>div:first-child{position:sticky;align-self:start;top:110px}
+}
+@container desk (min-width:761px){
+ .pfDesk #dash .recentBoard>.stack{position:sticky;top:0;align-self:start;min-height:0;max-height:calc(100dvh - 104px);overflow:auto;padding:1px 2px 6px}
+ .pfDesk #dash .recentBoard .recentScroll{max-height:none;overflow:visible}
+ .pfDesk #dash #counterSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .pfDesk #dash #counterSettings>:not(label),.pfDesk #dash #counterSettings>label:last-of-type{grid-column:1/-1}
+ .pfDesk #dash #counterSettings button{justify-self:start}
+}

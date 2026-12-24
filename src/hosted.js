@@ -11,7 +11,7 @@ function watchOwner(id){
   if(dirty)return toast('Shop changed in another tab. Reload to see the latest values.')
   const latest=await api('state')
   if(liveOwner!==id||busy||dialog.open)return
-  data=latest;shops=data.shops;render()
+  const prior=viewPosition();data=latest;shops=data.shops;render();restorePosition(prior)
  }
  const connect=()=>{
   if(liveOwner!==id)return
@@ -41,8 +41,9 @@ function hostedPage(route,id){
  clearInterval(pcTimer)
  if(location.hostname==='printflix.printflix-inkora.workers.dev'){location.replace('https://printflix.in'+location.pathname+location.search+location.hash);return true}
  if(route==='admin'){staffScreen();return true}
+ if(route==='partner'&&id==='login'){partnerSignIn();return true}
  if(route==='partner'){
-  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
+  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partner/login','Partner sign in','dark')+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
   document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
  }
  if(route==='plans'){
@@ -54,6 +55,7 @@ function hostedPage(route,id){
  if(route==='for-shops'){
   document.title='Print shop software for QR orders and automatic printing · PrintFlix'
   main.innerHTML=ownerGuide()
+  observeChat()
   animateShopDesk()
   showcaseMotion($('.ownerShow'))
   return true
@@ -117,9 +119,10 @@ function hostedPage(route,id){
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  if(section==='subscription')loadReferral()
   watchInbox(section,s)
   const side=$('.dashboard aside')
-  if(side){side.scrollTop=scroll;side.querySelector('.dark')?.scrollIntoView?.({block:'nearest'})}
+  if(side){side.scrollTop=scroll;const active=side.querySelector('.dark');if(active?.getBoundingClientRect){const delta=active.getBoundingClientRect().top-side.getBoundingClientRect().top;if(delta<0||delta+active.offsetHeight>side.clientHeight)side.scrollTop+=delta-side.clientHeight/2}}
   if(section==='orders'&&location.search){
    const id=new URLSearchParams(location.search).get('number'),input=$('.pfOrderFilter input')
    if(id&&input){input.value=id;applyOrderFilter({target:input});input.scrollIntoView({block:'center'})}
@@ -279,7 +282,7 @@ function mapSettings(s){
 let staffExpiry
 function staffGate(code=false){
  if(location.pathname.split('/')[1]!=='admin')return
- main.innerHTML='<div class="pfGate">'+box('Restricted access',code?form('staffVerify','<p>If authorised, enter the emailed code within five minutes.</p>'+field('One-time code','code','','type="password" inputmode="numeric" maxlength="10" autocomplete="off" required'),'Verify')+btn('staffReset','Start again','plain'):form('staffStart',field('Administrator email','email','','type="email" required'),'Send sign-in code'))+'</div>'
+ main.innerHTML='<div class="pfGate">'+box('Restricted access',code?form('staffVerify','<p>Enter your emailed code here within five minutes. Check Spam if needed.</p>'+field('One-time code','code','','type="password" inputmode="numeric" maxlength="10" autocomplete="off" required'),'Verify')+btn('staffReset','Start again','plain'):form('staffStart',field('Administrator email','email','','type="email" required'),'Send sign-in code'))+'</div>'
 }
 async function staffScreen(){
  clearTimeout(staffExpiry)
@@ -410,4 +413,38 @@ function deviceGuide(){
   'Open pricing, set rates and hours, publish, then enable Pay at Shop.',
   'Check Orders for new requests. Record payment and confirm pickup after handoff.'
  ].map(t=>'<li>'+tr(t)+'</li>').join('')+'</ol>'+link('/merchant/pricing','Printers & pricing','outline')+'</div><video controls playsinline preload="metadata" muted aria-label="Windows setup walkthrough" src="/counter-setup.mp4"></video></section>'
+}
+
+async function partnerSignIn(){
+ document.title='PrintFlix · Partner sign in'
+ main.innerHTML='<div class="pfGate">'+box('Partner sign in','<div id="partnerSession" class="stack">Checking your session…</div>')+'</div>'
+ const root=$('#partnerSession')
+ const result=await api('partnerMe').catch(()=>null)
+ if(!root?.isConnected)return
+ if(result?.signedIn)return partnerDetails(root,result)
+ root.innerHTML=form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')
+}
+function partnerDetails(root,result){
+ root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code)+'</h2><b>'+Number(result.shops)+' shops linked</b></div><p>Ask the owner to open Subscription → Partner code. Payouts are paused during the pilot.</p>':'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+}
+async function loadReferral(){
+ const root=$('#shopReferralBox')
+ if(!root)return
+ const res=await api('shopReferral').catch(()=>null)
+ if(!root.isConnected)return
+ root.innerHTML=!res?.signedIn?'<small>Could not load your partner. Refresh or sign in again.</small>':res.code?'<strong>Linked · '+esc(res.code)+'</strong>':form('shopReferral',field('Partner code','code','','required placeholder="JIYA-12345" maxlength="14" autocapitalize="characters"')+'<label class="check"><input type="checkbox" required> I understand this link is permanent.</label>','Link partner')
+}
+async function partnerSubmit(key,b,f){
+ const result=await api(key,b)
+ if(!f.isConnected)return
+ if(key==='shopReferral'){
+  if(!result.code)throw Error('Sign in again to link your shop.')
+  $('#shopReferralBox').innerHTML='<strong>Linked · '+esc(result.code)+'</strong>'
+  return
+ }
+ if(key==='partnerEnd')return partnerSignIn()
+ const root=$('#partnerSession')
+ if(key==='partnerStart'){
+  root.innerHTML='<p>If this email matches an application, check your inbox for the code.</p>'+form('partnerVerify','<input type="hidden" name="email" value="'+esc(b.email)+'">'+field('One-time code','code','','required inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="10"'),'Verify code')+link('/partner/login','Start again','plain')
+ }else partnerDetails(root,result)
 }

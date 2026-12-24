@@ -33,7 +33,7 @@ function partnerPage() {
     <div><span class="pfKicker"><i></i> ${tr('Partner Program')}</span>
      <h1>Help local print shops <em>get online.</em></h1>
      <p>Introduce a shop to PrintFlix, set up the counter together and earn a referral reward after its first verified plan payment.</p>
-     <div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div>
+     <div class="actions">${data.cloud?'<a class="dark" href="#partnerApply">'+tr('Apply now')+'</a><a class="outline" href="/partner/login">Partner sign in</a><a href="#partnerRewards">See referral rewards</a>':`${data.partner ? link('/partner', tr('Open Partner Portal'), 'dark') : btn('partnerSignInModal', tr('Partner Sign In'), 'dark')}<a class="outline" href="#partnerApply">${tr('Apply now')}</a>`}</div>
      ${data.cloud?'<small>Applications are open. Payouts are paused during the pilot.</small>':''}
     </div>
     <div class="pfArt">${partnerScene(0)}</div>

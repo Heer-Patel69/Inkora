@@ -11,6 +11,16 @@ export default {async fetch(request,env,ctx){
   if(origin)request.headers.set('Origin',upstream)
  }else if(url.origin!==upstream)return new Response('Preview disabled',{status:404})
  const p=url.pathname
+ if(request.method==='POST'&&['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/shopReferral'].includes(p))return partnerRoute(request,env,p).catch(()=>fileError('Please try again in a moment.'))
+ if(['GET','HEAD'].includes(request.method)&&p==='/download/PrintFlixSetup.exe'&&env.ASSETS){
+  const file=await env.ASSETS.fetch(new Request(url.origin+'/PrintFlixSetup.exe',{method:request.method}))
+  if(!file.ok)return env.PRINTFLIX.fetch(request)
+  const headers=new Headers(file.headers)
+  headers.set('Content-Disposition','attachment; filename="PrintFlixSetup.exe"')
+  headers.set('Content-Type','application/octet-stream')
+  headers.set('Cache-Control','no-store')
+  return new Response(file.body,{headers})
+ }
  if(request.method==='POST'&&(p==='/api/orderNumber'||p==='/api/orderStatus'))return orderStatusRoute(request,env,p)
  if(request.method==='POST'&&(p==='/v1/agents/heartbeat'||p==='/v1/agents/shop-summary'))return observeService(request,env,ctx,p)
  if(p.startsWith('/v1/agents/print/'))return agentPrint(request,env,p.slice('/v1/agents/print/'.length),ctx)

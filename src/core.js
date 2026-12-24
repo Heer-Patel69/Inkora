@@ -72,23 +72,62 @@ async function sync(){
  }
  data=await api('state');shops=data.shops
 }
+const scrollPanels=['#dash','.dashboard aside','.recentScroll','.faqDesk>div','.recentBoard>.stack:first-child','.recentBoard>.stack:last-child']
+function viewPosition(){
+ return {y:window.scrollY||0,panels:scrollPanels.map(s=>$(s)?.scrollTop||0),faq:Array.from(document.querySelectorAll?.('.faqDesk details')||[],d=>d.open)}
+}
+let restoring=0,positionTimer
+function savePosition(){
+ if(restoring||typeof history==='undefined')return
+ history.replaceState({...history.state,...viewPosition()},'',location.href)
+}
+function stopRestore(){clearTimeout(positionTimer);restoring=0}
+function restorePosition(state={}){
+ stopRestore()
+ let tries=0
+ function apply(){
+  restoring=1
+  if(!tries)document.querySelectorAll?.('.faqDesk details').forEach((d,i)=>{if(state?.faq?.[i])d.open=true})
+  const y=state?.y||0
+  window.scrollTo({top:y,behavior:'instant'})
+  let pending=Math.abs((window.scrollY||0)-y)>1
+  scrollPanels.forEach((s,i)=>{
+   const el=$(s),top=state?.panels?.[i]
+   if(top==null)return
+   if(el)el.scrollTop=top
+   if(Math.abs((el?.scrollTop||0)-top)>1)pending=true
+  })
+  if(++tries<3||(pending&&tries<26))positionTimer=setTimeout(apply,80)
+  else restoring=0
+ }
+ apply()
+}
+for(const input of ['wheel','touchstart','pointerdown','keydown'])window.addEventListener?.(input,stopRestore,{passive:true})
+let scrollSave
+window.addEventListener?.('scroll',()=>{
+ if(restoring)return
+ const here=location.href
+ clearTimeout(scrollSave)
+ scrollSave=setTimeout(()=>{if(location.href===here)savePosition()},100)
+},true)
 function go(url){
+ stopRestore();clearTimeout(scrollSave)
  if(dialog.open)dialog.close()
  pubMenuOpen=false;ownerMenuOpen=false
  if(!url)return
  if(url.startsWith('#')){document.getElementById(url.slice(1))?.scrollIntoView({block:'center',behavior:'smooth'});return}
+ savePosition()
  const [rawPath,hashPart]=url.split('#')
  const cleanPath=rawPath||'/'
  if(cleanPath==='/'&&hashPart==='near'){if(path!=='/'&&path!=='/shops')history.pushState({y:0},'','/'),render();setTimeout(()=>$('#near')?.scrollIntoView({behavior:'smooth'}),20);return}
- if(cleanPath===location.pathname){render();if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),30);return}
- history.replaceState({y:scrollY},'',location.href)
+ if(cleanPath===location.pathname+location.search){render();if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),30);return}
  history.pushState({y:0},'',url)
  render()
  if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),40)
  else window.scrollTo({top:0,behavior:'instant'})
 }
 if(typeof history!=='undefined')history.scrollRestoration='manual'
-window.onpopstate=e=>{if(dialog.open){stopCamQr();dialog.close()}render();window.scrollTo({top:e.state?.y||0,behavior:'instant'})}
+window.onpopstate=e=>{if(dialog.open){stopCamQr();dialog.close()}clearTimeout(scrollSave);render();restorePosition(e.state)}
 function refreshShops(){
  const y=$('#near').getBoundingClientRect().top
  home()
@@ -927,6 +966,7 @@ async function action(a){
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ if(data.cloud&&['partnerStart','partnerVerify','partnerEnd','shopReferral'].includes(key))return partnerSubmit(key,b,f)
  if(data.cloud&&key==='routePrinter'){
   await api('routing',{device:b.device,printer:b.printer,mono:!!b.mono,colour:!!b.colour,duplex:!!b.duplex})
   f.reset()
@@ -1072,7 +1112,7 @@ document.onsubmit=e=>{
  const f=e.target
  return run(async()=>{
   const popup=dialog.contains(f)
-  const displayError=popup||/^(counter|staff|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
+  const displayError=popup||/^(counter|staff|partner|shopReferral|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
   f.querySelector('[role=alert]')?.remove()
   const button=e.submitter||f.querySelector('button[type=submit],button:not([type])')
   if(button)button.disabled=true

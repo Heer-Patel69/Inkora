@@ -168,13 +168,15 @@ function docPicker(index=0,first=false){
 }
 function pressLayouts(g,n,files){
  const repeated=files.length===1&&pageList(files[0].range,files[0].pages).length===1
- const buttons=(key,values)=>'<div class="pressChoices">'+values.map(([v,label])=>btn('layout:'+n+':'+key+'-'+v,label,'outline','aria-pressed="'+(g[key]===v)+'"')).join('')+'</div>'
+ const buttons=(key,values)=>'<div class="pressChoices">'+values.map(([v,label])=>btn('layout:'+n+':'+key+'-'+v,label,'outline','aria-pressed="'+((key==='margin'?printLayout(g,documentDraft?.mark).margin:g[key])===v)+'"')).join('')+'</div>'
  return '<div class="pressLayouts"><b>'+(repeated?'Copies of this page per side':'Pages per side')+'</b>'+
  buttons('slots',[1,2,4,8].map(k=>[k,'<i class="tiles slots'+k+' '+g.orientation+'">'+'<i></i>'.repeat(k)+'</i>'+k]))+
- '<details '+(g.layoutOpen?'open':'')+'><summary>Position, crop &amp; margins</summary>'+
+ '<div class="sheetOptions"><b>Position</b>'+
  buttons('align',[['top','Top'],['middle','Centre'],['bottom','Bottom']])+
- buttons('scale',[['fit','Fit all'],['fill','Fill & crop'],['small','80%']])+
- buttons('margin',[0,5,10,15].map(v=>[v,v+' mm']))+'</details></div>'
+ '<b>Scale</b>'+buttons('scale',[['fit','Fit all'],['fill','Fill & crop'],['small','80%']])+
+ '<b>Margins</b>'+buttons('margin',(documentDraft?.mark?[10,15]:[0,5,10,15]).map(v=>[v,v+' mm']))+
+ '<label class="check"><input type="checkbox" data-doc="mark" '+(documentDraft?.mark?'checked':'')+'>Sorting labels · all groups</label>'+
+ (documentDraft?.mark?'<small>First and last side of each set · 10 mm minimum margin</small>':'')+'</div></div>'
 }
 function pressOptions(g,n,shop,files){
  const unavailable=(key,value)=>{
@@ -196,13 +198,68 @@ function pressReview(files,g,q){
  return '<div class="pressBill"><strong>'+count+' · '+q.sheets+' A4 '+(q.sheets===1?'sheet':'sheets')+'</strong><b>'+money(q.total)+'</b></div>'+
  '<p>'+[g.colour?'Colour':'B&W',g.duplex&&q.sides>q.copies?(g.repeatBack?'Repeat on back':'Both sides'):'One side',g.orientation,g.slots+' per side',g.copies+' set'+(g.copies===1?'':'s · collated')].join(' · ')+'</p>'+
  '<details><summary>Files &amp; settings</summary>'+files.map(i=>'<p>'+esc(i.name)+(i.range?' · '+esc(i.range):'')+'</p>').join('')+
- '<small>'+[g.orientation,printLayout(g,documentDraft.mark).margin+' mm',g.scale,g.align].join(' · ')+'</small></details>'
+ '<small>'+[g.orientation,printLayout(g,documentDraft?.mark).margin+' mm',g.scale,g.align].join(' · ')+'</small></details>'
+}
+function openPageGallery(item,index){
+ const draft=documentDraft,limit=100-groupFiles(draft,item.group).filter(x=>x!==item).reduce((n,x)=>n+pageList(x.range,x.pages).length,0)
+ const initial=item.mode==='range'&&!item.range.trim()?[]:pageList(item.range,item.pages)
+ const chosen=new Set(initial.length>limit?[]:initial)
+ let start=0,task
+ modal(tr('Choose PDF pages'),'<div class="pagePicker"><div class="row"><small></small><button type="button" class="plain" data-pick="clear">Clear</button></div><div class="pageTiles"></div><div class="pageFooter"><button type="button" class="outline" data-pick="prev" aria-label="Previous pages">‹</button><span></span><button type="button" class="outline" data-pick="next" aria-label="Next pages">›</button><button type="button" class="dark" data-pick="apply">Apply</button></div><small role="status"></small></div>')
+ const root=dialog.querySelector('.pagePicker'),grid=root.querySelector('.pageTiles')
+ const live=()=>root.isConnected&&dialog.open&&draft===documentDraft&&draft.items[index]===item
+ const control=k=>root.querySelector('[data-pick="'+k+'"]')
+ const sync=()=>{
+  for(const tile of grid.children)tile.setAttribute('aria-pressed',String(chosen.has(+tile.dataset.page)))
+  root.querySelector('small').textContent=chosen.size+' / '+Math.max(0,limit)+' '+tr('pages selected')
+  control('apply').disabled=!chosen.size||chosen.size>limit
+  root.querySelector('[role=status]').textContent=chosen.size>=limit?tr('Page limit reached. Remove a page to select another.'):''
+ }
+ async function show(){
+  task?.cancel()
+  const end=Math.min(start+12,item.pages)
+  grid.innerHTML=Array.from({length:end-start},(_,i)=>'<button type="button" data-page="'+(start+i+1)+'"><canvas aria-hidden="true"></canvas><b>'+(start+i+1)+'</b></button>').join('')
+  root.querySelector('.pageFooter span').textContent=(start+1)+'–'+end+' / '+item.pages
+  control('prev').disabled=!start;control('next').disabled=end===item.pages
+  sync()
+  for(const tile of [...grid.children]){
+   if(!live()||!tile.isConnected)return
+   try{
+    const page=await item.pdf.getPage(+tile.dataset.page)
+    if(!live()||!tile.isConnected)return
+    const raw=page.getViewport({scale:1}),viewport=page.getViewport({scale:240/Math.max(raw.width,raw.height)})
+    const canvas=tile.querySelector('canvas')
+    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
+    task=page.render({canvasContext:canvas.getContext('2d'),viewport,background:'white'})
+    try{await task.promise}finally{page.cleanup()}
+   }catch{if(tile.isConnected)tile.querySelector('canvas')?.replaceWith(tr('Preview unavailable'))}
+  }
+ }
+ dialog.addEventListener('close',()=>{task?.cancel();grid.replaceChildren();root.remove()},{once:true})
+ root.onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b||!live())return
+  const key=b.dataset.pick,num=+b.dataset.page
+  if(key==='prev'||key==='next'){start+=key==='next'?12:-12;return show()}
+  if(key==='apply'&&chosen.size&&chosen.size<=limit){
+   item.mode=chosen.size===item.pages?'all':'range'
+   item.range=item.mode==='all'?'':[...chosen].sort((a,b)=>a-b).join(',')
+   item.group.face=0;item.group.repeatBack=false
+   dialog.close();drawDocuments()
+   return
+  }
+  if(key==='clear')chosen.clear()
+  else if(num&&chosen.has(num))chosen.delete(num)
+  else if(num&&chosen.size<limit)chosen.add(num)
+  sync()
+ }
+ show()
 }
 function fileControls(item,i){
  const select=item.pdf&&item.pages>1
  return '<article data-item="'+i+'"><div class="pressFile"><span title="'+esc(item.name)+'">'+esc(item.name)+'</span>'+btn('doc:remove:'+i,icon('X',17),'plain','aria-label="Remove '+esc(item.name)+'"')+'</div>'+
- (select?'<div class="pressRange">'+['all','current','range'].map((m,k)=>btn('doc:'+m+':'+i,['All '+item.pages,'One page','Range'][k],'outline','aria-pressed="'+((item.mode||'all')===m)+'"')).join('')+'</div>'+
- (item.mode==='range'?'<input aria-label="Page range" data-doc="range" maxlength="250" placeholder="1-3, 5" value="'+esc(item.range)+'">':item.mode==='current'?'<div class="row">'+btn('doc:prev:'+i,'Previous','plain',item.page<=1?'disabled':'')+'<small>'+item.page+' / '+item.pages+'</small>'+btn('doc:next:'+i,'Next','plain',item.page>=item.pages?'disabled':'')+'</div>':''):'')+'</article>'
+ (select?btn('doc:gallery:'+i,icon('Images',17)+tr('Choose PDF pages')+' · '+item.pages,'outline galleryOpen')+'<div class="pressRange">'+['all','current','range'].map((m,k)=>btn('doc:'+m+':'+i,['All '+item.pages,'One page','Range'][k],'outline','aria-pressed="'+((item.mode||'all')===m)+'"')).join('')+'</div>'+
+ (item.mode==='range'?'<input aria-label="Page range" data-doc="range" maxlength="500" placeholder="1-3, 5" value="'+esc(item.range)+'">':item.mode==='current'?'<div class="row">'+btn('doc:prev:'+i,'Previous','plain',item.page<=1?'disabled':'')+'<small>'+item.page+' / '+item.pages+'</small>'+btn('doc:next:'+i,'Next','plain',item.page>=item.pages?'disabled':'')+'</div>':''):'')+'</article>'
 }
 function facePreview(g,n,files){
  const faces=printFaces(files)
@@ -212,12 +269,18 @@ function facePreview(g,n,files){
  return '<div class="pfPaper"><canvas aria-label="A4 preview"></canvas></div>'+
  (faces.length>1?'<div class="row">'+btn('doc:backFace:'+n,icon('ChevronLeft'),'plain','aria-label="Previous side" '+(g.face?'':'disabled'))+'<b>'+side+'</b>'+btn('doc:nextFace:'+n,icon('ChevronRight'),'plain','aria-label="Next side" '+(g.face===faces.length-1?'disabled':''))+'</div>':'')
 }
+function sideStamp(g,number,count,mark){
+ return mark&&(number===1||number===count)?(count===1?'SINGLE':number===1?'FIRST':'LAST')+'  /  '+number+' of '+count+'  /  '+g.request.slice(0,6).toUpperCase():''
+}
 function renderFace(root,g,n,files){
  const el=root.querySelector('[data-pgroup="'+n+'"] .pressPreview')
  if(!el)return
  el.innerHTML=facePreview(g,n,files)
  const canvas=el.querySelector('canvas')
- if(canvas)paintFace(printFaces(files)[g.face],g,canvas,760).catch(()=>{if(canvas.isConnected)canvas.replaceWith('Preview failed. Check the file.')})
+ if(canvas){
+  const faces=printFaces(files),mark=documentDraft?.mark
+  paintFace(faces[g.face],printLayout(g,mark),canvas,760,sideStamp(g,g.face+1,faces.length,mark)).catch(()=>{if(canvas.isConnected)canvas.replaceWith('Preview failed. Check the file.')})
+ }
 }
 function drawDocuments(){
  const root=$('#documentCart'),d=documentDraft
@@ -231,9 +294,9 @@ function drawDocuments(){
   const label=d.groups.length>1?'<div class="row"><b>Group '+(n+1)+'</b>'+(!d.review?btn('doc:drop:'+n,'Remove group','plain'):'')+'</div>':''
   const list=files.map(i=>fileControls(i,d.items.indexOf(i))).join('')
   return '<section class="pfGroup stack" data-pgroup="'+n+'">'+label+
-   (d.review?pressReview(files,g,q):!files?docPicker(n):
-    '<div class="pressGrid"><div class="stack"><div class="pressPreview"></div>'+pressLayouts(g,n,files)+
-    (files.length>1?'<details class="pressFiles" '+(g.filesOpen?'open':'')+'><summary>'+files.length+' files · Manage pages</summary>'+list+'</details>':list)+
+   (d.review?pressReview(files,g,q):!files.length?docPicker(n):
+    '<div class="pressGrid"><div class="stack"><div class="pressPreview"></div>'+
+    (files.length>1?'<details class="pressFiles" '+((g.filesOpen??files.some(x=>x.pdf))?'open':'')+'><summary>'+files.length+' files · Manage pages</summary>'+list+'</details>':list)+pressLayouts(g,n,files)+
     docPicker(n)+'</div>'+pressOptions(g,n,d.shop,files)+'</div>')+'</section>'
  }).join('')+(d.review?
   (d.groups.length>1?'<small>Each group gets a separate pickup code.</small>':'')+
@@ -293,7 +356,6 @@ document.addEventListener?.('toggle',({target})=>{
  const section=target.closest?.('[data-pgroup]')
  if(!section||!documentDraft||!target.isConnected)return
  const g=documentDraft.groups[section.dataset.pgroup]
- if(target.matches('.pressLayouts details'))g.layoutOpen=target.open
  if(target.matches('.pressFiles'))g.filesOpen=target.open
 },true)
 function uploadGroupPages(body,out){
@@ -367,7 +429,7 @@ async function documentAction(key,index){
    for(const face of faces){
     out.textContent='Preparing side '+(++number)+' / '+count
     const canvas=document.createElement('canvas')
-    const stamp=d.mark&&(number===1||number===count)?(count===1?'SINGLE':number===1?'FIRST':'LAST')+'  /  '+number+' of '+count+'  /  '+g.request.slice(0,6).toUpperCase():''
+    const stamp=sideStamp(g,number,count,d.mark)
     await paintFace(face,layout,canvas,2250,stamp)
     await finishPage()
     pending={sizes,encoded:new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))}
@@ -385,7 +447,7 @@ async function documentAction(key,index){
    g.order=result
    }
    releaseDraft(d);documentDraft=null
-   showReceipts(d.groups,d.shop);window.scrollTo(0,0)
+   showReceipts(d.groups,d.shop);window.scrollTo({top:0,behavior:'instant'})
   }catch(e){
    if(d!==documentDraft)return
    d.started=d.groups.some(g=>g.order)||d.sent
@@ -421,6 +483,7 @@ async function documentAction(key,index){
  }else{
   const item=d.items[index]
   if(!item)return
+  if(key==='gallery'&&item.pdf)return openPageGallery(item,Number(index))
   item.group.face=0;item.group.repeatBack=false
   if(['all','range','current'].includes(key)){
    if(key==='all'||(key==='range'&&item.mode!=='range'))item.range=''

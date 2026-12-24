@@ -62,9 +62,10 @@ function orderBanner(o){
  const frame={Received:0,Accepted:0,Queued:1,Printing:2,Ready:3,Collected:4,'Checking printer output':6,'Payment received':0}[stage]
  const message={Received:'Waiting for the shop to accept your order.',Accepted:'The shop has accepted your request.',Queued:'Waiting for the printer to start.',Printing:'Keep this screen open for pickup updates.',Ready:'Show your pickup code at the counter.',Collected:'Your order has been collected.'}[stage]
  const banner=frame==null?'':'<div class="pressStage" aria-live="polite">'+stageDrawing(frame)+'<div><small>PAY AT SHOP</small><h2>'+stage+'</h2><p>'+(message||'Waiting for the shop to confirm your prints.')+'</p></div></div>'
- const waiting=[0,1,2].includes(frame)&&q.automation
+ const waiting=[0,1,2,6].includes(frame)&&q.automation
+ const timing=frame!==6&&pickupClock(o.eta,o.state==='COUNTER_PENDING')||'<div class="pickupClock"><i aria-hidden="true"></i><div><small>Estimated pickup</small><strong>'+(frame===6?'Verifying output':'Updating estimate')+'</strong></div><span>'+(o.lastEta?'Previous estimate · '+o.lastEta+' min':'Waiting for printer')+'</span></div>'
  const steps=frame!=null&&frame<5?'<ol class="trackRail" aria-label="Order progress">'+['Received','Queued','Printing','Ready','Collected'].map((name,i)=>'<li '+(frame===i?'aria-current="step"':'')+' class="'+(i<=frame?'done':'')+'">'+(frame===i?stage:name)+'</li>').join('')+'</ol>':''
- return (banner||'<h2>'+esc(stage)+'</h2>')+steps+(waiting?(pickupClock(o.eta,o.state==='COUNTER_PENDING')||(o.eta===null?'<p>Waiting for a compatible printer. Pickup time unavailable.</p>':'')):'')
+ return (banner||'<h2>'+esc(stage)+'</h2>')+steps+(waiting?timing:'')
 }
 function formatNumber(number){return number.length===15?number.match(/.{5}/g).join(' '):esc(number)}
 async function lookupOrder(value){
@@ -80,12 +81,14 @@ async function lookupOrder(value){
   try{
    const next=await api('orderStatus',{number})
    if(!el.isConnected||el.firstElementChild?.textContent!==formatNumber(number))return
+   el.querySelector('[data-retry]')?.remove()
+   next.lastEta=next.eta||order.eta||order.lastEta
    const banner=orderBanner(next)
    if(next.eta!==order.eta||next.phase!==order.phase||next.state!==order.state){
     Object.assign(order,next)
     el.innerHTML='<strong>'+formatNumber(number)+'</strong>'+banner
    }
-  }catch{el.insertAdjacentHTML('beforeend','<p>Update interrupted. Track again to refresh.</p>');return}
+  }catch{if(!el.isConnected||el.firstElementChild?.textContent!==formatNumber(number))return;if(!el.querySelector('[data-retry]'))el.insertAdjacentHTML('beforeend','<p data-retry>Reconnecting… Last known status shown.</p>')}
   if(!['COUNTER_EXPIRED','COUNTER_CANCELLED','COUNTER_COLLECTED'].includes(order.state))setTimeout(refresh,12000)
  }
  setTimeout(refresh,12000)
@@ -133,7 +136,12 @@ function showReceipts(groups,store){
     try{
      const now=await api('counterTrack',{tracking:g.tracking})
      if(!section.isConnected)return
-     if(JSON.stringify(g.order)!==JSON.stringify(now)||now.presentUntil){g.order=now;draw()}
+     now.lastEta=now.eta||g.order.eta||g.order.lastEta
+     if(JSON.stringify(g.order)!==JSON.stringify(now)||now.presentUntil){
+      const opened=Array.from(section.querySelectorAll('details'),d=>d.open)
+      g.order=now;draw()
+      section.querySelectorAll('details').forEach((d,i)=>{d.open=!!opened[i]})
+     }
      section.querySelector('[role=status]').textContent='Updated '+new Date().toLocaleTimeString()
     }catch{section.querySelector('[role=status]').textContent='Reconnecting… Last known status shown.'}
    }

@@ -7,6 +7,7 @@ const catalog=fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1
 const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.stringify(require('../migrations').INITIAL_PLANS)+'}};'
 const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))
 const contents={'/gsap.min.js':fs.readFileSync(require.resolve('gsap/dist/gsap.min.js')),'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
+contents['/v1/agents/update-manifest']=contents['/updates/windows.json']
 contents['/counter-setup.mp4']=fs.readFileSync('public/counter-setup.mp4')
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
@@ -30,3 +31,12 @@ const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSyn
 const notices=fs.readFileSync('src/business.js','utf8').split('const publicNotices=')[1].split('function businessIdentity')[0]
 const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json'))+';\nconst notices='+notices+'\n'+fs.readFileSync('ops/search.mjs','utf8')
 fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
+
+// Publish the signed installer and its manifest atomically, independent of the API host.
+if(process.argv[2]){
+ const path=require('node:path'),dest=path.resolve(process.argv[2])
+ fs.mkdirSync(dest,{recursive:true})
+ if(fs.readdirSync(dest,{withFileTypes:true}).some(f=>!f.isFile()||!['_worker.js','PrintFlixSetup.exe'].includes(f.name)))throw Error('Use a clean directory for Pages')
+ fs.copyFileSync('agent/PrintFlixSetup.exe',path.join(dest,'PrintFlixSetup.exe'))
+ fs.copyFileSync('pages-release.mjs',path.join(dest,'_worker.js'))
+}
