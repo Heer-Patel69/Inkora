@@ -60,6 +60,8 @@ function businessPage(route,id){
  }
  if(route==='marketplace'){
   main.innerHTML='<section class="pfBizHero"><div><small>PRINTFLIX MARKETPLACE · COMING SOON</small><h1>Everything your print shop needs.</h1><p>We are developing bulk procurement for printing paper, inks, toner, supplies and accessories. Orders and payments are currently unavailable.</p><div class="actions">'+link('/contact/supplier','Become a supplier','dark')+link('/contact/distribution','Distribution enquiries','outline')+'</div></div><img src="/press.svg" alt="Printing supplies illustration"></section><section class="pfBizCards">'+[['paper','Printing paper','A4 and other sizes'],['ink','Ink & toner','Cartridges, toner powder and ink'],['supplies','Printing supplies','Consumables, stationery and accessories']].map(([i,h,d])=>'<article><h2>'+h+'</h2><p>'+d+'</p><small>Coming soon</small></article>').join('')+'</section><p>'+link('/wholesale-policy','Marketplace policy')+'</p>'
+  main.insertAdjacentHTML('beforeend','<div id="liveCatalog"></div>')
+  loadPublishedItems()
   return true
  }
  if(route==='contact'){

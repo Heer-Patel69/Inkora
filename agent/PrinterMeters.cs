@@ -14,7 +14,7 @@ sealed class CopyReading {
 }
 sealed class UsageReport {
  public PrintUsage printUsage;
- public sealed class PrintUsage {public CopyReading copyImpressions;}
+ public sealed class PrintUsage {public CopyReading copyImpressions,printOtherImpressions;}
 }
 sealed class PrinterMeters {
  // Anonymous, read-only meter on the same UUID-checked local HP. This must
@@ -47,7 +47,11 @@ sealed class PrinterMeters {
      if(r==null||r.printUsage==null)return null;
      var c=r.printUsage.copyImpressions;
      if(c==null||!(c.total>=0&&c.monochrome>=0&&c.color>=0)||c.total!=(long)c.monochrome+c.color)return null;
-     return new{mono=c.monochrome,colour=c.color,c.total};
+     // Other impressions include jobs outside this PC. Some HP models report
+     // incomplete colour splits, so only the independent total is usable.
+     var other=r.printUsage.printOtherImpressions;
+     int? printTotal=other!=null&&other.total>=0?other.total:null;
+     return new{mono=c.monochrome,colour=c.color,c.total,printTotal};
     }
    }
   }catch{return null;}

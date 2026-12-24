@@ -578,7 +578,7 @@ async function action(a){
   }
   if(key==='mailPreset'){
    const [,presetLabel,presetPath]=a.split(':'),f=$('#staffPreview')
-   if(f&&presetLabel&&presetPath){f.elements.label.value=presetLabel;f.elements.url.value='https://printflix.in'+presetPath;toast('Button preset updated')}
+   if(f&&presetLabel&&presetPath){f.elements.label.value=presetLabel;f.elements.url.value='https://printflix.in'+presetPath;f.dispatchEvent(new Event('input'));toast('Button preset updated')}
    return
   }
   if(key==='login'&&!data.shop)return go('/login/owner')
@@ -965,7 +965,7 @@ async function action(a){
 }
 async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
- const key=f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
+ const key=f.dataset?.operation||f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
  if(data.cloud&&['partnerStart','partnerVerify','partnerEnd','shopReferral'].includes(key))return partnerSubmit(key,b,f)
  if(data.cloud&&key==='routePrinter'){
   await api('routing',{device:b.device,printer:b.printer,mono:!!b.mono,colour:!!b.colour,duplex:!!b.duplex})
@@ -977,7 +977,7 @@ async function submit(f){
  if(data.cloud&&key==='counterStatus')return lookupOrder(b.number)
  if(data.cloud&&['counterPolicy','counterWalkin','counterSettings','counterRequest','counterTrack','counterAction','staffSetControl'].includes(key))return recoveryForm(key,b,f)
  if(data.cloud&&key==='businessContact')return submitBusiness(b,f)
- if(data.cloud&&['staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)
+ if(data.cloud&&['staffProduct','staffStart','staffVerify','staffPreview','staffSend','savePin','joinProgram','staffDraft'].includes(key))return cloudForm(key,b,f)
  if(data.cloud&&key==='margin'){
   const gross=b.bw*data.shop.bw+b.color*data.shop.color
   $('#marginResult').textContent='Job total '+money(gross)+' / Estimated margin '+money(gross-Math.round(b.cost*100));return
@@ -1112,7 +1112,7 @@ document.onsubmit=e=>{
  const f=e.target
  return run(async()=>{
   const popup=dialog.contains(f)
-  const displayError=popup||/^(counter|staff|partner|shopReferral|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
+  const displayError=popup||f.dataset.operation||/^(counter|staff|partner|shopReferral|joinProgram|savePin|businessContact)/.test(f.id)||f.getAttribute('id')==='shopRegisterForm'
   f.querySelector('[role=alert]')?.remove()
   const button=e.submitter||f.querySelector('button[type=submit],button:not([type])')
   if(button)button.disabled=true

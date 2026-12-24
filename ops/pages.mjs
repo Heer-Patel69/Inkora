@@ -11,6 +11,10 @@ export default {async fetch(request,env,ctx){
   if(origin)request.headers.set('Origin',upstream)
  }else if(url.origin!==upstream)return new Response('Preview disabled',{status:404})
  const p=url.pathname
+ if(p==='/api/catalog'&&request.method==='GET'){
+  const r=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_catalog',{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(8500)})
+  return r.ok?Response.json(await r.json(),{headers:{'Cache-Control':'no-store'}}):Response.json([],{status:503})
+ }
  if(request.method==='POST'&&['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/shopReferral'].includes(p))return partnerRoute(request,env,p).catch(()=>fileError('Please try again in a moment.'))
  if(['GET','HEAD'].includes(request.method)&&p==='/download/PrintFlixSetup.exe'&&env.ASSETS){
   const file=await env.ASSETS.fetch(new Request(url.origin+'/PrintFlixSetup.exe',{method:request.method}))

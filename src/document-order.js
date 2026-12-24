@@ -123,7 +123,7 @@ async function paintFace(face,g,paper,size,stamp=''){
  pen.fillStyle='white';pen.fillRect(0,0,paper.width,paper.height)
  if(preview)pen.translate(inset,inset)
  if(!g.colour)pen.filter='grayscale(1)'
- const usable=h-(stamp?5*unit:0)
+ const usable=h
  const slots=g.slots,cols=slots===1?1:slots===4?2:landscape?slots===8?4:2:slots===8?2:1
  const rows=slots/cols,gap=3*unit
  const cw=(w-(cols-1)*gap)/cols,ch=(usable-(rows-1)*gap)/rows
@@ -156,8 +156,8 @@ async function paintFace(face,g,paper,size,stamp=''){
   pen.restore()
  }
  if(stamp){
-  pen.fillStyle='#222';pen.font='bold '+(3.1*unit)+'px Arial'
-  pen.fillText(stamp,0,h-unit)
+  pen.fillStyle='#929292';pen.font=(2.1*unit)+'px Arial';pen.textAlign='right'
+  pen.fillText(stamp,w,h+inset/2+unit)
  }
 }
 function docPicker(index=0,first=false){
@@ -171,12 +171,12 @@ function pressLayouts(g,n,files){
  const buttons=(key,values)=>'<div class="pressChoices">'+values.map(([v,label])=>btn('layout:'+n+':'+key+'-'+v,label,'outline','aria-pressed="'+((key==='margin'?printLayout(g,documentDraft?.mark).margin:g[key])===v)+'"')).join('')+'</div>'
  return '<div class="pressLayouts"><b>'+(repeated?'Copies of this page per side':'Pages per side')+'</b>'+
  buttons('slots',[1,2,4,8].map(k=>[k,'<i class="tiles slots'+k+' '+g.orientation+'">'+'<i></i>'.repeat(k)+'</i>'+k]))+
- '<div class="sheetOptions"><b>Position</b>'+
+ '<details class="layoutDrawer" '+(g.drawer?'open':'')+'><summary>'+icon('SlidersHorizontal',18)+'<span>Adjust page layout<small>'+({top:'Top',middle:'Centred',bottom:'Bottom'}[g.align])+' · '+({fit:'Fit page',fill:'Crop to fill',small:'80%'}[g.scale])+' · '+printLayout(g,documentDraft?.mark).margin+' mm</small></span></summary><div class="sheetOptions"><b>Position</b>'+
  buttons('align',[['top','Top'],['middle','Centre'],['bottom','Bottom']])+
  '<b>Scale</b>'+buttons('scale',[['fit','Fit all'],['fill','Fill & crop'],['small','80%']])+
  '<b>Margins</b>'+buttons('margin',(documentDraft?.mark?[10,15]:[0,5,10,15]).map(v=>[v,v+' mm']))+
- '<label class="check"><input type="checkbox" data-doc="mark" '+(documentDraft?.mark?'checked':'')+'>Sorting labels · all groups</label>'+
- (documentDraft?.mark?'<small>First and last side of each set · 10 mm minimum margin</small>':'')+'</div></div>'
+ '</div></details><label class="check sortCheck"><input type="checkbox" data-doc="mark" '+(documentDraft?.mark?'checked':'')+'>Add sorting marks</label>'+
+ (documentDraft?.mark?'<small>First and last side · all sets</small>':'')+'</div>'
 }
 function pressOptions(g,n,shop,files){
  const unavailable=(key,value)=>{
@@ -301,7 +301,7 @@ function drawDocuments(){
  }).join('')+(d.review?
   (d.groups.length>1?'<small>Each group gets a separate pickup code.</small>':'')+
   (d.shop.ordering.dispatch?'':'<small>The shop will print your order manually.</small>')+
-  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Sorting labels · first and last side of each set</label><small>Reserves at least 10 mm margins. Complete sets print in order.</small><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
+  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting marks</label><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
   btn('doc:add','+ Add print group','outline')+'<details><summary>File &amp; order limits</summary><small>100 MB per group · 100 pages · '+d.shop.ordering.maxPages+' sides · '+money(d.shop.ordering.maxPaise)+' · 24 MB prepared</small></details>')+
  '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Order · Pay at shop':'Review cart','dark')+'</div><div role="alert"></div>'
  if(!d.review)d.groups.forEach((g,n)=>renderFace(root,g,n,groupFiles(d,g)))
@@ -356,6 +356,7 @@ document.addEventListener?.('toggle',({target})=>{
  const section=target.closest?.('[data-pgroup]')
  if(!section||!documentDraft||!target.isConnected)return
  const g=documentDraft.groups[section.dataset.pgroup]
+ if(target.matches('.layoutDrawer'))g.drawer=target.open
  if(target.matches('.pressFiles'))g.filesOpen=target.open
 },true)
 function uploadGroupPages(body,out){
@@ -429,8 +430,8 @@ async function documentAction(key,index){
    for(const face of faces){
     out.textContent='Preparing side '+(++number)+' / '+count
     const canvas=document.createElement('canvas')
-    const stamp=sideStamp(g,number,count,d.mark)
-    await paintFace(face,layout,canvas,2250,stamp)
+    // The PDF service adds the actual sorting code once in the reserved margin.
+    await paintFace(face,layout,canvas,2250)
     await finishPage()
     pending={sizes,encoded:new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.93))}
     canvas.width=canvas.height=1

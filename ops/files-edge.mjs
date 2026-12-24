@@ -193,7 +193,7 @@ async function orderStatusRoute(request,env,path){
 }
 
 async function partnerRoute(request,env,p){
- if(request.headers.get('X-InkOra')!=='1'||request.headers.get('Origin')!==upstream||Number(request.headers.get('Content-Length'))>1024)return fileError('Invalid request.',400)
+ if(request.headers.get('Origin')!==upstream||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>1024)return fileError('Invalid request.',400)
  const b=await request.json().catch(()=>null)
  if(!b||typeof b!=='object')return fileError('Invalid request.',400)
  const shop=p==='/api/shopReferral'
@@ -224,9 +224,11 @@ async function partnerRoute(request,env,p){
   access=(await result.json()).access_token
  }
  if(!access)return send({signedIn:false})
- const code=String(b.code??'').trim().toUpperCase()
- if(shop&&b.code!==undefined&&!/^[A-Z]{1,8}-[0-9]{5}$/.test(code))return fileError('Use a partner code like JIYA-12345.',400)
+ const code=String(b.code??'').trim().toUpperCase().replace(/^([A-Z]{1,8})([0-9]{5})$/,(_,a,b)=>a+'-'+b)
+ if(shop&&b.code!==undefined&&!/^[A-Z]{1,8}-[0-9]{5}$/.test(code))return fileError('Use a partner code like JIYA12345.',400)
  const response=await call('rest/v1/rpc/'+(shop?'pf_shop_referral':'pf_partner_portal'),shop&&code?{p_code:code}:{},access)
  if(!response.ok)return fileError(response.status===401?'Sign in again to continue.':'Account details are unavailable. Please retry.',response.status)
- return send({...await response.json(),signedIn:true},access===token?undefined:access)
+ const result=await response.json()
+ if(result.code)result.code=result.code.replace('-','')
+ return send({...result,signedIn:true},access===token?undefined:access)
 }

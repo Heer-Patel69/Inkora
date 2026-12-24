@@ -50,6 +50,9 @@ Device setup|ઉપકરણ સેટઅપ|डिवाइस सेटअप
 Order receipt|ઓર્ડરની રસીદ|ऑर्डर की रसीद
 Print / Save PDF|પ્રિન્ટ / PDF સાચવો|प्रिंट / PDF सहेजें
 Copy link|લિંક કૉપિ કરો|लिंक कॉपी करें
+Print from your phone.|ફોનથી પ્રિન્ટ મોકલો.|फ़ोन से प्रिंट भेजें।
+Pick up nearby.|નજીકથી લઈ જાઓ.|पास की दुकान से लें।
+Find a print shop, upload your file and see the price before you order.|દુકાન શોધો, ફાઇલ મોકલો અને ઓર્ડર પહેલાં ભાવ જુઓ.|दुकान खोजें, फ़ाइल भेजें और ऑर्डर से पहले दाम देखें।
 Send your files|દુકાને પહોંચતા પહેલાં|दुकान पहुँचने से पहले
 before you reach the shop.|ફાઇલો મોકલો.|फ़ाइलें भेजें।
 Find a print shop|પ્રિન્ટની દુકાન શોધો|प्रिंट की दुकान खोजें

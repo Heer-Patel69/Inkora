@@ -223,7 +223,8 @@ await new Promise(resolve=>setImmediate(resolve))
 assert.deepEqual(released,['first','last','worker'])
 const handoff=run("counterTracking({...data.counterOrders[0],state:'COUNTER_READY',reference:'0001',pickup:'00000001',marked:true,sortGroup:2,quote:{totalPages:1,totalPaise:200}},crypto.randomUUID())")
 assert.match(handoff,/S - 0001 · G02/)
-assert.match(handoff,/Authorise pickup/)
+assert.match(handoff,/Allow 4-digit pickup for 2 minutes/)
+assert.match(handoff,/Collection PIN.*00000001/)
 
 const offlineQueue=run(`data.orderSettings={available:false,reason:'printer_offline'}
  data.report={active:{due:0,pending:0,accepted:0,paid:1,ready:0}}

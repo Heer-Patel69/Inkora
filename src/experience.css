@@ -348,3 +348,109 @@ dialog:has(.pagePicker){width:min(630px,96vw);padding:clamp(12px,3vw,24px);max-h
  .pfDesk #dash #counterSettings>:not(label),.pfDesk #dash #counterSettings>label:last-of-type{grid-column:1/-1}
  .pfDesk #dash #counterSettings button{justify-self:start}
 }
+
+/* The counter uses the colours of the printed sheets. */
+.networkHero.hero,.pressShop .shophero.shopStamp,#documentCart .pfDocPay,.partnerAccess .refCode,.handoffPin{
+ background:linear-gradient(112deg,#c1f6ff,#edfaff 24%,#ffdaeb 45%,#fff2b1 65%,#c1f6ff 91%);background-size:180% 140%;color:#101b2b;
+ animation:inkTravel 10s ease-in-out infinite alternate
+}
+@keyframes inkTravel{to{background-position:100% 60%}}
+.pocketPrint{width:100%;max-width:630px;margin:0 auto;position:relative}
+.pocketPrint svg{display:block;width:100%;height:auto}
+.pocketPrint .sendPath{animation:phonePath 2s linear infinite}
+.pocketPrint .printedPage{animation:feedPaper 5.5s ease-in-out infinite}
+.pocketPrint .readyTick{transform-origin:485px 95px;animation:phoneCheck 5.5s ease-in-out infinite}
+@keyframes phonePath{to{stroke-dashoffset:-84}}
+@keyframes feedPaper{0%,10%,100%{transform:translateY(-88px)}45%,91%{transform:translateY(0)}}
+@keyframes phoneCheck{0%,36%,100%{transform:scale(.01);opacity:0}47%{transform:scale(1.14);opacity:1}53%,90%{transform:scale(1);opacity:1}}
+.networkHero.hero h1{letter-spacing:-.057em;line-height:1.08;text-wrap:balance}
+body button:is([data-act=ticker],[data-act=motion],#autoplay):not(:focus-visible){position:absolute!important;inline-size:1px!important;min-width:0!important;block-size:1px!important;min-height:0!important;overflow:hidden;clip-path:inset(50%);padding:0!important}
+.pressShop .shophero.shopStamp{padding:18px 22px;gap:14px;border:1px solid #132c4315;align-items:center}
+.pressShop .shopStamp h1,#documentCart .pfDocPay output{color:#111a27}
+.pressShop .shopStamp p{color:#34465b;margin-top:5px;line-height:1.45}
+.shopStamp .stampBack,.pressShop .shopStamp .actions>*{background:#ffffffcd;border:1px solid #17283620;color:#102439;border-radius:12px}
+.shopStamp .stampBack{padding:6px 10px}
+.pressShop .shopStamp .actions{gap:9px}
+.pressShop .shopStamp .actions .maplink,#documentCart .pfDocPay button:enabled{background:#111923;color:#fff}
+.pressShop .shopStamp .actions .badge{color:#006148}
+.pressShop .shopStamp .actions .grey{color:#753900}
+#documentCart .pfDocPay{border:1px solid #10263a21;box-shadow:0 6px 26px #19233724;background-size:230% 170%;animation-duration:5s;padding:10px 14px}
+#documentCart .pfDocPay button:disabled{color:#505b68;background:#f1f3f7}
+#documentCart .layoutDrawer,.printerFold,.walkDrawer{padding:0;border:1px solid #dbe5ef;border-radius:14px;background:#fff}
+#documentCart .layoutDrawer summary,.walkDrawer>summary,.printerFold>summary{cursor:pointer;padding:12px 15px;display:flex;align-items:center;gap:10px;color:#12273b;font-weight:650;line-height:1.35}
+#documentCart .layoutDrawer summary::after,.walkDrawer>summary::after,.printerFold>summary::after{content:'+';font-size:20px;margin-left:auto}
+#documentCart .layoutDrawer[open] summary::after,.walkDrawer[open]>summary::after,.printerFold[open]>summary::after{content:'−'}
+#documentCart .layoutDrawer small,.handoffPin small,.opsShop small{display:block;color:#47596c;font-size:13px;line-height:1.5;font-weight:450}
+#documentCart .layoutDrawer .sheetOptions,.printerFold .printerRoute,.walkDrawer form{padding:12px 15px}
+#documentCart .sortCheck{background:transparent;min-height:40px;padding:4px 0}
+.handoffPin,.opsShop header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.handoffPin{padding:16px;border-radius:14px}
+.handoffPin b{font-size:22px;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+main .pfDesk aside button.dark{background:linear-gradient(108deg,#bbf6ff,#ffdaeb 56%,#fff0a0);color:#101820;box-shadow:none}
+main .pfDesk aside button.dark svg{color:#112638}
+.printerGrid{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr)}
+.printerGrid>*,.printerFold{min-width:0;overflow-wrap:anywhere}
+.printerGrid #pcList{max-height:max(320px,55dvh);overflow:auto;scrollbar-width:none}
+.printerGrid .outline,.printerGrid button.dark,.walkDrawer button.dark,.opsBoard form button.dark{justify-self:start;width:fit-content}
+.pfDesk .copyReadout.deviceTotals{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:7px 18px;text-align:left;padding:16px}
+.deviceTotals>*:first-child,.deviceTotals>*:last-child{grid-column:1/-1}
+.opsBoard{width:min(1420px,100%);margin:18px auto;gap:22px;color:#132439}
+.opsBoard .opsNav{flex-wrap:wrap;gap:8px}
+.opsBoard [hidden]{display:none!important}
+.opsBoard [data-pane]{display:grid;gap:14px;min-width:0}
+.opsBoard [data-pane="2"],.opsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));align-items:start;gap:16px}
+.opsTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.opsTiles article,.opsShop{border-radius:18px;padding:clamp(14px,2vw,24px);overflow-wrap:anywhere;background:#c9f6ff}
+.opsTiles article:nth-child(2){background:#ffdfeb}
+.opsTiles article:nth-child(3){background:#ffefae}
+.opsTiles article:last-child{background:#131f30;color:white}
+.opsTiles article:last-child small{color:#d4deeb}
+.opsTiles strong{display:block;font-size:clamp(24px,3.25vw,44px);letter-spacing:-.045em;margin:6px 0}
+.opsShop{background:white;border:1px solid #dce6ef}
+.opsShop header{position:static;height:auto;padding:0;background:none;border:none;box-shadow:none}
+.opsShop details{border-top:1px solid #dae2eb;margin-top:14px;padding-top:12px}
+.opsBoard summary{cursor:pointer;font-weight:650}
+.opsBoard form{max-width:720px}
+.opsBar{height:8px;border-radius:5px;overflow:hidden;display:flex;margin:20px 0 10px;background:#eef2f6}
+.opsBar i{background:#00bbde}
+.opsBar i+i{background:#ff4193}
+#opsFind{max-width:min(49%,330px)}
+.pfGate .panel,.partnerAccess .refCode{border-radius:20px;padding:clamp(18px,3vw,36px)}
+.pfGate .panel{border-top:4px solid #00bedf;box-shadow:0 12px 36px #1324390c}
+.partnerAccess .refCode{display:grid;gap:14px;justify-items:start}
+.partnerAccess .refCode h2{letter-spacing:.035em;margin:0;color:#132439}
+@media(max-width:940px){
+ .printerGrid{grid-template-columns:100%}
+ .printerGrid #pcList{max-height:none}
+ .opsTiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ .networkHero.hero h1{font-size:clamp(30px,8.6vw,41px)}
+ .networkHero .pocketPrint{max-width:370px;margin-top:15px}
+ .pressShop .shophero.shopStamp{padding:16px;gap:14px;grid-template-columns:100%}
+ .pressShop .shopStamp .actions{gap:7px}
+ .pressShop .shopStamp .stampName{gap:12px}
+ .pressShop .shopStamp p{font-size:13px}
+ .pressShop .shopStamp .actions>*{min-height:40px}
+ .pressShop .shopStamp .actions .badge{padding:0;font-size:12px}
+ #documentCart .pfDocPay{padding:9px 11px}
+}
+@media(max-width:385px){
+ .pressShop .shophero.shopStamp{padding:13px 10px}
+ .pressShop .shopStamp .actions{gap:5px}
+ .pressShop .shopStamp .actions>*{padding:6px 8px}
+ .pfDesk .copyReadout.deviceTotals{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+ .networkHero.hero,.pressShop .shophero.shopStamp,#documentCart .pfDocPay,.partnerAccess .refCode,.handoffPin,.pocketPrint *{animation:none!important}
+}
+
+#dash>.printerGrid{grid-column:1/-1;width:100%}
+#dash .walkDrawer{padding:0}
+#dash .walkDrawer summary svg{display:none}
+#dash .walkDrawer summary{min-height:52px}
+#dash .deviceTotals>div{display:grid;align-content:start;gap:5px}
+#dash .deviceTotals{padding:10px 0}
+#dash .deviceTotals strong{font-size:clamp(17px,1.5vw,22px)}
+#dash .deviceTotals small{line-height:1.45}
+@media(max-width:680px){.opsBoard .opsNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.opsBoard .opsNav button{font-size:14px;min-height:44px;padding:6px}}

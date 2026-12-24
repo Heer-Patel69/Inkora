@@ -43,8 +43,8 @@ begin
  if public.pf_number_status(proof,num) ?| array['reference','id','pickup','payment'] or public.pf_number_status('bad',num) is not null then raise exception 'Private data';end if;
  perform public.pf_owner_counter_action(job,'accept');
  hp:=repeat('d',32);
- perform public.pf_agent_panel(sid,pc,proof,jsonb_build_array(jsonb_build_object('identity',hp,'name','HP test','copies','{"mono":14,"colour":1,"total":15}'::jsonb)));
- if not exists(select from jsonb_array_elements(public.pf_printer_enrollment()) z where z->>'printer'=hp and z->'meter'->>'total'='15') then raise exception 'Meter missing';end if;
+ perform public.pf_agent_panel(sid,pc,proof,jsonb_build_array(jsonb_build_object('identity',hp,'name','HP test','copies','{"mono":14,"colour":1,"total":15,"printTotal":144}'::jsonb)));
+ if not exists(select from jsonb_array_elements(public.pf_printer_enrollment()) z where z->>'printer'=hp and z->'meter'->>'total'='15' and z->'meter'->>'printTotal'='144') then raise exception 'Meter missing';end if;
  if not public.pf_order_alerts(sid,pc,proof) @> jsonb_build_array(num) then raise exception 'Missing order alert';end if;
  perform public.pf_routing(pc,hp,false,true,false);
  if public.pf_dispatch(sid,pc,hp,proof,'claim',null,true,false) is not null then raise exception 'Wrong route';end if;

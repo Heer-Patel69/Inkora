@@ -96,29 +96,30 @@ function hostedPage(route,id){
    (data.stock.length?data.stock.map(item=>row(esc(item.sku),esc(item.units))).join(''):'<p>Add the paper or supplies currently on hand.</p>')+
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
-  case 'devices':case 'printers':content=(id==='devices'?deviceGuide():'')+box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline')));break
+  case 'devices':case 'printers':content=(id==='devices'?deviceGuide():'<div class="printerGrid">')+box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline'))+'</div>');break
   case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'analytics':content=reportPanel('analytics')+'<div class="pfDeskGrid counterBoard">'+walkinForm()+'<div class="stack">'+deviceSummary('Printer counters')+walkinHistory()+'</div></div>';break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'coupons':content=couponPreview(s);break
   case 'sales':content=reportPanel('sales')+receiptHistory();break
   case 'online':content=box('Online payments','Gateway checkout is paused. Orders submitted online with Pay at Shop are listed below.')+counterOwnerOrders();break
-  case 'offline':content='<div class="pfDeskGrid counterBoard">'+walkinForm()+'<div class="stack"><div id="pcList"></div>'+walkinHistory()+'</div></div>'+reportPanel('analytics');break
+  case 'offline':content='<div id="pcList">Reading printer meters…</div>'+walkinForm()+walkinHistory()+reportPanel('analytics');break
   case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
   case 'reports':content=reportPanel('reports');break
-  case 'wholesale':content=supplyDesk(s);break
+  case 'wholesale':content='<div id="liveCatalog"></div>'+supplyDesk(s);break
   case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
   case 'payments':content=reportPanel('payments')+bankPanel()+receiptHistory();break
   case 'team':case 'kyc':case 'whatsapp':case 'subscription':case 'support':content=shopTools(id,s,products);break
   default:content=ownerSnapshot(s,products,qr)
   }
-  if(id==='settings'||id==='pricing')content=counterSettings()+acceptanceSettings()+content
+  if (id==='settings'||id==='pricing')content=counterSettings()+acceptanceSettings()+content
   const section=cloudPaths.includes(id)?id:'overview'
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  if(section==='wholesale')loadPublishedItems()
   if(section==='subscription')loadReferral()
   watchInbox(section,s)
   const side=$('.dashboard aside')
@@ -177,8 +178,8 @@ function enrollmentRows(devices,printers){
    (recent?'<small>Agent recently requested work. Check each order for its print result.</small>':'<small>No recent request for work. Check the Windows service, paper, queue and IPP connection. A busy printer waits until idle.</small>'):''
   const button=p.enabled?btn('printerOff:'+p.device+':'+p.printer,'Disable routing','outline'):
     pc?.online?btn('printerOn:'+p.device+':'+p.printer,'Approve printer','dark'):'Awaiting connected PC'
-  return '<div class="stack printerRoute">'+row(esc(p.name||pc?.pc||'Disconnected PC'),p.enabled?'Approved':'Disabled')+(p.name?'<small>'+esc(pc?.pc||'Disconnected PC')+'</small>':'')+
-   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+capabilities+printerRoute(p)+routing+button+'</div>'
+  return '<details class="printerFold" '+(p.enabled?'open':'')+'><summary>'+esc(p.name||pc?.pc||'Disconnected PC')+' · '+(p.enabled?'Approved':'Disabled')+'</summary><div class="stack printerRoute">'+(p.name?'<small>'+esc(pc?.pc||'Disconnected PC')+'</small>':'')+
+   '<code style="overflow-wrap:anywhere">'+esc(p.printer)+'</code>'+capabilities+printerRoute(p)+routing+button+'</div></details>'
  }).join(''))
 }
 function receiptHistory(){
@@ -209,11 +210,14 @@ async function showPCs(){
    el.scrollTop=top
    return
   }
+  const top=el.scrollTop,folds=new Map([...el.querySelectorAll('.printerFold')].map(v=>[v.querySelector('summary').textContent,v.open]))
   el.innerHTML=meters+(devices.length?row('PCs online',devices.filter(d=>d.online).length+' / '+devices.length)+row('Reported printers',devices.reduce((n,d)=>n+d.local.length,0)):'')+(devices.map(d=>box(esc(d.pc),row(d.version?'v'+esc(d.version):'Windows',status(d.online?'Connected':'Offline',d.online))+
    (/^0\.4\.[0-9]$/.test(d.version)?'<p>This version monitors printers only. Auto-update checks for a published release. Customer printing needs a newer agent and an approved printer.</p>':'')+
    (d.seen?'Last contact '+date(d.seen):'Waiting for heartbeat')+
    (d.local.map(q=>row(esc(q.name),esc(q.status))+row('Impressions',q.impressions??'Unavailable — driver or printer did not report')+row('Ink',esc(q.ink||'Not reported'))+(/trustfailure/i.test(q.ink+' '+q.status)?'<small>IPP certificate trust failed. Check the printer host, certificate validity and trusted issuer; secure transport remains enforced.</small>':'')).join('')||'<small>'+(d.online?'No fresh printer readings':'Printer readings stale while PC is offline')+'</small>')+btn('unpairPC:'+d.device,'Disconnect','outline'))).join('')||'<div class="pfNoDevice">'+icon('Monitor',24)+'<span>No PCs paired yet</span></div>')
   el.insertAdjacentHTML('beforeend',enrollmentRows(devices,printers))
+  for(const v of el.querySelectorAll('.printerFold'))v.open=folds.get(v.querySelector('summary').textContent)??v.open
+  el.scrollTop=top
  }catch{el.textContent='Connection check failed. Retrying...'}
 }
 async function saveCounter(patch){
@@ -280,9 +284,10 @@ function mapSettings(s){
  return box('Shop map pin','<p>Click on OpenStreetMap to drop your shop pin, or use your phone GPS at the counter. Published shops show this exact pin to customers.</p><div id="ownerMapNotice" role="status" hidden>Map is slow. Use GPS or enter coordinates. '+btn('retryMap','Retry map','outline')+'</div><div id="ownerAtlas" class="ownerAtlas" aria-label="Pick shop location on OpenStreetMap"><div id="ownerTiles"></div><div id="ownerPins"></div><div class="controls">'+btn('ownerMapZoom:1','+','','aria-label="Zoom in"')+btn('ownerMapZoom:-1','−','','aria-label="Zoom out"')+'</div><a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></div>'+form('savePin','<div class="actions">'+btn('pinHere',icon('LocateFixed',16)+' Use current location','outline')+'<a id="ownerOsmLink" class="maplink" target="_blank" rel="noopener noreferrer" href="'+osmHref+'">'+icon('Navigation',15)+' Preview on OpenStreetMap</a></div><div class="two">'+field('Latitude','lat',s.lat??'',coord+' min="-85" max="85"')+field('Longitude','lon',s.lon??'',coord+' min="-180" max="180"')+'</div>','Save map pin')+(hasPoint(s)?btn('clearPin','Remove pin','plain'):''))
 }
 let staffExpiry
-function staffGate(code=false){
+function staffGate(code=false,email=""){
  if(location.pathname.split('/')[1]!=='admin')return
- main.innerHTML='<div class="pfGate">'+box('Restricted access',code?form('staffVerify','<p>Enter your emailed code here within five minutes. Check Spam if needed.</p>'+field('One-time code','code','','type="password" inputmode="numeric" maxlength="10" autocomplete="off" required'),'Verify')+btn('staffReset','Start again','plain'):form('staffStart',field('Administrator email','email','','type="email" required'),'Send sign-in code'))+'</div>'
+ main.innerHTML='<div class="pfGate">'+box('Admin sign in',code?form('staffVerify','<p>Enter your emailed code here within five minutes. Check Spam if needed.</p>'+field('One-time code','code','','type="password" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required'),'Verify')+form('staffStart','<input type="hidden" name="email" value="'+esc(email)+'"><small>Use the latest code in this tab.</small>','Resend code')+btn('staffReset','Start again','plain'):form('staffStart',field('Administrator email','email','','type="email" required'),'Send sign-in code'))+'</div>'
+ if(code){const resend=$('#staffStart button');resend.disabled=true;resend.textContent='Resend available in 1 min';setTimeout(()=>{resend.disabled=false;resend.textContent='Resend code'},60000)}
 }
 async function staffScreen(){
  clearTimeout(staffExpiry)
@@ -292,9 +297,12 @@ async function staffScreen(){
   const x=await api('staffView')
   if(main.firstChild!==marker)return
   staffExpiry=setTimeout(()=>staffGate(),Math.max(0,x.until-Date.now()))
-  main.innerHTML='<div class="row"><h1>PrintFlix admin</h1>'+btn('staffReset','Sign out','outline')+'</div>'+box('Partner applications',x.applications.map(v=>'<article class="panel stack"><strong>'+esc(v.name)+' · '+esc(v.city)+'</strong><span>'+esc(v.email)+' · '+esc(v.status)+'</span><div class="actions">'+btn('review:'+v.id+':Shortlisted','Shortlist','dark')+btn('review:'+v.id+':Declined','Decline','outline')+'</div></article>').join('')||'No applications yet.')+
-  compliancePanel(x)+' '+box('Bulk email',form('staffPreview',field('Subject','subject','','required maxlength="100"')+'<label>Message<textarea name="message" required maxlength="2500" placeholder="Short, clear announcement for PrintFlix shops or partners"></textarea></label><div class="pfPresetRow"><small>Quick button preset:</small>'+btn('mailPreset:View plans:/plans','View plans','outline')+btn('mailPreset:For print shops:/for-shops','For shops','outline')+btn('mailPreset:Apply as partner:/partners','Partners','outline')+btn('mailPreset:Find shops:/','Find shops','outline')+'</div><div class="two">'+field('Button text','label','View plans','required maxlength="40"')+field('PrintFlix link','url','https://printflix.in/plans','required')+'</div>','Preview email')+'<div id="mailProof" class="pfMailProof"></div>'+(x.sending?'<div id="mailConfirm"></div>':'<p>Drafts only. Sending requires a connected Brevo key and an opted-in PrintFlix list.</p>'))
-  main.insertAdjacentHTML('beforeend','<div id="staffControls">Checking operational controls…</div>');staffControlPanel($('#staffControls'))
+  const controls=await api('staffControls')
+  if(main.firstChild!==marker)return
+  const review=box('Partner applications',x.applications.map(v=>'<article class="panel stack"><strong>'+esc(v.name)+' · '+esc(v.city)+'</strong><span>'+esc(v.email)+' · '+esc(v.status)+'</span><div class="actions">'+btn('review:'+v.id+':Shortlisted','Shortlist','dark')+btn('review:'+v.id+':Declined','Decline','outline')+'</div></article>').join('')||'No applications yet.')
+  const audience='<label>Recipients<select name="audience">'+(x.audiences||[{label:'All',enabled:x.sending}]).map(o=>'<option value="'+esc(o.label)+'">'+esc(o.label)+(o.enabled?' · opted in':' · preview only')+'</option>').join('')+'</select></label>'
+  const mail=box('Bulk email',form('staffPreview',audience+field('Subject','subject','','required maxlength="100"')+'<label>Message<textarea name="message" required maxlength="2500" placeholder="Short, clear announcement for PrintFlix shops or partners"></textarea></label><div class="pfPresetRow"><small>Quick button preset:</small>'+btn('mailPreset:View plans:/plans','View plans','outline')+btn('mailPreset:For print shops:/for-shops','For shops','outline')+btn('mailPreset:Apply as partner:/partners','Partners','outline')+btn('mailPreset:Find shops:/','Find shops','outline')+'</div><div class="two">'+field('Button text','label','View plans','required maxlength="40"')+field('PrintFlix link','url','https://printflix.in/plans','required')+'</div>','Preview email')+'<div id="mailProof" class="pfMailProof"></div>'+(x.sending?'<div id="mailConfirm"></div>':'<p>Drafts only. Sending requires a connected Brevo key and an opted-in PrintFlix list.</p>'))
+  opsBoard(controls,review,compliancePanel(x),mail)
  }catch{if(main.firstChild===marker)staffGate()}
 }
 async function cloudForm(key,b,f){
@@ -302,11 +310,12 @@ async function cloudForm(key,b,f){
  const result=await api(key,b)
  if(!f.isConnected)return
  if(key==='staffDraft'){toast('Draft saved');return staffScreen()}
- if(key==='staffStart')return staffGate(true)
+ if(key==='staffStart')return staffGate(true,b.email)
+ if(key==='staffProduct'){toast('Product saved');return staffScreen()}
  if(key==='staffVerify')return staffScreen()
  if(key==='staffPreview'){
   $('#mailProof').innerHTML=result.html.replace('href="{{ unsubscribe }}"','aria-disabled="true"')
-  if($('#mailConfirm'))$('#mailConfirm').innerHTML=form('staffSend','<label class="check"><input type="checkbox" name="confirm" value="yes" required>Send this preview to the opted-in PrintFlix list</label>','Send campaign')
+  if($('#mailConfirm'))$('#mailConfirm').innerHTML=result.enabled?form('staffSend','<input type="hidden" name="ref" value="'+esc(result.ref)+'"><label class="check"><input type="checkbox" name="confirm" value="yes" required>Send this preview to '+esc(result.audience)+' · opted-in recipients</label>','Send campaign'):'Preview only. This audience is not connected.'
   return
  }
  if(key==='staffSend'){f.remove();return toast('Campaign submitted to Brevo')}
@@ -400,9 +409,9 @@ function copyMeters(printers){
   if(seen.has(p.printer))return ''
   seen.add(p.printer)
   const m=p.meter
-  return '<div class="copyReadout"><b>'+esc(p.name||'Printer')+'</b><strong>'+m.total+' '+tr('Xerox sides')+'</strong><span>'+m.mono+' '+tr('B&W')+' · '+m.colour+' '+tr('Colour')+'</span><small>'+tr('Lifetime')+' · '+date(p.meterSeen)+'</small></div>'
+  return '<div class="copyReadout deviceTotals"><b>'+esc(p.name||'Printer')+'</b><div><strong>'+m.total+' '+tr('Xerox sides')+'</strong><small>'+m.mono+' '+tr('B&W')+' · '+m.colour+' '+tr('Colour')+'</small></div><div><strong>'+(Number.isInteger(m.printTotal)?m.printTotal:'—')+' print sides</strong><small>Includes PrintFlix and other print jobs</small></div><small>'+tr('Lifetime')+' · '+date(p.meterSeen)+'</small></div>'
  }).join('')
- return '<section class="copyStrip"><b>'+tr('Printer copies')+'</b>'+items+'<small>'+tr(items?'Copy button totals are separate from sales.':'No copy meter reported. A printer can show Idle after a copy.')+'</small>'+link('/merchant/offline','Record walk-in','pfInline')+'</section>'
+ return '<section class="copyStrip"><b>'+tr('Printer counters')+'</b>'+items+'<small>'+tr(items?'Copy button totals are separate from sales.':'No copy meter reported. A printer can show Idle after a copy.')+'</small>'+(location.pathname==='/merchant/offline'?'':link('/merchant/offline','Offline sales','pfInline'))+'</section>'
 }
 function deviceGuide(){
  return '<section class="setupGuide"><div><h3>'+tr('Set up your counter')+'</h3><ol>'+[
@@ -417,29 +426,33 @@ function deviceGuide(){
 
 async function partnerSignIn(){
  document.title='PrintFlix · Partner sign in'
- main.innerHTML='<div class="pfGate">'+box('Partner sign in','<div id="partnerSession" class="stack">Checking your session…</div>')+'</div>'
+ main.innerHTML='<div class="pfGate partnerAccess">'+box('Partner workspace','<div id="partnerSession" class="stack">Checking your session…</div>')+'</div>'
  const root=$('#partnerSession')
  const result=await api('partnerMe').catch(()=>null)
  if(!root?.isConnected)return
  if(result?.signedIn)return partnerDetails(root,result)
- root.innerHTML=form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')
+ root.innerHTML='<p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')
 }
 function partnerDetails(root,result){
- root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code)+'</h2><b>'+Number(result.shops)+' shops linked</b></div><p>Ask the owner to open Subscription → Partner code. Payouts are paused during the pilot.</p>':'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+ root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code.replace('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Ask the owner to open Subscription → Partner code. Payouts are paused during the pilot.</p>':'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+ if(result.code)$('#copyPartner').onclick=async e=>{
+  const b=e.currentTarget
+  try{await navigator.clipboard.writeText(result.code.replaceAll('-',''));b.textContent='Copied'}catch{b.textContent='Select the code above'}
+ }
 }
 async function loadReferral(){
  const root=$('#shopReferralBox')
  if(!root)return
  const res=await api('shopReferral').catch(()=>null)
  if(!root.isConnected)return
- root.innerHTML=!res?.signedIn?'<small>Could not load your partner. Refresh or sign in again.</small>':res.code?'<strong>Linked · '+esc(res.code)+'</strong>':form('shopReferral',field('Partner code','code','','required placeholder="JIYA-12345" maxlength="14" autocapitalize="characters"')+'<label class="check"><input type="checkbox" required> I understand this link is permanent.</label>','Link partner')
+ root.innerHTML=!res?.signedIn?'<small>Could not load your partner. Refresh or sign in again.</small>':res.code?'<strong>Linked · '+esc(res.code.replace('-',''))+'</strong>':form('shopReferral',field('Partner code','code','','required placeholder="JIYA12345" maxlength="14" autocapitalize="characters"')+'<label class="check"><input type="checkbox" required> I understand this link is permanent.</label>','Link partner')
 }
 async function partnerSubmit(key,b,f){
  const result=await api(key,b)
  if(!f.isConnected)return
  if(key==='shopReferral'){
   if(!result.code)throw Error('Sign in again to link your shop.')
-  $('#shopReferralBox').innerHTML='<strong>Linked · '+esc(result.code)+'</strong>'
+  $('#shopReferralBox').innerHTML='<strong>Linked · '+esc(result.code.replaceAll('-',''))+'</strong>'
   return
  }
  if(key==='partnerEnd')return partnerSignIn()
@@ -447,4 +460,44 @@ async function partnerSubmit(key,b,f){
  if(key==='partnerStart'){
   root.innerHTML='<p>If this email matches an application, check your inbox for the code.</p>'+form('partnerVerify','<input type="hidden" name="email" value="'+esc(b.email)+'">'+field('One-time code','code','','required inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="10"'),'Verify code')+link('/partner/login','Start again','plain')
  }else partnerDetails(root,result)
+}
+
+let opsTab=0
+function opsBoard(x,review,compliance,mail){
+ const shops=x.shops||[],sum=(a,k)=>a.reduce((n,v)=>n+Number(v[k]||0),0),money=n=>'₹'+(n/100).toLocaleString('en-IN',{maximumFractionDigits:2})
+ const tiles=[['Shops',shops.length,shops.filter(s=>s.published).length+' published'],['Printers online',sum(shops,'online'),'Latest device reports'],['Verified sides',sum(shops,'sides'),sum(shops,'orders')+' web orders'],['Recorded sales',money(sum(shops,'cash')+sum(shops,'walkCash')),sum(shops,'walkPages')+' walk-in sides']]
+ const peak=Math.max(1,...shops.map(s=>s.sides+s.walkPages))
+ const bars=shops.map(s=>'<article class="opsShop"><header><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.partner||'Direct')+' · '+(s.published?(s.listed?'Public':'QR only'):'Unpublished')+' · '+s.online+(s.online===1?' printer online':' printers online')+'</small></div><b>'+money(s.cash+s.walkCash)+'</b></header><div class="opsBar"><i style="width:'+s.sides/peak*100+'%"></i><i style="width:'+s.walkPages/peak*100+'%"></i></div><small>'+s.sides+' verified web sides · '+s.walkPages+' walk-in sides · '+s.orders+' orders · '+s.collected+' collected</small><details><summary>Subscription access · '+(s.suspended?'Suspended':s.access?'On':'Off')+'</summary><p>Pilot access controls new orders only. Existing orders and billing stay unchanged. Network restrictions still apply.</p>'+form('staffSetControl','<input type="hidden" name="scope" value="'+esc(s.id)+'"><input type="hidden" name="feature" value="customer_orders"><input type="hidden" name="enabled" value="'+(s.access?'no':'yes')+'"><label class="check"><input type="checkbox" required> Confirm change for '+esc(s.name)+'</label>',s.access?'Pause new orders':'Allow new orders').replace('id="staffSetControl"','data-operation="staffSetControl"')+'</details></article>').join('')
+ const partners=(x.partners||[]).map(p=>{
+  const a=shops.filter(s=>p.code&&s.partner===p.code)
+  return '<details class="panel"><summary>'+esc(p.name)+' · '+esc(p.code||p.status)+' · '+a.length+' shops</summary>'+row('Web orders',sum(a,'orders'))+row('Verified sides',sum(a,'sides'))+row('Walk-in sides',sum(a,'walkPages'))+row('Recorded sales',money(sum(a,'cash')+sum(a,'walkCash')))+a.map(s=>row(esc(s.name),s.sides+' verified sides')).join('')+'</details>'
+ }).join('')
+ const product=(i={})=>form('staffProduct','<input type="hidden" name="id" value="'+esc(i.id||'')+'">'+field('Product','title',i.title,'required minlength="2" maxlength="80"')+'<div class="two">'+field('Pack or unit','unit',i.unit,'required maxlength="36" placeholder="500 sheets"')+field('Price (₹)','price',i.price?i.price/100:'','required type="number" step=".01" min=".01" max="1000000"')+'</div><label>Visibility<select name="visible"><option value="no">Hidden</option><option value="yes" '+(i.visible?'selected':'')+'>Public listing</option></select></label>',i.id?'Save product':'Add product').replace('id="staffProduct"','data-operation="staffProduct"')
+ const tabs=[['Shops','<div class="row"><h2>Shop activity</h2><input id="opsFind" type="search" aria-label="Filter shops" placeholder="Shop or partner code"></div><small>All time · Cyan shows verified web sides. Pink shows walk-in sides.</small><div class="opsGrid">'+(bars||'No shops available.')+'</div>'],['Partners',partners+review],['Wholesale',box('List a product',product())+(x.products||[]).map(i=>'<details class="panel"><summary>'+esc(i.title)+' · '+money(i.price)+' / '+esc(i.unit)+' · '+(i.visible?'Public':'Hidden')+'</summary>'+product(i)+'</details>').join('')],['Bulk email',mail+'<div class="panel"><button class="outline" id="opsDelivery">Refresh campaign delivery</button><div role="status" id="opsReport"></div></div>'],['Requests & policy',compliance],['Controls','<div id="staffControls"></div>']]
+ main.innerHTML='<div class="opsBoard stack"><div class="row"><h1>Operations</h1>'+btn('staffReset','Sign out','outline')+'</div><div class="opsTiles">'+tiles.map(([t,n,d])=>'<article>'+t+'<strong>'+n+'</strong><small>'+d+'</small></article>').join('')+'</div><div class="actions opsNav" role="group" aria-label="Admin sections">'+tabs.map(([t],i)=>'<button data-ops="'+i+'">'+t+'</button>').join('')+'</div>'+tabs.map(([,body],i)=>'<section data-pane="'+i+'">'+body+'</section>').join('')+'</div>'
+ const select=i=>{
+  opsTab=i
+  main.querySelectorAll('[data-ops]').forEach(el=>{const on=Number(el.dataset.ops)===i;el.className=on?'dark':'outline';el.setAttribute('aria-pressed',String(on))})
+  main.querySelectorAll('[data-pane]').forEach(el=>el.hidden=Number(el.dataset.pane)!==i)
+ }
+ main.querySelectorAll('[data-ops]').forEach(el=>el.onclick=()=>select(Number(el.dataset.ops)))
+ select(opsTab)
+ staffControlPanel($('#staffControls'),x)
+ $('#opsFind').oninput=e=>main.querySelectorAll('.opsShop').forEach(el=>el.hidden=!el.querySelector('header').textContent.toLowerCase().includes(e.target.value.trim().toLowerCase()))
+ $('#staffPreview').oninput=()=>{if($('#mailConfirm'))$('#mailConfirm').replaceChildren();$('#mailProof').replaceChildren()}
+ $('#opsDelivery').onclick=async()=>{
+  const panel=$('#opsReport')
+  panel.textContent='Checking delivery…'
+  try{const {campaigns}=await api('staffDelivery');panel.innerHTML=campaigns.map(v=>row(esc(v.subject),esc(v.status)+' · '+(v.delivered??'—')+' delivered / '+(v.sent??'—')+' sent')).join('')||'No recent PrintFlix campaigns.'}catch(err){panel.textContent=err.message}
+ }
+}
+async function loadPublishedItems(){
+ const el=$('#liveCatalog')
+ if(!el||!data.cloud)return
+ try{
+  const r=await fetch('/api/catalog')
+  if(!r.ok)return
+  const items=await r.json()
+  if(items.length)el.innerHTML=box('Wholesale price list',items.map(i=>row(esc(i.title)+' · '+esc(i.unit),'₹'+(i.price/100).toLocaleString('en-IN'))).join('')+'<small>Price preview only. Ordering is paused.</small>')
+ }catch{}
 }

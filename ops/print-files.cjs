@@ -68,7 +68,7 @@ async function build(bytes,directory,nextLabel){
   const targets=content.length===1?[[content[0],'S']]:[[content[0],'F'],[content.at(-1),'L']]
   for(const [page,side] of targets){
    const text=side+' - '+label+(group?'  G'+String(group).padStart(2,'0'):'')
-   page.drawText(text,{font,size:7,color:rgb(.502,.502,.502),opacity:.6,x:page.getWidth()-inset-font.widthOfTextAtSize(text,7),y:(inset-7)/2})
+   page.drawText(text,{font,size:6,color:rgb(.52,.52,.52),opacity:.8,x:page.getWidth()-Math.min(16,inset)-font.widthOfTextAtSize(text,6),y:Math.min(12,(inset-6)/2)})
   }
  }
  const pdf=Buffer.from(await doc.save())

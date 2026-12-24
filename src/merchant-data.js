@@ -102,11 +102,11 @@ function exportReport(view){
 }
 function walkinForm(){
  const count='type="number" min="0" max="100000" step="1" required'
- return box('Record a walk-in',form('counterWalkin','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+
+ return '<details class="panel walkDrawer"><summary>'+icon('Plus',18)+' Record a walk-in</summary>'+form('counterWalkin','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+
   '<div class="two">'+field('B&W sides','mono',0,count)+field('Colour sides','colour',0,count)+'</div>'+
   field('Total received (₹)','amount','','type="number" min="0.01" step="0.01" max="1000000" required')+
   '<label>Received by<select name="method"><option value="cash">Cash</option><option value="upi">UPI</option></select></label>'+
-  '<label class="check"><input type="checkbox" name="confirm" value="yes" required>I received payment for this completed walk-in. It is separate from QR orders.</label>','Save walk-in'))
+  '<label class="check"><input type="checkbox" name="confirm" value="yes" required>I received payment for this completed walk-in. It is separate from QR orders.</label>','Save walk-in')+'</details>'
 }
 function walkinHistory(){
  const list=data.report?.walkins

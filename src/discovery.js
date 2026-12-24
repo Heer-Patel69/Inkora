@@ -25,10 +25,10 @@ function retentionBar(){
  return `<section class="retentionBar"><div class="row"><h3>${tr('Pick up where you left off')}</h3></div><div class="retChips">${cards.join('')}</div></section>`
 }
 function home(){
- main.innerHTML=`<section class="hero networkHero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${data.cloud?tr('Request prints'):tr('Send your files')}</em><br><span>${tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
- <p>${data.cloud?'Choose a shop, check the price and request prints. Upload your pages and pay at the counter.':'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
+ main.innerHTML=`<section class="hero networkHero"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · <span>${tr('Local print network')}</span></div><h1><em>${data.cloud?tr('Print from your phone.'):tr('Send your files')}</em><br><span>${data.cloud?tr('Pick up nearby.'):tr('before you reach the shop.')}<svg viewBox="0 0 210 15" preserveAspectRatio="none"><path fill="#00bbdf" d="M1 10Q65 -6 204 6Q216 9 205 12Q109 6 6 15Z"/></svg></span></h1>
+ <p>${data.cloud?tr('Find a print shop, upload your file and see the price before you order.'):'Choose a nearby print shop, set your print options and collect your order when it is ready.'}</p>
  <form id="search">${icon('MapPin',22)}<input type="search" name="q" aria-label="Area, shop or PIN code" placeholder="Enter area, shop or PIN code" value="${esc(query)}"><button class="dark">${tr('Find a print shop')} ${icon('ArrowRight')}</button></form>
- <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${data.cloud?shopScene():printStory()}</section>
+ <div class="quick">${btn('geo',icon('LocateFixed',17)+' Use my current location','loc')}${welcome()}</div></div>${data.cloud?pocketPrint():printStory()}</section>
  ${ribbon()}${retentionBar()}${services()}<section id="near"><div class="row heading"><h2>Nearby print shops</h2><div class="actions"><div class="toggle">${['List','Map'].map((label,i)=>btn('view:'+i,icon(i?'MapPin':'LayoutDashboard',17)+label,i===+mapView?'activeView':'','aria-pressed="'+(i===+mapView)+'"')).join('')}</div>${btn('filter',icon('SlidersHorizontal',17)+' '+(filter==='All shops'?'Filters':filter),'outline')}${btn('sort',icon('ArrowUpDown',17)+sort+icon('ChevronDown',15),'outline')}</div></div>
  <div id="results"></div></section>
  ${inkSentence()}${journey()}${stepsPath()}${community()}${homeBottom()}${mobileDock()}`
@@ -271,4 +271,34 @@ function shopOrderLabel(s){
  if(s.ordering?.payAtShop)return 'Taking orders'
  if(['hours','closed'].includes(s.ordering?.reason))return 'Closed'
  return s.ordering?'Orders paused':'Checking availability'
+}
+
+function pocketPrint(){
+ return `<figure class="pocketPrint" aria-label="A PDF goes from your phone to a printer for local pickup">
+ <svg viewBox="0 0 560 366" fill="none" stroke="#131f32" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+ <defs><pattern id="pfHalftone" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" stroke="none" fill="#203955" opacity=".16"/></pattern>
+ <clipPath id="pfExit"><path d="M225 234H471V352H225z"/></clipPath></defs>
+ <ellipse cx="284" cy="179" rx="245" ry="166" fill="url(#pfHalftone)" stroke="none"/>
+ <ellipse cx="288" cy="325" rx="249" ry="12" fill="#162642" opacity=".12" stroke="none"/>
+ <path d="M95 98Q214 -25 329 98" stroke-width="4" stroke-dasharray="4 10" stroke="#007e96" class="sendPath"/>
+ <g transform="translate(23 105) rotate(-9 73 105)"><rect x="3" y="6" width="141" height="221" rx="23" fill="#152231"/><rect width="140" height="221" rx="23" fill="white"/>
+ <path d="M52 14h35"/><rect x="13" y="30" width="114" height="128" fill="#b8f0ff" stroke="none" rx="12"/>
+ <path d="M43 53h40l14 15v63H43z" fill="white" stroke-width="3"/><path d="M83 53v15h14M54 80h28" stroke-width="3"/>
+ <rect x="28" y="89" width="60" height="28" rx="6" fill="#d70b67" stroke="none"/>
+ <text x="58" y="109" text-anchor="middle" font-size="17" font-weight="800" fill="white" stroke="none">PDF</text>
+ <rect x="13" y="167" width="114" height="40" rx="10" fill="#03c6e6" stroke="none"/>
+ <text x="70" y="193" text-anchor="middle" font-weight="800" font-size="18" fill="#111f31" stroke="none">Print ↗</text></g>
+ <path d="M239 158l12-63h195l14 63" fill="#293b53"/><path d="M274 132V40h141v92" fill="white"/>
+ <path d="M293 64h74M293 79h98" stroke="#b5ced8"/>
+ <path d="M195 164l38-48q6-8 16-8h202q11 0 17 8l35 48" fill="#ffda36"/>
+ <rect x="190" y="154" width="318" height="124" rx="22" fill="#fff"/>
+ <path d="M192 199h314"/><circle cx="473" cy="178" r="8" fill="#2bd4aa" stroke-width="3"/>
+ <path d="M214 177h24" stroke="#00bfdf" stroke-width="9"/><path d="M247 177h24" stroke="#ff4192" stroke-width="9"/><path d="M280 177h24" stroke="#ffd000" stroke-width="9"/>
+ <rect x="224" y="220" width="249" height="46" rx="9" fill="#172538"/>
+ <g clip-path="url(#pfExit)"><g class="printedPage">
+ <path d="M259 234h176l17 91H239Z" fill="white" stroke-width="4"/>
+ <path d="M272 254h75M269 268h65" stroke="#53647b"/><path d="M264 301l34-22 31 22 58-46 43 46" fill="#00c5e6" stroke="none"/>
+ <circle cx="408" cy="261" r="11" stroke="none" fill="#ff4192"/><path d="M344 301l41-29 45 29" fill="#ffce00" stroke="none"/></g></g>
+ <g class="readyTick"><circle cx="485" cy="95" r="39" fill="#00dba5"/><path d="M468 94l12 13 23-25" stroke-width="8"/></g>
+ <path d="M36 51v28M22 65h28M529 271v24M517 283h24" stroke="#d31e73"/></svg></figure>`
 }
