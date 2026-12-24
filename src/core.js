@@ -67,7 +67,8 @@ async function sync(){
  if(!data&&window.pfBoot){
   data={...window.pfBoot,cloud:true,loading:true,orders:[],shops:[],queue:[],tickets:[],reviews:[],integrations:{},checkoutEnabled:false}
   shops=data.shops
-  setTimeout(bootPublic,0)
+  if(location.hostname==='partner.printflix.in')data.loading=false
+  else setTimeout(bootPublic,0)
   return
  }
  data=await api('state');shops=data.shops
@@ -111,6 +112,7 @@ window.addEventListener?.('scroll',()=>{
  scrollSave=setTimeout(()=>{if(location.href===here)savePosition()},100)
 },true)
 function go(url){
+ if(location.hostname==='partner.printflix.in'&&url?.startsWith('/')&&!['/','/register','/partner','/partner/login','/login','/dashboard'].includes(url)){location.assign('https://printflix.in'+url);return}
  stopRestore();clearTimeout(scrollSave)
  if(dialog.open)dialog.close()
  pubMenuOpen=false;ownerMenuOpen=false
@@ -518,6 +520,12 @@ function render(){
  if(window.inkPreview&&data){if(location.pathname.startsWith('/merchant'))data.shop=window.inkPreview.shop;else delete data.shop}
  journeyCleanup?.();journeyCleanup=null;disposeMap()
  path=location.pathname
+ if(data.cloud&&location.hostname==='partner.printflix.in'){
+  $('header').innerHTML='<div class="wrap bar"><a href="https://printflix.in"><img src="/logo.svg" width="39" height="39" alt="PrintFlix"></a><strong>PrintFlix Partners</strong>'+link('/login','Sign in','outline')+link('/register','Apply','dark')+'</div>'
+  $('footer').innerHTML=''
+  hostedPage('partner',['/register','/partner'].includes(path)?'apply':'login')
+  return
+ }
  shell()
  const [_,route,id,subId]=path.split('/')
  if(data.cloud&&businessPage(route,id)){document.title='PrintFlix · '+(main.querySelector('h1')?.textContent||'Business');return}

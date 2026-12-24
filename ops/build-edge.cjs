@@ -8,6 +8,7 @@ const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.st
 const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))
 const contents={'/gsap.min.js':fs.readFileSync(require.resolve('gsap/dist/gsap.min.js')),'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
 contents['/v1/agents/update-manifest']=contents['/updates/windows.json']
+for(const ext of ['html','css','js'])contents['/hq.'+ext]=fs.readFileSync('src/hq.'+ext,'utf8')
 contents['/counter-setup.mp4']=fs.readFileSync('public/counter-setup.mp4')
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
@@ -32,7 +33,8 @@ for(const path of ['/app.js','/icons.js','/style.css']){
 const packed=Object.fromEntries(Object.entries(contents).map(([k,v])=>[k,gzipSync(v,{level:9}).toString('base64')]))
 const notices=fs.readFileSync('src/business.js','utf8').split('const publicNotices=')[1].split('function businessIdentity')[0]
 const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json'))+';\nconst notices='+notices+'\n'+fs.readFileSync('ops/search.mjs','utf8')
-fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
+const portals="const founderDigest="+JSON.stringify(fs.readFileSync('ops/staff.cjs','utf8').match(/==='([0-9a-f]{64})'/)[1])+";\n"+fs.readFileSync('ops/portals.mjs','utf8')
+fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+portals+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
 
 // Publish the signed installer and its manifest atomically, independent of the API host.
 if(process.argv[2]){

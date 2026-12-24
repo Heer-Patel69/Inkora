@@ -1,17 +1,32 @@
 // ops/build-edge.cjs packages only public files. Private requests use the existing binding.
 export default {async fetch(request,env,ctx){
- const url=new URL(request.url)
+ const url=new URL(request.url),p=url.pathname,partner=url.origin===partnerOrigin
+ if(url.origin===hqOrigin)return hqRoute(request,env,p).catch(()=>new Response('HQ temporarily unavailable',{headers:internalHeaders,status:503}))
+ if(p.startsWith('/hq.')||p==='/api/hq')return new Response(null,{status:404})
+ if(env.HQ_CUTOVER==='yes'){
+  if(/^\/admin(?:\/|$)/i.test(p))return Response.redirect(primary+'/',302)
+  if(/^\/(api\/staff|v1\/admin)/i.test(p))return new Response(null,{status:404})
+ }
+ if(partner){
+  if(p==='/robots.txt')return new Response('User-agent: *\nDisallow: /',{headers:internalHeaders})
+  if(request.method==='POST'){
+   if(!['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/joinProgram'].includes(p))return new Response(null,{status:404})
+  }else if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
+  else if(!['/','/dashboard','/login','/register','/partner','/partner/login','/api/referral-qr'].includes(p)&&!Object.hasOwn(assets,p)){
+   return p.startsWith('/api/')||p.startsWith('/v1/')?new Response(null,{status:404}):Response.redirect(primary+p+url.search,302)
+  }
+ }
  if((url.origin===primary||url.hostname==='www.printflix.in')&&['/lander','/lander/'].includes(url.pathname))return Response.redirect(primary+'/',301)
  if(url.hostname==='www.printflix.in')return Response.redirect(primary+url.pathname+url.search,308)
- if(url.origin===primary){
+ if(url.origin===primary||partner){
   const origin=request.headers.get('Origin')
-  if(origin&&origin!==primary)return new Response('Origin denied',{status:403})
+  if(origin&&origin!==url.origin)return new Response('Origin denied',{status:403})
   // The bound service accepts the original Pages origin only.
   request=new Request(upstream+url.pathname+url.search,request)
   if(origin)request.headers.set('Origin',upstream)
  }else if(url.origin!==upstream)return new Response('Preview disabled',{status:404})
- const p=url.pathname
- if(p==='/dashboard')return Response.redirect(primary+'/merchant/overview',302)
+ if(partner&&['/api/joinProgram','/api/referral-qr'].includes(p)){request.headers.delete('Cookie');request.headers.delete('Authorization');return env.PRINTFLIX.fetch(request)}
+ if(!partner&&p==='/dashboard')return Response.redirect(primary+'/merchant/overview',302)
  if(p==='/v1/referrals/validate'&&request.method==='POST')return checkReferral(request,env).catch(()=>fileError('Code check temporarily unavailable.'))
  if(p==='/v1/auth/shop/register'&&request.method==='POST'){
   if(Number(request.headers.get('Content-Length'))>10000)return fileError('Request too large.',413)
@@ -48,7 +63,7 @@ export default {async fetch(request,env,ctx){
   let path=Object.hasOwn(aliases,p)?aliases[p]:p
   let shops=[]
   const detail=shopPath&&validShop(shopPath[2])
-  if(p==='/sitemap.xml'||detail||p==='/'){
+  if(!partner&&(p==='/sitemap.xml'||detail||p==='/')){
    let timer
    try{shops=await Promise.race([directoryCards(env),new Promise((_,reject)=>{timer=setTimeout(reject,detail?2000:p==='/'?350:15000)})])}
    catch{if(detail)shops=null
@@ -63,7 +78,7 @@ export default {async fetch(request,env,ctx){
     }else path='/s/'+shopPath[2]
    }
   }
-  const html=p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
+  const html=partner&&p==='/dashboard'||p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
   const key=html?'/index.html':p
   if(!/^\/(shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)&&Object.hasOwn(assets,key)){
    const content={'mp4':'video/mp4','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','webmanifest':'application/manifest+json','ico':'image/x-icon','png':'image/png','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
@@ -87,12 +102,12 @@ export default {async fetch(request,env,ctx){
     headers['Content-Length']=String(end-start+1)
     return new Response(request.method==='HEAD'?null:video.slice(start,end+1),{status:parts?206:200,headers})
    }
-   if(html&&(Object.hasOwn(pages,path)||(detail&&shops))){
+   if(!partner&&html&&(Object.hasOwn(pages,path)||(detail&&shops))){
     if(body)body=publicHtml(await new Response(body).text(),path,shops)
     delete headers['X-Robots-Tag']
    }
    return new Response(body,{headers})
   }
  }
- return env.PRINTFLIX.fetch(request)
+ return partner?new Response(null,{status:404}):env.PRINTFLIX.fetch(request)
 }}

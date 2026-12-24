@@ -1,0 +1,31 @@
+begin;
+insert into auth.users values('30000000-0000-0000-0000-000000000001','founder@example.org',now()),('30000000-0000-0000-0000-000000000002','sales@example.org',now());
+insert into printflix.relay_trust(digest) values(encode(sha256(convert_to(repeat('c',64),'UTF8')),'hex'));
+create or replace function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('aal',current_setting('test.aal',true),'amr',jsonb_build_array(jsonb_build_object('method','otp','timestamp',floor(extract(epoch from now())))))$$;
+create or replace function public.pf_staff_verified() returns boolean language sql as $$select auth.uid()='30000000-0000-0000-0000-000000000001'$$;
+set local role authenticated;
+do $$
+declare boss text:='30000000-0000-0000-0000-000000000001';rep text:='30000000-0000-0000-0000-000000000002';p text:=repeat('c',64);u jsonb;employee text;
+begin
+ perform set_config('request.jwt.claim.sub',boss,true);
+ begin perform public.pf_team(p,'accept');raise exception 'No MFA';exception when insufficient_privilege then null;end;
+ perform set_config('test.aal','aal2',true);
+ assert (public.pf_team(p,'accept')->>'founder')::boolean;
+ perform public.pf_team(p,'invite','{"name":"Sales team","roles":["Sales Executive"],"email":"sales@example.org","rights":["leads.view","leads.create"]}');
+ perform public.pf_team(p,'lead','{"shop":"Private","status":"New"}');
+ perform set_config('request.jwt.claim.sub',rep,true);
+ u:=public.pf_team(p,'accept');employee:=u->>'id';
+ assert not (u?'operations') and not (u?'team') and u->'leads'='[]'::jsonb;
+ perform public.pf_team(p,'lead','{"shop":"Mine","status":"Demo scheduled"}');
+ assert public.pf_team(p,'view')->'leads'->0->>'shop'='Mine';
+ begin perform public.pf_team(p,'invite','{}');raise exception 'escalated';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',boss,true);
+ perform public.pf_team(p,'permissions',jsonb_build_object('id',employee,'rights',jsonb_build_array('leads.view')));
+ perform set_config('request.jwt.claim.sub',rep,true);
+ begin perform public.pf_team(p,'lead','{"shop":"Bad","status":"New"}');raise exception 'rights unchanged';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',boss,true);
+ perform public.pf_team(p,'disable',jsonb_build_object('id',employee));
+ perform set_config('request.jwt.claim.sub',rep,true);
+ begin perform public.pf_team(p,'view');raise exception 'not disabled';exception when insufficient_privilege then null;end;
+end $$;
+rollback;

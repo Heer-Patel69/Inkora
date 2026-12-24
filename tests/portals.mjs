@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import edge from '../pages-release.mjs'
+const hq='https://hq.printflix.in',partners='https://partner.printflix.in',main='https://printflix.in'
+const env={PF_RELAY:'x'.repeat(64),PF_PUBLIC_KEY:'test'}
+const get=(url,more={})=>edge.fetch(new Request(url),{...env,...more},{})
+const post=(op,b={},cookie='',origin=hq)=>edge.fetch(new Request(hq+'/api/hq',{method:'POST',headers:{Origin:origin,Cookie:cookie,'X-InkOra':'1'},body:JSON.stringify({op,b})}),env,{})
+for(const path of ['/','/login','/dashboard','/hq.js','/hq.css','/logo.svg']){
+ const response=await get(hq+path)
+ assert.equal(response.status,200)
+ assert.match(response.headers.get('X-Robots-Tag'),/noindex/)
+ assert.ok((await response.text()).length>100)
+}
+for(const site of [main,partners])assert.equal((await get(site+'/hq.js')).status,404)
+for(const path of ['/','/login','/register','/dashboard'])assert.equal((await get(partners+path)).headers.get('X-Robots-Tag'),'noindex')
+for(const path of ['/admin','/admin/login','/admin/extra'])assert.equal((await get(main+path,{HQ_CUTOVER:'yes'})).headers.get('location'),main+'/')
+assert.equal((await get(hq+'/register')).status,404)
+assert.equal((await get(partners+'/api/staffStart')).status,404)
+assert.equal((await post('view',{},'__Host-pfPartner=other; __Host-pf=owner')).status,401)
+assert.equal((await post('view',{},'__Host-pfHQ=abc',main)).status,403)
+let sent=0
+const factor='10000000-0000-0000-0000-000000000001',email='invited@example.org'
+globalThis.fetch=async(url,o)=>{
+ const data=JSON.parse(o.body)
+ if(url.endsWith('pf_team_allowed'))return Response.json(data.contact===email)
+ if(url.endsWith('/otp')){sent++;return Response.json({})}
+ if(url.endsWith('/factors'))return Response.json({id:factor,totp:{qr_code:'data:image/svg+xml,x',secret:'fixture'}})
+ if(url.endsWith('/challenge'))return Response.json({id:'c'})
+ if(url.endsWith('/verify'))return Response.json({access_token:data.challenge_id?'second':'first',user:{}})
+ assert.ok(url.endsWith('/pf_team'))
+ assert.equal(data.proof,env.PF_RELAY)
+ return o.headers.Authorization==='Bearer second'?Response.json({founder:false}):Response.json({},{status:403})
+}
+await post('start',{email:'other@example.org'})
+assert.equal(sent,0)
+await post('start',{email})
+assert.equal(sent,1)
+const verify=await post('verify',{email,code:'123456'})
+assert.equal((await verify.json()).factor,factor)
+const cookie=verify.headers.get('set-cookie')
+assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/)
+assert.equal((await post('view',{},cookie)).status,403)
+const result=await post('accept',{factor,code:'123456'},cookie)
+assert.deepEqual(await result.json(),{founder:false})
+assert.ok(result.headers.get('set-cookie').startsWith('__Host-pfHQ=second;'))
+console.log('Portal separation, MFA and cutover checks passed')
