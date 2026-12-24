@@ -232,3 +232,18 @@ async function partnerRoute(request,env,p){
  if(result.code)result.code=result.code.replace('-','')
  return send({...result,signedIn:true},access===token?undefined:access)
 }
+
+async function checkReferral(request,env){
+ if(request.headers.get('Origin')!==upstream||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>512)return fileError('Invalid request.',400)
+ const data=await request.clone().json().catch(()=>null)
+ const code=String(data?.code||'').trim().toUpperCase()
+ if(!/^[A-Z]{1,8}-?\d{5}$/.test(code))return fileError('Code not found.',400)
+ const ip=request.headers.get('CF-Connecting-IP')||'unknown'
+ const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(env.PF_RELAY+'|referral|'+ip))
+ const client_key=[...new Uint8Array(key)].map(c=>c.toString(16).padStart(2,'0')).join('')
+ const r=await printRpc(env,'pf_referral_check',{k:code,client_key},AbortSignal.timeout(6000))
+ if(!r.ok)return fileError('Code check temporarily unavailable.')
+ const result=await r.json()
+ if(!result?.valid)return fileError(result?.error||'Code check temporarily unavailable.',result?.limited?429:400)
+ return Response.json({valid:true,code:code.replace('-','')},{headers:{'Cache-Control':'no-store'}})
+}

@@ -58,10 +58,10 @@ function partnerPage() {
   <section class="pfApplyGrid"><div class="pfFormIntro"><img loading="lazy" src="/referral.svg" alt=""><h2>Earn rewards for eligible referrals.</h2><p>Tell us where you’re based. We’ll review your application before you start referring shops.</p></div>
   ${data.cloud?`<div id="partnerApply" class="partnerApply" data-stagger="1">${box('Apply as a PrintFlix partner', form('joinProgram',
     `<p>${tr('Submit your details to join the PrintFlix Partner Program. Our team reviews applications and helps you onboard shops in your city.')}</p>` +
-    field('Your name', 'applicant', '', 'required minlength="2" maxlength="65"') +
+    partnerFields()+field('Your name', 'applicant', '', 'required minlength="2" maxlength="65"') +
     field('City', 'place', '', 'required minlength="2" maxlength="65"') +
     field('Email', 'email', '', 'required type="email" maxlength="120"') +
-    `<label class="check"><input type="checkbox" required name="agreed"> I agree to the ${link('/partner-agreement', 'partner terms')}</label>`,
+    `<label class="check"><input type="checkbox" required name="agreed"> I agree to the ${link('/partner-terms', 'partner terms')} and ${link('/privacy','privacy policy')}</label>`,
     'Submit partner application'
   ))}</div>`:`<div id="partnerApply" class="partnerApply">${box('Partner application', form('partner',
     `<p>${tr('Review the commission rules, duties, KYC requirement, and ₹500 minimum withdrawal above before signing up. Pending partners require Super Admin approval before activating referrals.')}</p>` +

@@ -74,7 +74,7 @@ function shopRegistration(refPreset){
      </fieldset>
      <details class="signupReferral" ${refPreset?'open':''}>
       <summary>Have a partner referral code?</summary>
-      <div class="row refInputRow">${field('Partner code','partnerCode',refPreset,'id="regPartnerCode" maxlength="12" autocomplete="off"')}${btn('validateRefBtn','Verify code','outline')}</div>
+      <div class="row refInputRow">${field('Partner code','partnerCode',refPreset,'id="regPartnerCode" maxlength="14" autocomplete="off"')}${btn('validateRefBtn','Verify code','outline')}</div>
       <div id="refStatusNote" role="status"></div>
      </details>
      <label class="check"><input type="checkbox" name="termsAccepted" value="true" checked required>

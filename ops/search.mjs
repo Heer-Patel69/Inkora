@@ -44,7 +44,7 @@ function publicHtml(html,path,shops){
   Object.assign(graph[2],{'@type':'FAQPage',mainEntity:hostedFaq.map(([name,text])=>({'@type':'Question',name,acceptedAnswer:{'@type':'Answer',text}}))})
   questions=hostedFaq.map(([q,a])=>'<h2>'+escHtml(q)+'</h2><p>'+escHtml(a)+'</p>').join('')
  }
- const meta='<link rel="canonical" href="'+url+'"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:title" content="'+escHtml(title)+'"><meta property="og:description" content="'+escHtml(desc)+'"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c')+'</script>'
+ const meta='<link rel="canonical" href="'+url+'"><meta property="og:image" content="https://printflix.in/printflix-share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:title" content="'+escHtml(title)+'"><meta property="og:description" content="'+escHtml(desc)+'"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c')+'</script>'
  const links=Object.entries(pages).filter(([k])=>k!==path).map(([k,[label]])=>'<a href="'+k+'">'+escHtml(label)+'</a>')
  if(path==='/')for(const s of shops)links.unshift('<a href="/s/'+s.id+'">'+escHtml(s.name+' · '+s.pin)+'</a>')
  const intro='<article class="searchIntro"><h1>'+escHtml(heading)+'</h1><p>'+escHtml(answer)+'</p>'+questions+'<nav aria-label="Explore PrintFlix">'+links.join('')+'</nav></article>'

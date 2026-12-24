@@ -12,6 +12,8 @@ contents['/counter-setup.mp4']=fs.readFileSync('public/counter-setup.mp4')
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,'utf8')
 }
+for(const name of ['favicon.ico','icon-48.png','icon-96.png','icon-180.png','icon-192.png','icon-512.png','printflix-share.png'])contents['/'+name]=fs.readFileSync('public/'+name)
+contents['/manifest.webmanifest']=JSON.stringify({name:'PrintFlix',short_name:'PrintFlix',start_url:'/',display:'standalone',theme_color:'#111923',background_color:'#ffffff',icons:[192,512].map(n=>({src:'/icon-'+n+'.png',type:'image/png',sizes:n+'x'+n}))})
 // Install the pinned browser renderer with npm install --prefix ops/pdf-preview --omit=optional --ignore-scripts
 const pdfRoot=require('node:path').dirname(require.resolve('pdfjs-dist/package.json',{paths:[__dirname+'/pdf-preview']}))
 for(const name of ['pdf.min.mjs','pdf.worker.min.mjs'])contents['/'+name]=fs.readFileSync(pdfRoot+'/build/'+name)

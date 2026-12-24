@@ -76,6 +76,12 @@ async function handle(req,res){
   if(p==='/healthz')return send({ok:true})
   if(p==='/readyz'){await directory('probe');return send({database:'connected',checkout:false})}
   if(p==='/push-sw.js')return send(fs.readFileSync('public/push-sw.js'),'text/javascript')
+  if(p==='/api/referral-qr'){
+   const k=String(url.searchParams.get('code')||'')
+   if(!/^[A-Z]{1,8}[0-9]{5}$/.test(k))fail(400,'Invalid code')
+   res.setHeader('Content-Disposition','attachment; filename="PrintFlix-referral.png"')
+   return send(await qr.toBuffer(site+'/register?ref='+k,{width:760,margin:4}),'image/png')
+  }
   if(p==='/icons.js')return send('window.icons='+icons,'text/javascript')
   if(p==='/updates/windows.json'||p==='/v1/agents/update-manifest')return send(release)
   const old=p.match(/^\/(?:shop|s)\/(shop-[a-f0-9]{32})\/?$/)
@@ -231,7 +237,8 @@ async function handle(req,res){
  if(p.startsWith('/api/staff'))return require('./staff.cjs').staff({p,api,b,fail,req,res,send,secret})
  if(p==='/api/joinProgram'){
   if(!b.agreed)fail(400,'Please review the partner terms.')
-  await api('/rest/v1/rpc/pf_apply_partner',{method:'POST',body:{applicant:clean(b.applicant,2,65),place:clean(b.place,2,65),contact:clean(b.email,5,120),agreed:true}})
+  const details=b.mobile?{mobile:b.mobile,pin:b.pin,state:b.state,occupation:b.occupation,area:b.area,experience:b.experience,kind:b.kind,website:b.website||''}:null
+  await api('/rest/v1/rpc/'+(details?'pf_apply_partner_details':'pf_apply_partner'),{method:'POST',body:{...(details?{details}:{}),applicant:clean(b.applicant,2,65),place:clean(b.place,2,65),contact:clean(b.email,5,120),agreed:true}})
   return send({})
  }
  if(p==='/api/savePin'){
@@ -307,6 +314,11 @@ async function handle(req,res){
   if(typeof password!=='string'||password.length<8||password.length>128)fail(400,'Use a password of 8 to 128 characters.')
   if(signup&&b.termsAccepted!==true)fail(400,'Accept the shop terms first.')
   const initial=signup?profile(b):null
+  if(signup&&String(b.partnerCode||'').trim()){
+   const code=String(b.partnerCode).trim().toUpperCase()
+   if(!/^[A-Z]{1,8}-?[0-9]{5}$/.test(code))fail(400,'Code not found.')
+   initial.partnerCode=code
+  }
   const out=await api(auth+(signup?'signup':'token?grant_type=password'),{method:'POST',body:{email,password,...(signup?{data:{shop:initial}}:{})}})
   if(!out.access_token)return send({verify:true})
   const session=out.access_token
@@ -315,7 +327,11 @@ async function handle(req,res){
    const details=initial||out.user?.user_metadata?.shop
    if(!details)fail(409,'Complete registration first.')
    const {name,address,pin}=details
-   ;[s]=await api(shops,{token:session,method:'POST',body:{name,address,pin},headers:{Prefer:'return=representation'}})
+   if(details.partnerCode&&(signup||!b.skipReferral)){
+    const result=await api('/rest/v1/rpc/pf_register_referred',{token:session,method:'POST',body:{shop_name:name,street:address,postal:pin,k:details.partnerCode}})
+    if(result.error)fail(409,result.error+' '+(signup?'':'Sign in without a referral to continue.'))
+    s=result
+   }else [s]=await api(shops,{token:session,method:'POST',body:{name,address,pin},headers:{Prefer:'return=representation'}})
   }
   setCookie(session,Math.min(3600,out.expires_in||3600))
   return send({shopName:s.name})

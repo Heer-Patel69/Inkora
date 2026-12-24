@@ -11,6 +11,18 @@ export default {async fetch(request,env,ctx){
   if(origin)request.headers.set('Origin',upstream)
  }else if(url.origin!==upstream)return new Response('Preview disabled',{status:404})
  const p=url.pathname
+ if(p==='/dashboard')return Response.redirect(primary+'/merchant/overview',302)
+ if(p==='/v1/referrals/validate'&&request.method==='POST')return checkReferral(request,env).catch(()=>fileError('Code check temporarily unavailable.'))
+ if(p==='/v1/auth/shop/register'&&request.method==='POST'){
+  if(Number(request.headers.get('Content-Length'))>10000)return fileError('Request too large.',413)
+  const b=await request.clone().json().catch(()=>null)
+  if(String(b?.partnerCode||'').trim()){
+   const headers=new Headers(request.headers)
+   headers.delete('Content-Length')
+   const checked=await checkReferral(new Request(upstream+p,{method:'POST',headers,body:JSON.stringify({code:b.partnerCode})}),env).catch(()=>fileError('Code check temporarily unavailable.'))
+   if(!checked.ok)return checked
+  }
+ }
  if(p==='/api/catalog'&&request.method==='GET'){
   const result=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_catalog',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(8500)}).catch(()=>null)
   return result?.ok?Response.json(await result.json(),{headers:{'Cache-Control':'no-store'}}):Response.json([],{status:503})
@@ -54,8 +66,13 @@ export default {async fetch(request,env,ctx){
   const html=p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
   const key=html?'/index.html':p
   if(!/^\/(shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)&&Object.hasOwn(assets,key)){
-   const content={'mp4':'video/mp4','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
+   const content={'mp4':'video/mp4','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','webmanifest':'application/manifest+json','ico':'image/x-icon','png':'image/png','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
    const headers={'Content-Type':content+'; charset=utf-8','Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; connect-src 'self' wss://printflix.in wss://printflix.pages.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
+   if(/^\/(?:icon-\d+\.png|printflix-share\.png|favicon\.ico|logo\.svg|manifest\.webmanifest)$/.test(key)){
+    headers['Content-Type']=content
+    headers['Cache-Control']='public, max-age=86400'
+    delete headers['X-Robots-Tag']
+   }
    const bytes=Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0))
    const pageTitles={'/about':'About PrintFlix','/contact':'Contact PrintFlix','/marketplace':'Wholesale marketplace','/for-shops':'Printing automation for shops','/plans':'PrintFlix plans and pricing','/partners':'Partner programme','/terms':'Terms and conditions','/privacy':'Privacy policy','/refund-policy':'Refund and cancellation','/shipping-policy':'Shipping and delivery','/printing-policy':'Printing policy','/subscription-policy':'Subscription policy','/merchant-agreement':'Merchant agreement','/settlement-policy':'Settlement policy','/partner-terms':'Partner terms','/grievance':'Grievance redressal','/data-deletion':'Data deletion','/acceptable-use':'Acceptable use','/security':'Security','/wholesale-policy':'Wholesale marketplace policy'}
    let body=request.method==='HEAD'?null:new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))

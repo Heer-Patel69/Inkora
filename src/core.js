@@ -650,7 +650,7 @@ async function action(a){
   if(!code){if(boxEl)boxEl.innerHTML='<small>Enter a partner referral code to verify.</small>';return}
   try{
    const res=await v1Send('/v1/referrals/validate','POST',{code,bindShop:false})
-   if(boxEl)boxEl.innerHTML=`<small class="inlineGreen">Verified partner: ${esc(res.partnerName)} (${esc(res.partnerCity||'')}) · Code ${esc(res.code)}</small>`
+   if(boxEl)boxEl.innerHTML=data.cloud?'<small class="inlineGreen">Valid referral · '+esc(res.code)+'</small>':`<small class="inlineGreen">Verified partner: ${esc(res.partnerName)} (${esc(res.partnerCity||'')}) · Code ${esc(res.code)}</small>`
   }catch(e){
    if(boxEl)boxEl.innerHTML=`<small style="color:#c81e1e">${esc(e.message)}</small>`
   }
@@ -1006,7 +1006,11 @@ async function submit(f){
   return finishOwnerAccess('Welcome '+res.shopName+'!')
  }
  if(key==='shopPasswordLogin'){
-  await v1Send('/v1/auth/shop/login','POST',{email:b.email,password:b.password})
+  try{await v1Send('/v1/auth/shop/login','POST',{email:b.email,password:b.password,skipReferral:b.skipReferral==='yes'})}
+  catch(e){
+   if(e.message.includes('without a referral')&&!f.querySelector('[name=skipReferral]'))f.insertAdjacentHTML('beforeend','<label class="check"><input type="checkbox" name="skipReferral" value="yes"> Finish without this referral</label>')
+   throw e
+  }
   await sync()
   return finishOwnerAccess('Signed in to '+(data.shop?.name||'dashboard'))
  }

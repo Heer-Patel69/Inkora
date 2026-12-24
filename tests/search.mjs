@@ -48,3 +48,14 @@ const fallback=await worker.fetch(new Request(base+'/s/demo'),{PRINTFLIX:{fetch:
 assert.equal(fallback.status,200)
 assert.equal(fallback.headers.get('x-robots-tag'),'noindex')
 assert.match(await fallback.text(),/bootShop/)
+
+for(const [path,type] of [['favicon.ico','image/x-icon'],['manifest.webmanifest','application/manifest+json'],['logo.svg','image/svg+xml'],...[48,96,180,192,512].map(n=>['icon-'+n+'.png','image/png'])]){
+ const r=await worker.fetch(new Request(base+'/'+path,{headers:{'User-Agent':'Googlebot-Image/1.0'}}),{})
+ assert.equal(r.status,200)
+ assert.equal(r.headers.get('content-type'),type)
+ assert.equal(r.headers.get('x-robots-tag'),null)
+ const bytes=Buffer.from(await r.arrayBuffer())
+ if(path.endsWith('.png'))assert.equal(bytes.readUInt32BE(16),parseInt(path.slice(5)))
+ if(path.endsWith('.ico'))assert.equal(bytes.readUInt16LE(2),1)
+ if(path.endsWith('manifest'))assert.equal(JSON.parse(bytes.toString()).icons.length,2)
+}

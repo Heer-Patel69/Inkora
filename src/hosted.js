@@ -43,7 +43,7 @@ function hostedPage(route,id){
  if(route==='admin'){staffScreen();return true}
  if(route==='partner'&&id==='login'){partnerSignIn();return true}
  if(route==='partner'){
-  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>Help the owner set rates, pair a PC and display their permanent QR poster. We review every application before referrals activate.</p><div class="actions">'+link('/partner/login','Partner sign in','dark')+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-agreement','partner terms')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
+  main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>PrintFlix routes customer files to a local shop’s printer. Help owners set up their QR, prices and printer. Approved partners can refer shops for eligible plans and wholesale purchases. A referral alone earns no commission. Payouts are paused.</p><div class="actions">'+link('/partner/login','Partner sign in','dark')+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',partnerFields()+field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-terms','partner terms')+' and '+link('/privacy','privacy policy')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
   document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
  }
  if(route==='plans'){
@@ -62,8 +62,8 @@ function hostedPage(route,id){
  }
  if(route==='register'||route==='login'&&id==='register'){
 
-  main.innerHTML=shopRegistration('')
-  main.querySelectorAll('.signupExtras,.signupReferral,[name="ownerName"],[name="ownerPhone"]').forEach(el=>(el.closest('label')||el).remove())
+  main.innerHTML=shopRegistration((typeof URLSearchParams==='undefined'?'':new URLSearchParams(location.search||'').get('ref')||'').trim().slice(0,64))
+  main.querySelectorAll('.signupExtras,[name="ownerName"],[name="ownerPhone"]').forEach(el=>(el.closest('label')||el).remove())
   main.querySelector('[name="termsAccepted"]').checked=false
   main.querySelector('#signupTitle').insertAdjacentHTML('afterend','<p>Your shop stays private until you publish your rates.</p>')
  }else if(route==='login'||route==='merchant'&&!s){
@@ -320,7 +320,7 @@ async function cloudForm(key,b,f){
  }
  if(key==='staffSend'){f.remove();return toast('Campaign submitted to Brevo')}
  if(key==='savePin'){await sync();render();return toast('Map updated')}
- if(key==='joinProgram')main.innerHTML=box('Application received','<p>Thanks for applying. Your details are with PrintFlix for review.</p>'+link('/partners','Back to partner program','dark'))
+ if(key==='joinProgram')main.innerHTML=box('Application received','<p>Thanks for applying. Your details are with PrintFlix for review.</p>'+link('/partner/login','Verify email and view status','dark'))
 }
 
 function watchShop(target,shop,id){
@@ -434,7 +434,7 @@ async function partnerSignIn(){
  root.innerHTML='<p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')
 }
 function partnerDetails(root,result){
- root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code.replace('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Ask the owner to open Subscription → Partner code. Payouts are paused during the pilot.</p>':'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+ root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code.replace('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result):'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
  if(result.code)$('#copyPartner').onclick=async e=>{
   const b=e.currentTarget
   try{await navigator.clipboard.writeText(result.code.replaceAll('-',''));b.textContent='Copied'}catch{b.textContent='Select the code above'}
@@ -500,4 +500,20 @@ async function loadPublishedItems(){
   const items=await r.json()
   if(items.length)el.innerHTML=box('Wholesale price list',items.map(i=>row(esc(i.title)+' · '+esc(i.unit),'₹'+(i.price/100).toLocaleString('en-IN'))).join('')+'<small>Price preview only. Ordering is paused.</small>')
  }catch{}
+}
+
+function partnerFields(){
+ return '<div class="two">'+field('Mobile number','mobile','','required type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10"')+
+ field('PIN code','pin','','required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"')+
+ field('State','state','','required maxlength="60"')+field('Preferred area','area','','required maxlength="100"')+
+ field('Occupation','occupation','','required maxlength="100"')+'<label>Account type<select name="kind"><option>Individual</option><option>Business</option></select></label></div>'+
+ field('Relevant experience','experience','','required maxlength="120"')+field('Website or social profile (optional)','website','','maxlength="150"')
+}
+function referredShopList(result){
+ const code=encodeURIComponent(result.code.replaceAll('-','')),url='https://printflix.in/register?ref='+code
+ const shops=result.referrals||[]
+ return '<section class="stack"><h3>Share your referral</h3>'+(result.notice?'<p>'+esc(result.notice)+'</p>':
+ '<input aria-label="Referral link" readonly value="'+esc(url)+'"><div class="actions"><a class="outline" href="/api/referral-qr?code='+code+'" download>Download QR</a><a class="dark" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent('Register your print shop on PrintFlix '+url)+'">Share via WhatsApp</a></div>')+
+ '<h3>Your shops</h3>'+row('Published',shops.filter(s=>s.activated).length)+(shops.map(s=>row(esc(s.name)+' · '+date(s.registered),s.activated?'Published':'Registered')).join('')||'<p>Shops will appear here after registration.</p>')+
+ '<small>Commission requires a qualifying event. Payouts are paused.</small>'+link('/contact','Partner support','outline')+'</section>'
 }
