@@ -10,7 +10,7 @@ export default {async fetch(request,env,ctx){
  if(partner){
   if(p==='/robots.txt')return new Response('User-agent: *\nDisallow: /',{headers:internalHeaders})
   if(request.method==='POST'){
-   if(!['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/partnerSales','/api/joinProgram'].includes(p))return new Response(null,{status:404})
+   if(!['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/partnerSales','/api/partnerDesk','/api/joinProgram'].includes(p))return new Response(null,{status:404})
   }else if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
   else if(!['/','/dashboard','/login','/register','/partner','/partner/login','/api/referral-qr'].includes(p)&&!Object.hasOwn(assets,p)){
    return p.startsWith('/api/')||p.startsWith('/v1/')?new Response(null,{status:404}):Response.redirect(primary+p+url.search,302)
@@ -38,6 +38,7 @@ export default {async fetch(request,env,ctx){
    if(!checked.ok)return checked
   }
  }
+ if(request.method==='POST'&&['/api/ownerDesk','/api/partnerDesk'].includes(p))return storeRoute(request,env,p==='/api/partnerDesk',true).catch(()=>fileError('Support temporarily unavailable.'))
  if(request.method==='POST'&&(p==='/api/store'||p==='/api/partnerSales'))return storeRoute(request,env,p==='/api/partnerSales').catch(()=>fileError('Store unavailable.'))
  if(p==='/api/catalog'&&request.method==='GET'){
   const result=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_catalog',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(8500)}).catch(()=>null)

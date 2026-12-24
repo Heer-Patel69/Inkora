@@ -55,3 +55,11 @@ globalThis.fetch=async(url,o)=>{
 }
 assert.deepEqual(await (await store(main,'store','__Host-pf=owner')).json(),{orders:[]})
 assert.deepEqual(await (await store(partners,'partnerSales','__Host-pfPartner=affiliate')).json(),[])
+globalThis.fetch=async(url,o)=>{
+ const {portal}=JSON.parse(o.body)
+ assert.equal(portal,'partner')
+ return Response.json({cases:[]})
+}
+assert.equal((await store(partners,'ownerDesk','__Host-pf=owner')).status,404)
+assert.equal((await store(main,'partnerDesk','__Host-pf=owner')).status,401)
+assert.deepEqual(await (await store(partners,'partnerDesk','__Host-pfPartner=affiliate')).json(),{cases:[]})

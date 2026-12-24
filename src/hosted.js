@@ -115,10 +115,12 @@ function hostedPage(route,id){
   }
   if (id==='settings'||id==='pricing')content=counterSettings()+acceptanceSettings()+content
   const section=cloudPaths.includes(id)?id:'overview'
+  if(section==='support')content='<div id="supportDesk" class="panel stack">Loading your requests…</div>'+content
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  if(section==='support')caseDesk($('#supportDesk'),'ownerDesk')
   if(section==='wholesale')supplyShop(s)
   if(section==='subscription')loadReferral()
   watchInbox(section,s)
@@ -435,10 +437,14 @@ async function partnerSignIn(){
 }
 function partnerDetails(root,result){
  root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code.replace('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result):'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+ if(root.insertAdjacentHTML&&result.status!=='Suspended'){
+  root.insertAdjacentHTML('beforeend','<div class="stack" id="partnerDesk"></div>')
+  caseDesk(root.querySelector('#partnerDesk'),'partnerDesk')
+ }
  if(result.code&&root.querySelector?.('#partnerSales')){
   const el=root.querySelector('#partnerSales')
   api('partnerSales').then(sales=>{
-   el.innerHTML='<h3>Wholesale referrals</h3>'+row('Commission earned',money(sales.reduce((sum,x)=>sum+x.commission,0)))+(sales.map(x=>row(esc(x.shop)+' · '+esc(x.state),money(x.commission))).join('')||'<small>No linked wholesale purchases.</small>')
+   el.innerHTML='<h3>Wholesale referrals</h3>'+row('Net commission before review',money(sales.reduce((sum,x)=>sum+x.commission,0)))+(sales.map(x=>row(esc(x.shop)+' · '+esc(x.state),money(x.commission))).join('')||'<small>No linked wholesale purchases.</small>')
   }).catch(()=>el.textContent='Commission details unavailable.')
  }
  if(result.code)$('#copyPartner').onclick=async e=>{
@@ -626,4 +632,28 @@ async function supplyShop(s,section='Store'){
   finally{button.disabled=false}
  }
  draw()
+}
+async function caseDesk(el,endpoint){
+ if(!el)return
+ try{
+  const result=await api(endpoint,{op:'view'})
+  if(!el.isConnected)return
+  const partner=endpoint==='partnerDesk'
+  el.innerHTML=(partner?'<details><summary>My profile</summary>'+row('Name',esc(result.name))+row('City',esc(result.city))+Object.entries(result.profile||{}).map(([k,v])=>row(esc(k),esc(v))).join('')+link('/partner-terms','Partner terms','outline')+'</details>'+
+   '<details><summary>Commission review</summary>'+((result.earnings||[]).map(e=>row(esc(e.shop)+' · '+esc(e.state),money(e.amount))).join('')||'<small>No commission to review yet.</small>')+'<p>Payouts are paused. No payment has been sent.</p></details>':'')+
+  '<h3>Support requests</h3>'+result.cases.map(c=>'<details><summary>'+esc(c.topic)+' · '+date(c.updated)+' · '+(c.answer?'Answered':'Open')+'</summary><p>'+esc(c.message)+'</p><strong>'+esc(c.answer||'Awaiting response')+'</strong></details>').join('')+
+  '<label>Topic</label>'+
+  select('topic',['Print','Plan','Partner','Wholesale','Delivery','Payment','Return'],partner?'Partner':'Print')+
+  '<label>Message<textarea minlength="3" maxlength="800" required></textarea></label><small>Do not share PINs, customer files or payment credentials.</small><button type="button" class="dark">Request help</button><p role="status"></p>'
+  el.querySelector('button').onclick=async e=>{
+   const area=el.querySelector('textarea'),button=e.currentTarget
+   if(!area.reportValidity())return
+   button.disabled=true
+   try{
+    await api(endpoint,{op:'case',b:{topic:el.querySelector('select').value,message:area.value}})
+    await caseDesk(el,endpoint)
+   }catch(err){el.querySelector('[role=status]').textContent=err.message}
+   finally{button.disabled=false}
+  }
+ }catch{el.textContent='Support history is unavailable. Please try again later.'}
 }

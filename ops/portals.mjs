@@ -66,7 +66,7 @@ async function hqRoute(request,env,path){
   const res=await team('accept',{},session)
   return res.ok?out(await res.json(),200,session):denied()
  }
- const response=op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
+ const response=op==='desk'?await call('rest/v1/rpc/pf_desk',{portal:'hq',proof,op:b.action,b:b.fields||{}},token):op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
  if(!response.ok){
   if(response.status===401)return denied()
   if(response.status===403)return out({error:'Access restricted. Check your invitation, role or session.'},403)
@@ -74,14 +74,14 @@ async function hqRoute(request,env,path){
  }
  return out(await response.json())
 }
-async function storeRoute(request,env,partner){
+async function storeRoute(request,env,partner,desk=false){
  const output=(body,status=200)=>Response.json(body,{status,headers:internalHeaders})
  if(request.headers.get('Origin')!==upstream||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>32000)return output({error:'Invalid request.'},400)
  const token=request.headers.get('Cookie')?.match(partner?/(?:^|; *)__Host-pfPartner=([\w.-]+)/:/(?:^|; *)__Host-pf=([\w.-]+)/)?.[1]
  if(!token)return output({error:'Please sign in again.'},401)
  const {op,b}=await request.json()
  const proof=env.PF_RELAY
- const response=await portalCall(env)('rest/v1/rpc/'+(partner?'pf_partner_sales':'pf_store'),partner?{proof}:{proof,op,b},token)
+ const response=desk?await portalCall(env)('rest/v1/rpc/pf_desk',{portal:partner?'partner':'owner',proof,op,b},token):await portalCall(env)('rest/v1/rpc/'+(partner?'pf_partner_sales':'pf_store'),partner?{proof}:{proof,op,b},token)
  if(response.ok)return output(await response.json())
  const reason=(await response.json().catch(()=>null))?.message
  const allowed=['Check delivery address','Check quantity and delivery PIN','Needs price review','Quote changed','Invalid cart']
