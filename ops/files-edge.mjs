@@ -199,7 +199,7 @@ async function partnerRoute(request,env,p){
  const shop=p==='/api/shopReferral'
  const token=request.headers.get('cookie')?.match(shop?/(?:^|; *)__Host-pf=([\w.-]+)/:/(?:^|; *)__Host-pfPartner=([\w.-]+)/)?.[1]
  const send=(data,key)=>Response.json(data,{headers:{'Cache-Control':'private, no-store',...(key===undefined?{}:{'Set-Cookie':'__Host-pfPartner='+key+'; HttpOnly; Secure; Path=/; SameSite=Strict; Max-Age='+(key?900:0)})}})
- const call=(endpoint,body,jwt)=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/'+endpoint,{method:'POST',redirect:'error',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
+ const call=(endpoint,body,jwt)=>fetch('https://jubnhtoicvrstekwvuyx.supabase.co/'+endpoint,{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
  if(p==='/api/partnerEnd'){
   if(token)await call('auth/v1/logout?scope=local',{},token).catch(()=>{})
   return send({},'')

@@ -5,6 +5,8 @@ const env={PF_PUBLIC_KEY:'test',PF_RELAY:'test'}
 const post=(name,body={},cookie='',from=origin)=>edge.fetch(new Request(origin+'/api/'+name,{method:'POST',headers:{'X-InkOra':'1',Origin:from,Cookie:cookie},body:JSON.stringify(body)}),env,{})
 const endpoints=[]
 globalThis.fetch=async(url,options)=>{
+ assert.equal(options.redirect,'manual')
+ if(url.endsWith('/pf_catalog'))return Response.json([{title:'A4',unit:'ream',price:2350}])
  endpoints.push(url.split('/').pop())
  if(url.endsWith('/pf_partner_can_login'))return Response.json(true)
  if(url.endsWith('/otp'))return Response.json({})
@@ -32,3 +34,5 @@ assert.equal((await (await post('shopReferral',{},cookie)).json()).signedIn,fals
 assert.equal((await (await post('shopReferral',{code:'test12345'},'__Host-pf=owner.session.test')).json()).code,'TEST12345')
 assert.deepEqual(endpoints,['pf_partner_can_login','otp','pf_partner_can_login','verify','pf_partner_portal','pf_shop_referral'])
 console.log('Partner and shop session isolation passed')
+
+assert.deepEqual(await (await edge.fetch(new Request(origin+'/api/catalog'),env,{})).json(),[{title:'A4',unit:'ream',price:2350}])
