@@ -3,7 +3,7 @@ const main=document.querySelector('main'),session=document.querySelector('#sessi
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const money=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(v/100)
 const date=v=>v?new Date(v).toLocaleString('en-IN'):'—'
-let user,section='',timeout,flash
+let user,trade,section='',timeout,flash
 function tell(text){
  clearTimeout(flash)
  notice.textContent=text
@@ -26,7 +26,7 @@ const detail=(name,body)=>`<details><summary>${esc(name)}</summary>${body}</deta
 const can=right=>user.founder||user.rights.includes(right)
 function login(step='start',info={}){
  clearTimeout(timeout)
- user=null
+ trade=null;user=null
  section=''
  session.innerHTML=''
  const qr=info.qr?.startsWith('data:image/svg+xml')?info.qr:'data:image/svg+xml,'+encodeURIComponent(info.qr||'')
@@ -80,6 +80,13 @@ function show(){
   tabs.Activity=()=>list(user.activity,a=>`<article class="row"><b>${esc(a.action)}</b><span>${esc(a.name||'System')} · ${date(a.at)}</span><small>${esc(a.subject)}</small></article>`)
  }
  if(can('leads.view'))tabs.Leads=()=>(can('leads.create')?detail('Add lead',lead()):'')+list(user.leads,l=>detail([l.shop,l.status,l.follow_up].filter(Boolean).join(' · '),lead(l)),'No leads assigned yet.')
+ if(can('orders.view')||user.founder){
+  tabs['Wholesale orders']=()=>trade?wholesale():'<p class="loading">Loading orders…</p>'
+  if(user.founder){
+   tabs.Distributors=()=>trade?detail('New distributor',vendorForm({}))+list(trade.vendors,v=>detail(v.name,vendorForm(v))):'<p class="loading">Loading distributors…</p>'
+   tabs['Pricing & supply']=()=>trade?list(trade.products,v=>detail(v.title+' · '+money(v.price),ruleForm(v)),'Add your first product in Catalog.'):'<p class="loading">Loading prices…</p>'
+  }
+ }
  if(!Object.keys(tabs).length)tabs.Access=()=>'<article>Ask the founder to assign dashboard access.</article>'
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
@@ -87,7 +94,9 @@ function show(){
 }
 async function refresh(){
  user=await api('view')
+ trade=null
  show()
+ await loadTrade()
 }
 document.addEventListener('click',async e=>{
  const btn=e.target.closest('button')
@@ -95,7 +104,7 @@ document.addEventListener('click',async e=>{
  try{
   if(btn.hasAttribute('data-reset')){await api('end');login()}
   if(btn.hasAttribute('data-refresh'))await refresh()
-  if(btn.dataset.tab){section=btn.dataset.tab;show();window.scrollTo(0,0)}
+  if(btn.dataset.tab){section=btn.dataset.tab;show();window.scrollTo(0,0);await loadTrade()}
   if(btn.hasAttribute('data-menu'))main.querySelector('.shell').classList.toggle('slim')
   if(btn.hasAttribute('data-template')){
    const roles=new FormData(btn.form).getAll('roles')
@@ -113,12 +122,89 @@ document.addEventListener('submit',async e=>{
  if(b.expires)b.expires+='Z'
  e.submitter.disabled=true
  try{
-  const result=await api(op,b)
+  const trading=op.startsWith('trade-')
+  if(trading){
+   if(!confirm(e.submitter.textContent+'?'))return
+   prepareTrade(f,b)
+  }
+  const result=trading?await api('trade',{action:op.slice(6),fields:b}):await api(op,b)
   if(op==='start')login('verify',b)
   else if(op==='verify')login('accept',result)
-  else if(op==='accept'){user=result;show();timeout=setTimeout(login,900000)}
+  else if(op==='accept'){user=result;show();timeout=setTimeout(login,900000);await loadTrade()}
   else{tell('Saved');await refresh()}
  }catch(err){tell(err.message)}
  finally{e.submitter.disabled=false}
 })
 refresh().then(()=>timeout=setTimeout(login,900000)).catch(err=>{login();if(!err.message.includes('sign in again'))tell(err.message)})
+async function loadTrade(){
+ if(!['Wholesale orders','Distributors','Pricing & supply'].includes(section))return
+ const owner=user
+ const data=await api('trade',{action:'view'})
+ if(user===owner&&['Wholesale orders','Distributors','Pricing & supply'].includes(section)){trade=data;show()}
+}
+function fields(labels,record={}){
+ return '<div class="grid">'+Object.entries(labels).map(([k,v])=>input(k,v,record[k],'maxlength="250"')).join('')+'</div>'
+}
+const vendorFields={company:'Company',contact:'Contact',mobile:'Mobile',email:'Email',gstin:'GSTIN',address:'Address',locations:'Cities and PINs',brands:'Brands',products:'Products',rates:'Rates and quantity breaks',moq:'Minimum order',terms:'Delivery and charges',payment:'Payment terms',lead:'Lead time',notes:'Internal notes'}
+const specFields={brand:'Brand',category:'Category',variant:'Variant',size:'Size',gsm:'GSM',sheets:'Sheets per ream',pack:'Units per box',weight:'Weight',dimensions:'Dimensions',hsn:'HSN',description:'Description',returns:'Return terms',eta:'Estimated delivery'}
+function vendorForm(v){
+ return form('trade-vendor',hidden('id',v.id)+input('name','Distributor name',v.name,'required minlength="2"')+fields(vendorFields,v.details)+check('verified','Verified','yes',v.verified)+check('active','Active','yes',v.active),'Save distributor')
+}
+function ruleForm(item){
+ if(!trade.vendors.length)return '<p>Add a distributor first.</p>'
+ const x=item.rule||{}
+ const amounts={moq:'Minimum units',purchase:'Cost per unit',floor_price:'Lowest unit price',margin:'Minimum margin per unit',packing:'Packing per unit',processing:'Processing per unit',freight:'Supplier freight per line',delivery:'Delivery charged per line',tax:'Tax in basis points',reward:'Referral commission per unit'}
+ return form('trade-rule',hidden('id',item.id)+input('sku','SKU',x.sku,'required')+select('vendor','Distributor',trade.vendors.map(v=>[v.id,v.name]),x.vendor)+fields(specFields,x.specs)+
+ input('pins','Delivery PINs separated by commas',x.pins?.join(', '),'required')+
+ '<p>Amounts in paise. Enter 0 for costs that do not apply. The lowest eligible price wins. Discounts do not stack.</p><div class="grid">'+Object.entries(amounts).map(([k,v])=>input(k,v,x[k],'required type="number" min="0"')).join('')+'</div>'+
+ detail('Plan, quantity and promotional prices',Array.from({length:(x.prices||[]).length+1},(_,i)=>{
+ const t=x.prices?.[i]||{}
+ return '<fieldset class="tier"><legend>Price '+(i+1)+'</legend><div class="grid">'+input('tierPrice','Unit paise or blank to remove',t.price,'type="number" min="1"')+select('tierPlan','Plan',[['','Any'],'cyan','magenta','yellow','key'],t.plan)+input('tierPin','Area PIN',t.pin)+input('tierMin','Minimum',t.min,'type="number" min="1"')+input('tierStart','Start',t.start,'type="date"')+input('tierUntil','Through',t.until,'type="date"')+'</div></fieldset>'
+ }).join(''))+check('available','Offer for procurement when published and supplier verified','yes',x.available),'Save supply settings')
+}
+function prepareTrade(f,b){
+ const values=labels=>Object.fromEntries(Object.keys(labels).map(k=>[k,b[k]]))
+ if(f.dataset.op==='trade-vendor')Object.assign(b,{details:values(vendorFields),verified:f.verified.checked,active:f.active.checked})
+ if(f.dataset.op==='trade-rule'){
+  const prices=[]
+  for(const tier of f.querySelectorAll('.tier')){
+   const t={}
+   for(const el of tier.querySelectorAll('[name]'))if(el.value)t[el.name.slice(4).toLowerCase()]=el.value
+   if(t.price)prices.push(t)
+  }
+  Object.assign(b,{specs:values(specFields),prices,pins:b.pins.split(',').map(p=>p.trim()),available:f.available.checked})
+ }
+}
+function wholesale(){
+ return '<p>'+(trade.manual?'Record verified external payments only.':'Quote requests only. Payment and fulfilment are paused.')+'</p><div class="row"><input aria-label="Filter purchases" placeholder="Find by shop, order or status" id="findPurchase"></div>'+
+ list(trade.orders,o=>{
+ const action=(op,label,body='')=>form('trade-'+op,hidden('id',o.id)+body,label)
+ const ref=input('reference','Unique external reference','','required minlength="4"')
+ const amount=input('amount','Amount in paise','','required type="number" min="1"')
+ let tools=''
+ if(user.founder)tools+=action('assign','Assign',select('assigned','Responsible teammate',user.team.filter(t=>t.state==='active').map(t=>[t.id,t.name]),o.assigned))
+ if(can('orders.reject')&&['Requested','Confirmed'].includes(o.state)&&o.payment==='Pending')tools+=action('cancel','Cancel request')
+ if(trade.manual&&o.state==='Requested'&&can('orders.approve'))tools+=action('confirm','Accept quote')
+ if(o.state==='Confirmed'&&trade.manual&&o.payment==='Pending'&&can('finance.payments'))tools+=action('receipt','Record verified receipt',amount+ref)
+ if(o.state==='Confirmed'&&o.payment==='Verified'){
+  if(o.procurement==='Pending'&&can('procurement.create'))tools+=action('po','Create purchase orders')
+  if(o.procurement==='Ordered'&&can('procurement.approve'))tools+=action('procured','Confirm suppliers')+action('unavailable','Supplier unavailable')
+  const next={Pending:['Ready'],Ready:['Dispatched'],Dispatched:['Partial','Failed','Delivered'],Partial:['Delivered'],Failed:['Dispatched']}[o.delivery]
+  if(o.procurement==='Confirmed'&&next&&can('delivery.edit'))tools+=action('deliver','Update delivery',select('stage','Next stage',next)+(next.includes('Dispatched')?input('courier','Carrier','','required')+input('tracking','Tracking number')+input('eta','Expected date','','type="date"'):''))
+  if(o.delivery==='Delivered'&&can('orders.approve'))tools+=action('complete','Complete order')
+ }
+ if(o.refund==='Requested'&&user.founder)tools+=action('approve_return','Approve refund request')
+ if(trade.manual&&o.refund==='Approved'&&can('finance.refunds'))tools+=action('refund','Record verified refund',ref)
+ if(o.payment!=='Pending'&&o.costs&&can('finance.create'))tools+=action('expense','Record expense',select('kind','Expense',['Stock','Freight','Packing','Processing','Other'])+amount+ref)
+ if(can('support.edit'))tools+=action('reply','Reply to buyer',input('reply','Visible to shop','','required maxlength="400"'))
+ const net=(o.ledger||[]).reduce((sum,l)=>sum+(['Receipt','Reversal'].includes(l.kind)?1:-1)*l.amount,0)-(o.payment==='Verified'?o.quote.tax:0)
+ return '<div class="purchase">'+detail([o.shop,o.state,o.delivery,o.payment,money(o.quote.total)].join(' · '),`<div class="flow"><b>${esc(o.id)} · ${date(o.created)}</b><p>${Object.values(o.shipping).filter(Boolean).map(esc).join(' · ')}</p>
+ <p>Procurement ${esc(o.procurement)} · Refund ${esc(o.refund)}</p>${o.quote.items.map(i=>esc(i.title)+' × '+i.qty+' · '+money(i.price)).join('<br>')}
+ ${(o.notes||[]).map(n=>'<p>'+date(n.at)+' · '+esc(n.note)+'</p>').join('')}
+ ${o.costs?detail('Finance and purchase orders','Expected contribution '+money(o.costs.estimate)+' · Recorded balance after costs and tax '+money(net)+'<p>Only includes entered expenses.</p>'+(o.ledger||[]).map(l=>'<p>'+esc(l.kind)+' · '+money(l.amount)+' · '+esc(l.reference)+'</p>').join('')+(o.pos||[]).map(po=>detail('PO '+po.id,esc(trade.vendors?.find(v=>v.id===po.vendor)?.name||po.vendor)+'<br>'+po.items.map(i=>esc(i.sku)+' × '+i.qty+' · '+money(i.purchase)).join('<br>'))).join('')):''}
+ <div class="grid">${tools}</div>${o.history.map(e=>date(e.at)+' · '+esc(e.event)).join('<br>')}</div>` )+'</div>'
+ },'No wholesale requests yet.')
+}
+document.addEventListener('input',e=>{
+ if(e.target.id==='findPurchase')for(const el of main.querySelectorAll('.purchase'))el.hidden=!el.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase())
+})

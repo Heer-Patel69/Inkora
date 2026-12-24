@@ -74,3 +74,16 @@ async function hqRoute(request,env,path){
  }
  return out(await response.json())
 }
+async function storeRoute(request,env,partner){
+ const output=(body,status=200)=>Response.json(body,{status,headers:internalHeaders})
+ if(request.headers.get('Origin')!==upstream||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>32000)return output({error:'Invalid request.'},400)
+ const token=request.headers.get('Cookie')?.match(partner?/(?:^|; *)__Host-pfPartner=([\w.-]+)/:/(?:^|; *)__Host-pf=([\w.-]+)/)?.[1]
+ if(!token)return output({error:'Please sign in again.'},401)
+ const {op,b}=await request.json()
+ const proof=env.PF_RELAY
+ const response=await portalCall(env)('rest/v1/rpc/'+(partner?'pf_partner_sales':'pf_store'),partner?{proof}:{proof,op,b},token)
+ if(response.ok)return output(await response.json())
+ const reason=(await response.json().catch(()=>null))?.message
+ const allowed=['Check delivery address','Check quantity and delivery PIN','Needs price review','Quote changed','Invalid cart']
+ return output({error:response.status===401?'Sign in again.':allowed.includes(reason)?reason+'. Review your cart.':'Store unavailable. Please refresh and try again.'},response.status>=500?503:400)
+}

@@ -75,7 +75,7 @@ function hostedPage(route,id){
  }else if(route==='download')main.innerHTML=downloadPC()+partnerInvite()
  else if(route==='merchant'){
   if(!tabs.includes('Inventory'))tabs.push('Inventory')
-  if(!tabs.includes('Sales'))tabs.push('Sales','Online orders','Pay at Shop','Offline sales','Reports','Wholesale marketplace')
+  if(!tabs.includes('Sales'))tabs.push('Sales','Online orders','Pay at Shop','Offline sales','Reports','Wholesale Store')
   tab=tabs[cloudPaths.indexOf(id)]||tabs[0]
   const {tabIcons,ownerBottomNav,ownerDrawerHtml}=ownerNavigation(s)
   const groups=[['Business overview',['overview','sales','orders','online','cash','offline','queue']],['Printing operations',['printers','pricing','devices','analytics']],['Finance',['payments','reports','profit','subscription','kyc']],['Shop management',['products','inventory','wholesale','hours','qr','coupons','whatsapp']],['Administration',['team','settings','support']]]
@@ -106,7 +106,7 @@ function hostedPage(route,id){
   case 'offline':content='<div id="pcList">Reading printer meters…</div>'+walkinForm()+walkinHistory()+reportPanel('analytics');break
   case 'cash':content=cashControls()+counterOwnerOrders()+cashHistory();break
   case 'reports':content=reportPanel('reports');break
-  case 'wholesale':content='<div id="liveCatalog"></div>'+supplyDesk(s);break
+  case 'wholesale':content='<div id="supplyShop" class="stack">Loading wholesale store…</div><details><summary>Explore categories and savings</summary>'+supplyDesk(s)+'</details>';break
   case 'orders':content=activeQueue()+cashControls()+counterOwnerOrders()+walkinHistory();break
   case 'queue':content=activeQueue()+counterOwnerOrders(true)+box('Automatic print queue',!data.report?'Dispatch status unavailable.':data.report.dispatch?'Enabled for approved uploads on enrolled printers. An assigned printer must confirm its identity before printing.':'Dispatch is off. Check printer enrollment and shop settings.');break
   case 'payments':content=reportPanel('payments')+bankPanel()+receiptHistory();break
@@ -119,7 +119,7 @@ function hostedPage(route,id){
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
-  if(section==='wholesale')loadPublishedItems()
+  if(section==='wholesale')supplyShop(s)
   if(section==='subscription')loadReferral()
   watchInbox(section,s)
   const side=$('.dashboard aside')
@@ -383,7 +383,7 @@ function ownerSnapshot(s,products,qr){
  const requests=Array.isArray(data.counterOrders)?recent.map(o=>link('/merchant/orders?number='+encodeURIComponent(o.number||o.id),
   '<span><b>#'+esc(o.number||o.reference||o.id.slice(0,8))+'</b><small>'+esc(date(o.created_at))+'</small></span><span>'+esc(counterState(o))+'</span><strong>'+money(o.quote.totalPaise)+'</strong>'+icon('ChevronRight',16),'pfRecentItem')).join('')||
   '<div class="pfEmpty">'+icon('ShoppingBag',24)+'<strong>No counter requests yet</strong><p>'+(cfg?.available?'Share your shop QR to receive requests.':'Check your opening hours and Pay at Shop settings.')+'</p></div>':'<p>Requests unavailable. Refresh to retry.</p>'
- return counterBanner(s)+activeQueue()+reportPanel('overview')+`
+ return counterBanner(s)+activeQueue()+reportPanel('overview')+link('/merchant/wholesale','Wholesale Store →','outline')+`
  <div class="pfDeskGrid recentBoard counterBoard">
   <div class="stack">
   <section class="panel stack pfRequests">
@@ -435,6 +435,12 @@ async function partnerSignIn(){
 }
 function partnerDetails(root,result){
  root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code.replace('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result):'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+ if(result.code&&root.querySelector?.('#partnerSales')){
+  const el=root.querySelector('#partnerSales')
+  api('partnerSales').then(sales=>{
+   el.innerHTML='<h3>Wholesale referrals</h3>'+row('Commission earned',money(sales.reduce((sum,x)=>sum+x.commission,0)))+(sales.map(x=>row(esc(x.shop)+' · '+esc(x.state),money(x.commission))).join('')||'<small>No linked wholesale purchases.</small>')
+  }).catch(()=>el.textContent='Commission details unavailable.')
+ }
  if(result.code)$('#copyPartner').onclick=async e=>{
   const b=e.currentTarget
   try{await navigator.clipboard.writeText(result.code.replaceAll('-',''));b.textContent='Copied'}catch{b.textContent='Select the code above'}
@@ -515,5 +521,109 @@ function referredShopList(result){
  return '<section class="stack"><h3>Share your referral</h3>'+(result.notice?'<p>'+esc(result.notice)+'</p>':
  '<input aria-label="Referral link" readonly value="'+esc(url)+'"><div class="actions"><a class="outline" href="/api/referral-qr?code='+code+'" download>Download QR</a><a class="dark" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent('Register your print shop on PrintFlix '+url)+'">Share via WhatsApp</a></div>')+
  '<h3>Your shops</h3>'+row('Published',shops.filter(s=>s.activated).length)+(shops.map(s=>row(esc(s.name)+' · '+date(s.registered),s.activated?'Published':'Registered')).join('')||'<p>Shops will appear here after registration.</p>')+
- '<small>Commission requires a qualifying event. Payouts are paused.</small>'+link('/contact','Partner support','outline')+'</section>'
+ '<div id="partnerSales"></div><small>Commission requires a qualifying event. Payouts are paused.</small>'+link('/contact','Partner support','outline')+'</section>'
+}
+async function supplyShop(s,section='Store'){
+ const root=$('#supplyShop')
+ if(!root)return
+ const call=(op,b={})=>api('store',{op,b})
+ let state
+ try{state=await call('view')}catch(err){
+  root.innerHTML='<p role="alert">'+esc(err.message)+'</p><div id="liveCatalog"></div>'
+  loadPublishedItems();return
+ }
+ if(!root.isConnected)return
+ const {items,orders}=state,cart=new Map(),address={address:state.address,pin:state.pin},request=crypto.randomUUID()
+ const action=(text,key,id='',style='outline')=>`<button type="button" class="${style}" data-store="${key}" data-id="${esc(id)}">${esc(text)}</button>`
+ const panel=(name,html)=>'<section class="panel stack"><h3>'+esc(name)+'</h3>'+html+'</section>'
+ const unit=(v)=>'<b>'+money(v.price)+' / '+esc(v.unit)+'</b>'
+ const qty=(item,value)=>`<label>Quantity<input type="number" min="${item.moq}" max="9999" value="${value}" data-qty="${item.id}"></label>`
+ const preview=o=>o.items.map(i=>row(esc(i.title)+' × '+i.qty,money(i.qty*i.price))).join('')+row('Items',money(o.subtotal))+row('Savings included',money(o.saving))+row('Delivery',money(o.delivery))+row('Tax',money(o.tax))+row('Total',money(o.total))
+ const product=i=>`<article class="panel stack"><small>${esc(i.specs.category)} · ${esc(i.sku)}</small><h3>${esc(i.title)}</h3>${unit(i)}
+ <p>${esc([i.specs.brand,i.specs.variant,i.specs.gsm&&i.specs.gsm+' GSM',i.specs.size].filter(Boolean).join(' · '))}</p>
+ <small>Procurement on request · Min ${i.moq} · ${i.pins.includes(state.pin)?'Delivers to shop PIN':'Check another PIN at checkout'}</small>
+ <details><summary>Product and prices</summary>${Object.entries(i.specs).filter(([,v])=>v).map(([k,v])=>row(esc(k),esc(v))).join('')}
+ ${i.prices.map(t=>row(esc([t.plan,t.min&&'Min '+t.min,t.pin,t.start,t.until&&'Until '+t.until].filter(Boolean).join(' · ')||'Offer'),money(t.price))).join('')}
+ ${row('Delivery per line',money(i.delivery))}<small>Tax ${i.tax/100}% · Best eligible price at review</small></details>
+ ${qty(i,cart.get(i.id)||i.moq)}<div class="actions">${action('Add to cart','add',i.id)}${action('Review now','buy',i.id,'dark')}</div></article>`
+ const purchases=o=>panel(o.quote.items.map(i=>i.title).join(', '),row(esc(o.state)+' · '+date(o.created),money(o.quote.total))+
+ row('Supplier',esc(o.procurement))+row('Delivery',esc(o.delivery))+row('Payment',esc(o.payment))+
+ (o.refund!=='None'?row('Refund',esc(o.refund)):'')+
+ '<p>'+Object.values(o.tracking).filter(Boolean).map(esc).join(' · ')+'</p><details><summary>Order and tracking</summary><small>'+esc(o.id)+'</small>'+preview(o.quote)+'<p>'+esc(o.shipping.address)+' · '+esc(o.shipping.pin)+'</p>'+o.history.map(e=>row(esc(e.event),date(e.at))).join('')+'</details>'+
+ '<div class="actions">'+(o.state==='Requested'?action('Cancel request','cancel',o.id):'')+
+ (o.state==='Completed'&&o.refund==='None'?action('Request return','return',o.id):'')+action('Contact support','support',o.id)+'</div>')
+ function checkout(){
+  if(!cart.size)return panel('Your cart','<p>Add a product to get started.</p>')
+  return panel('Your cart',[...cart].map(([id,n])=>{
+   const i=items.find(i=>i.id===id)
+   return '<div class="basketLine"><div><b>'+esc(i.title)+'</b><small>'+unit(i)+'</small></div>'+qty(i,n)+action('Remove','remove',id)+'</div>'
+  }).join(''))+panel('Delivery and billing',Object.entries({address:'Delivery address',pin:'PIN code',billing:'Billing name and address',gstin:'GSTIN if applicable',instructions:'Delivery notes'}).map(([key,v])=>`<label>${v}<input data-address="${key}" maxlength="${({pin:6,gstin:15,billing:200})[key]||300}" value="${esc(address[key])}"></label>`).join('')+action('Calculate total','quote','','dark')+'<div id="quoteReview" aria-live="polite"></div>')
+ }
+ let offer=null
+ function draw(){
+  const tabs=['Store','Cart','My purchases','Track delivery','Invoices','My savings']
+  const completed=orders.filter(o=>o.state==='Completed'&&o.payment==='Verified')
+  let body=''
+  if(section==='Store')body=items.length?'<label>Search supplies<input type="search" id="supplySearch" placeholder="Paper, ink, brand or SKU"></label><div class="supplyItems">'+items.map(product).join('')+'</div>':'<div id="liveCatalog"></div><p>There are no supplies available to order yet.</p>'
+  if(section==='Cart')body=checkout()
+  if(section==='My purchases'||section==='Track delivery'){
+   const shown=section==='My purchases'?orders:orders.filter(o=>o.state==='Confirmed')
+   body=shown.map(purchases).join('')||panel(section,'No matching purchases yet.')
+  }
+  if(section==='Invoices')body=panel(section,'<p>Tax invoices are not issued automatically. Contact support for a verified copy.</p>'+completed.map(o=>row(date(o.created),money(o.quote.total))+action('Request invoice','invoice',o.id)).join(''))
+  if(section==='My savings')body=panel('Verified purchases',row('Total saved',money(completed.reduce((n,o)=>n+o.quote.saving,0)))+completed.map(o=>row(date(o.created),money(o.quote.saving))).join(''))
+  root.innerHTML='<div class="actions">'+tabs.map(t=>action(t+(t==='Cart'?' ('+cart.size+')':''),'tab',t,t===section?'dark':'outline')).join('')+'</div><small>'+(state.manual?'Payment verified separately by PrintFlix.':'Requests only · Payments and dispatch paused')+' · '+esc(state.plan||'Standard pricing')+'</small><p role="status"></p>'+body
+  if(section==='Store'&&!items.length)loadPublishedItems()
+ }
+ function message(text){root.querySelector('[role=status]').textContent=text}
+ root.oninput=e=>{
+  const el=e.target
+  if(el.id==='supplySearch'){
+   root.querySelectorAll('.supplyItems article').forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(el.value.trim().toLowerCase()))
+   return
+  }
+  if(el.dataset.address)address[el.dataset.address]=el.value
+  if(el.dataset.qty&&section==='Cart')cart.set(el.dataset.qty,el.valueAsNumber)
+  offer=null
+  root.querySelector('#quoteReview')?.replaceChildren()
+ }
+ root.onclick=async e=>{
+  const button=e.target.closest('[data-store]')
+  if(!button)return
+  const {store:op,id}=button.dataset
+  if(op==='tab'){section=id;draw();return}
+  if(op==='remove'){cart.delete(id);draw();return}
+  if(op==='add'||op==='buy'){
+   const field=button.closest('article').querySelector('input')
+   if(!field.reportValidity()||!Number.isInteger(field.valueAsNumber))return
+   cart.set(id,field.valueAsNumber)
+   if(op==='buy'){section='Cart';draw()}else{root.querySelector('[data-id=Cart]').textContent='Cart ('+cart.size+')';button.textContent='Added'}
+   return
+  }
+  button.disabled=true
+  try{
+   if(['cancel','return','support','invoice'].includes(op)){
+    const note=op==='invoice'?'Please provide my purchase invoice.':op==='support'?prompt('How can we help?'):''
+    if(op==='support'&&!note)return
+    if(!note&&!confirm(button.textContent+'?'))return
+    await call(op==='invoice'?'support':op,{id,note})
+    return supplyShop(s,'My purchases')
+   }
+   for(const field of root.querySelectorAll('input[data-qty]'))if(!field.reportValidity()||!Number.isInteger(field.valueAsNumber))return
+   const details={...address,request,lines:[...cart].map(([id,qty])=>({id,qty}))}
+   if(op==='quote'){
+    const next=await call('quote',details)
+    if(!button.isConnected||JSON.stringify(details)!==JSON.stringify({...address,request,lines:[...cart].map(([id,qty])=>({id,qty}))}))return
+    offer=next
+    const el=root.querySelector('#quoteReview')
+    el.innerHTML=panel('Review request',preview(offer)+'<p>Supplier confirmation required. No charge today.</p>'+action('Send request','request','','dark'))
+    el.scrollIntoView({block:'nearest'})
+   }else if(op==='request'&&offer){
+    await call('request',{...details,quote:offer})
+    return supplyShop(s,'My purchases')
+   }
+  }catch(err){message(err.message);root.querySelector('[role=status]')?.scrollIntoView({block:'nearest'})}
+  finally{button.disabled=false}
+ }
+ draw()
 }
