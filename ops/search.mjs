@@ -406,7 +406,7 @@ function staticSiteChrome(html,intro){
  const header='<header><div class="wrap bar"><a class="logo" href="/"><svg class="pfLogoMark" width="38" height="38" aria-hidden="true" viewBox="0 0 48 48" stroke="#10141b" stroke-width="2.7" stroke-linejoin="round"><path fill="#ffcf15" d="M3 31 24 20 45 31 24 43Z"/><path fill="#ff4394" d="M3 23 24 12 45 23 24 35Z"/><path fill="#00c7ef" d="M3 15 24 4 45 15 24 27Z"/></svg><span class="pfBrandMorph">PrintFlix</span></a><nav><a href="/">Find shops</a><a href="/for-shops">For shops</a><a href="/plans">Plans</a><a href="/guides">Guides</a><a href="/compare">Compare</a><a href="/help">Help</a></nav><div class="actions"><a class="outline" href="/merchant">Shop owner</a><a class="dark" href="/register">Register shop</a></div></div></header>'
  const footer='<footer><div class="wrap inkFooter pfBusinessFooter"><div class="pfFootIdentity"><div class="pfIdentity"><strong>PrintFlix</strong><p>Founded by '+escHtml(businessInfo.founder)+'</p><address>'+escHtml(businessInfo.address)+'</address><p><a href="tel:'+escHtml(businessInfo.tel)+'">'+escHtml(businessInfo.phone)+'</a> · <a href="mailto:'+escHtml(businessInfo.email)+'">'+escHtml(businessInfo.email)+'</a></p></div></div><div class="footerMeta"><small>© '+new Date().getFullYear()+' PrintFlix. All rights reserved.</small><small><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></small></div></div></footer>'
  return html
-  .replace(/<script\b[^>]*\/(?:icons|jsqr|app)\.js"><\/script>/g,'')
+  .replace(/<script\b[^>]*\/(?:icons|jsqr|app)\.js"[^>]*><\/script>/g,'')
   .replace(/<header><\/header>/,()=>header)
   .replace(/<main id="mainContent"[^>]*>[\s\S]*?<\/main>/,()=>'<main id="mainContent" class="wrap" tabindex="-1">'+intro+'</main>')
   .replace(/<footer><\/footer>/,()=>footer)
@@ -473,7 +473,15 @@ function publicHtml(html,path,shops){
   name:'PrintFlix',
   alternateName:'PrintFlix India',
   url:primary+'/',
-  logo:primary+'/logo.svg',
+  logo:{
+   '@type':'ImageObject',
+   '@id':primary+'/#logo',
+   url:primary+'/icon-512.png',
+   contentUrl:primary+'/icon-512.png',
+   width:512,
+   height:512,
+   caption:'PrintFlix'
+  },
   contactPoint:{
    '@type':'ContactPoint',
    contactType:'customer support',
@@ -543,7 +551,7 @@ function publicHtml(html,path,shops){
   detailHtml=hostedFaq.map(([q,a])=>'<h2>'+escHtml(q)+'</h2><p>'+escHtml(a)+'</p>').join('')
  }
  const crumbNav=crumbs.length?'<nav aria-label="Breadcrumb" class="pfBreadcrumb">'+crumbs.map(([label,href],i)=>i<crumbs.length-1?'<a href="'+escHtml(href.replace(primary,'')||'/')+'">'+escHtml(label)+'</a>':'<span>'+escHtml(label)+'</span>').join(' / ')+'</nav>':''
- const meta='<link rel="canonical" href="'+url+'"><meta property="og:image" content="https://printflix.in/printflix-share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:title" content="'+escHtml(title)+'"><meta property="og:description" content="'+escHtml(metaDesc)+'"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c')+'</script>'
+ const meta='<link rel="canonical" href="'+url+'"><link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><meta property="og:image" content="https://printflix.in/printflix-share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta property="og:type" content="website"><meta property="og:url" content="'+url+'"><meta property="og:title" content="'+escHtml(title)+'"><meta property="og:description" content="'+escHtml(metaDesc)+'"><script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c')+'</script>'
  const navItems=[...Object.entries(pages).filter(([k])=>k!==path).map(([k,[label]])=>[k,label]),...liveCitySlugs(list).filter(c=>'/print-shops/'+c!==path).map(c=>['/print-shops/'+c,'Print shops in '+cityConfigs[c].name]),...Object.entries(guidePages).filter(([k])=>k!==path).map(([k,g])=>[k,g.h1]),...Object.entries(comparePages).filter(([k])=>k!==path).map(([k,c])=>[k,c.h1])]
  const links=navItems.map(([k,label])=>'<a href="'+k+'">'+escHtml(label)+'</a>')
  if(path==='/')for(const s of list)links.unshift('<a href="/s/'+s.id+'">'+escHtml(s.name+' · '+s.pin)+'</a>')
