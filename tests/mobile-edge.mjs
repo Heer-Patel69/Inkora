@@ -4,12 +4,12 @@ import crypto from 'node:crypto'
 import vm from 'node:vm'
 import push from '../ops/push.cjs'
 import edge from '../pages-release.mjs'
-const read=async path=>{
- const r=await edge.fetch(new Request('https://printflix.pages.dev'+path),{PRINTFLIX:{fetch:()=>new Response('origin')}})
+const read=async (path,origin='https://printflix.in')=>{
+ const r=await edge.fetch(new Request(origin+path),{PRINTFLIX:{fetch:()=>new Response('origin')}})
  return r.text()
 }
 for(const path of ['/','/plans','/partners','/orders','/merchant/devices','/help','/register'])assert.match(await read(path),/bootShop/)
-for(const path of ['/api/state','/download/PrintFlixSetup.exe','/s/shop-'+'a'.repeat(32),'/live','/v1/public/shops/test'])assert.equal(await read(path),'origin')
+for(const path of ['/api/state','/download/PrintFlixSetup.exe','/s/shop-'+'a'.repeat(32),'/live','/v1/public/shops/test'])assert.equal(await read(path,'https://printflix.pages.dev'),'origin')
 const nodes={},get=k=>nodes[k]??={innerHTML:'',classList:{add(){},remove(){}},insertAdjacentHTML(_,v){this.innerHTML+=v},querySelector:get}
 const timers=[]
 const ctx=vm.createContext({console,crypto,URL,File,document:{querySelector:get},location:{pathname:'/'},setTimeout:fn=>timers.push(fn),clearTimeout(){},setInterval(){},clearInterval(){},queueMicrotask,fetch:()=>new Promise(()=>{})})

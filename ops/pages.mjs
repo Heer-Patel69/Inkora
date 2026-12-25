@@ -1,4 +1,21 @@
 // ops/build-edge.cjs packages only public files. Private requests use the existing binding.
+const shopsJsonRate=new Map()
+function checkShopsRate(request){
+ const ip=request.headers.get('CF-Connecting-IP')||'anon'
+ const now=Date.now()
+ if(shopsJsonRate.size>1000){
+  for(const [k,v] of shopsJsonRate)if(v.resetAt<=now)shopsJsonRate.delete(k)
+ }
+ const cur=shopsJsonRate.get(ip)
+ if(!cur||cur.resetAt<=now){
+  const next={count:1,resetAt:now+60000}
+  shopsJsonRate.set(ip,next)
+  return {limited:false,remaining:59}
+ }
+ if(cur.count>=60)return {limited:true,remaining:0}
+ cur.count++
+ return {limited:false,remaining:Math.max(0,60-cur.count)}
+}
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),p=url.pathname,partner=url.origin===partnerOrigin
  if(url.origin===hqOrigin)return hqRoute(request,env,p).catch(()=>new Response('HQ temporarily unavailable',{headers:internalHeaders,status:503}))
@@ -16,8 +33,20 @@ export default {async fetch(request,env,ctx){
    return p.startsWith('/api/')||p.startsWith('/v1/')?new Response(null,{status:404}):Response.redirect(primary+p+url.search,302)
   }
  }
- if((url.origin===primary||url.hostname==='www.printflix.in')&&['/lander','/lander/'].includes(url.pathname))return Response.redirect(primary+'/',301)
+ if((url.origin===primary||url.hostname==='www.printflix.in'||url.origin===upstream)&&['/lander','/lander/'].includes(url.pathname))return Response.redirect(primary+'/',301)
  if(url.hostname==='www.printflix.in')return Response.redirect(primary+url.pathname+url.search,308)
+ if(url.origin===upstream&&['GET','HEAD'].includes(request.method)){
+  const clean=p.length>1&&p.endsWith('/')?p.slice(0,-1):p
+  const isShopSlug=/^\/(?:s|shop)\/([a-z0-9-]{1,90})$/.test(clean)&&!/^\/(?:s|shop)\/shop-[a-f0-9]{32}$/.test(clean)
+  const isCitySlug=clean.startsWith('/print-shops/')&&Object.hasOwn(cityConfigs,clean.slice('/print-shops/'.length))
+  if(clean==='/'||clean==='/sitemap.xml'||Object.hasOwn(pages,clean)||Object.hasOwn(aliases,clean)||Object.hasOwn(guidePages,clean)||Object.hasOwn(comparePages,clean)||isCitySlug||isShopSlug){
+   const target=Object.hasOwn(aliases,clean)?aliases[clean]:isShopSlug?clean.replace(/^\/shop\//,'/s/'):clean
+   return Response.redirect(primary+target+url.search,301)
+  }
+ }
+ if(p==='/shops.json'&&!['GET','HEAD'].includes(request.method)){
+  return new Response(JSON.stringify({error:'Method not allowed'}),{status:405,headers:{'Allow':'GET, HEAD','Content-Type':'application/json','Cache-Control':'no-store'}})
+ }
  if(url.origin===primary||partner){
   const origin=request.headers.get('Origin')
   if(origin&&origin!==url.origin)return new Response('Origin denied',{status:403})
@@ -60,38 +89,71 @@ export default {async fetch(request,env,ctx){
  if(request.method==='POST'&&['/api/documentOrder','/api/documentRead','/api/documentCommit','/api/counterAction','/api/counterTrack'].includes(p))return documentRoute(request,env,ctx,p)
  if(['GET','HEAD'].includes(request.method)){
   if(p==='/robots.txt')return searchFile(p,[])
-  if(p.endsWith('/')&&p!=='/'&&Object.hasOwn(pages,p.slice(0,-1)))return Response.redirect(url.origin+p.slice(0,-1)+url.search,301)
+  if(!partner&&p==='/shops.json'){
+   const rl=checkShopsRate(request)
+   if(rl.limited)return Response.json({error:'Rate limit exceeded. Retry in a minute.'},{status:429,headers:{'Retry-After':'60','Cache-Control':'no-store','X-RateLimit-Limit':'60','X-RateLimit-Remaining':'0'}})
+   const dir=await resolveDirectory(env,ctx,{timeoutMs:2000,staleTimeoutMs:450,allowStale:true})
+   const list=dir.shops||[]
+   const enriched=await Promise.all(list.slice(0,50).map(s=>resolveShopDetail(env,ctx,s.id,s)))
+   const res=publicShopsJson(enriched,{degraded:dir.degraded})
+   res.headers.set('X-RateLimit-Limit','60')
+   res.headers.set('X-RateLimit-Remaining',String(rl.remaining))
+   return res
+  }
+  if(!partner&&p==='/llms.txt'){
+   const dir=await resolveDirectory(env,ctx,{timeoutMs:1000,staleTimeoutMs:350,allowStale:true})
+   return llmsTxt(dir.shops||[])
+  }
+  if(p.endsWith('/')&&p!=='/'&&(Object.hasOwn(pages,p.slice(0,-1))||Object.hasOwn(guidePages,p.slice(0,-1))||Object.hasOwn(comparePages,p.slice(0,-1))||(p.startsWith('/print-shops/')&&Object.hasOwn(cityConfigs,p.slice('/print-shops/'.length,-1)))))return Response.redirect(url.origin+p.slice(0,-1)+url.search,301)
   const shopPath=p.match(/^\/(s|shop)\/([a-z0-9-]{1,90})\/?$/)
   let path=Object.hasOwn(aliases,p)?aliases[p]:p
   let shops=[]
   const detail=shopPath&&validShop(shopPath[2])
-  if(!partner&&(p==='/sitemap.xml'||detail||p==='/')){
-   let timer
-   try{shops=await Promise.race([directoryCards(env),new Promise((_,reject)=>{timer=setTimeout(reject,detail?2000:p==='/'?350:15000)})])}
-   catch{if(detail)shops=null
-    else if(p!=='/')return new Response('Directory unavailable',{status:503,headers:{'Retry-After':'60'}})}
-   finally{clearTimeout(timer)}
-   if(p==='/sitemap.xml')return searchFile(p,shops)
-   if(detail&&shops){
-    if(!shops.some(s=>s.id===shopPath[2])){
-     const direct=await env.PRINTFLIX.fetch(new Request(upstream+'/v1/public/shops/'+shopPath[2],{headers:{Origin:upstream}}))
-     if(!direct.ok)return new Response('Shop unavailable',{status:direct.status,headers:{'X-Robots-Tag':'noindex'}})
-     shops=null // QR-only. Serve the app shell without indexing or structured data.
-    }else path='/s/'+shopPath[2]
-   }
+  const cityReq=p.startsWith('/print-shops/')?p.slice('/print-shops/'.length):''
+  const isCityReq=Boolean(cityReq&&!cityReq.includes('/'))
+  if(!partner&&(p==='/sitemap.xml'||detail||p==='/'||isCityReq)){
+   const dir=await resolveDirectory(env,ctx,{
+    timeoutMs:detail?2000:p==='/'||isCityReq?1500:5000,
+    staleTimeoutMs:detail?1200:p==='/'||isCityReq?450:1500,
+    allowStale:true
+   })
+   shops=dir.shops
+   if(p==='/sitemap.xml')return searchFile(p,shops||[],{degraded:dir.degraded})
+   if(isCityReq){
+    if(!Object.hasOwn(cityConfigs,cityReq)||!cityShops(cityReq,shops||[]).length)return notFoundResponse(p)
+    shops=shops||[]
+   }else if(detail&&shops){
+    let match=shops.find(s=>s.id===shopPath[2])
+    if(!match&&dir.cached){
+     const freshDir=await resolveDirectory(env,ctx,{timeoutMs:1500,allowStale:false,force:true})
+     if(freshDir.shops){shops=freshDir.shops;match=shops.find(s=>s.id===shopPath[2])}
+    }
+    if(!match){
+     const direct=await env.PRINTFLIX.fetch(new Request(upstream+'/v1/public/shops/'+shopPath[2],{headers:{Origin:upstream}})).catch(()=>null)
+     if(direct&&!direct.ok)return new Response('Shop unavailable',{status:direct.status,headers:{'X-Robots-Tag':'noindex'}})
+     shops=null // QR-only or backend unavailable. Serve the app shell without indexing or structured data.
+    }else{
+     path='/s/'+shopPath[2]
+     const full=await resolveShopDetail(env,ctx,shopPath[2],match)
+     if(full)shops=shops.map(s=>s.id===shopPath[2]?full:s)
+    }
+   }else if(!detail)shops=shops||[]
   }
-  const html=partner&&p==='/dashboard'||p==='/'||/^\/(marketplace|security|data-deletion|partner-terms|for-shops|shops|plans|partners?|merchant|help|admin|orders|track|register|login|s|shop|download|legal|contact|acceptable-use|shipping-delivery|data-retention|grievance|privacy|terms|about|[a-z-]+-policy|[a-z-]+-agreement)(\/[^.]*)?$/.test(p)
+  const publicSeo=!partner&&(Object.hasOwn(pages,path)||Object.hasOwn(guidePages,path)||Object.hasOwn(comparePages,path)||(isCityReq&&Object.hasOwn(cityConfigs,cityReq)&&cityShops(cityReq,shops||[]).length>0))
+  const appRoute=partner&&p==='/dashboard'||/^\/(merchant|orders|track|admin|legal)(\/[^.]*)?$/.test(p)||['/register','/login','/login/owner','/login/register','/login/employee','/partner','/partner/login','/partner/apply','/partner/desk','/contact/supplier','/contact/distribution','/contact/grievance','/contact/deletion'].includes(p)||Boolean(detail)
+  const html=publicSeo||appRoute
   const key=html?'/index.html':p
+  const passthrough=/^\/(?:api|v1|agent|pickup-qr|download|updates)\//.test(p)||['/icons.js','/agent-version','/qr','/healthz','/readyz','/live'].includes(p)||/^\/(?:shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)
+  if(!passthrough&&!Object.hasOwn(assets,key))return partner?new Response(null,{status:404}):notFoundResponse(p)
   if(!/^\/(shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)&&Object.hasOwn(assets,key)){
-   const content={'mp4':'video/mp4','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','webmanifest':'application/manifest+json','ico':'image/x-icon','png':'image/png','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
+   const content={'mp4':'video/mp4','webp':'image/webp','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','webmanifest':'application/manifest+json','ico':'image/x-icon','png':'image/png','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
    const headers={'Content-Type':content+'; charset=utf-8','Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; connect-src 'self' wss://printflix.in wss://printflix.pages.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
-   if(/^\/(?:icon-\d+\.png|printflix-share\.png|favicon\.ico|logo\.svg|manifest\.webmanifest)$/.test(key)){
+   if(/^\/(?:icon-\d+\.png|printflix-share\.png|favicon\.ico|logo\.svg|press\.svg|printer\.webp|referral\.svg|manifest\.webmanifest)$/.test(key)){
     headers['Content-Type']=content
     headers['Cache-Control']='public, max-age=86400'
     delete headers['X-Robots-Tag']
    }
    const bytes=Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0))
-   const pageTitles={'/about':'About PrintFlix','/contact':'Contact PrintFlix','/marketplace':'Wholesale marketplace','/for-shops':'Printing automation for shops','/plans':'PrintFlix plans and pricing','/partners':'Partner programme','/terms':'Terms and conditions','/privacy':'Privacy policy','/refund-policy':'Refund and cancellation','/shipping-policy':'Shipping and delivery','/printing-policy':'Printing policy','/subscription-policy':'Subscription policy','/merchant-agreement':'Merchant agreement','/settlement-policy':'Settlement policy','/partner-terms':'Partner terms','/grievance':'Grievance redressal','/data-deletion':'Data deletion','/acceptable-use':'Acceptable use','/security':'Security','/wholesale-policy':'Wholesale marketplace policy'}
    let body=request.method==='HEAD'?null:new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
    if(key==='/counter-setup.mp4'){
     const video=await new Response(new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
@@ -104,7 +166,7 @@ export default {async fetch(request,env,ctx){
     headers['Content-Length']=String(end-start+1)
     return new Response(request.method==='HEAD'?null:video.slice(start,end+1),{status:parts?206:200,headers})
    }
-   if(!partner&&html&&(Object.hasOwn(pages,path)||(detail&&shops))){
+   if(!partner&&html&&(publicSeo||(detail&&shops))){
     if(body)body=publicHtml(await new Response(body).text(),path,shops)
     delete headers['X-Robots-Tag']
    }
