@@ -54,9 +54,9 @@ function legalDisclosures(db){
   grievanceOfficer:s.grievanceOfficer||'Appointed Grievance Officer (details pending publication)',
   privacyEmail:process.env.INKORA_PRIVACY_EMAIL||s.privacyEmail||'',
   gatewayBaseline:s.gatewayBaselineNote||'2% + applicable GST (unverified baseline estimate)',
-  platformPrintCommission:'0% offline fee; 4% online merchant fee (pending release approval); 0% customer fee',
-  merchantOnlineFeeBps:400,
-  merchantOnlineFeePendingApproval:true,
+  platformPrintCommission:'0% print commission. Gateway fees separate.',
+  merchantOnlineFeeBps:0,
+  merchantOnlineFeePendingApproval:false,
   voluntaryRefundFeeDeductionEnabled:false,
   sixPercentPenaltyApproved:false
  }
@@ -405,8 +405,8 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  }
  m.needsDevice=true;state.shops.push(m)
  recordConsent(db,{role:'owner',actor:c.login,shopId:m.id,policyVersion:b.policyVersion||'v2.0-2026-12-15',createdAt:now()})
- if(b.selectedPlanId&&b.selectedCycle&&b.mandateConsent===true){
-  planService.startPlanSelectedTrial(db,state,m,{planId:b.selectedPlanId,cycle:b.selectedCycle,mandateConsent:true,mandateReference:b.mandateReference},{actor:c.login,role:'owner'},integrations,now)
+ if(b.selectedPlanId&&b.selectedCycle&&b.activateTrial===true){
+  planService.startPlanSelectedTrial(db,state,m,{planId:b.selectedPlanId,cycle:b.selectedCycle,activateTrial:true},{actor:c.login,role:'owner'},integrations,now)
  }
  }
  user.shop=m.id;delete user.employeeId
@@ -478,7 +478,7 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  if(existing)return clean(existing)
  const groups=quote(m,b.groups,sid)
  const merch=catalogService.validateAndPriceMerchandiseItems(db,m.id,b.items||[])
- const breakdown=commerce.price(m,groups,state.orders,user.phone,b.coupon,now(),{merchandiseSubtotalPaise:merch.merchandiseSubtotalPaise})
+ const breakdown=commerce.price(m,groups,state.orders,user.phone,b.coupon,now(),{includeMerchantFee:path!=='estimate',merchandiseSubtotalPaise:merch.merchandiseSubtotalPaise})
  if(path==='estimate')return merch.items.length?{...breakdown,items:merch.items}:breakdown
  let delay=load(m.id)+m.wait*minute
  for(const g of groups){
@@ -488,18 +488,10 @@ function handle(path,b,user,sid,buf,pages,rotateFn){
  delay+=g.pages*4000
  }
  const id=uid().slice(0,10).toUpperCase()
- for(const g of groups)for(const f of g.files)state.assets[f.id].order=id
  const pickupMinutes=b.pickupMinutes??0,instructions=String(b.instructions??'').trim()
  check([0,30,60,120].includes(pickupMinutes)&&instructions.length<=200,'Check the pickup time and instructions.')
- const waFiles=groups.flatMap(g=>g.files).filter(f=>state.assets[f.id].whatsappTokenHash)
- if(waFiles.length||b.waToken){
- const token=crypto.createHash('sha256').update(String(b.waToken||'')).digest('hex')
- check(waFiles.length&&waFiles.every(f=>state.assets[f.id].whatsappTokenHash===token),'Invalid WhatsApp checkout.',403)
- check(!b.paymentMethod||String(b.paymentMethod).toLowerCase()==='online','WhatsApp requires online payment.')
- check(db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=? AND expires_at>? AND used_at IS NULL').run(now(),token,m.id,now()).changes===1,'Checkout no longer available.',409)
- }
- const src=b.waToken?'WhatsApp':b.source==='QR'?'QR':'Web',lHash=layoutHash(groups)
- check(!(src==='WhatsApp'&&String(b.paymentMethod||'').toLowerCase()==='cash'),'WhatsApp print orders require online payment only (Cash is disabled).')
+ const src=qrWaService.consumeHandoff(db,state,m.id,groups,b,now()),lHash=layoutHash(groups)
+ for(const g of groups)for(const f of g.files)state.assets[f.id].order=id
  const setRow=db.prepare('SELECT automation_mode FROM shop_settings WHERE shop_id=?').get(m.id)
  const modeSnapshot=setRow?.automation_mode==='MANUAL'||m.automationMode==='MANUAL'?'MANUAL':'AUTO'
  const isManual=modeSnapshot==='MANUAL'

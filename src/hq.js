@@ -67,11 +67,31 @@ function partner(a){
  (a.code?check('enabled','Allow new referrals','yes',a.enabled)+input('expires','Expires at (UTC)',a.expires?new Date(a.expires).toISOString().slice(0,16):'','type="datetime-local"'):''))
  )
 }
+async function subscriptionReview(){
+ const target=main.querySelector('#planRevision')
+ if(!target)return
+ const shop=main.querySelector('#planShop').value
+ target.textContent='Checking the catalog…'
+ try{
+  const r=await api('membership',{action:'preview',version:'A1',shop})
+  if(!target.isConnected||main.querySelector('#planShop').value!==shop)return
+  const change=(action,fields,label)=>form('membership',hidden('action',action)+hidden('shop',shop)+hidden('version',r.version)+fields+
+   input('reason','Reason','','required minlength="5" maxlength="180"')+input('confirm','Type '+r.version+' to confirm','','required'),label)
+  target.innerHTML='<h2>Revision '+esc(r.version)+'</h2><p>Existing trials · '+r.existingTrials+' · Automatic migrations · '+r.migrations+'</p>'+
+   r.tiers.map(p=>'<div class="row">'+esc(p.id[0].toUpperCase()+p.id.slice(1))+'<b>'+money(p.monthly)+'/mo · '+p.orders+' WhatsApp orders (planned)</b></div>').join('')+
+   '<p>30 days free with explicit activation. No auto-debit. 0% PrintFlix commission on new printing orders after the start date. Payments remain paused.</p>'+
+   (!shop?(r.starts?'Effective from '+date(r.starts):change('schedule',input('starts','Future start · IST','','required type="datetime-local"'),'Schedule for eligible shops')):
+    !r.trial?(r.invited?'Eligible once this revision starts.':change('invite','','Allow one trial')):
+    'Trial · '+esc(r.trial.tier)+' · '+date(r.trial.started)+' – '+date(r.trial.ends)+
+    (r.trial.revoked?' · Revoked':Date.parse(r.trial.ends)<=Date.now()?' · Expired':'<p>Monthly message budget · '+(r.trial.budget_paise==null?'Unset':money(r.trial.budget_paise))+' · No automatic spend</p>'+change('budget',input('paise','Budget in paise','','required type="number" min="0" max="2147483647"'),'Save budget')+change('extend',input('days','Extra days','','required type="number" min="1" max="30"'),'Extend')+change('revoke','','End trial')))
+ }catch(e){target.textContent=e.message}
+}
 function show(){
  const op=user.operations,shops=op?.shops||[],apps=user.applications||[]
  const stats=[['Shops',shops.length],['Online printers',shops.reduce((n,s)=>n+s.online,0)],['Referred shops',shops.filter(s=>s.partner).length],['Print orders',shops.reduce((n,s)=>n+s.orders,0)]]
  const tabs={}
  if(user.founder){
+  tabs.Subscriptions=()=>'<article><label>Scope<select id="planShop"><option value="">Catalog schedule</option>'+shops.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</select></label><div class="flow" id="planRevision"></div></article>'
   tabs.Overview=()=>'<div class="tiles">'+stats.map(([k,v])=>`<article>${k}<b>${v}</b></article>`).join('')+'</div><article><h2>Service controls</h2>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
   tabs.Shops=()=>list(shops,s=>detail(s.name+' · '+s.orders+' orders · '+(s.available?'Open':'Paused'),`<article><p>${esc(s.slug)} · ${s.published?'Published':'Draft'} · ${s.listed?'Listed':'QR only'}</p><b>${s.online} online printers · ${s.sides} printed sides · ${s.collected} collected</b><p>Counter ${money(s.cash)} · Walk-ins ${money(s.walkCash)} · ${s.walkPages} sides</p><p>Partner ${esc(s.partner||'—')} · Suspended ${s.suspended?'Yes':'No'}</p>${controls(s.id)}</article>`))
   tabs.Partners=()=>list(apps,partner,'No partner applications yet.')
@@ -97,7 +117,8 @@ function show(){
  if(!Object.keys(tabs).length)tabs.Access=()=>'<article>Ask the founder to assign dashboard access.</article>'
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
- main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1><button data-refresh>Refresh</button></div>${tabs[section]()}</section></div>`
+ main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Subscriptions','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1><button data-refresh>Refresh</button></div>${tabs[section]()}</section></div>`
+ if(section==='Subscriptions'){main.querySelector('#planShop').onchange=subscriptionReview;subscriptionReview()}
 }
 async function refresh(){
  user=await api('view')
@@ -128,6 +149,7 @@ document.addEventListener('submit',async e=>{
  for(const key of ['rights','roles'])b[key]=d.getAll(key)
  for(const key of ['visible','enabled','suspended'])if(f.querySelector('input[name='+key+']'))b[key]=d.has(key)
  if(b.expires)b.expires+='Z'
+ if(op==='membership'&&!confirm('Confirm '+b.action+' for '+(b.shop||b.version)+'?'))return
  e.submitter.disabled=true
  try{
   const trading=op.startsWith('trade-')

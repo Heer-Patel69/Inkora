@@ -9,8 +9,8 @@ function plans(dashboard=false){
  const cList=pub?.plans?.length?pub.plans.filter(p=>p.id!=='daypass'):null
  const dp=pub?.plans?.find(p=>p.id==='daypass')
  const cycleKey=cycle.toLowerCase()
- const rules=data.publishedPlans?.billingRules||{merchantOnlineFeeBps:400,merchantOfflineFeeBps:0,customerFeePaise:0}
- const feeBadge='0% offline · 4% online fee (pending approval)'
+ const rules=data.publishedPlans?.billingRules||{merchantOnlineFeeBps:0,merchantOfflineFeeBps:0,customerFeePaise:0}
+ const feeBadge='0% print commission · Gateway fees separate'
 
   const renderEntitlementCheck=(ok,label)=>`<div class="featRow ${ok?'ok':'no'}">${icon(ok?'Check':'X',16)}<span class="featLabel">${esc(tr(label))}</span></div>`
 
@@ -26,7 +26,6 @@ function plans(dashboard=false){
    const desc=cycle==='Lifetime'&&['key','yellow'].includes(p.id)?(p.id==='key'?'For campus rush hours and priority support':'For high-volume shops with multiple counters'):p.description[lang]||p.description.en
    const e=p.entitlements||{}
    const waQuota=cycle==='Lifetime'?0:Number(e.waMonthlyQuota||0)
-   const waEstOrders=waQuota?Math.round(waQuota/3).toLocaleString('en-IN'):0
    const capText=e.unlimitedPrinters?'Unlimited PCs · Unlimited printers · Unlimited staff':`${e.maxAgents} PC · ${e.maxPrinters} printer${e.maxPrinters===1?'':'s'} · ${e.maxEmployees||1} employee${(e.maxEmployees||1)===1?'':'s'}`
    const bullets=p.highlights?.[lang]||p.highlights?.en||[]
    const excluded=p.excluded?.[lang]||p.excluded?.en||[]
@@ -46,7 +45,6 @@ function plans(dashboard=false){
      : yearlySavings>0&&cycle==='Monthly'
       ? `<div class="saveNote">Per shop · Yearly option: ${money(yearlyPr.amountPaise)}/yr (<strong class="inlineGreen">Save ${money(yearlySavings)}</strong>)</div>`
       : '<div class="saveNote">Per registered shop location · Cancel any time before first debit</div>'
-   const trialChargeDate=date(Date.now()+30*86400000)
    const ctaLabel=data.cloud?'Billing paused':isLife?'Terms & add-ons pending':(!pr?'Cycle unavailable':'Start 30-day free trial')
    const ctaAttr=data.cloud||!isSupported?'disabled':''
    return `<article class="tier ${CMYK_CSS[p.id]||''}">
@@ -57,10 +55,10 @@ function plans(dashboard=false){
    <div class="waPill">
     <div class="row"><strong>WhatsApp allowance:</strong>${waQuota?waAvailTag:'<span class="waAvailTag excluded">Not included</span>'}</div>
     ${waQuota
-      ? `<div><b>${waQuota.toLocaleString('en-IN')} outgoing messages / month</b> (resets monthly)</div><small>Sent by shop account (~${waEstOrders} est. orders at 3 alerts/order — illustrative capacity, not guaranteed order volume).</small>`
+      ? e.waUnit==='legacy_message'?`<div>${waQuota.toLocaleString('en-IN')} legacy messages / month</div>`:`<div><b>${waQuota.toLocaleString('en-IN')} WhatsApp orders / month</b></div><small>One authorized order counts once.</small>`
       : isLife?'<div>No recurring message allowance with a one-time licence.</div>':'<div><b>0 outgoing messages / month</b></div><small>Upgrade to Yellow or Key for WhatsApp alerts once Meta integration is active.</small>'}
    </div>
-   <div class="tierCtaWrap">${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}<small class="tierSubNote">${data.cloud?'Plan preview only':`Next debit ${trialChargeDate}: ${pr?money(pr.amountPaise):'—'} · Verified KYC required before commercial activation`}</small></div>
+   <div class="tierCtaWrap">${btn('plan:'+p.name.en,ctaLabel,'outline tierCta',ctaAttr)}<small class="tierSubNote">${data.cloud?'Plan preview only':'No automatic debit'}</small></div>
    <div class="included"><h4>${tr('Included')}</h4>${yes.map(k=>renderEntitlementCheck(true,k)).join('')}<h4>${tr('Not included')}</h4>${no.map(k=>renderEntitlementCheck(false,k)).join('')}</div>
    </article>`
   }).join('')
@@ -70,12 +68,12 @@ function plans(dashboard=false){
    const yearlySavings=p.yearlySavingsPaise??(monthlyVal&&p.Yearly?Math.max(0,monthlyVal*12-p.Yearly):0)
    const isLife=cycle==='Lifetime'
    const ctaAttr=!priceVal||isLife?'disabled':''
-   const waQuota=p.waMonthlyQuota??(p.name==='Key'?6000:p.name==='Yellow'?1500:0)
+   const waQuota=p.waMonthlyQuota??0
    return `<article class="tier ${CMYK_CSS[p.name.toLowerCase()]||''}"><div class="tierHead"><h3>${esc(p.name)}</h3>
    <div class="price">${priceVal?money(priceVal):'Unavailable'}<small>${priceVal?' / '+tr(cycle):''}</small></div>
    ${cycle==='Yearly'&&yearlySavings>0?`<div class="saveNote saveGreen"><strong>Save ${money(yearlySavings)}/yr</strong></div>`:'<div class="saveNote">Per shop location</div>'}
    <div class="tierCap"><strong>${p.agents===null?'Unlimited PCs, printers and employees':p.agents+' PC · '+p.printers+' printer'+(p.printers===1?'':'s')}</strong></div></div>
-   <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' outgoing msgs/mo (monthly reset)': '0 msgs (Excluded)'} ${waQuota?waAvailTag:''}</div>
+   <div class="waPill"><strong>WhatsApp:</strong> ${waQuota?waQuota.toLocaleString('en-IN')+' orders/mo (planned)': 'Excluded'} ${waQuota?waAvailTag:''}</div>
    <div class="tierCtaWrap">${btn('plan:'+p.name,isLife?'Terms pending':'Start 30-day free trial','outline tierCta',ctaAttr)}</div>
    <div class="included">${renderEntitlementCheck(true,'Online ordering & pickup PINs')}${renderEntitlementCheck(waQuota>0,'WhatsApp alerts')}</div></article>`
   }).join('')
@@ -85,7 +83,7 @@ function plans(dashboard=false){
  return `<section class="plans">
  <div class="row"><h2>Choose your plan</h2><div class="toggle">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),cycle===c?'activeView':'','aria-pressed="'+(cycle===c)+'"')).join('')}</div></div>
  <p class="pfTerms" aria-live="polite">${cycle==='Lifetime'?'One-time software licence · Proposed terms · Recurring WhatsApp services excluded':cycle==='Yearly'?'Pay for 10 months and get 12 · Billed yearly · Message limits reset monthly':'Monthly billing · Compare capacity and features for one shop'}</p>
- <p>30-day trial planned for Monthly and Yearly with mandate consent · One location per subscription · Online merchant fee 4% (pending approval) · Walk-ins 0% · ${data.cloud?'Plan preview only. Eligible shops can print automatically. Billing and WhatsApp are pending.':'Catalog v'+(pub?.plans?.[0]?.versionNumber||data.catalog.version)}</p>
+ <p>Eligible shops can activate a 30-day trial without a payment method or automatic debit. Paid billing is paused.</p>
  <div class="panel row daPassTopBanner"><div><strong>${esc(dp?.name?.[lang]||dp?.name?.en||'D.A. Pass (Day Pass)')} · ${money(dpPrice)}</strong><br><small>${esc(dp?.description?.[lang]||dp?.description?.en||'24-hour single-location D.A. Pass · Unlimited walk-in & web queue for 24h · 0 WhatsApp alerts · ₹0 partner commission.')}</small></div>${dashboard?btn('plan:DayPass','Get D.A. Pass ('+money(dpPrice)+')','outline'):link('/register',data.cloud?'Register shop':'Start 30-day free trial','outline')}</div>
  <div class="grid cmyk4">${cards}</div>
  <p>Extra printer ${money(data.catalog.extraPrinter)}/month · Extra PC ${money(data.catalog.extraAgent)}/month (Cyan &amp; Magenta only; Yellow &amp; Key include unlimited devices at one location).</p>
@@ -98,15 +96,15 @@ function plans(dashboard=false){
  ['QrCode','Your own shop link and QR','Stable shop URL /s/{slug} and branded A4 posters in EN/HI/GU.'],
  ['Printer','Unified print queue','Walk-in counter jobs and paid Web/QR/WhatsApp jobs in one synchronized queue.'],
  ['ChartColumn','Zero offline commission','Walk-in prints carry 0% platform commission; track Cash & UPI separately.'],
- ['Wallet','Merchant settlement & 4% online fee','4% merchant fee on online print subtotal (pending release approval); gateway fees reconciled clearly.'],
+ ['Wallet','0% print commission','Gateway processing fees and applicable taxes may apply separately.'],
  ['Lock','Private files & short retention','Print documents stay AES-GCM encrypted and delete automatically upon verified print.'],
  ['Ticket','Pickup PINs & support','4-digit pickup codes, order issues tracking, and itemized GST-ready receipts.']
  ].map(([i,h,p])=>`<div><b>${icon(i,22)}</b><div><h3>${h}</h3><p>${p}</p></div></div>`).join('')}</div>
- <p class="note">Software subscription fee applies after selected 30-day trial + mandate consent. Customer pilot fee is ₹0. Online merchant fee 4% is pending final release approval; walk-ins carry ₹0 PrintFlix fee.</p>
+ <p class="note">No automatic charge at trial expiry. Online payments require separate eligibility.</p>
  ${dashboard?'':`<section class="faqs"><h2>Frequently asked questions</h2><div class="faqList">${[
- ['When does my 30-day free trial start?','Your 30-day trial starts after you pick a specific CMYK plan and billing cycle (Monthly or Yearly) and authorize your AutoPay mandate — registration alone never starts billing or trial.'],
- ['How are WhatsApp messages counted on Yellow & Key?','On monthly and yearly plans, Yellow includes 1,500 and Key includes 6,000 accepted outgoing messages per calendar month (resets monthly even on annual billing). Cyan and Magenta do not include WhatsApp ordering.'],
- ['What happens to my printers or history if trial/plan expires?','Active paid jobs drain safely, order history and exports remain available for 3 days in grace + read-only history, and ordinary Windows printing outside PrintFlix never stops.'],
+ ['When does my 30-day free trial start?','Eligible shops start their trial explicitly. No payment method or automatic charge.'],
+ ['How are WhatsApp orders counted?','One authorized order counts once, regardless of messages or files. Web and QR orders are separate.'],
+ ['What happens to my printers or history if trial/plan expires?','Accepted jobs can finish and records stay accessible, and ordinary Windows printing outside PrintFlix never stops.'],
  ['Is the Lifetime license enabled now?','Lifetime one-time software pricing is published as a proposed schedule (20x monthly, excluding recurring WhatsApp quotas) and remains disabled pending final terms approval.']
  ].map(([q,a])=>'<details><summary>'+tr(q)+'</summary><p>'+tr(a)+'</p></details>').join('')}</div></section>`}</section>`
 }
@@ -115,14 +113,14 @@ function buildComparisonMatrix(cList){
  const has=flag=>p=>(p.entitlements.features||[]).includes(flag)
  const quota=p=>cycle==='Lifetime'?0:Number(p.entitlements.waMonthlyQuota||0)
  const groups=[
-  ['Licence',[cycle+' price per location',p=>{const q=p.prices.find(x=>x.cycle===cycle.toLowerCase());return q?money(q.amountPaise):'Unavailable'},'30-day trial with mandate',()=>cycle!=='Lifetime']],
+  ['Licence',[cycle+' price per location',p=>{const q=p.prices.find(x=>x.cycle===cycle.toLowerCase());return q?money(q.amountPaise):'Unavailable'},'30-day trial without a mandate',()=>cycle!=='Lifetime']],
   ['Printing',['PCs and printers',(p)=>p.entitlements.unlimitedPrinters?'Unlimited':`${p.entitlements.maxAgents} PC / ${p.entitlements.maxPrinters} printer${p.entitlements.maxPrinters===1?'':'s'}`,'Unlimited print pages & orders',()=>true,'Web & QR ordering queue',()=>true]],
   ['Management',['Staff accounts',(p)=>p.entitlements.unlimitedEmployees?'Unlimited':`${p.entitlements.maxEmployees||1}`,'Smart multi-printer routing',(p)=>(p.entitlements.features||[]).includes('smart_multi_printer')]],
   ['Tools',['Remote management',has('remote_management'),'Multiple devices',has('multi_device'),'Web push notifications',has('push_notifications'),'Team access controls',has('team_staff'),'Automated printing',has('automation'),'Coupons & pricing tiers',has('coupons_tiers')]],
   ['Analytics',['Offline analytics & payment ledger',has('walkin_tracking'),'Reports',p=>has('analytics_reports')(p)?(p.id==='cyan'?'Basic':'Advanced'):false,'WhatsApp analytics',p=>quota(p)>0&&has('whatsapp_analytics')(p)]],
-  ['WhatsApp',['Direct WhatsApp chat-to-print',(p)=>quota(p)>0,'Included monthly outgoing messages',(p)=>quota(p)?quota(p).toLocaleString('en-IN')+'/mo':'0 (Excluded)']],
+  ['WhatsApp',['Direct WhatsApp chat-to-print',(p)=>quota(p)>0,'Authorized WhatsApp orders per month',(p)=>quota(p)?quota(p).toLocaleString('en-IN')+'/mo':'0 (Excluded)']],
   ['Support',['Standard support',()=>true,'Priority support & exam rush controls',(p)=>(p.entitlements.features||[]).includes('priority_support')]],
-  ['Billing',['Online print merchant fee (pending)',()=>'4%','Offline walk-in platform fee',()=>'0%']]
+  ['Billing',['Online print commission',()=>'0%','Offline walk-in platform fee',()=>'0%']]
  ]
  return `<details open class="panel"><summary><strong>Full 4-Plan Comparison Table</strong> (Printing · Management · Analytics · WhatsApp · Support · Billing)</summary><div class="saTableWrap" tabindex="0" role="region" aria-label="Compare all plans, scroll horizontally"><table class="saTable"><thead><tr><th>Category / Capability</th>${cList.map(p=>'<th>'+esc(p.name[lang]||p.name.en)+'</th>').join('')}</tr></thead><tbody>
  ${groups.map(([cat,spec])=>{
@@ -171,9 +169,9 @@ async function choosePlan(id){
    `<input type="hidden" name="planId" value="${esc(pub.id)}"><input type="hidden" name="cycle" value="${esc(selectedCycleKey)}">`+
    row('Selected plan',esc(pub.name.en)+' · '+esc(cycle))+
    row('During 30-day trial','₹0 subscription fee · Single shop location')+
-   row('First scheduled charge ('+date(Date.now()+30*86400000)+')',money(pr.amountPaise))+
-   row('WhatsApp monthly quota',pub.entitlements?.waMonthlyQuota?pub.entitlements.waMonthlyQuota+' msgs/mo':'Excluded (0)')+
-   '<label class="check"><input type="checkbox" name="mandateConsent" value="true" required><span>I authorize the '+esc(cycle)+' AutoPay mandate ('+money(pr.amountPaise)+' after 30-day free trial) unless cancelled before charge.</span></label>',
+   row('Manual renewal list price',money(pr.amountPaise))+
+   row('WhatsApp monthly quota',pub.entitlements?.waMonthlyQuota?pub.entitlements.waMonthlyQuota+' per month':'Excluded (0)')+
+   '<label class="check"><input type="checkbox" name="activateTrial" value="true" required><span>Start my free trial. No payment method or automatic debit.</span></label>',
    'Confirm & Start 30-Day Free Trial'
   ))
  }

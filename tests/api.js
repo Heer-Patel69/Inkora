@@ -148,6 +148,6 @@ test('reviews require pickup and partner contacts stay private',async()=>{
  await newShop('renew',{plan:'Plus',extra:0})
  await newShop('renew',{plan:'Plus',extra:1})
  const entries=(await admin()).partners[0].ledger
- assert.deepEqual(entries.map(e=>e.amount),[20000,6480])
+ assert.deepEqual(entries.map(e=>e.amount),[20000,5480])
  assert.equal((await anon()).shops.at(-1).referrer,undefined)
 })

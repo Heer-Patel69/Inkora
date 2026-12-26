@@ -609,8 +609,8 @@ function getOwnerPaymentsLedger(db, state, shop, query, nowFn = Date.now) {
     shopId: shop.id,
     kyc,
     feePolicy: {
-      merchantOnlineFeeBps: 400,
-      merchantOnlineFeePendingApproval: true,
+      merchantOnlineFeeBps: 0,
+      merchantOnlineFeePendingApproval: false,
       merchantOfflineFeeBps: 0,
       customerFeePaise: 0,
       providerCostEstimateNote: 'Estimated gateway (~2%+18% GST) & Route (~0.25%+18% GST) deducted/reconciled from provider statements; estimates are not invoice proof.'

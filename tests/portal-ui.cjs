@@ -10,6 +10,7 @@ for(const width of [390,1380]){
  await page.route('**/*',async r=>{
   const url=new URL(r.request().url()),p=url.pathname
   if(!url.host.endsWith('.printflix.in'))return r.abort()
+  if(p==='/api/hq'&&r.request().postDataJSON().op==='membership')return r.fulfill({json:{version:'A1',tiers:require('../ops/plan-catalog.cjs').snapshot,existingTrials:0,migrations:0}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='desk')return r.fulfill({json:{shops:[{name:'Sample shop',printers:[]}],cases:[{topic:'Plan',message:'Help'}],earnings:[{shop:'Sample',partner:'Tester',amount:200,state:'Pending'}]}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='trade')return r.fulfill({json:{vendors:[{id:'supplier',name:'Supplier One'}],products:[{id:'sample',title:'A4',price:1500}],orders:[{id:'example',shop:'Demo',quote:{items:[],total:1000,tax:100},payment:'Verified',delivery:'Delivered',state:'Completed',history:[],shipping:{},notes:[{note:'Question'}],costs:{estimate:200},ledger:[{kind:'Receipt',amount:1000},{kind:'Stock',amount:500},{kind:'Commission',amount:150}]}]}})
   if(p==='/api/hq')return r.fulfill({json:{founder:true,name:'Tester',operations:{shops:[],flags:[],products:[]},team:[{name:'Founder',founder:true,state:'active'}],templates:[{label:'Sales',rights:[]}],leads:[]}})
@@ -18,9 +19,14 @@ for(const width of [390,1380]){
   return r.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})
  })
  await page.goto('https://hq.printflix.in/login')
- for(const t of ['Overview','Team & access','Shops','Shop review','Commissions','Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support']){
+ for(const t of ['Overview','Subscriptions','Team & access','Shops','Shop review','Commissions','Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support']){
   await page.getByRole('button',{name:t,exact:true}).click()
   assert.equal(await page.locator('h1').textContent(),t)
+  if(t==='Subscriptions'){
+   await page.getByText(/100 WhatsApp orders/).first().waitFor()
+   assert.equal(await page.locator('input[name=reason]').count(),1)
+   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/a-hq-'+width+'.png'})
+  }
   if(t==='Team & access')await page.getByText('Invite employee',{exact:true}).click()
   if(t==='Finance & reports')await page.locator('.tiles').getByText('₹2.50',{exact:true}).waitFor()
   if(['Shop review','Commissions','Support'].includes(t))await page.locator('summary').first().click()

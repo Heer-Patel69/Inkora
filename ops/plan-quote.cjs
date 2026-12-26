@@ -11,13 +11,13 @@ module.exports=function planQuote(published,rates,request){
  const extraPrinters=e.unlimitedPrinters?0:Math.max(0,printers-e.maxPrinters)
  const extraComputers=e.unlimitedAgents?0:Math.max(0,computers-e.maxAgents)
  const extraMonthly=extraPrinters*rates.extraPrinter+extraComputers*rates.extraAgent
- const messages=recurring&&e.features.includes('whatsapp_ordering')?e.waMonthlyQuota:0
- const features=e.features.filter(f=>!f.startsWith('whatsapp_')||messages>0)
- return {plan:plan.id,cycle,base:price.amountPaise,extraMonthly,
+ const waOrders=recurring&&e.features.includes('whatsapp_ordering')?e.waMonthlyQuota:0
+ const features=e.features.filter(f=>!f.startsWith('whatsapp_')||waOrders>0)
+ return {version:published.version,printCommissionBps:0,autoDebit:false,plan:plan.id,cycle,base:price.amountPaise,extraMonthly,
   total:price.amountPaise+(recurring?extraMonthly*(cycle==='yearly'?12:1):0),
   durationHours:pass?24:null,trialDays:recurring?30:0,
   limits:{printers:e.deviceCapPending?'pending':e.unlimitedPrinters?null:e.maxPrinters,computers:e.deviceCapPending?'pending':e.unlimitedAgents?null:e.maxAgents,staff:e.deviceCapPending?'pending':e.unlimitedEmployees?null:e.maxEmployees,
-   unlimitedOrders:e.unlimitedOrders,unlimitedPages:e.unlimitedPages,messages},
-  features,whatsappAvailable:messages>0&&published.integrationsAvailable?.whatsapp===true,
+   unlimitedOrders:e.unlimitedOrders,unlimitedPages:e.unlimitedPages,products:e.productCapacity,waOrders},
+  features,whatsappAvailable:waOrders>0&&published.integrationsAvailable?.whatsapp===true,
   checkoutEnabled:false,dueToday:0}
 }

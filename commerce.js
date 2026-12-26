@@ -43,6 +43,11 @@ function modify(s,path,b){
  }else return false
  return true
 }
+function gatewayIllustration(amountPaise){
+ valid(Number.isSafeInteger(amountPaise)&&amountPaise>0&&amountPaise<=1e10,'Invalid illustration amount.')
+ const fee=Math.round(amountPaise*2/100),gst=Math.round(fee*18/100)
+ return {fee,gst,net:amountPaise-fee-gst}
+}
 function price(s,groups,orders,phone,input,time,options={}){
  const count=groups.reduce((n,g)=>n+g.pages/g.copies,0)
  const tier=s.tiers?.find(t=>t.from<=count)
@@ -66,11 +71,8 @@ function price(s,groups,orders,phone,input,time,options={}){
  }
  const amount=subtotal+fee-discount
  valid(amount>=1&&Number.isSafeInteger(amount),'Discount must leave a positive payable amount.')
- const isOffline=options?.channel==='offline'||options?.channel==='walkin'
- const merchantFeeBps=isOffline?0:400
- const merchantFeePaise=isOffline?0:Math.round(printSubtotal*merchantFeeBps/10000)
- const merchantPayablePaise=Math.max(0,amount-merchantFeePaise)
- return {subtotal,...(merchandiseSubtotal>0?{printSubtotal,merchandiseSubtotal}:{}),fee,coupon,discount,amount,...(options?.includeMerchantFee?{merchantFeeBps,merchantFeePaise,merchantPayablePaise,feePolicyVersion:'v1.1-pending',merchantFeePendingApproval:true}:{})}
+ const merchantFeeBps=0,merchantFeePaise=0,merchantPayablePaise=amount
+ return {subtotal,...(merchandiseSubtotal>0?{printSubtotal,merchandiseSubtotal}:{}),fee,coupon,discount,amount,...(options?.includeMerchantFee?{merchantFeeBps,merchantFeePaise,merchantPayablePaise,feePolicyVersion:'A1',merchantFeePendingApproval:false}:{})}
 }
-module.exports={isOpen,shopOptions,modify,price}
+module.exports={isOpen,shopOptions,modify,price,gatewayIllustration}
 

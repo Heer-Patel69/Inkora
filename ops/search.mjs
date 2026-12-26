@@ -220,7 +220,7 @@ function renderPlansBody(){
  const cards=list.map(p=>{
   const m=planRate(p,'monthly'),y=planRate(p,'yearly'),l=planRate(p,'lifetime'),saving=m&&y?12*m-y:0
   const wa=p.entitlements.waMonthlyQuota
-  const waNote=wa?wa.toLocaleString('en-IN')+' outgoing messages / month (planned; excluded on Lifetime)':'Not included (QR and web orders only)'
+  const waNote=wa?wa.toLocaleString('en-IN')+' authorized orders / month (planned, excluded on Lifetime)':'Not included (QR and web orders only)'
   return '<article><h2>'+escHtml(p.name.en)+' — '+escHtml(subtitles[p.id]||p.badge||'')+'</h2><p>'+escHtml(p.description.en)+'</p>'
    +'<dl><dt>Monthly</dt><dd>'+formatInr(m)+' / month</dd>'
    +'<dt>Yearly</dt><dd>'+formatInr(y)+' / year'+(saving>0?' (Save '+formatInr(saving)+')':'')+'</dd>'
@@ -234,11 +234,11 @@ function renderPlansBody(){
    +(p.excluded?.en?.length?'<h3>Not included</h3><ul>'+p.excluded.en.map(h=>'<li>'+escHtml(h)+'</li>').join('')+'</ul>':'')
    +'</article>'
  }).join('')
- return '<p><strong>Billing paused · Trial not started.</strong> A 30-day trial is planned for monthly and annual plans with mandate consent. WhatsApp is coming soon. Print automation requires approved equipment.</p>'
+ return '<p><strong>Billing paused · Trial not started.</strong> Eligible shops can activate 30 days free, without a card, UPI mandate or automatic debit. WhatsApp is coming soon. Print automation requires approved equipment.</p>'
   +dayHtml+'<section aria-label="Shop membership plans">'+cards+'</section>'
   +'<section aria-label="Add-ons and charges"><h2>Device add-ons &amp; transaction charges</h2><ul>'
   +'<li>Extra printer: '+formatInr(cat.extraPrinter)+' / month · Extra Windows PC: '+formatInr(cat.extraAgent)+' / month on Cyan and Magenta. Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</li>'
-  +'<li>Transaction charges: 0% walk-in commission. Proposed online merchant fee 4%. Online payments and settlements are pending verification and approval.</li>'
+  +'<li>Transaction charges: PrintFlix charges 0% platform commission on printing orders. Online payments may attract payment gateway processing fees and applicable taxes. These charges are not PrintFlix commission. Online payments and settlements are pending verification and approval.</li>'
   +'<li>Member benefits: Wholesale supplies and selected product discounts are planned. No discounts are included in these estimates.</li>'
   +'</ul></section>'
   +'<p><a href="/for-shops">Explore shop automation</a> · <a href="/register">Register your shop</a> · <a href="/subscription-policy">Subscription policy</a></p>'

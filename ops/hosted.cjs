@@ -1,16 +1,10 @@
 // Hosted pilot. No local database, simulation endpoints or provider credentials.
 const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto')
 const qr=require('qrcode'),lucide=require('lucide')
-const catalog={pass:2900,extraPrinter:14900,extraAgent:9900,plans:[
- {name:'Cyan',agents:1,printers:1,Monthly:9900,Yearly:99000},
- {name:'Magenta',agents:2,printers:4,Monthly:49900,Yearly:499000},
- {name:'Yellow',agents:null,printers:null,Monthly:119900,Yearly:1199000},
- {name:'Key',agents:null,printers:null,Monthly:199900,Yearly:1999000}
-]}
+const {catalog,publishedCatalog}=require('./plan-catalog.cjs')
 const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
 const release=require('./windows.json')
-const publishedCatalog={plans:require('../migrations').INITIAL_PLANS,integrationsAvailable:{whatsapp:false}}
 const site='https://printflix.in'
 const origins=[process.env.RENDER_EXTERNAL_URL,site,'https://printflix.pages.dev'].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
@@ -129,6 +123,11 @@ async function handle(req,res){
 
  const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+ if(p==='/api/activateTrial'){
+  if(!token)fail(401,'Sign in as the shop owner.')
+  if(b.confirm!==true||b.version!==publishedCatalog.version)fail(400,'Confirm this plan version.')
+  return send(await rpc('pf_membership',{action:'activate',plan:b.plan,term:b.cycle,revision:b.version},token))
+ }
  if(p==='/api/planQuote'){
   const quote=require('./plan-quote.cjs')(publishedCatalog,catalog,b)
   if(!quote)fail(400,'Select a published plan, billing cycle and valid device counts.')
@@ -263,12 +262,13 @@ async function handle(req,res){
   const s=own[0],counter=counters[0]||{}
   const pin=s?(await api('/rest/v1/rpc/pf_my_pin',{method:'POST',token,body:{}}))[0]:null
   const shop=s?{...s,...pin,id:s.handle,slug:s.handle,tenant:s.id,hours:counter.hours||[],notice:counter.notice||'',printers:[],billing:[],offline:[],coupons:[],plan:'Pilot'}:undefined
-  const [orderSettings,counterOrders,report]=s?await Promise.all([
+  const [orderSettings,counterOrders,report,membership]=s?await Promise.all([
    rpc('pf_my_order_settings',{},token).catch(()=>null),
    rpc('pf_owner_counter_requests',{},token).catch(()=>null),
-   rpc('pf_owner_report',{},token).catch(()=>null)
+   rpc('pf_owner_report',{},token).catch(()=>null),
+   rpc('pf_membership',{},token).catch(()=>null)
   ]):[null,[],null]
-  return send({cloud:true,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,s?.published?(list.find(item=>item.id===s.handle)?.ordering||await rpc('pf_order_availability',{p_slug:s.handle})):null),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
+  return send({cloud:true,membership,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,s?.published?(list.find(item=>item.id===s.handle)?.ordering||await rpc('pf_order_availability',{p_slug:s.handle})):null),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)
  const changedShop=id=>{

@@ -80,19 +80,19 @@ test.after(() => {
   db.close()
 })
 
-test('PRD 05 & PRD 00: 4 CMYK plans, plan-selected 30-day trial + mandate cancel, and sequenced events', async () => {
+test('PRD 05 & PRD 00: 4 CMYK plans, plan-selected 30-day trial without a mandate, and sequenced events', async () => {
   const owner = makeClient()
   const plans = await owner.v1('/v1/plans')
   assert.deepEqual(plans.plans.map(p => p.id), ['cyan', 'magenta', 'yellow', 'key', 'daypass'])
   assert.equal(plans.plans.find(p => p.id === 'cyan').prices.find(pr => pr.cycle === 'monthly').amountPaise, 9900)
-  assert.equal(plans.plans.find(p => p.id === 'magenta').prices.find(pr => pr.cycle === 'monthly').amountPaise, 49900)
-  assert.equal(plans.plans.find(p => p.id === 'yellow').prices.find(pr => pr.cycle === 'monthly').amountPaise, 119900)
-  assert.equal(plans.plans.find(p => p.id === 'key').prices.find(pr => pr.cycle === 'monthly').amountPaise, 199900)
-  assert.equal(plans.billingRules.merchantOnlineFeeBps, 400)
-  assert.equal(plans.billingRules.merchantOnlineFeePendingApproval, true)
+  assert.equal(plans.plans.find(p => p.id === 'magenta').prices.find(pr => pr.cycle === 'monthly').amountPaise, 39900)
+  assert.equal(plans.plans.find(p => p.id === 'yellow').prices.find(pr => pr.cycle === 'monthly').amountPaise, 99900)
+  assert.equal(plans.plans.find(p => p.id === 'key').prices.find(pr => pr.cycle === 'monthly').amountPaise, 159900)
+  assert.equal(plans.billingRules.merchantOnlineFeeBps, 0)
+  assert.equal(plans.billingRules.merchantOnlineFeePendingApproval, false)
   assert.equal(plans.billingRules.merchantOfflineFeeBps, 0)
-  assert.equal(plans.billingRules.waAllowances.yellow, 1500)
-  assert.equal(plans.billingRules.waAllowances.key, 6000)
+  assert.equal(plans.billingRules.waAllowances.yellow, 750)
+  assert.equal(plans.billingRules.waAllowances.key, 1400)
 
   const preCookie = owner.getCookie()
   const { body: otpRes } = await owner.api('otp', { login: 'v11owner@example.test' })
@@ -113,33 +113,34 @@ test('PRD 05 & PRD 00: 4 CMYK plans, plan-selected 30-day trial + mandate cancel
   assert.equal(regState.shop.until, 0)
 
   // Reject lifetime mandate trial & missing consent
-  await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'yellow', cycle: 'lifetime', mandateConsent: true }, 400)
+  await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'yellow', cycle: 'lifetime', activateTrial: true }, 400)
   await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'yellow', cycle: 'monthly', mandateConsent: false }, 400)
 
-  // Start yearly Key trial (₹19,990 first charge after 30 days)
+  // Start yearly Key trial (₹19,990 list price, no charge)
   const tr = await owner.v1('/v1/subscriptions/trial', 'POST', {
     planId: 'key',
     cycle: 'yearly',
-    mandateConsent: true,
-    mandateReference: 'mand_key_01'
+    activateTrial: true
   })
   assert.equal(tr.planId, 'key')
   assert.equal(tr.selectedCycle, 'yearly')
   assert.equal(tr.renewalAmountPaise, 1999000)
-  assert.equal(tr.mandateStatus, 'authorized_trial')
-  assert.equal(tr.entitlements.entitlements.waMonthlyQuota, 6000)
+  assert.equal(tr.mandateStatus, 'none')
+  assert.equal(tr.mandateId, null)
+  assert.equal(tr.nextChargeAt, null)
+  assert.equal(tr.entitlements.entitlements.waMonthlyQuota, 1400)
 
   // Switching during trial does NOT reset 30-day expiry
   clock += 5 * DAY_MS
   const trSwitch = await owner.v1('/v1/subscriptions/trial', 'POST', {
     planId: 'yellow',
     cycle: 'monthly',
-    mandateConsent: true
+    activateTrial: true
   })
   assert.equal(trSwitch.expiresAt, tr.expiresAt)
   assert.equal(trSwitch.planId, 'yellow')
 
-  // Cancel mandate before first charge
+  // Cancel trial reminder
   const cancelRes = await owner.v1('/v1/subscriptions/trial/cancel', 'POST', { reason: 'Testing cancel flow' })
   assert.equal(cancelRes.cancelled, true)
   assert.equal(cancelRes.mandateStatus, 'cancelled')
@@ -147,7 +148,7 @@ test('PRD 05 & PRD 00: 4 CMYK plans, plan-selected 30-day trial + mandate cancel
   // Second trial rejected with 409 once trial ended/paid
   const q = await owner.v1('/v1/billing/quotes', 'POST', { planId: 'yellow', cycle: 'monthly' })
   await owner.v1('/v1/billing/checkout', 'POST', { quoteId: q.id, providerPaymentId: 'pay_v11_y1' })
-  await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'cyan', cycle: 'monthly', mandateConsent: true }, 409)
+  await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'cyan', cycle: 'monthly', activateTrial: true }, 409)
 
   // Sequenced domain events present & monotonic
   const evRes = await owner.v1('/v1/events?since=0')
@@ -182,7 +183,7 @@ test('PRD 01 & PRD 09: OTP 5-attempt lock, cooldown, cumulative upload cap, and 
   assert.ok(backupRes.migrationsApplied >= 10)
 })
 
-test('PRD 03 & PRD 02: Merchant KYC states, masking, Route gating, 4% merchant online fee & status separation', async () => {
+test('PRD 03 & PRD 02: Merchant KYC states, masking, Route gating, 0% merchant online fee & status separation', async () => {
   const owner = makeClient()
   const emp = makeClient()
   const { body: oOtp } = await owner.api('otp', { login: 'campus@demo.local' })
@@ -247,7 +248,7 @@ test('PRD 03 & PRD 02: Merchant KYC states, masking, Route gating, 4% merchant o
   assert.equal(bankChanged.onlinePaymentsReady, false)
   assert.equal(bankChanged.maskedBankAccount, '••••5566')
 
-  // Customer quote & order payment records 4% online fee on subtotal & separates paymentStatus/fulfillmentStatus
+  // Customer quote & order payment records 0% online fee on subtotal & separates paymentStatus/fulfillmentStatus
   await owner.v1('/v1/shops/campus/rates', 'PUT', { bw: 500, color: 1000, fee: 0, bwCost: 100, colorCost: 300, tiers: [] })
   const cust = makeClient()
   await cust.v1('/v1/guest-sessions', 'POST', { name: 'Fee Check', mobile: '9876500999' })
@@ -256,24 +257,24 @@ test('PRD 03 & PRD 02: Merchant KYC states, masking, Route gating, 4% merchant o
   const upComp = await (await cust.raw(`/v1/uploads/${upInit.uploadId}/complete`, { method: 'POST', body: pdf })).json()
   const qt = await cust.v1('/v1/quotes', 'POST', { shopId: 'campus', policyAccepted: true, groups: [{ copies: 1, mode: 'B&W', files: [{ id: upComp.assetId }] }] })
   assert.equal(qt.subtotal, 10000)
-  assert.equal(qt.merchantFeeBps, 400)
-  assert.equal(qt.merchantFeePaise, 400)
-  assert.equal(qt.merchantPayablePaise, 9600)
+  assert.equal(qt.merchantFeeBps, 0)
+  assert.equal(qt.merchantFeePaise, 0)
+  assert.equal(qt.merchantPayablePaise, 10000)
 
   const ord = await cust.v1('/v1/orders', 'POST', { quoteId: qt.quoteId })
   const paid = await cust.v1(`/v1/orders/${ord.id}/payment`, 'POST', { idempotencyKey: 'pay_fee_1' })
   assert.equal(paid.paymentStatus, 'Paid')
   assert.equal(paid.fulfillmentStatus, 'Queued')
-  assert.equal(paid.merchantFeePaise, 400)
-  assert.equal(paid.merchantPayablePaise, 9600)
+  assert.equal(paid.merchantFeePaise, 0)
+  assert.equal(paid.merchantPayablePaise, 10000)
 
   const ledger = await owner.v1('/v1/owner/payments')
-  assert.equal(ledger.feePolicy.merchantOnlineFeeBps, 400)
+  assert.equal(ledger.feePolicy.merchantOnlineFeeBps, 0)
   assert.ok(ledger.totals.grossOnlinePaise >= 10000)
-  assert.ok(ledger.totals.merchantFeePaise >= 400)
+  assert.ok(ledger.totals.merchantFeePaise === 0)
 })
 
-test('PRD 06 & PRD 08: Agent shop-summary (GET/POST), Cyan/Magenta WA block, EN/HI/GU chat-to-print & atomic monthly quota reset', async () => {
+test('PRD 06 & PRD 08: Agent shop-summary (GET/POST), Cyan WA block and Magenta sandbox, EN/HI/GU chat-to-print & atomic monthly quota reset', async () => {
   const admin = makeClient()
   await admin.api('admin', { secret: process.env.INKORA_ADMIN })
 
@@ -322,10 +323,12 @@ test('PRD 06 & PRD 08: Agent shop-summary (GET/POST), Cyan/Magenta WA block, EN/
   const magOwner = makeClient()
   const { body: mOtp } = await magOwner.api('otp', { login: 'magonline@example.test' })
   await magOwner.api('verify', { login: 'magonline@example.test', code: mOtp.code, name: 'Mag Shop', address: 'Sola', pin: '380060', termsAccepted: true })
-  await magOwner.v1('/v1/subscriptions/trial', 'POST', { planId: 'magenta', cycle: 'monthly', mandateConsent: true })
+  await magOwner.v1('/v1/subscriptions/trial', 'POST', { planId: 'magenta', cycle: 'monthly', activateTrial: true })
   await magOwner.v1(`/v1/shops/${(await magOwner.api('state')).body.shop.id}/whatsapp/connect`, 'POST', {
     wabaId: 'waba_mag', phoneNumberId: 'pn_mag_1', businessNumber: '+919900001111', sandboxVerified: true
-  }, 403)
+  })
+  const magUsage = await magOwner.v1(`/v1/shops/${(await magOwner.api('state')).body.shop.id}/whatsapp/quota`)
+  assert.equal(magUsage.orderAllowance, 100)
 
   // Yellow shop: EN/HI/GU parser, full 3-msg chat-to-print flow, atomic quota + UTC monthly reset
   const yOwner = makeClient()
@@ -372,6 +375,8 @@ test('PRD 06 & PRD 08: Agent shop-summary (GET/POST), Cyan/Magenta WA block, EN/
   assert.ok(whOk.data.checkoutUrl.includes(yShopId))
 
   const qUsage = await yOwner.v1(`/v1/shops/${yShopId}/whatsapp/quota`)
+  assert.equal(qUsage.orderAllowance, 750)
+  assert.equal(qUsage.unit, 'sandbox_messages')
   assert.equal(qUsage.allowance, 1500)
   assert.equal(qUsage.usedCount, 3)
 
@@ -383,7 +388,7 @@ test('PRD 06 & PRD 08: Agent shop-summary (GET/POST), Cyan/Magenta WA block, EN/
   assert.equal(qNextMonth.remaining, 1500)
 })
 
-test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack across EN/HI/GU', async () => {
+test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 0% online fee & legal pack across EN/HI/GU', async () => {
   const ctx = vm.createContext({ URL, File, document: { querySelector: () => ({ classList: { add() {}, remove() {} }, innerHTML: '', querySelector() {}, insertAdjacentHTML() {} }), querySelectorAll: () => [] }, location: { pathname: '/plans', origin: host }, setInterval() {}, setTimeout() {}, clearTimeout() {}, console, fetch: (u, o) => fetch(host + u, o) })
   ctx.window = ctx
   const iconsRes = await fetch(host + '/icons.js')
@@ -396,18 +401,18 @@ test('Frontend v1.1 VM check: 4 CMYK cards, Key plan, 4% online fee & legal pack
     assert.ok(html.includes('Cyan') || html.includes('₹99'))
     assert.ok(html.includes('cmykCyan') && html.includes('cmykMagenta') && html.includes('cmykYellow') && html.includes('cmykKey'))
     assert.equal(html.includes('tier cmykYellow plus'), false)
-    assert.ok(html.includes('₹499'))
-    assert.ok(html.includes('₹1199'))
-    assert.ok(html.includes('₹1999'))
-    assert.ok(html.includes('1,500'))
-    assert.ok(html.includes('6,000'))
-    assert.ok(html.includes('4%'))
+    assert.ok(html.includes('₹399'))
+    assert.ok(html.includes('₹999'))
+    assert.ok(html.includes('₹1599'))
+    assert.ok(html.includes('750'))
+    assert.ok(html.includes('1,400'))
+    assert.ok(html.includes('0%'))
     assert.ok(html.includes('<section class="faqs"><h2>') && html.includes('<div class="faqList">'))
     assert.equal(html.includes('undefined'), false)
   }
   const hb = vm.runInContext('homeBottom()', ctx)
   assert.ok(hb.includes('mini_cyan') && hb.includes('mini_magenta') && hb.includes('mini_yellow') && hb.includes('mini_key'))
-  assert.ok(hb.includes('₹1999') && hb.includes('<section class="faqs"><h2>'))
+  assert.ok(hb.includes('₹1599') && hb.includes('<section class="faqs"><h2>'))
 
   // Check shell footer (.inkFooter + .footerWordmark PrintFlix) & right slide-over public drawer
   const memStore = {}

@@ -25,6 +25,13 @@ const LOW_QUOTA_COMPLETION_RESERVE = 10
 
 function getWhatsappPlanAllowance(db, state, shop, nowFn = Date.now) {
   const ent = planService.getShopEntitlements(db, state, shop.id, nowFn)
+  // The local conversation simulator has a separate message ceiling. Only Postgres authorizes A1 orders.
+  if (ent.entitlements?.waUnit === 'authorized_order') {
+    const orders = ent.cycle === 'lifetime' ? 0 : ent.entitlements.waMonthlyQuota
+    const sandbox = require('./migrations').INITIAL_PLANS.find(p => p.id === ent.planId)
+    return {eligible: ent.active && orders > 0, planId: ent.planId, orderAllowance: orders,
+      allowance: orders ? sandbox?.entitlements.waMonthlyQuota || LOW_QUOTA_COMPLETION_RESERVE : 0}
+  }
   if (['cyan', 'magenta', 'daypass'].includes(ent.planId)) {
     return { eligible: false, planId: ent.planId, allowance: 0 }
   }
@@ -61,6 +68,7 @@ function getWhatsappUsage(db, state, shop, nowFn = Date.now) {
     shopId: shop.id,
     planId: planInfo.planId,
     eligible: planInfo.eligible,
+    unit: 'sandbox_messages', orderAllowance: planInfo.orderAllowance ?? null,
     connected: conn?.status === 'Connected',
     monthKey,
     allowance,
@@ -74,7 +82,7 @@ function getWhatsappUsage(db, state, shop, nowFn = Date.now) {
     alert100Triggered: !!(row?.alert_100_sent || (allowance > 0 && usedCount >= allowance)),
     canAcceptNewOrders,
     resetDate: nextMonthStart,
-    billingNote: 'Official Meta WhatsApp Business Cloud API only. Monthly message allowance resets UTC month boundary even on annual plans.'
+    billingNote: 'Local message simulator only. These messages never consume a subscription order.'
   }
 }
 
@@ -82,7 +90,7 @@ function reserveWhatsappOutboundQuota(db, state, shop, { logicalMsgId, recipient
   const t = nowFn()
   const monthKey = monthKeyUtc(t)
   const planInfo = getWhatsappPlanAllowance(db, state, shop, nowFn)
-  check(planInfo.eligible, 'WhatsApp integration is available on Yellow and Key plans only.', 403)
+  check(planInfo.eligible, 'WhatsApp is unavailable for this plan.', 403)
 
   return withTx(db, () => {
     const auditId = logicalMsgId ? ('waout_' + hash(logicalMsgId).slice(0, 16)) : ('waout_' + crypto.randomBytes(8).toString('hex'))
@@ -209,7 +217,7 @@ function getShopWhatsappStatus(db, state, shop) {
     usage,
     inboundEvents: inbound,
     outboundAudit: outbound,
-    billingNote: 'Official Meta WhatsApp Business Cloud API only. Monthly allowance resets monthly; free & billable accepted messages counted toward quota.'
+    billingNote: 'Local message simulator only. These messages never consume a subscription order.'
   }
 }
 
@@ -370,7 +378,7 @@ async function exportShopQrPoster(db, state, shop, baseHost, nowFn = Date.now) {
 function connectShopWhatsapp(db, state, shop, payload, actorCtx, integrations, nowFn = Date.now) {
   const t = nowFn()
   const planInfo = getWhatsappPlanAllowance(db, state, shop, nowFn)
-  check(planInfo.eligible, 'Direct WhatsApp ordering requires Yellow or Key plan.', 403)
+  check(planInfo.eligible, 'WhatsApp is unavailable for this plan.', 403)
   const wabaId = String(payload?.wabaId || '').trim()
   const phoneNumberId = String(payload?.phoneNumberId || '').trim()
   const businessNumber = String(payload?.businessNumber || '').trim()
@@ -446,7 +454,7 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
   const shop = (state.shops || []).find(s => s.id === conn.shop_id)
   check(shop, 'Shop not found.', 404)
   const planInfo = getWhatsappPlanAllowance(db, state, shop, () => t)
-  check(planInfo.eligible, 'WhatsApp ordering is disabled on this shop plan (requires Yellow or Key).', 403)
+  check(planInfo.eligible, 'WhatsApp is unavailable for this plan.', 403)
 
   const customerPhone = String(ev.from || 'customer').replace(/[^\d+]/g, '').slice(-15) || 'customer'
   const maskedFrom = ev.from ? '••••••' + String(ev.from).slice(-4) : 'customer'
@@ -604,11 +612,23 @@ async function processWhatsappWebhook(db, state, rawBody, signature, secret, par
   }
 }
 
+function consumeHandoff(db, state, shopId, groups, payload, t) {
+  const marked = groups.flatMap(g => g.files).filter(f => state.assets[f.id].whatsappTokenHash)
+  if (!marked.length && !payload.waToken && payload.source !== 'WhatsApp') return payload.source === 'QR' ? 'QR' : 'Web'
+  const token = hash(payload.waToken || '')
+  check(marked.length && marked.every(f => state.assets[f.id].whatsappTokenHash === token), 'Invalid WhatsApp checkout.', 403)
+  check(!payload.paymentMethod || String(payload.paymentMethod).toLowerCase() === 'online', 'WhatsApp requires online payment.')
+  check(db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=? AND expires_at>? AND used_at IS NULL')
+    .run(t, token, shopId, t).changes === 1, 'Checkout no longer available.', 409)
+  return 'WhatsApp'
+}
+
 function resolveWhatsappCheckoutToken(db, state, shopId, rawToken, userSid, nowFn = Date.now) {
   const t = nowFn()
   check(rawToken && String(rawToken).startsWith('wchk_'), 'Invalid checkout token.', 403)
   const row = db.prepare('SELECT * FROM whatsapp_checkout_tokens WHERE token_hash=?').get(hash(rawToken))
   check(row, 'Checkout link not found.', 404)
+  check(row.used_at == null, 'Checkout no longer available.', 409)
   check(row.shop_id === shopId, 'Cross-shop WhatsApp checkout token denied.', 403)
   check(row.expires_at > t, 'WhatsApp checkout link expired (30 minutes). Send your file again on WhatsApp.', 400)
 
@@ -632,6 +652,7 @@ function resolveWhatsappCheckoutToken(db, state, shopId, rawToken, userSid, nowF
 }
 
 module.exports = {
+  consumeHandoff,
   getShopQrDesign,
   saveShopQrDesign,
   exportShopQrPoster,

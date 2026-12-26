@@ -73,7 +73,7 @@ test('Plan Builder catalog, draft isolation, snapshot survival, stale quote reje
   assert.equal(catalog.plans.find(p => p.id === 'cyan').prices.find(p => p.cycle === 'lifetime').amountPaise, 198000)
   assert.equal(catalog.plans.find(p => p.id === 'magenta').prices.find(p => p.cycle === 'yearly').amountPaise, 499000)
   assert.equal(catalog.plans.find(p => p.id === 'yellow').entitlements.unlimitedPrinters, true)
-  assert.equal(catalog.plans.find(p => p.id === 'key').entitlements.waMonthlyQuota, 6000)
+  assert.equal(catalog.plans.find(p => p.id === 'key').entitlements.waMonthlyQuota, 1400)
   assert.equal(catalog.plans.find(p => p.id === 'daypass').prices[0].amountPaise, 2900)
   assert.equal(catalog.plans.some(p => p.prices.some(pr => pr.amountPaise === 29900)), false)
 
