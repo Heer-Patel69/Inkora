@@ -14,7 +14,7 @@ const publishedCatalog={plans:require('../migrations').INITIAL_PLANS,integration
 const site='https://printflix.in'
 const origins=[process.env.RENDER_EXTERNAL_URL,site,'https://printflix.pages.dev'].filter(Boolean)
 const icons=JSON.stringify(Object.fromEntries(Object.entries(lucide).filter(([,v])=>Array.isArray(v))))
-const assets={'/counter-setup.mp4':'video/mp4','/app.js':'text/javascript','/style.css':'text/css','/referral.svg':'image/svg+xml','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
+const assets={'/favicon.ico':'image/x-icon','/manifest.webmanifest':'application/manifest+json','/printflix-share.png':'image/png',...Object.fromEntries([48,96,180,192,512].map(n=>['/icon-'+n+'.png','image/png'])),'/counter-setup.mp4':'video/mp4','/app.js':'text/javascript','/style.css':'text/css','/referral.svg':'image/svg+xml','/press.svg':'image/svg+xml','/logo.svg':'image/svg+xml','/printer.webp':'image/webp','/jsqr.js':'text/javascript','/jsqr-license.txt':'text/plain'}
 const fail=(code,message)=>{throw Object.assign(Error(message),{code})}
 async function api(route,{token,method='GET',body,headers={}}={}){
  const res=await fetch(db+route,{method,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...headers},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(11000)})

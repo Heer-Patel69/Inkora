@@ -292,6 +292,7 @@ for(const [path,type] of [['favicon.ico','image/x-icon'],['manifest.webmanifest'
  assert.equal(r.headers.get('content-type'),type)
  assert.equal(r.headers.get('x-robots-tag'),null)
  const bytes=Buffer.from(await r.arrayBuffer())
+ if(path==='printer.webp')assert.deepEqual(bytes,(await import('node:fs')).readFileSync('public/printer.webp'))
  if(path.endsWith('.png'))assert.equal(bytes.readUInt32BE(16),parseInt(path.slice(5)))
  if(path.endsWith('.ico'))assert.equal(bytes.readUInt16LE(2),1)
  if(path.endsWith('manifest'))assert.equal(JSON.parse(bytes.toString()).icons.length,2)

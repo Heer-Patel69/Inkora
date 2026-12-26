@@ -140,7 +140,7 @@ export default {async fetch(request,env,ctx){
    }else if(!detail)shops=shops||[]
   }
   const publicSeo=!partner&&(Object.hasOwn(pages,path)||Object.hasOwn(guidePages,path)||Object.hasOwn(comparePages,path)||(isCityReq&&Object.hasOwn(cityConfigs,cityReq)&&cityShops(cityReq,shops||[]).length>0))
-  const appRoute=partner&&p==='/dashboard'||/^\/(merchant|orders|track|admin|legal)(\/[^.]*)?$/.test(p)||['/register','/login','/login/owner','/login/register','/login/employee','/partner','/partner/login','/partner/apply','/partner/desk','/contact/supplier','/contact/distribution','/contact/grievance','/contact/deletion'].includes(p)||Boolean(detail)
+  const appRoute=partner&&(p==='/'||p==='/dashboard')||/^\/(merchant|orders|track|admin|legal)(\/[^.]*)?$/.test(p)||['/register','/login','/login/owner','/login/register','/login/employee','/partner','/partner/login','/partner/apply','/partner/desk','/contact/supplier','/contact/distribution','/contact/grievance','/contact/deletion'].includes(p)||Boolean(detail)
   const html=publicSeo||appRoute
   const key=html?'/index.html':p
   const passthrough=/^\/(?:api|v1|agent|pickup-qr|download|updates)\//.test(p)||['/icons.js','/agent-version','/qr','/healthz','/readyz','/live'].includes(p)||/^\/(?:shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)

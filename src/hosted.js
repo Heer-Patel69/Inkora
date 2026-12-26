@@ -115,6 +115,11 @@ function hostedPage(route,id){
   }
   if (id==='settings'||id==='pricing')content=counterSettings()+acceptanceSettings()+content
   const section=cloudPaths.includes(id)?id:'overview'
+  if(section==='qr'&&s.published&&s.listed===true){
+   const shopUrl='https://printflix.in/s/'+encodeURIComponent(s.slug)
+   const snippet='<a href="'+shopUrl+'">Order prints at '+esc(s.name)+'</a>'
+   content+=box('Link to your shop','<p>Use your shop link on your website or business profile.</p><label>Shop link<input readonly value="'+esc(shopUrl)+'"></label><details><summary>HTML for your website</summary><textarea readonly rows="3">'+esc(snippet)+'</textarea></details>')
+  }
   if(section==='support')content='<div id="supportDesk" class="panel stack">Loading your requests…</div>'+content
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
