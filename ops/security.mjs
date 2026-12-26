@@ -14,7 +14,7 @@ function securityRoute(p,op){
  '/api/staffStart':'code','/api/staffVerify':'confirm','/v1/auth/shop/register':'register','/v1/auth/shop/login':'login',
  '/api/documentOrder':'upload','/api/documentRead':'download','/api/counterAction':'commit','/api/counterRequest':'commit','/api/pairAgent':'pair',
  '/api/contactEmail':'contact','/api/businessContact':'contact','/api/joinProgram':'contact','/api/orderStatus':'status','/api/orderNumber':'status','/api/counterTrack':'status',
- '/api/catalog':'catalog','/shops.json':'catalog'})[p]||'write'
+ '/api/retail':'commit','/api/retailImage':'catalog','/api/catalog':'catalog','/shops.json':'catalog'})[p]||'write'
 }
 const b64url=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
 const bytesOf=s=>new TextEncoder().encode(s)

@@ -69,6 +69,7 @@ function show(){
  const tabs={}
  if(user.founder){
   for(const [name,key] of Object.entries(Ctabs))tabs[name]=()=>cPanel(key)
+  if(pfRetailEnabled)tabs['Shop products']=()=>'<article id="retailReview"></article>'
   tabs.Security=()=>'<article id="securityPanel" aria-live="polite">Checking activity…</article>'
   tabs['Service controls']=()=>'<article><h2>Global settings</h2><p>Disabled global services take precedence over shop switches. Provider activation and dispatch cannot be changed here.</p>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
   tabs.Catalog=()=>detail('Add product',product())+list(op.products,i=>detail(i.title+' · '+money(i.price)+(i.visible?' · Published':' · Hidden'),product(i)))
@@ -91,9 +92,10 @@ function show(){
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
  clearTimeout(reportTimer);document.querySelector('dialog')?.close()
- main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Security','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
+ main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Shop products','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Security','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
  const panel=main.querySelector('.cpanel')
  main.querySelector('nav .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ if(section==='Shop products')retailReview(main.querySelector('#retailReview'))
  if(section==='Security')securityPanel(main.querySelector('#securityPanel'))
  else if(panel)cInit(panel)
  else cEditors(main.querySelector('.flow'))

@@ -100,7 +100,7 @@ async function handle(req,res){
    const slug=url.searchParams.get('shop')
    const [entry]=slug&&/^[a-z0-9-]{1,90}$/.test(slug)?await directory(slug):[]
    if(!entry)fail(404,'Shop not published.')
-   const target=site+'/s/'+entry.id
+   const target=url.searchParams.get('products')==='1'?site+'/shop/'+entry.id+'/products':site+'/s/'+entry.id
    if(url.searchParams.get('poster')==='1'){
     const format=url.searchParams.get('format')||'svg'
     if(!['svg','png','pdf'].includes(format))fail(400,'Unsupported poster format.')
@@ -123,6 +123,16 @@ async function handle(req,res){
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
  }
  if(req.method!=='POST'||req.headers['x-inkora']!=='1'||(req.headers.origin&&!origins.includes(req.headers.origin)))fail(403,'Request denied.')
+ if(p==='/api/retailClean'){
+  if(!token||!secret)fail(403,'Owner required.')
+  const [shop]=await api(shops+'?select=id&limit=1',{token})
+  if(!shop)fail(403,'Owner required.')
+  const bytes=[]
+  let size=0
+  for await(const part of req){if((size+=part.length)>2097152)fail(413,'Photo too large.');bytes.push(part)}
+  try{return send(await require('./retail-image.cjs')(Buffer.concat(bytes)),'image/webp')}
+  catch{fail(400,'Invalid photo.')}
+ }
  if(p==='/api/documentOrder')return require('./print-files.cjs').prepare(req,res,directory,secret,p_slug=>api('/rest/v1/rpc/pf_next_label',{method:'POST',body:{p_slug}}))
  let n=0,chunks=[]
  for await(const c of req){n+=c.length;if(n>10000)fail(413,'Request too large.');chunks.push(c)}

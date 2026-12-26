@@ -372,3 +372,27 @@ async function securityPanel(root){
   }
  }catch(err){root.textContent=err.message}
 }
+
+async function retailReview(root,page=0){
+ root.textContent='Loading listings…'
+ try{
+  const {rows}=await api('retail',{action:'review',page})
+  if(!root.isConnected)return
+  root.innerHTML='<p>Merchant listings · '+(page+1)+'</p>'+(!rows.length?'<p>No listings to review.</p>':
+   cGrid(['Merchant','Product','Price','Status','Visibility'],rows.slice(0,25).map((x,i)=>[esc(x.merchant),esc(x.name)+' · '+esc(x.sku),money(x.price),esc(x.state),'<button data-visibility="'+i+'">'+(x.blocked?'Restore':'Hide')+'</button>'])))+
+   (page?'<button data-shift="-1">Previous</button>':'')+(rows.length>25?'<button data-shift="1">Next</button>':'')
+  root.onclick=async e=>{
+   const btn=e.target.closest('button')
+   if(!btn)return
+   if(btn.dataset.shift)return retailReview(root,page+Number(btn.dataset.shift))
+   const x=rows[btn.dataset.visibility]
+   const reason=prompt((x.blocked?'Restore ':'Hide ')+x.name+'? Give a reason without personal data.')
+   if(!reason)return
+   btn.disabled=true
+   try{
+    await api('retail',{action:'moderate',id:x.id,revision:x.revision,blocked:!x.blocked,reason})
+    await retailReview(root,page)
+   }catch(err){tell(err.message)}finally{btn.disabled=false}
+  }
+ }catch(err){root.textContent=err.message}
+}

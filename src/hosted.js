@@ -30,6 +30,11 @@ function watchOwner(id){
 }
 // The hosted pilot exposes only operations backed by the hosted API.
 function hostedPage(route,id){
+ if(route==='shop'&&pfRetailEnabled&&/^\/shop\/[a-z0-9-]{1,90}\/products\/?$/.test(location.pathname)){
+  main.innerHTML='<section class="shopShell" id="retail" aria-live="polite"></section>'
+  retail($('#retail'),id)
+  return true
+ }
  if(documentDraft&&(!['shop','s'].includes(route)||documentDraft.shop.id!==id)){releaseDraft(documentDraft);documentDraft=null}
  const s=data.shop
  if((data.loading||data.loadFailed)&&route==='merchant'&&!s&&!shop(id)){
@@ -95,7 +100,7 @@ function hostedPage(route,id){
   case 'inventory':content=shopTools(id,s,products)+box('Stock at the counter',
    (data.stock.length?data.stock.map(item=>row(esc(item.sku),esc(item.units))).join(''):'<p>Add the paper or supplies currently on hand.</p>')+
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
-  case 'products':content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
+  case 'products':if(pfRetailEnabled){content='<section id="retail" aria-live="polite"></section>';break}content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'devices':case 'printers':content=(id==='devices'?deviceGuide():'<div class="printerGrid">')+box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline'))+'</div>');break
   case 'settings':content=mapSettings(s)+(pfContactEnabled?box('Change owner email',
    '<p>Sign in again first. Verify both addresses to change your login. For shared partner or HQ accounts, contact support.</p>'+
@@ -127,6 +132,7 @@ function hostedPage(route,id){
   const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
+  if(section==='products'&&pfRetailEnabled)retail($('#retail'))
   if(section==='support')caseDesk($('#supportDesk'),'ownerDesk')
   if(section==='wholesale')supplyShop(s)
   if(section==='subscription')loadReferral()
@@ -376,7 +382,7 @@ function publicCounter(s){
  <div class="stack pressInfo">${box('A4 rates per side',row('Black & white',money(s.bw))+row('Colour',money(s.color))+
  '<details><summary>Estimate price</summary>'+counterEstimate(s)+'<small>This calculator is separate from your order.</small></details>')}
  ${box('Visit the shop',locationDetails({notice:s.notice,hours:hours.length?hours:null})+(hours.length?'':'<p>Hours have not been listed.</p>')+externalMap(s))}
- ${items.length?box('At the counter',items.map(p=>row(esc(p.name),money(p.price))).join('')):''}</div></div></div>`
+ ${pfRetailEnabled?link('/shop/'+s.id+'/products','Shop stationery →','outline'):items.length?box('At the counter',items.map(p=>row(esc(p.name),money(p.price))).join('')):''}</div></div></div>`
 
 }
 document.addEventListener?.('input',e=>{

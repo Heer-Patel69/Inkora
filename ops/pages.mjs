@@ -56,6 +56,8 @@ async function pageRoute(request,env,ctx){
   if(origin)request.headers.set('Origin',upstream)
  }else if(url.origin!==upstream)return new Response('Preview disabled',{status:404})
  if(partner&&['/api/joinProgram','/api/referral-qr'].includes(p)){request.headers.delete('Cookie');request.headers.delete('Authorization');return env.PRINTFLIX.fetch(request)}
+ if(p==='/api/retailClean')return fileError('Unavailable.',404)
+ if(!partner&&(p==='/api/retail'||p==='/api/retailImage'))return retailRoute(request,env)
  if(!partner&&p==='/dashboard')return Response.redirect(primary+'/merchant/overview',302)
  if(p==='/v1/referrals/validate'&&request.method==='POST')return checkReferral(request,env).catch(()=>fileError('Code check temporarily unavailable.'))
  if(p==='/v1/auth/shop/register'&&request.method==='POST'){
@@ -141,7 +143,7 @@ async function pageRoute(request,env,ctx){
    }else if(!detail)shops=shops||[]
   }
   const publicSeo=!partner&&(Object.hasOwn(pages,path)||Object.hasOwn(guidePages,path)||Object.hasOwn(comparePages,path)||(isCityReq&&Object.hasOwn(cityConfigs,cityReq)&&cityShops(cityReq,shops||[]).length>0))
-  const appRoute=partner&&(p==='/'||p==='/dashboard')||/^\/(merchant|orders|track|admin|legal)(\/[^.]*)?$/.test(p)||['/register','/login','/login/owner','/login/register','/login/employee','/partner','/partner/login','/partner/apply','/partner/desk','/contact/supplier','/contact/distribution','/contact/grievance','/contact/deletion'].includes(p)||Boolean(detail)
+  const appRoute=env.PF_RETAIL==='yes'&&/^\/shop\/[a-z0-9-]{1,90}\/products\/?$/.test(p)||partner&&(p==='/'||p==='/dashboard')||/^\/(merchant|orders|track|admin|legal)(\/[^.]*)?$/.test(p)||['/register','/login','/login/owner','/login/register','/login/employee','/partner','/partner/login','/partner/apply','/partner/desk','/contact/supplier','/contact/distribution','/contact/grievance','/contact/deletion'].includes(p)||Boolean(detail)
   const html=publicSeo||appRoute
   const key=html?'/index.html':p
   const passthrough=/^\/(?:api|v1|agent|pickup-qr|download|updates)\//.test(p)||['/icons.js','/agent-version','/qr','/healthz','/readyz','/live'].includes(p)||/^\/(?:shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)

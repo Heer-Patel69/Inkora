@@ -1,0 +1,72 @@
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),fs=require('node:fs')
+;(async()=>{
+ const edge=(await import('../pages-release.mjs')).default
+ const browser=await chromium.launch({channel:'msedge',headless:true})
+ const shop={id:'campus',slug:'campus',name:'Campus stationery and photocopy centre · University library',address:'North campus, Library Road',pin:'382421',published:true,bw:200,color:1000,ordering:{payAtShop:true,eta:3,dispatch:true,maxPaise:50000,maxPages:100}}
+ const catalog=JSON.parse(JSON.stringify(Function('return '+fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0])()))
+ const state={cloud:true,shops:[shop],shop,stock:[],counter:{},stockHistory:[],queue:[],orders:[],reviews:[],tickets:[],catalog,integrations:{},experience:true}
+ const product={id:'p1',name:'Gel pen',unit:'piece',price:750,stock:2,available:true,state:'published',sku:'pen',revision:1}
+ try{
+ for(const width of [320,375,430,768,1024,1440]){
+  const page=await browser.newPage({viewport:{width,height:850},reducedMotion:width===375?'reduce':'no-preference'})
+  await page.addInitScript(()=>localStorage.setItem('pfCookieChoiceV1','deny'))
+  page.setDefaultTimeout(4000)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.route('**/*',async r=>{
+   const url=new URL(r.request().url()),p=url.pathname
+   if(url.hostname!=='printflix.in')return r.abort()
+   if(p==='/api/state')return r.fulfill({json:state})
+   if(p==='/v1/public/shops/campus')return r.fulfill({json:shop})
+   if(p==='/api/retail'){
+    const {op,b}=r.request().postDataJSON()
+    if(op==='checkout'){
+     assert.equal(b.total,750)
+     return r.fulfill({json:{status:'reserved',items:[{...product,qty:1}],code:'testcode',expires:'2026-12-26T12:00Z',total:750}})
+    }
+    return r.fulfill({json:{...shop,products:[product],orders:[],limit:50000,open:true,minutes:60}})
+   }
+   if(p.startsWith('/api/')||p.startsWith('/v1/'))return r.fulfill({json:{}})
+   const res=await edge.fetch(new Request(url),{PF_RETAIL:'yes'},{})
+   return r.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())})
+  })
+  const check=async label=>{
+   const result=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth])
+   assert.ok(result[0]<=result[1],label+' '+result)
+   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/'+label+'-'+width+'.png'})
+  }
+  try{
+   await page.goto('https://printflix.in/shop/campus/products')
+   await page.locator('[data-retail="add:p1"]').click()
+   await check('products')
+   await page.locator('[data-retail="review"]').click()
+   await page.locator('[data-retail="order"]').click()
+   await page.getByText(/testcode/).waitFor()
+   await page.goto('https://printflix.in/merchant/products')
+   await page.locator('[data-retail="new"]').waitFor()
+   await check('owner-products')
+   await page.locator('[data-retail="edit:p1"]').click()
+   assert.equal(await page.locator('#retail input[name=name]').inputValue(),'Gel pen')
+   await page.goto('https://printflix.in/shop/campus')
+   await page.locator('.pressStart').waitFor()
+   await check('upload')
+   const file={name:'sample.png',mimeType:'image/png',buffer:fs.readFileSync('public/icon-192.png')}
+   await page.locator('[data-documents="0"]').setInputFiles(file)
+   await page.locator('.pressPreview canvas').first().waitFor()
+   await page.locator('[data-act="doc:add"]').click()
+   await page.locator('[data-documents="1"]').setInputFiles(file)
+   await page.locator('.pressPreview canvas').nth(1).waitFor()
+   await check('preview')
+   await page.locator('[data-act="doc:review"]').click()
+   await page.locator('[data-doc=consent]').check()
+   assert.equal(await page.locator('[data-act="doc:send"]').isEnabled(),true)
+   await check('cart')
+   await page.locator('[data-act="doc:edit"]').click()
+   assert.equal(await page.locator('.pressPreview canvas').count(),2)
+   assert.deepEqual(errors,[])
+   console.log('Passed',width)
+  }catch(err){console.log(width,errors,(await page.locator('main').innerText()).slice(0,165));throw err}
+  await page.close()
+ }
+ }finally{await browser.close()}
+})().catch(e=>{console.log(e.stack.slice(0,550));process.exitCode=1})

@@ -74,6 +74,11 @@ async function hqRoute(request,env,path,ctx){
   }
   return out(identity,200,session)
  }
+ if(op==='retail'){
+  if(env.PF_RETAIL!=='yes'||env.PF_SECURITY!=='enforce'||!['review','moderate'].includes(b.action))return out({error:'Store review unavailable.'},403)
+  const r=await call('rest/v1/rpc/pf_retail',{proof,op:b.action,b},token)
+  return r.ok?out(await r.json()):out({error:'Refresh and verify founder access.'},403)
+ }
  if(['prepare','download','overview','alerts'].includes(op)){
   if(env.PF_SECURITY!=='enforce')return out({error:'Security service awaiting activation.'},503)
   const res=await call('rest/v1/rpc/pf_security_admin',{proof,op,b},token)

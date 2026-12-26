@@ -1,6 +1,7 @@
 'use strict'
 // Interactive retries only. Never retry a print, payment or provider callback.
 const pfRecoveryLinkEnabled=false
+const pfRetailEnabled=false
 const pfContactEnabled=false
 async function pfCheckedFetch(url,opts){
  const result=await fetch(url,opts)
