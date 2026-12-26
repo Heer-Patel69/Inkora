@@ -21,7 +21,7 @@ class UpdateCheckResult {
 }
 
 static class Updater {
- public const string CurrentVersion = "0.4.18";
+ public const string CurrentVersion = "0.4.19";
  static readonly string userUpdateCfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InkOraAgent", "autoupdate.txt");
 
  public static bool AutoUpdateEnabled {
