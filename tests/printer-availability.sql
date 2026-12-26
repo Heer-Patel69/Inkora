@@ -46,17 +46,21 @@ begin
  perform public.pf_agent_panel(sid,pc,proof,jsonb_build_array(jsonb_build_object('identity',hp,'name','HP test','copies','{"mono":14,"colour":1,"total":15,"printTotal":144}'::jsonb)));
  if not exists(select from jsonb_array_elements(public.pf_printer_enrollment()) z where z->>'printer'=hp and z->'meter'->>'total'='15' and z->'meter'->>'printTotal'='144') then raise exception 'Meter missing';end if;
  if not public.pf_order_alerts(sid,pc,proof) @> jsonb_build_array(num) then raise exception 'Missing order alert';end if;
+ if public.pf_agent_notices(sid,pc,proof,'[]')->'orderStages'->>num::text is distinct from 'Accepted' then raise exception 'Missing accepted stage';end if;
+ if public.pf_agent_notices(sid,'different-device',proof,'[]') is not null then raise exception 'Unpaired notice';end if;
  perform public.pf_routing(pc,hp,false,true,false);
  if public.pf_dispatch(sid,pc,hp,proof,'claim',null,true,false) is not null then raise exception 'Wrong route';end if;
  perform public.pf_routing(pc,hp,true,true,false);
  claim:=public.pf_dispatch(sid,pc,hp,proof,'claim',null,true,false);
  lease:=(claim->>'ticket')::uuid;code:=upper(substr(replace(job::text,'-',''),1,10));
  if public.pf_dispatch(sid,pc,hp,proof,'start',lease)->>'ok' is distinct from 'true' then raise exception 'Start';end if;
+ if public.pf_agent_notices(sid,pc,proof,'[]')->'orderStages'->>num::text is distinct from 'Printing' then raise exception 'Submission is not ready';end if;
  if public.pf_complete_print(sid,pc,hp,proof,lease,code,2,1,7) is not null
  or public.pf_complete_print(sid,pc,hp,proof,lease,'wrong',1,1,7) is not null
  or public.pf_complete_print(sid,pc,hp,proof,gen_random_uuid(),code,1,1,7) is not null then raise exception 'Wrong completion';end if;
  if public.pf_complete_print(sid,pc,hp,proof,lease,code,1,1,7)->>'ok' is distinct from 'true' then raise exception 'Printer proof';end if;
  perform public.pf_complete_print(sid,pc,hp,proof,lease,code,1,1,7);
+ if public.pf_agent_notices(sid,pc,proof,'[]')->'orderStages' is distinct from jsonb_build_object(num::text,'Ready') then raise exception 'Ready notice';end if;
  d:=public.pf_track_counter(token,false);
  if d->>'state' is distinct from 'COUNTER_READY' or d->>'payment' is distinct from 'AWAITING_CASH' or (select count(*) from printflix.counter_events where order_id=job and event='ready')<>1 then raise exception 'Ready idempotency';end if;
  if cardinality(public.pf_dispatch_cleanup(sid,pc,hp,proof)) is distinct from 1 then raise exception 'Missing automatic cleanup';end if;

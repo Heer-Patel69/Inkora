@@ -10,6 +10,18 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  for(const width of [320,375,430,768,1024,1440]){
   const page=await browser.newPage({viewport:{width,height:850},reducedMotion:width===375?'reduce':'no-preference'})
   await page.addInitScript(()=>localStorage.setItem('pfCookieChoiceV1','deny'))
+  await page.addInitScript(()=>{
+   const stats=window.localPerf={cls:0,lcp:null,slowEvent:null}
+   for(const type of ['layout-shift','largest-contentful-paint','event']){
+    new PerformanceObserver(list=>{
+     for(const e of list.getEntries()){
+      if(type==='layout-shift'){if(!e.hadRecentInput)stats.cls+=e.value}
+      else if(type==='event'){if(e.interactionId)stats.slowEvent=Math.max(stats.slowEvent||0,e.duration)}
+      else stats.lcp=Math.round(e.startTime)
+     }
+    }).observe({type,buffered:true,durationThreshold:16})
+   }
+  })
   page.setDefaultTimeout(4000)
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -44,12 +56,27 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    await page.getByText(/testcode/).waitFor()
    await page.goto('https://printflix.in/merchant/products')
    await page.locator('[data-retail="new"]').waitFor()
+   assert.equal(await page.getByText('View store',{exact:true}).getAttribute('href'),'/shop/campus/products')
+   assert.equal(await page.locator('#retail a[download]').getAttribute('href'),'/qr?shop=campus&products=1&format=png')
    await check('owner-products')
    await page.locator('[data-retail="edit:p1"]').click()
    assert.equal(await page.locator('#retail input[name=name]').inputValue(),'Gel pen')
+   const menu=page.locator('.ownerBarMenu')
+   if(await menu.isVisible()){
+    await page.locator('#retail input[name=name]').fill('Edited')
+    await menu.click()
+    await page.locator('.ownerDrawer').waitFor()
+    await check('drawer')
+    await page.keyboard.press('Escape')
+    await page.locator('.ownerDrawer').waitFor({state:'hidden'})
+    assert.equal(await page.locator('#retail input[name=name]').inputValue(),'Edited')
+   }
    await page.goto('https://printflix.in/shop/campus')
    await page.locator('.pressStart').waitFor()
+   await page.waitForTimeout(400)
    await check('upload')
+   await page.keyboard.press('Tab')
+   assert.ok(await page.locator(':focus-visible').count())
    const file={name:'sample.png',mimeType:'image/png',buffer:fs.readFileSync('public/icon-192.png')}
    await page.locator('[data-documents="0"]').setInputFiles(file)
    await page.locator('.pressPreview canvas').first().waitFor()
@@ -60,8 +87,16 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    await page.locator('[data-act="doc:review"]').click()
    await page.locator('[data-doc=consent]').check()
    assert.equal(await page.locator('[data-act="doc:send"]').isEnabled(),true)
+   await page.keyboard.press('Tab')
+   assert.equal(await page.locator('[data-act="doc:send"]:focus-visible').count(),1)
+   await page.waitForTimeout(240)
    await check('cart')
+   console.log(width,await page.evaluate(()=>window.localPerf))
+   await page.goBack()
+   await page.locator('.pressPreview canvas').nth(1).waitFor()
+   await page.goForward()
    await page.locator('[data-act="doc:edit"]').click()
+   await page.locator('.pressPreview canvas').nth(1).waitFor()
    assert.equal(await page.locator('.pressPreview canvas').count(),2)
    assert.deepEqual(errors,[])
    console.log('Passed',width)

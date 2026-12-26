@@ -150,10 +150,12 @@ async function observeService(request,env,ctx,path){
    const devices=payload.local.slice(0,40).filter(q=>/^[a-f0-9]{32}$/.test(q?.identity)).map(q=>({
     identity:q.identity,name:String(q.name||'Printer').slice(0,110),copies:q.copies||undefined
    }))
-   const result=await printRpc(env,'pf_agent_panel',{sid:session.shopId,pc,devices},AbortSignal.timeout(3000))
+   const notices=env.PF_ORDER_NOTICES==='yes'
+   const result=await printRpc(env,notices?'pf_agent_notices':'pf_agent_panel',{sid:session.shopId,pc,devices},AbortSignal.timeout(3000))
    if(result.ok){
-    const numbers=await result.json()
-    if(Array.isArray(numbers))return Response.json({...session,orderNumbers:numbers},{headers:{'Cache-Control':'no-store'}})
+    const payload=await result.json()
+    const numbers=notices?payload?.orderNumbers:payload
+    if(Array.isArray(numbers))return Response.json({...session,orderNumbers:numbers,orderStages:notices?payload.orderStages:undefined},{headers:{'Cache-Control':'no-store'}})
    }
   }
  }catch{ /* A meter outage must not interrupt printing. */ }

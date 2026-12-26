@@ -196,7 +196,7 @@ function pressOptions(g,n,shop,files){
 function pressReview(files,g,q){
  const count=files.length+' file'+(files.length===1?'':'s')
  return '<div class="pressBill"><strong>'+count+' · '+q.sheets+' A4 '+(q.sheets===1?'sheet':'sheets')+'</strong><b>'+money(q.total)+'</b></div>'+
- '<p>'+[g.colour?'Colour':'B&W',g.duplex&&q.sides>q.copies?(g.repeatBack?'Repeat on back':'Both sides'):'One side',g.orientation,g.slots+' per side',g.copies+' set'+(g.copies===1?'':'s · collated')].join(' · ')+'</p>'+
+ '<p>'+q.sides+(q.sides===1?' side':' sides')+' × '+money(q.total/q.sides)+' · '+[g.colour?'Colour':'B&W',g.duplex&&q.sides>q.copies?(g.repeatBack?'Repeat on back':'Both sides'):'One side',g.orientation,g.slots+' per side',g.copies+' set'+(g.copies===1?'':'s · collated')].join(' · ')+'</p>'+
  '<details><summary>Files &amp; settings</summary>'+files.map(i=>'<p>'+esc(i.name)+(i.range?' · '+esc(i.range):'')+'</p>').join('')+
  '<small>'+[g.orientation,printLayout(g,documentDraft?.mark).margin+' mm',g.scale,g.align].join(' · ')+'</small></details>'
 }
@@ -287,6 +287,7 @@ function drawDocuments(){
  if(!root||!d)return
  if(!d.groups.length)d.groups.push(newPrintGroup(d.shop))
  if(d.review&&!cartQuote(d)&&!d.started)d.review=false
+ if(root.dataset)root.dataset.step=d.review?'review':d.items.length?'preview':'upload'
  if(!d.items.length&&d.groups.length===1){root.innerHTML=docPicker(0,true);animatePress(root);return}
  root.innerHTML=(d.review?'<div class="row"><h2>Order summary</h2>'+(!d.started?btn('doc:edit','Edit','outline'):'')+'</div>':'<h2>Print options</h2>')+d.groups.map((g,n)=>{
   const files=groupFiles(d,g),q=documentQuote(files,d.shop)
@@ -301,7 +302,7 @@ function drawDocuments(){
  }).join('')+(d.review?
   (d.groups.length>1?'<small>Each group gets a separate pickup code.</small>':'')+
   (d.shop.ordering.dispatch?'':'<small>The shop will print your order manually.</small>')+
-  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting marks</label><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
+  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting marks</label><div class="payMethod"><b>Payment method</b><span>Pay at shop</span></div><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
   btn('doc:add','+ Add print group','outline')+'<details><summary>File &amp; order limits</summary><small>100 MB per group · 100 pages · '+d.shop.ordering.maxPages+' sides · '+money(d.shop.ordering.maxPaise)+' · 24 MB prepared</small></details>')+
  '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Order · Pay at shop':'Review cart','dark')+'</div><div role="alert"></div>'
  if(!d.review)d.groups.forEach((g,n)=>renderFace(root,g,n,groupFiles(d,g)))
@@ -471,8 +472,17 @@ async function documentAction(key,index){
   releaseDraft({items:groupFiles(d,g)});d.items=d.items.filter(i=>i.group!==g)
  }
  else if(key==='remove'){d.items[index].group.repeatBack=false;releaseDraft({items:d.items.splice(index,1)});if(!d.items.length)d.review=false}
- else if(key==='review')d.review=true
- else if(key==='edit')d.review=false
+ else if(key==='review'){
+  if(!d.review&&cartQuote(d)){
+   savePosition()
+   history.replaceState({...history.state,printStep:'preview'},'',location.href)
+   history.pushState({printStep:'review',y:0},'',location.href)
+   d.review=true
+  }
+ }else if(key==='edit'){
+  if(history.state?.printStep==='review')return history.back()
+  d.review=false
+ }
  else if(key==='more'||key==='less'){
   const input=root.querySelector('[data-pgroup="'+index+'"] [data-group-key="copies"]')
   input.value=Math.min(20,Math.max(1,Math.trunc(Number(input.value))+(key==='more'?1:-1)))
@@ -493,6 +503,10 @@ async function documentAction(key,index){
   if(item.mode==='current')item.range=String(item.page)
  }
  drawDocuments()
+ if(key==='review'||key==='edit'){
+  const title=root.querySelector('h2')
+  if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'start'})}
+ }
  if(key==='range')root.querySelector('[data-item="'+index+'"] [data-doc="range"]').focus()
  if(key==='review'||key==='edit')root.scrollIntoView({block:'start'})
  if(key==='add')root.querySelector('.pfGroup:last-of-type')?.scrollIntoView({block:'center'})

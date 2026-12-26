@@ -350,7 +350,7 @@ dialog:has(.pagePicker){width:min(630px,96vw);padding:clamp(12px,3vw,24px);max-h
 }
 
 /* The counter uses the colours of the printed sheets. */
-.networkHero.hero,.pressShop .shophero.shopStamp,#documentCart .pfDocPay,.partnerAccess .refCode,.handoffPin{
+.networkHero.hero,.partnerAccess .refCode,.handoffPin{
  background:linear-gradient(112deg,#c1f6ff,#edfaff 24%,#ffdaeb 45%,#fff2b1 65%,#c1f6ff 91%);background-size:180% 140%;color:#101b2b;
  animation:inkTravel 10s ease-in-out infinite alternate
 }
@@ -455,3 +455,39 @@ main .pfDesk aside button.dark svg{color:#112638}
 #dash .deviceTotals small{line-height:1.45}
 @media(max-width:680px){.opsBoard .opsNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.opsBoard .opsNav button{font-size:14px;min-height:44px;padding:6px}}
 #supplyShop{min-width:0;overflow-wrap:anywhere}#supplyShop .supplyItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:15px;align-items:start}#supplyShop .supplyItems article[hidden]{display:none}#supplyShop .supplyItems article{border-top:4px solid #00bcd4}#supplyShop .supplyItems article:nth-child(3n+2){border-color:#ff4592}#supplyShop .supplyItems article:nth-child(3n){border-color:#ffce1b}#supplyShop .basketLine{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#supplyShop .basketLine>div{flex:1 1 150px}#supplyShop input[type=number]{width:105px}#supplyShop [role=status]:empty{display:none}#supplyShop [role=status]{color:#af1544}#supplyShop .actions{display:flex;flex-wrap:wrap;gap:8px}#supplyShop .actions button{width:auto}
+
+/* Shop hierarchy and common control states */
+:root{--pf-gap:12px;--pf-radius:16px;--pf-focus:#00718b;--pf-muted:#48566a;--pf-body:clamp(.9375rem,1vw,1rem)}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--pf-focus);outline-offset:2px;box-shadow:0 0 0 2px white}
+:where(button:not(:disabled),.dark,.outline):active{filter:brightness(.92)}
+@media(hover:hover){button:enabled:hover{filter:brightness(.96)}}
+button:disabled{cursor:not-allowed}
+:where([aria-busy="true"]){cursor:progress}
+body>header:empty{height:74px}
+@media(max-width:820px){body>header:empty{height:60px}}
+main:has(>.bootShop),main:has(.shopWait),main:has(>#retail){min-height:100svh}
+#retail[aria-busy=true]>[role=status]:only-child{background:linear-gradient(115deg,#ecfcff,#ffeff6,#fffbe2);min-height:125px;border-radius:var(--pf-radius);padding:24px}
+.ownerDrawerList button.dark{color:var(--ink);background:linear-gradient(100deg,#c4f7ff,#ffe0ed,#fff1a9)}
+.shopWait{display:grid;gap:16px;grid-template-columns:1.8fr 1fr}
+.shopWait>*{border-radius:var(--pf-radius);background:linear-gradient(115deg,#edf2f6,#d9f9ff,#fff1f7,#fffae6,#edf2f6);background-size:250% 100%;animation:waitShop 2s ease-in-out infinite alternate}
+.shopWait span{grid-column:1/-1;padding:24px;min-height:100px;color:var(--pf-muted)}
+.shopWait i{height:clamp(380px,55vh,580px)}
+@keyframes waitShop{to{background-position:100% 0}}
+@media(max-width:820px){.shopWait{grid-template-columns:1fr}.shopWait span{min-height:155px}}
+@media(prefers-reduced-motion:reduce){.shopWait>*{animation:none}}
+.pressShop .shophero.shopStamp{background:white;color:var(--ink);border-radius:var(--pf-radius);padding:var(--pf-gap) 16px}
+.pressShop .stampName>div{min-width:0;overflow-wrap:anywhere}
+.pressShop .shopStamp h1{font-size:clamp(18px,1.5vw,24px)}
+.pressShop .shopStamp .actions .badge{background:transparent;border:none}
+#documentCart{font-size:var(--pf-body)}
+#documentCart[data-step=review] .pfGroup{border:1px solid var(--line);border-left:4px solid var(--pf-focus);border-radius:var(--pf-radius);padding:16px;gap:8px}
+#documentCart .pressBill{animation:none;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#documentCart .payMethod{display:flex;gap:var(--pf-gap);flex-wrap:wrap;justify-content:space-between;border-block:1px solid var(--line);padding-block:14px}
+#documentCart .pfDocPay{bottom:max(8px,env(safe-area-inset-bottom));background:#fff;color:var(--ink);animation:none}
+#documentCart .pfDocPay button:disabled{background:#e8edf3;color:#405166;opacity:1}
+#documentCart .pfDocPay button:enabled{background:#111923;color:white}
+#documentCart .pfDocPay output{font-variant-numeric:tabular-nums}
+#documentCart :is(h2,input,button,summary,select,textarea){scroll-margin-block:90px 132px}
+#documentCart .pfDocPay button{scroll-margin-block-end:16px}
+@media(max-width:480px){.pressShop .shophero.shopStamp{padding:12px;gap:10px}.pressShop .shopStamp .actions{justify-content:space-between}.pressShop .shopStamp .actions .maplink{font-size:12px}.pressShop .shopStamp .actions .badge{margin:0}#documentCart .pfDocPay button{max-width:60%}}
+@media(max-height:460px){#documentCart .pfDocPay{position:static}}

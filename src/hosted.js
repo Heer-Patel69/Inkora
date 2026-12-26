@@ -31,6 +31,8 @@ function watchOwner(id){
 // The hosted pilot exposes only operations backed by the hosted API.
 function hostedPage(route,id){
  if(route==='shop'&&pfRetailEnabled&&/^\/shop\/[a-z0-9-]{1,90}\/products\/?$/.test(location.pathname)){
+  watchOwner(undefined)
+  if(documentDraft&&documentDraft.shop.id!==id){releaseDraft(documentDraft);documentDraft=null}
   main.innerHTML='<section class="shopShell" id="retail" aria-live="polite"></section>'
   retail($('#retail'),id)
   return true
@@ -129,7 +131,7 @@ function hostedPage(route,id){
   }
   if(section==='support')content='<div id="supportDesk" class="panel stack">Loading your requests…</div>'+content
   if(['settings','hours','pricing','qr','orders','queue'].includes(section))content=counterBanner(s)+content
-  const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
+  const pageTitle='<div class="pfDeskTitle"><h2>'+icon(tabIcons[cloudPaths.indexOf(section)],22)+esc(tr(tab))+'</h2>'+(!(section==='products'&&pfRetailEnabled)&&!['orders','queue','cash','online'].includes(section)?btn('refreshState',icon('RefreshCw',16)+' Refresh','outline'):'')+'</div>'
   const scroll=$('.dashboard aside')?.scrollTop||0
   main.innerHTML='<div class="dashboard pfDesk"><aside aria-label="Shop sections"><div class="shopRail"><strong>'+esc(s.name)+'</strong><small>PIN '+esc(s.pin||'—')+'</small></div>'+links+'</aside><div id="dash" class="stack" data-section="'+section+'">'+pageTitle+content+'</div></div>'+ownerBottomNav+ownerDrawerHtml
   if(section==='products'&&pfRetailEnabled)retail($('#retail'))
@@ -146,13 +148,13 @@ function hostedPage(route,id){
   if(!id||['overview','offline','analytics','printers','devices','team','subscription'].includes(id)){showPCs();pcTimer=setInterval(showPCs,15000);}
   if(id==='settings')mountOwnerMapPicker?.(s)
  }else if(route==='s'||route==='shop'){
-  main.innerHTML='<div id="publicShop" aria-live="polite">'+brandLoading('Checking printer and rates…')+'</div>'
+  main.innerHTML='<div id="publicShop" aria-busy="true"><div class="shopWait" role="status"><span>Checking printer and rates…</span><i></i><i></i></div></div>'
   const target=main.querySelector('#publicShop')
-  if(target)moveBrand(target)
   if(target)v1Get('/v1/public/shops/'+encodeURIComponent(id)).then(x=>{
    if(!target.isConnected)return
    document.title='PrintFlix · '+x.name
    target.innerHTML=publicCounter(x)+partnerInvite()
+   target.setAttribute?.('aria-busy','false')
    watchShop(target,x,id)
    if(scanTransfer?.shop===id&&!x.ordering?.payAtShop)recoverScan()
    if(x.ordering?.payAtShop){
@@ -161,7 +163,7 @@ function hostedPage(route,id){
     drawDocuments()
     if(scanTransfer?.shop===id)receiveScan(id)
    }
-  }).catch(()=>{if(target.isConnected&&scanTransfer?.shop===id)recoverScan();if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
+  }).catch(()=>{target.setAttribute?.('aria-busy','false');if(target.isConnected&&scanTransfer?.shop===id)recoverScan();if(target.isConnected)target.innerHTML=box('Shop unavailable','<p>Check the link or refresh to try again.</p>'+btn('refreshState','Retry','outline')+link('/','All shops','dark'))})
  }else if((route==='orders'||route==='track')&&!id){
   main.innerHTML=orderHub()
   openPrivateReceipt()

@@ -19,7 +19,9 @@ class Desktop:Form{
  Summary state=new Summary();
  QueueInfo[] local=new QueueInfo[0];
  bool running,alive;
- string issue="",alert="";
+ string issue="";
+ bool muted;
+ long alertOrder;
  UpdateCheckResult updateInfo=null;
  DateTime retryAfter=DateTime.MinValue;
  bool updateChecking=false,autoUpdateStarted=false;
@@ -69,7 +71,16 @@ class Desktop:Form{
  Text="PrintFlix  •  Print manager";Icon=Brand.Logo;Font=new Font("Segoe UI",10);BackColor=Color.White;
  AutoScaleMode=AutoScaleMode.Dpi;Size=new Size(1100,680);MinimumSize=new Size(800,520);StartPosition=FormStartPosition.CenterScreen;
  side.Dock=DockStyle.Left;side.Width=217;side.BackColor=Brand.Ink;side.Padding=new Padding(10,22,0,0);side.FlowDirection=FlowDirection.TopDown;side.WrapContents=false;side.AutoScroll=true;
- side.Controls.Add(new Label{Text="      PrintFlix",Image=Brand.Logo.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",20,FontStyle.Bold),ForeColor=Color.White,Size=new Size(185,78)});
+ var brand=new Label{Text="      PrintFlix",Image=Brand.Logo.ToBitmap(),ImageAlign=ContentAlignment.MiddleLeft,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",20,FontStyle.Bold),ForeColor=Color.White,Size=new Size(185,78)};
+ brand.Paint+=(s,e)=>{
+  if(SystemInformation.HighContrast)return;
+  var strip=new Rectangle(0,brand.Height-5,brand.Width,5);
+  using(var brush=new System.Drawing.Drawing2D.LinearGradientBrush(strip,Brand.Cyan,Brand.Ink,0f)){
+   brush.InterpolationColors=new System.Drawing.Drawing2D.ColorBlend{Colors=new[]{Brand.Cyan,Color.DeepPink,Color.Gold,Brand.Ink},Positions=new[]{0f,.38f,.73f,1f}};
+   e.Graphics.FillRectangle(brush,strip);
+  }
+ };
+ side.Controls.Add(brand);
  for(int i=0;i<nav.Length;i++){int j=i;Add(side,nav[i],()=>Go(j));}
  Add(side,"Open web dashboard  ↗",Web);
  var body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(22,12,22,10)};
@@ -82,6 +93,20 @@ class Desktop:Form{
  period.Items.AddRange(new object[]{"Today","Yesterday","Last 7 days","Last 30 days","All available"});period.SelectedIndex=0;period.Text="Today";period.SelectedIndexChanged+=(s,e)=>Draw();filter.TextChanged+=(s,e)=>Draw();
  var menu=new ContextMenuStrip();menu.Items.Add("Open PrintFlix",null,(s,e)=>Open());menu.Items.Add("Shop dashboard",null,(s,e)=>Web());menu.Items.Add("Diagnostics",null,(s,e)=>{Open();Go(5);});menu.Items.Add("Exit desktop only",null,(s,e)=>{tray.Visible=false;Application.Exit();});
  tray=new NotifyIcon{Icon=Icon,Visible=true,Text="PrintFlix",ContextMenuStrip=menu};tray.DoubleClick+=(s,e)=>Open();
+ string mutePath=Path.Combine(Path.GetDirectoryName(awakePath),"mute-alerts.txt");
+ muted=File.Exists(mutePath);
+ var notifications=new ToolStripMenuItem("Show notifications"){Checked=!muted};
+ notifications.Click+=(s,e)=>{
+  try{
+   Directory.CreateDirectory(Path.GetDirectoryName(mutePath));
+   if(muted)File.Delete(mutePath);else File.WriteAllText(mutePath,"1");
+   muted=!muted;notifications.Checked=!muted;
+  }catch{MessageBox.Show("Could not save notification settings.");}
+ };
+ menu.Items.Insert(1,notifications);
+ tray.BalloonTipClicked+=(s,e)=>{
+  try{Process.Start(Brand.Site+NewOrderAlerts.Link(alertOrder));}catch{Open();}
+ };
  FormClosing+=(s,e)=>{if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}};
  FormClosed+=(s,e)=>{SetThreadExecutionState(0x80000000u);tray.Dispose();};timer.Tick+=async(s,e)=>await RefreshData();updateTimer.Tick+=async(s,e)=>await CheckUpdatesAsync(false);Shown+=async(s,e)=>{keepAwake=File.Exists(awakePath);ApplyPower();updateTimer.Start();await RefreshData();timer.Start();await CheckUpdatesAsync(false);};Go(0);
  }
@@ -196,7 +221,7 @@ class Desktop:Form{
  p.Connect(1600);
  if(!p.GetAccessControl().GetOwner(typeof(SecurityIdentifier)).Equals(new SecurityIdentifier(WellKnownSidType.LocalServiceSid,null)))throw new UnauthorizedAccessException();
  var w=new BinaryWriter(p);w.Write(command);w.Flush();return new JavaScriptSerializer().Deserialize<Summary>(new BinaryReader(p).ReadString());}});
- state=next;alive=true;NotifyOrders();
+ state=next;alive=true;
  }catch{alive=false;issue="Service unavailable. Start or repair PrintFlix on this PC.";}
  try{local=await Task.Run(async delegate{
   var rows=QueueInfo.Read();
@@ -215,19 +240,22 @@ class Desktop:Form{
  if(grid.Rows.Count==0)grid.Rows.Add("No records available");
  }
  readonly NewOrderAlerts orderAlerts=new NewOrderAlerts();
- void NotifyOrders(){
-  if(!alive||!state.paired||state.stale||state.error!=null)return;
-  foreach(long number in orderAlerts.Changes(state.shopId,state.orderNumbers)){
-   // Use the native Windows notification sound and respect Focus Assist.
-   tray.ShowBalloonTip(6000,"PrintFlix · New order #"+number,"Open your shop dashboard to review this order.",ToolTipIcon.Info);
-  }
+ void NotifyOrders(bool warn){
+  string issueType=!alive||state.stale?"Connection offline":warn?"Check printer or service":null;
+  long number;
+  string text=orderAlerts.Next(state.shopId,state.paired&&alive&&!state.stale&&state.error==null?state.orderNumbers:null,
+   state.orderStages,issueType,muted,DateTime.UtcNow,out number);
+  if(text==null)return;
+  alertOrder=number;
+  try{tray.ShowBalloonTip(6000,"PrintFlix · "+text,number>0?"Open orders in your shop dashboard.":"Open PrintFlix to check the connection.",ToolTipIcon.None);}
+  catch(InvalidOperationException){/* Windows is closing the tray. */}
  }
  void Draw(){
  var empty=new string[0][];var problems=(state.faults??empty).Concat(local.Where(q=>q.Alert).Select(q=>new[]{Environment.MachineName,q.name,q.status,"Check printer"})).ToArray();
  string message=issue!=""?issue:state.error??(!state.paired?"Enter the connection code from Device setup.":problems.Length>0?problems.Length+" alerts • "+problems[0][1]+" • "+problems[0][2]:state.shop+"   /   "+Environment.MachineName+"   •   Keep the tray open for approved jobs");
  bool warn=issue!=""||state.error!=null||problems.Length>0;
  note.BackColor=warn?Color.MistyRose:Color.LightCyan;note.Text=message;
- if(warn&&message!=alert)tray.ShowBalloonTip(5000,"PrintFlix",message,ToolTipIcon.Warning);alert=warn?message:"";
+ NotifyOrders(warn);
  tray.Text="PrintFlix • "+(warn?"Check service or printers":state.paired?"Connected":"Pairing required");
  foot.Text="Service "+(alive?"connected":"offline")+"    •    Backend "+(!alive||state.stale?"stale":state.sync==null?"waiting":"connected")+"    •    Last sync "+(state.sync??"—")+"    •    v"+Updater.CurrentVersion+(updateInfo!=null&&updateInfo.available?" (v"+updateInfo.latestVersion+" ready)":"");
  var pcs=state.pcs??empty;var printers=state.printers??empty;
@@ -281,6 +309,43 @@ class Desktop:Form{
 sealed class NewOrderAlerts{
  string shop;
  long seen=-1;
+ Dictionary<string,string> prior;
+ readonly Dictionary<long,string> pending=new Dictionary<long,string>();
+ string warning;
+ bool warnPending;
+ DateTime next;
+ public static string Link(long id){
+  return id<0?"merchant/devices":id==0?"merchant/orders":"merchant/orders?number="+id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+ }
+ public string Next(string id,long[] numbers,Dictionary<string,string> stages,string issue,bool muted,DateTime now,out long order){
+  order=-1;
+  if(issue!=warning){warnPending=issue!=null;warning=issue;}
+  if(shop!=id||numbers==null){
+   prior=null;pending.Clear();seen=-1;
+  }
+  if(numbers!=null&&!String.IsNullOrEmpty(id)){
+   foreach(long n in Changes(id,numbers))if(n>0)pending[n]="New order";
+   if(stages!=null){
+    foreach(var item in stages){
+     long n;
+     string old;
+     if(!long.TryParse(item.Key,out n)||n<=0)continue;
+     if(item.Value!="Ready"&&item.Value!="Check print"&&item.Value!="Printing"&&item.Value!="Accepted")continue;
+     if(pending.ContainsKey(n)||(prior!=null&&prior.TryGetValue(item.Key,out old)&&old!=item.Value))
+      pending[n]=item.Value;
+    }
+   }
+   prior=stages;
+  }
+  if(muted){warnPending=false;pending.Clear();return null;}
+  if(now<next||(!warnPending&&pending.Count==0))return null;
+  next=now.AddSeconds(8);
+  if(warnPending){warnPending=false;return warning;}
+  order=pending.Count==1?pending.Keys.First():0;
+  string label=order==0?pending.Count+" order updates":pending[order]+" #"+order;
+  pending.Clear();
+  return label;
+ }
  public long[] Changes(string id,long[] numbers){
   if(String.IsNullOrEmpty(id)||numbers==null)return new long[0];
   long latest=numbers.DefaultIfEmpty(0L).Max();

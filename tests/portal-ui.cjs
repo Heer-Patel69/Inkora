@@ -3,7 +3,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 const edge=(await import('../pages-release.mjs')).default
 const browser=await chromium.launch({channel:'msedge',headless:true})
 try{
-for(const width of [390,1380]){
+for(const width of [320,375,430,768,1024,1440]){
  const page=await browser.newPage({viewport:{width,height:840}})
  page.setDefaultTimeout(3400)
  let signedIn=false,showAlert=false
@@ -21,6 +21,7 @@ for(const width of [390,1380]){
    if(op==='prepare')return r.fulfill({json:{ticket:'fixture'}})
    if(op==='download')return r.fulfill({contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'fixture'})
   }
+  if(p==='/api/hq'&&r.request().postDataJSON().op==='retail')return r.fulfill({json:{rows:[{id:'r1',name:'Pen',merchant:'Campus',sku:'Blue',price:1250,state:'published'}]}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='insights'){
    const b=r.request().postDataJSON().b,asOf=new Date().toISOString()
    if(b.tab==='shell')return r.fulfill({json:{founder:true,name:'Tester',operations:{shops:[],flags:[],products:[]},team:[{name:'Founder',founder:true,state:'active'}],templates:[{label:'Sales',rights:[]}],leads:[]}})
@@ -42,9 +43,13 @@ for(const width of [390,1380]){
   return r.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})
  })
  await page.goto('https://hq.printflix.in/login')
- for(const t of ['Overview','Team & access','Shops','Shop review','Commissions','Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support','Website activity','Activity','Security','Service controls']){
+ for(const t of ['Overview','Team & access','Shops','Shop review','Commissions',...(process.env.PF_RETAIL==='yes'?['Shop products']:[]),'Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support','Website activity','Activity','Security','Service controls']){
   await page.getByRole('button',{name:t,exact:true}).click()
   assert.equal(await page.locator('h1').textContent(),t)
+  if(t==='Shop products'){
+   await page.getByText('Pen · Blue').waitFor()
+   await page.locator('[data-visibility]').waitFor()
+  }
   if(t==='Security'){
    await page.getByText('No alerts to review.').waitFor()
    assert.doesNotMatch(await page.locator('#notice').textContent(),/undefined|not defined|not a function/)

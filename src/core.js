@@ -125,11 +125,26 @@ function go(url){
  if(cleanPath===location.pathname+location.search){render();if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),30);return}
  history.pushState({y:0},'',url)
  render()
+ if(typeof matchMedia==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  main.animate?.([{opacity:.84,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'})
+ if(!hashPart&&document.activeElement===document.body){
+  main.setAttribute?.('tabindex','-1')
+  main.focus?.({preventScroll:true})
+ }
  if(hashPart)setTimeout(()=>document.getElementById(hashPart)?.scrollIntoView({block:'start',behavior:'smooth'}),40)
  else window.scrollTo({top:0,behavior:'instant'})
 }
 if(typeof history!=='undefined')history.scrollRestoration='manual'
-window.onpopstate=e=>{if(dialog.open){stopCamQr();dialog.close()}clearTimeout(scrollSave);render();restorePosition(e.state)}
+window.onpopstate=e=>{if(dialog.open){stopCamQr();dialog.close()}clearTimeout(scrollSave)
+ if(e.state?.printStep&&location.pathname===path&&$('#documentCart')&&typeof documentDraft!=='undefined'&&documentDraft?.items.length){
+  if(documentDraft.lock||documentDraft.started)return
+  documentDraft.review=e.state.printStep==='review'
+  drawDocuments()
+  restorePosition(e.state)
+  return
+ }
+ render();restorePosition(e.state)
+}
 function refreshShops(){
  const y=$('#near').getBoundingClientRect().top
  home()
@@ -607,7 +622,30 @@ async function action(a){
    return
   }
   if(key==='toggleSaveShop'&&preferenceChoice()!=='allow'){toast('Allow preferences to save shops on this browser.');return action('cookies:open')}
-  if(key==='toggleOwnerMenu'){ownerMenuOpen=!ownerMenuOpen;return render()}
+  if(key==='toggleOwnerMenu'){
+   const trigger=main.querySelector('.ownerBarMenu')
+   if(!trigger||!data.shop)return
+   ownerMenuOpen=!ownerMenuOpen
+   trigger.setAttribute('aria-expanded',String(ownerMenuOpen))
+   if(ownerMenuOpen){
+    main.insertAdjacentHTML('beforeend',ownerNavigation(data.shop).ownerDrawerHtml)
+    const drawer=main.querySelector('.ownerDrawer')
+    drawer.querySelector('.drawerClose').focus()
+    drawer.querySelector('.dark')?.scrollIntoView({block:'nearest'})
+    drawer.onkeydown=e=>{
+     if(e.key==='Escape'){e.preventDefault();trigger.click()}
+     if(e.key==='Tab'){
+      const buttons=drawer.querySelectorAll('button'),first=buttons[0],last=buttons[buttons.length-1]
+      if(e.shiftKey&&e.target===first){e.preventDefault();last.focus()}
+      else if(!e.shiftKey&&e.target===last){e.preventDefault();first.focus()}
+     }
+    }
+   }else{
+    main.querySelectorAll('.ownerDrawer,.drawerBackdrop').forEach(el=>el.remove())
+    trigger.focus({preventScroll:true})
+   }
+   return
+  }
   if(key==='tab')return go('/merchant/'+cloudPaths[+i])
   if(key==='cloudPair'){
    const {code}=await api('pairAgent')

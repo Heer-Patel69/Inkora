@@ -18,7 +18,7 @@ function counterHeading(s){
  <div class="actions">${status(shopOrderLabel(s),!!s.ordering?.payAtShop)}
  ${btn('toggleSaveShop:'+s.id,icon('Star',16)+'<span>'+(saved?'Saved':'Save')+'</span>','outline'+(saved?' savedBtn':''),'aria-label="Save shop" aria-pressed="'+saved+'"')}
  ${btn('scan',icon('QrCode',16)+'<span>Scan QR</span>','outline','aria-label="Scan shop QR"')}
- ${externalMap(s).replace('Open directions','Directions')}</div></section>`
+ ${externalMap(s).replace('Open directions','Directions').replace('Find address on OpenStreetMap','Directions')}</div></section>`
 }
 // An original counter vignette. The file, job ticket and output sheet are linked in reading order.
 function counterRoute(){

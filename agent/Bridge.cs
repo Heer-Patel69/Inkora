@@ -22,6 +22,7 @@ class Summary{
  public string shop,cap,error,sync,monitor,endpoint,reasonCode;
  public string[][] printers,pcs,jobs,faults;
  public long[] orderNumbers;
+ public Dictionary<string,string> orderStages;
  public string shopId;
  public WindowsObservation[] windows;
  public AgentCounters counters;
