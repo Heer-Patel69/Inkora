@@ -3,7 +3,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const edge=(await import('../pages-release.mjs')).default
  const browser=await chromium.launch({channel:'msedge',headless:true})
  const shop={id:'campus',slug:'campus',name:'Campus stationery and photocopy centre · University library',address:'North campus, Library Road',pin:'382421',published:true,bw:200,color:1000,ordering:{payAtShop:true,eta:3,dispatch:true,maxPaise:50000,maxPages:100}}
- const catalog=JSON.parse(JSON.stringify(Function('return '+fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0])()))
+ const {catalog}=require('../ops/plan-catalog.cjs')
  const state={cloud:true,shops:[shop],shop,stock:[],counter:{},stockHistory:[],queue:[],orders:[],reviews:[],tickets:[],catalog,integrations:{},experience:true}
  const product={id:'p1',name:'Gel pen',unit:'piece',price:750,stock:2,available:true,state:'published',sku:'pen',revision:1}
  try{
@@ -45,7 +45,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   const check=async label=>{
    const result=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth])
    assert.ok(result[0]<=result[1],label+' '+result)
-   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/'+label+'-'+width+'.png'})
+   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/'+label+'-'+width+'.png',animations:'disabled'})
   }
   try{
    await page.goto('https://printflix.in/shop/campus/products')
@@ -90,6 +90,18 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    await page.keyboard.press('Tab')
    assert.equal(await page.locator('[data-act="doc:send"]:focus-visible').count(),1)
    await page.waitForTimeout(240)
+   const cta=await page.locator('[data-act="doc:send"]').evaluate(el=>{
+    const bar=el.closest('.pfDocPay'),rect=el.getBoundingClientRect(),style=getComputedStyle(el)
+    const lum=rgb=>rgb.match(/\d+/g).map(v=>v/255).reduce((sum,c,i)=>sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0)
+    const [dark,light]=[lum(style.color),lum(style.backgroundColor)].sort((a,b)=>a-b)
+    return {ratio:(light+.05)/(dark+.05),target:Math.min(rect.width,rect.height),sticky:getComputedStyle(bar).position,
+     visible:rect.top>=0&&rect.bottom<=innerHeight&&el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)),
+     motion:getComputedStyle(bar).animationName}
+   })
+   console.log('F-E1',width,JSON.stringify(cta))
+   assert.ok(cta.ratio>=4.5&&cta.target>=24&&cta.visible)
+   assert.equal(cta.sticky,'sticky')
+   if(width===375)assert.equal(cta.motion,'none')
    await check('cart')
    console.log(width,await page.evaluate(()=>window.localPerf))
    await page.goBack()
