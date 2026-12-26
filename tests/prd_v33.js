@@ -265,7 +265,7 @@ test('MAP-01..MAP-12 & PC-01..PC-07: OSM Referrer-Policy, coord clearing, partia
   }
   const imgs = []
   function FakeImage(w, h) {
-    const im = { width: w, height: h, id: '', style: {}, hidden: false, isConnected: true, remove() {} }
+    const im = { width: w, height: h, dataset: {}, id: '', style: {}, hidden: false, isConnected: true, remove() {} }
     imgs.push(im)
     return im
   }
@@ -294,7 +294,7 @@ test('MAP-01..MAP-12 & PC-01..PC-07: OSM Referrer-Policy, coord clearing, partia
   imgs[0].onerror()
   imgs[1].onload()
   assert.equal(nodes['#mapnotice'].hidden, false)
-  assert.ok(nodes['#mapnotice:#mapnotice span']?.textContent?.includes('partially') || true)
+  assert.ok(nodes['#mapnotice:span']?.textContent?.includes('partially'))
 
   // Appendix C: Partner CTA visibility across order states
   vm.runInContext("data.phone='9898012345';data.orders=[{id:'O_PEND',shop:'campus',status:'Reserved',amount:200,expires:Date.now()+60000,groups:[{name:'G1',pages:1,colour:0,copies:1,files:[]}]},{id:'O_PAID',shop:'campus',status:'Queued',paid:Date.now(),amount:200,code:'1234',groups:[{name:'G1',pages:1,colour:0,copies:1,files:[]}]}];shops=[{id:'campus',name:'Campus',address:'Gota',pin:'382481',online:true,bw:150,color:800,colour:true,printers:[]}]", ctx)
@@ -305,7 +305,7 @@ test('MAP-01..MAP-12 & PC-01..PC-07: OSM Referrer-Policy, coord clearing, partia
 
   // Checkout summary passive link (hidden in MANUAL mode, visible in AUTO mode)
   vm.runInContext("selected={...shops[0],automationMode:'AUTO'};step='summary';groups=[{name:'G1',copies:1,mode:'B&W',files:[{id:'f1',pages:2,range:'',colors:''}]}];quote()", ctx)
-  assert.ok(nodes['#quote'].innerHTML.includes('Know a print shop? Explore the Partner Program.'))
+  assert.ok(nodes['#quote'].innerHTML.includes('Refer a shop. Earn rewards. Explore the Partner Program.'))
   vm.runInContext("selected.automationMode='MANUAL';quote()", ctx)
   assert.equal(nodes['#quote'].innerHTML.includes('partnerPassiveLink'), false)
 })

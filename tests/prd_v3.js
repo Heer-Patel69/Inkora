@@ -382,7 +382,7 @@ test('NOT-01 / NOT-02 / QR-01 / UX-01 / WC-01: Notifications SSE+cursor, unique 
   assert.ok(wbHtml.includes('toggleAutomation'))
 
   const homeCta = vm.runInContext("customerHome()", ctx)
-  assert.ok(homeCta.includes('Know a print shop? Earn by referring it.'))
+  assert.ok(homeCta.includes('Earn rewards for eligible referrals.'))
 
   const hiLabel = vm.runInContext("lang='hi';tr('Automatic printing')", ctx)
   const guLabel = vm.runInContext("lang='gu';tr('Automatic printing')", ctx)

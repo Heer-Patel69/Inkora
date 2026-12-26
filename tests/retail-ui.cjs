@@ -45,7 +45,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   const check=async label=>{
    const result=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth])
    assert.ok(result[0]<=result[1],label+' '+result)
-   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/'+label+'-'+width+'.png'})
+   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/'+label+'-'+width+'.png',animations:'disabled'})
   }
   try{
    await page.goto('https://printflix.in/shop/campus/products')
@@ -90,6 +90,18 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    await page.keyboard.press('Tab')
    assert.equal(await page.locator('[data-act="doc:send"]:focus-visible').count(),1)
    await page.waitForTimeout(240)
+   const cta=await page.locator('[data-act="doc:send"]').evaluate(el=>{
+    const bar=el.closest('.pfDocPay'),rect=el.getBoundingClientRect(),style=getComputedStyle(el)
+    const lum=rgb=>rgb.match(/\d+/g).map(v=>v/255).reduce((sum,c,i)=>sum+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0)
+    const [dark,light]=[lum(style.color),lum(style.backgroundColor)].sort((a,b)=>a-b)
+    return {ratio:(light+.05)/(dark+.05),target:Math.min(rect.width,rect.height),sticky:getComputedStyle(bar).position,
+     visible:rect.top>=0&&rect.bottom<=innerHeight&&el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)),
+     motion:getComputedStyle(bar).animationName}
+   })
+   console.log('F-E1',width,JSON.stringify(cta))
+   assert.ok(cta.ratio>=4.5&&cta.target>=24&&cta.visible)
+   assert.equal(cta.sticky,'sticky')
+   if(width===375)assert.equal(cta.motion,'none')
    await check('cart')
    console.log(width,await page.evaluate(()=>window.localPerf))
    await page.goBack()
