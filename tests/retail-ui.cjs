@@ -4,7 +4,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const browser=await chromium.launch({channel:'msedge',headless:true})
  const shop={id:'campus',slug:'campus',name:'Campus stationery and photocopy centre · University library',address:'North campus, Library Road',pin:'382421',published:true,bw:200,color:1000,ordering:{payAtShop:true,eta:3,dispatch:true,maxPaise:50000,maxPages:100}}
  const {catalog}=require('../ops/plan-catalog.cjs')
- const state={cloud:true,shops:[shop],shop,stock:[],counter:{},stockHistory:[],queue:[],orders:[],reviews:[],tickets:[],catalog,integrations:{},experience:true}
+ const state={cloud:true,walkSales:true,shops:[shop],shop,stock:[],counter:{},stockHistory:[],queue:[],orders:[],reviews:[],tickets:[],catalog,integrations:{},experience:true}
  const product={id:'p1',name:'Gel pen',unit:'piece',price:750,stock:2,available:true,state:'published',sku:'pen',revision:1}
  try{
  for(const width of [320,375,430,768,1024,1440]){
@@ -25,6 +25,8 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   page.setDefaultTimeout(4000)
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  let releaseApp
+  const delayed=new Promise(resolve=>{releaseApp=resolve})
   await page.route('**/*',async r=>{
    const url=new URL(r.request().url()),p=url.pathname
    if(url.hostname!=='printflix.in')return r.abort()
@@ -39,7 +41,8 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
     return r.fulfill({json:{...shop,products:[product],orders:[],limit:50000,open:true,minutes:60}})
    }
    if(p.startsWith('/api/')||p.startsWith('/v1/'))return r.fulfill({json:{}})
-   const res=await edge.fetch(new Request(url),{PF_RETAIL:'yes'},{})
+   if(p.endsWith('/app.js'))await delayed
+   const res=await edge.fetch(new Request(url),{PF_RETAIL:'yes',PRINTFLIX:{fetch:async()=>Response.json({shops:[]})}},{})
    return r.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())})
   })
   const check=async label=>{
@@ -48,6 +51,18 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/'+label+'-'+width+'.png',animations:'disabled'})
   }
   try{
+   if(width===375||width===1440){
+    await page.goto('https://printflix.in/',{waitUntil:'commit'})
+    await page.locator('.initialHero').waitFor()
+    await check('cold')
+    assert.equal(await page.locator('.initialHero').count(),1)
+    releaseApp()
+    await page.locator('.networkHero:not(.initialHero)').waitFor()
+    await check('home')
+    assert.equal(await page.locator('header').count(),1)
+    await page.reload()
+    await page.locator('.networkHero:not(.initialHero)').waitFor()
+   }else releaseApp()
    await page.goto('https://printflix.in/shop/campus/products')
    await page.locator('[data-retail="add:p1"]').click()
    await check('products')
@@ -71,6 +86,15 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
     await page.locator('.ownerDrawer').waitFor({state:'hidden'})
     assert.equal(await page.locator('#retail input[name=name]').inputValue(),'Edited')
    }
+   await page.goto('https://printflix.in/merchant/offline')
+   await page.locator('.walkDrawer summary').click()
+   const sale=page.locator('#counterWalkin')
+   await sale.locator('[name=pages]').fill('3')
+   await sale.locator('[name=copies]').fill('2')
+   await sale.locator('[name=sides]').selectOption('double')
+   await sale.locator('[name=method]').selectOption('unpaid')
+   assert.match(await sale.locator('output').textContent(),/6 sides · 4 sheets · ₹12/)
+   await check('xerox')
    await page.goto('https://printflix.in/shop/campus')
    await page.locator('.pressStart').waitFor()
    await page.waitForTimeout(400)
@@ -84,6 +108,11 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    await page.locator('[data-documents="1"]').setInputFiles(file)
    await page.locator('.pressPreview canvas').nth(1).waitFor()
    await check('preview')
+   await page.locator('[data-act="layout:1:slots-2"]').click()
+   await page.locator('[data-pgroup="1"] .layoutChecks [data-group-key=autoFit]').uncheck()
+   await page.locator('[data-pgroup="1"] .layoutChecks [data-doc=mark]').check()
+   assert.equal(await page.locator('.layoutChecks [data-doc=mark]:checked').count(),2)
+   await check('layout')
    await page.locator('[data-act="doc:review"]').click()
    await page.locator('[data-doc=consent]').check()
    assert.equal(await page.locator('[data-act="doc:send"]').isEnabled(),true)
@@ -107,6 +136,10 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    await page.goBack()
    await page.locator('.pressPreview canvas').nth(1).waitFor()
    await page.goForward()
+   await page.locator('[data-doc=consent]').waitFor()
+   assert.equal(await page.locator('[data-doc=consent]').isChecked(),false)
+   assert.equal(await page.locator('[data-doc=mark]').isChecked(),true)
+   assert.ok(await page.locator('[data-act="doc:send"]').isDisabled())
    await page.locator('[data-act="doc:edit"]').click()
    await page.locator('.pressPreview canvas').nth(1).waitFor()
    assert.equal(await page.locator('.pressPreview canvas').count(),2)

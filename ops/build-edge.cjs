@@ -83,12 +83,13 @@ for(const path of ['/guides','/guides/print-from-phone','/guides/college-assignm
 const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json'))+';\n'+
  'const businessInfo='+businessIdentitySrc+';\n'+
  'const windowsInfo='+JSON.stringify({version:release.version,sha256:release.setup.sha256})+';\n'+
- 'const planCatalog={catalog:'+catalog+',plans:'+JSON.stringify(initialPlans)+'};\n'+
+ require('./plan-catalog.cjs').applyOffers.toString()+';const baseBoot='+JSON.stringify({catalog:rates,publishedCatalog})+';const planCatalog={catalog:'+catalog+',plans:'+JSON.stringify(initialPlans)+'};\n'+
  'const pageLastMod='+JSON.stringify(pageLastMod)+';\n'+
  'const notices='+notices+'\n'+seoPagesSrc+'\n'+fs.readFileSync('ops/search.mjs','utf8')
+const hero=fs.readFileSync('src/discovery.js','utf8').match(/<figure class="pocketPrint"[\s\S]*?<\/figure>/)[0]
 const guards=['ops/security.mjs','ops/recovery.mjs','ops/retail.mjs','src/workbook.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
 const portals="const founderDigest="+JSON.stringify(fs.readFileSync('ops/staff.cjs','utf8').match(/==='([0-9a-f]{64})'/)[1])+";\n"+fs.readFileSync('ops/portals.mjs','utf8')
-fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+portals+'\n'+guards+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
+fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\nconst firstGraphic='+JSON.stringify(hero)+';\n'+search+'\n'+portals+'\n'+guards+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
 
 // Publish the signed installer and its manifest atomically, independent of the API host.
 if(process.argv[2]){

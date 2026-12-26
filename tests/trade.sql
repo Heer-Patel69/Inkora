@@ -18,7 +18,16 @@ begin
  perform public.pf_trade(p,'vendor','{"name":"Local vendor","verified":true,"active":true,"details":{}}');
  u:=public.pf_trade(p,'view');
  rule:=jsonb_build_object('id',u->'products'->0->>'id','vendor',u->'vendors'->0->>'id')||'{"sku":"PAPER","pins":["123456"],"specs":{},"prices":[{"plan":"cyan","price":11000},{"price":9000,"min":3},{"price":6000,"until":"2000-01-01"}],"moq":2,"purchase":6500,"floor_price":5500,"margin":200,"packing":50,"delivery":500,"freight":450,"processing":50,"tax":1000,"reward":200,"available":true}';
+ rule:=jsonb_set(rule,'{specs}','{"photo":"30000000-0000-0000-0000-000000000010","category":"Paper"}');
  perform public.pf_trade(p,'rule',rule);
+ assert public.pf_catalog_photo((rule->'specs'->>'photo')::uuid);
+ assert public.pf_catalog() @> '[{"category":"Paper","price":12000,"available":true}]';
+ perform public.pf_team(p,'product',jsonb_build_object('id',rule->>'id','title','Sheets','unit','pack','price',12500,'visible',false));
+ assert not public.pf_catalog_photo((rule->'specs'->>'photo')::uuid);
+ perform public.pf_team(p,'product',jsonb_build_object('id',rule->>'id','title','Sheets','unit','pack','price',12500,'visible',true));
+ assert public.pf_catalog() @> '[{"category":"Paper","price":12500}]';
+ assert public.pf_trade(p,'view')->'products'->0->'priceHistory'->0->>'price'='12500';
+ assert not (public.pf_catalog()->0?'priceHistory');
  perform set_config('request.jwt.claim.sub',buyer,true);
  begin perform public.pf_trade(p,'view');raise exception 'buyer got HQ';exception when insufficient_privilege then null;end;
  cart:=jsonb_build_object('lines',jsonb_build_array(jsonb_build_object('id',rule->>'id','qty',2)),'pin','123456','address','Delivery lane','request',gen_random_uuid());

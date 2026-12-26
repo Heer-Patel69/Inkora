@@ -111,6 +111,24 @@ export class ShopLive {
 async function room(env,tenant){return env.SHOPS.get(env.SHOPS.idFromName('shop:'+(await digest(tenant)).slice(0,12)))}
 const upstream='https://printflix-pilot.onrender.com'
 export default {
+ async scheduled(event,env){
+  if(env.PF_RETENTION!=='yes')return
+  if(!env.PF_RELAY||!env.PRINT_DOCS||!env.PF_PUBLIC_KEY)throw Error('Check document cleanup bindings')
+  const rpc=async(op,removed=[])=>{
+   const r=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_file_retention',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:JSON.stringify({op,proof:env.PF_RELAY,removed})})
+   if(!r.ok)throw Error('Document cleanup unavailable')
+   return r.json()
+  }
+  for(let batch=0;batch<10;batch++){
+   const ids=await rpc('due')
+   if(!Array.isArray(ids)||ids.length>50||ids.some(id=>!/^[a-f0-9-]{36}$/.test(id)))throw Error('Unexpected cleanup records')
+   if(!ids.length)return
+   await env.PRINT_DOCS.delete(ids.flatMap(id=>['temporary/pay-at-shop/24h/v1/'+id+'.pdf','in-flight/pay-at-shop/v2/'+id+'.pdf']))
+   await rpc('ack',ids)
+   if(ids.length<50)return
+  }
+  console.warn('Print cleanup backlog exceeds one sweep')
+ },
  async fetch(request,env,ctx){
   const source=new URL(request.url)
   if(env.PF_BINDING_ONLY==='yes'&&(!env.ORIGIN_KEY||!env.PF_BINDING_KEY))return new Response('Service unavailable',{status:503})

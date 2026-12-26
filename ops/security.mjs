@@ -147,8 +147,13 @@ async function secureFetch(req,env,ctx,next){
  h.set('Strict-Transport-Security','max-age=31536000')
  h.set('X-Frame-Options','DENY')
  h.set('X-Content-Type-Options','nosniff')
- if(h.has('Content-Security-Policy')&&env.PF_SECURITY==='enforce'&&env.TURNSTILE_SITEKEY)
-  h.set('Content-Security-Policy',h.get('Content-Security-Policy')+"; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com")
+ if(h.has('Content-Security-Policy')&&h.get('Content-Type')?.includes('text/html')){
+  const challenge=env.PF_SECURITY==='enforce'&&env.TURNSTILE_SITEKEY
+  const analytics=env.PF_ANALYTICS==='yes'&&new URL(req.url).origin==='https://printflix.in'
+  const script="script-src 'self'"+(challenge?' https://challenges.cloudflare.com':'')+(analytics?' https://static.cloudflareinsights.com/beacon.min.js/':'')
+  if(challenge||analytics)h.set('Content-Security-Policy',h.get('Content-Security-Policy')+'; '+script+(challenge?'; frame-src https://challenges.cloudflare.com':''))
+  if(env.PF_STRICT_REPORT==='yes')h.set('Content-Security-Policy-Report-Only',script+"; style-src 'self'; object-src 'none'; base-uri 'none'")
+ }
  return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})
 }
 

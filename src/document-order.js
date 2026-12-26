@@ -175,8 +175,10 @@ function pressLayouts(g,n,files){
  buttons('align',[['top','Top'],['middle','Centre'],['bottom','Bottom']])+
  '<b>Scale</b>'+buttons('scale',[['fit','Fit all'],['fill','Fill & crop'],['small','80%']])+
  '<b>Margins</b>'+buttons('margin',(documentDraft?.mark?[10,15]:[0,5,10,15]).map(v=>[v,v+' mm']))+
- '</div></details><label class="check sortCheck"><input type="checkbox" data-doc="mark" '+(documentDraft?.mark?'checked':'')+'>Add sorting marks</label>'+
- (documentDraft?.mark?'<small>First and last side · all sets</small>':'')+'</div>'
+ '</div></details><fieldset class="layoutChecks"><legend>Print layout options</legend>'+
+ (g.slots>1||g.orientation==='landscape'?'<label class="check"><input data-group-key="autoFit" type="checkbox" '+(g.autoFit!==false?'checked':'')+'>Rotate to fit each slot · this group</label>':'')+
+ '<label class="check sortCheck"><input type="checkbox" data-doc="mark" '+(documentDraft?.mark?'checked':'')+'>Add small sorting marks · all groups</label>'+
+ (documentDraft?.mark?'<small>First and last side · all sets</small>':'')+'</fieldset></div>'
 }
 function pressOptions(g,n,shop,files){
  const unavailable=(key,value)=>{
@@ -191,7 +193,7 @@ function pressOptions(g,n,shop,files){
  pick('Sides','duplex',[[false,'One side',''],[true,'Both sides','']])+
  (g.duplex&&printFaces(files,false).length===1?'<label class="pressRepeat"><input type="checkbox" data-group-key="repeatBack" '+(g.repeatBack?'checked':'')+'>Repeat on the back</label>':'')+
  pick('Orientation','orientation',[['portrait','Portrait',''],['landscape','Landscape','']])+
- (g.slots>1||g.orientation==='landscape'?'<label class="pressRepeat"><input data-group-key="autoFit" type="checkbox" '+(g.autoFit!==false?'checked':'')+'>Rotate to fit each slot</label>':'')+'</div>'
+ '</div>'
 }
 function pressReview(files,g,q){
  const count=files.length+' file'+(files.length===1?'':'s')
@@ -287,9 +289,10 @@ function drawDocuments(){
  if(!root||!d)return
  if(!d.groups.length)d.groups.push(newPrintGroup(d.shop))
  if(d.review&&!cartQuote(d)&&!d.started)d.review=false
+ if(!d.review)d.share=false
  if(root.dataset)root.dataset.step=d.review?'review':d.items.length?'preview':'upload'
  if(!d.items.length&&d.groups.length===1){root.innerHTML=docPicker(0,true);animatePress(root);return}
- root.innerHTML=(d.review?'<div class="row"><h2>Order summary</h2>'+(!d.started?btn('doc:edit','Edit','outline'):'')+'</div>':'<h2>Print options</h2>')+d.groups.map((g,n)=>{
+ root.innerHTML=(d.review?'<div class="row"><h2>Order summary <small>· '+d.groups.length+' group'+(d.groups.length===1?'':'s')+'</small></h2>'+(!d.started?btn('doc:edit','Edit','outline'):'')+'</div>':'<h2>Print options</h2>')+d.groups.map((g,n)=>{
   const files=groupFiles(d,g),q=documentQuote(files,d.shop)
   if(g.order)return counterTracking(g.order,g.tracking,d.shop,g.number)
   const label=d.groups.length>1?'<div class="row"><b>Group '+(n+1)+'</b>'+(!d.review?btn('doc:drop:'+n,'Remove group','plain'):'')+'</div>':''
@@ -302,7 +305,7 @@ function drawDocuments(){
  }).join('')+(d.review?
   (d.groups.length>1?'<small>Each group gets a separate pickup code.</small>':'')+
   (d.shop.ordering.dispatch?'':'<small>The shop will print your order manually.</small>')+
-  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting marks</label><div class="payMethod"><b>Payment method</b><span>Pay at shop</span></div><label class="check"><input data-doc="consent" type="checkbox">Share selected pages with this shop</label>':
+  '<label class="check"><input data-doc="mark" type="checkbox" '+(d.mark?'checked':'')+'>Add small sorting marks</label><div class="payMethod"><b>Payment method</b><span>Pay at shop</span></div><label class="check"><input data-doc="consent" type="checkbox" '+(d.share?'checked':'')+'>Share selected pages with this shop</label><small>All groups · Confirm again after edits.</small>':
   btn('doc:add','+ Add print group','outline')+'<details><summary>File &amp; order limits</summary><small>100 MB per group · 100 pages · '+d.shop.ordering.maxPages+' sides · '+money(d.shop.ordering.maxPaise)+' · 24 MB prepared</small></details>')+
  '<div class="pfDocPay"><output aria-live="polite"></output>'+btn(d.review?'doc:send':'doc:review',d.review?'Order · Pay at shop':'Review cart','dark')+'</div><div role="alert"></div>'
  if(!d.review)d.groups.forEach((g,n)=>renderFace(root,g,n,groupFiles(d,g)))
@@ -337,7 +340,8 @@ document.addEventListener?.('input',({target:t})=>{
    return
   }
  }else if(key==='mark'){d.mark=t.checked;drawDocuments();return}
- else if(key!=='consent'){
+ else if(key==='consent')d.share=t.checked
+ else{
   const i=d.items[t.closest('[data-item]').dataset.item]
   i.range=t.value;i.group.face=0;i.group.repeatBack=false
   renderFace($('#documentCart'),i.group,d.groups.indexOf(i.group),groupFiles(d,i.group))
@@ -505,7 +509,7 @@ async function documentAction(key,index){
  drawDocuments()
  if(key==='review'||key==='edit'){
   const title=root.querySelector('h2')
-  if(title){title.tabIndex=-1;title.focus({preventScroll:true});title.scrollIntoView({block:'start'})}
+  if(title){title.tabIndex=-1;title.focus({preventScroll:true});(d.review?title.parentElement:title).scrollIntoView({block:'start'})}
  }
  if(key==='range')root.querySelector('[data-item="'+index+'"] [data-doc="range"]').focus()
  if(key==='review'||key==='edit')root.scrollIntoView({block:'start'})

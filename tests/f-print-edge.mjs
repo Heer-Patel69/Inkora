@@ -23,6 +23,9 @@ function fixture(){
  }}}
  const fetch=async(url,options)=>{
   const b=JSON.parse(options.body)
+  if(b.op==='stage'){
+   assert.deepEqual(b.removed,[object]);events.push('stage');return Response.json({})
+  }
   assert.equal(b.sid,'fixture')
   assert.equal(b.pc,'local')
   switch(url.split('/').at(-1)){
@@ -50,6 +53,10 @@ function fixture(){
   dispatch:(op,b)=>agentPrint(request('/v1/agents/print/'+op,b),env,op,ctx),
   sweep:()=>reconcileCloud(env,'fixture','local','printer')}
 }
+test('Schedule orphan cleanup before storing temporary data',async()=>{
+ const f=fixture();f.env.PF_RETENTION='yes'
+ await f.upload();assert.deepEqual(f.events,['stage','store','commit'])
+})
 test('Commit uncertainty retains the draft, definite refusal releases it',async()=>{
  for(const commitStatus of [503,409]){
   const f=fixture()

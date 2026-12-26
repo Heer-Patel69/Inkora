@@ -8,14 +8,42 @@ async function cleanFile(bucket,key){
  }
  console.error('Temporary document cleanup deferred to lifecycle')
 }
+async function receiptFiles(env,receipt,erase){
+ const rpc=async(op,removed=[])=>{
+  const result=await printRpc(env,'pf_file_retention',{op,receipt,removed})
+  if(!result.ok)throw Error('Retention unavailable')
+  return result.json()
+ }
+ if(erase){
+  const pending=await rpc(erase==='terminal'?'terminal':'erase')
+  if(pending?.object){
+   await env.PRINT_DOCS.delete([filePath(pending.object),holdPath(pending.object)])
+   await rpc('ack',[pending.object])
+  }
+ }
+ return rpc('status')
+}
 async function documentRoute(request,env,ctx,path){
  const bucket=env.PRINT_DOCS
  if(path==='/api/documentCommit')return fileError('Unavailable',404)
  if(!bucket&&path.startsWith('/api/document'))return fileError('Document storage unavailable')
  if(path==='/api/documentOrder'&&Number(request.headers.get('Content-Length'))>25165824)return fileError('Upload exceeds 24 MB.',413)
+ const tracking=path==='/api/counterTrack'&&env.PF_RETENTION==='yes'?await boundedJSON(request,1024).catch(()=>null):null
  const r=await env.PRINTFLIX.fetch(request)
  if(!r.ok)return r
  const object=r.headers.get('X-PF-Object')
+ if(tracking?.tracking&&bucket){
+  const order=await r.json()
+  if(order.documentMode==='UPLOADED'){
+   try{order.files=await receiptFiles(env,tracking.tracking,object?'terminal':tracking.erase==='confirm')}
+   catch{
+    // Preserve existing terminal cleanup if the new retention RPC is offline.
+    if(object&&/^[0-9a-f-]{36}$/.test(object))ctx.waitUntil(Promise.all([cleanFile(bucket,filePath(object)),cleanFile(bucket,holdPath(object))]))
+    order.files={unavailable:true}
+   }
+  }
+  return Response.json(order,{headers:{'Cache-Control':'private, no-store'}})
+ }
  if(!object||!/^[0-9a-f-]{36}$/.test(object)){
   return path.startsWith('/api/document')?fileError('Document unavailable.',404):r
  }
@@ -27,6 +55,10 @@ async function documentRoute(request,env,ctx,path){
   try{
    const pdf=await r.arrayBuffer()
    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pdf)),x=>x.toString(16).padStart(2,'0')).join('')
+   if(env.PF_RETENTION==='yes'){
+    const staged=await printRpc(env,'pf_file_retention',{op:'stage',removed:[object]})
+    if(!staged.ok)throw Error('Unable to schedule cleanup')
+   }
    await bucket.put(key,pdf,{httpMetadata:{contentType:'application/pdf'},customMetadata:{sha,pages:r.headers.get('X-PF-Pages')||'',orientation:r.headers.get('X-PF-Orientation')||'portrait'}})
   }catch{return fileError('Storage busy. Retry this order.')}
   const url=new URL(request.url)
@@ -41,7 +73,7 @@ async function documentRoute(request,env,ctx,path){
  }
  if(path==='/api/documentRead'){
   const file=await bucket.get(key)
-  if(!file)return fileError('Print file is no longer available.',410)
+  if(!file||file.uploaded&&Date.now()-file.uploaded.getTime()>=86400000)return fileError('Print file is no longer available.',410)
   return new Response(file.body,{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="PrintFlix.pdf"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
  }
  ctx.waitUntil(Promise.all([cleanFile(bucket,key),cleanFile(bucket,holdPath(object))]))
@@ -86,7 +118,7 @@ async function agentPrint(request,env,op,ctx){
   const active=await lease.json()
   if(!active?.object)return fileError('Inactive lease',409)
   const pdf=await env.PRINT_DOCS.get(filePath(active.object))
-  if(!pdf)return fileError('Document missing',410)
+  if(!pdf||pdf.uploaded&&Date.now()-pdf.uploaded.getTime()>=86400000)return fileError('Document missing',410)
   await env.PRINT_DOCS.put(holdPath(active.object),pdf.body,{customMetadata:pdf.customMetadata})
  }
  if(op==='review'&&Number.isInteger(b.ippId)&&b.ippId>0&&/^[A-F0-9]{10}$/.test(b.id)&&Number.isInteger(b.impressions)&&Number.isInteger(b.sheets)){
@@ -104,7 +136,7 @@ async function agentPrint(request,env,op,ctx){
  if(op==='start'||op==='review')return job.ok===true?Response.json({ok:true}):fileError('Rejected attempt',409)
  const key=filePath(job.object)
  const file=op==='claim'?await env.PRINT_DOCS.head(key):await env.PRINT_DOCS.get(key)
- if(!file)return fileError('Document missing',410)
+ if(!file||file.uploaded&&Date.now()-file.uploaded.getTime()>=86400000)return fileError('Document missing',410)
  const {sha,pages,orientation}=file.customMetadata||{}
  if(!/^[a-f0-9]{64}$/.test(sha)||!Number.isInteger(+pages)||+pages<job.sides||+pages>2*job.sides)return fileError('Invalid print manifest',409)
  if(op==='document')return new Response(file.body,{headers:{'Content-Type':'application/pdf','X-InkOra-SHA256':sha,'Cache-Control':'private,no-store'}})

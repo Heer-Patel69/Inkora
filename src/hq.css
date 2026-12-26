@@ -60,4 +60,14 @@ main{width:min(96%,1760px)}
 .ctable input[type=checkbox]{cursor:pointer}
 button[disabled]{cursor:default}
 @media(max-width:870px){.shell>aside nav{width:max-content}.shell>aside{scrollbar-width:none}.cfold .cfilters label{flex-basis:45%}.cpanel .row{gap:8px}.cpanel .row small{font-size:12px}header b{font-size:20px}header{gap:6px}#session button{padding:7px}#session b{max-width:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-\n.cpanel [hidden]{display:none}.cpanel [data-book][aria-pressed=true]{background:#142235;color:white}.cpanel [data-bookpage]{grid-template-columns:minmax(0,1fr)}\n\n.roleTabs form[hidden]{display:none}.roleTabs{min-width:0}.roleTabs form{margin-top:1em}.roleTabs .row{justify-content:start}\n
+.cpanel [hidden]{display:none}.cpanel [data-book][aria-pressed=true]{background:#142235;color:white}.cpanel [data-bookpage]{grid-template-columns:minmax(0,1fr)}
+
+.roleTabs form[hidden]{display:none}.roleTabs{min-width:0}.roleTabs form{margin-top:1em}.roleTabs .row{justify-content:start}
+
+
+body>header{position:sticky;top:0;z-index:10}
+.shell>aside{position:sticky;top:var(--bar,72px);max-height:calc(100dvh - var(--bar,72px) - 14px);overflow:auto}
+html{scroll-padding-top:calc(var(--bar,72px) + 10px)}
+@media(max-width:870px){html{scroll-padding-top:calc(var(--bar,72px) + 75px)}}
+#planRevision fieldset{min-width:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));border:1px solid #dbe5ef;border-radius:14px}
+#planRevision input[type=checkbox]{width:auto}

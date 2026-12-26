@@ -23,7 +23,7 @@ function benefitGroups(life){
  ['Security and support',[['Private documents',()=>true,'Protected access and automatic file cleanup after confirmation or expiry'],['Priority support',has('priority_support'),'Priority handling when available',1]]]]
 }
 function compareBenefits(list,groups){
- return `<section class="ownerSection memberCompare"><div class="compareTop"><h2>Full 4-Plan Comparison</h2><label><input type="checkbox" role="switch" data-differences><span>Show only differences</span></label></div>
+ return `<section class="ownerSection memberCompare"><div class="compareTop"><h2>Full ${list.length}-Plan Comparison</h2><label><input type="checkbox" role="switch" data-differences><span>Show only differences</span></label></div>
  <div class="compareScroll" tabindex="0" role="region" aria-label="Plan features"><table><thead><tr><th>Per shop</th>${list.map(p=>'<th>'+esc(planName(p))+(currentMember()?.id===p.id?' · Current':'')+'</th>').join('')}</tr></thead>
  ${groups.map(([name,rows])=>`<tbody><tr><th colspan="${list.length+1}"><button type="button" data-benefits aria-expanded="true">${name}</button></th></tr>${rows.map(([label,get,hint])=>{
  const values=list.map(get)
@@ -99,10 +99,15 @@ function supplyDesk(s){
  <div id="supplyGallery" aria-live="polite">${supplyGallery(0)}</div>
  <section class="panel"><h3>Membership savings</h3><p>Purchase totals, fees, discounts and monthly savings will appear after verified purchases. No live offers yet.</p></section>${savingsTool()}`
 }
+function trialLimit(key,plan){
+ const m=data.membership,k={Agents:'pcs',Printers:'printers',Employees:'staff'}[key]
+ if(m?.state==='trialing'&&m.limits&&k in m.limits)return m.limits[k]??'Unlimited'
+ return plan?memberCap(plan,key):null
+}
 function showDeviceLimits(devices,printers){
  const plan=currentMember()
  $('#deviceLimits').innerHTML=[['Connected PCs',devices.filter(x=>x.online).length,'Agents'],['Enabled printers',Array.isArray(printers)?printers.filter(p=>p.enabled).length:null,'Printers']].map(([label,used,key])=>{
- const limit=plan?memberCap(plan,key):null
+ const limit=trialLimit(key,plan)
  const known=Number.isFinite(limit)&&limit>0&&used!=null
  return `<div data-used="${used??''}" data-limit="${key}"><b>${label}</b><strong>${used??'Unknown'}${limit!=null?' / '+limit:''}</strong>${known?`<progress value="${used}" max="${limit}"></progress><small>${used>=limit?'Allowance reached':(limit-used)+' remaining'}</small>`:''}</div>`
  }).join('')
@@ -112,20 +117,21 @@ function trialPanel(){
  if(!m)return '<p role="status">Membership status unavailable. Refresh to check before activating.</p>'
  const ist=d=>new Date(d).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
  if(m.state==='pilot')return box('Pilot access','No trial active. '+link('/contact','Ask about eligibility','outline'))
- if(m.state==='eligible')return box('Start 30 days free','<p>One trial per verified shop. Pick a plan for this location. No payment method, mandate or auto-renewal.</p>'+
-  (m.version===data.publishedCatalog?.version?'<div class="actions">'+planList().map(p=>btn('member:activate:'+p.id,esc(planName(p))+' · '+money(planPrice(p,'monthly'))+'/mo list price','outline')).join('')+'</div>':'Refresh to load the approved price version.'))
+ if(m.state==='eligible')return box('Start '+(m.trialDays??30)+' days free','<p>One trial per verified shop. Key access for this location. No payment method, mandate or auto-renewal.</p>'+
+  (m.version===data.publishedCatalog?.version?'<div class="actions">'+planList().filter(p=>p.id==='key').map(p=>btn('member:activate:'+p.id,esc(planName(p))+' · '+money(planPrice(p,'monthly'))+'/mo list price','outline')).join('')+'</div>':'Refresh to load the approved price version.'))
  if(m.state!=='trialing')return box('Trial '+esc(m.state),'<p>Ended '+ist(m.revoked||m.ends)+'. No debit. Records and accepted jobs are preserved. Paid renewal is unavailable.</p>'+link('/contact','Contact support','outline'))
  return box(esc(m.tier)+' · '+m.remaining+' days left',row('Trial ends',ist(m.ends))+row('Automatic debit','Off')+
-  row('WhatsApp orders · planned',m.used+' used · '+m.reserved+' held · '+m.available+' left')+
+  (Date.parse(m.overrideUntil)>Date.now()?row('Custom limit until',ist(m.overrideUntil)):'')+'<progress class="orderUsage" aria-label="WhatsApp orders used" max="'+(m.limits?.orders||1)+'" value="'+m.used+'"></progress>'+
+  row('WhatsApp orders · planned',m.used+' of '+(m.limits?.orders??'—')+' used · '+m.reserved+' held · '+m.available+' left')+
   row('Period ends',ist(m.reset))+row('Message budget',m.budgetPaise==null?'Not set':money(m.budgetPaise))+row('Verified Meta costs',m.chargesPaise==null?'Awaiting a verified bill':money(m.chargesPaise))+(m.threshold?'<strong role="status">'+m.threshold+'% used. QR and web remain available.</strong>':'')+
   (m.remaining<=7?'<p role="status">Your trial ends soon. No automatic charge. Contact support for renewal options.</p>':''))
 }
 function membershipDesk(s,pc){
- const plan=currentMember()
- return trialPanel()+`<section class="deskBanner ink${planList().indexOf(plan)}"><div><small>${tr('My subscription')} · ${esc(s.name)}</small><h2>${esc(plan?planName(plan):s.plan||'Pilot access')}</h2><p>${plan&&planPrice(plan,'monthly')?'Monthly list price '+money(planPrice(plan,'monthly'))+' · ':''}Paid billing paused</p></div>${btn('member:choose','Change plan','dark')}</section>
+ const plan=currentMember(),snapshot=data.membership?.state==='trialing'?data.membership.limits:null
+ return trialPanel()+`<section class="deskBanner ink${planInk(plan)}"><div><small>${tr('My subscription')} · ${esc(s.name)}</small><h2>${esc(snapshot?.name||(plan?planName(plan):s.plan||'Pilot access'))}</h2><p>${snapshot?.monthly?'Trial list price '+money(snapshot.monthly)+' · ':plan&&planPrice(plan,'monthly')?'Monthly list price '+money(planPrice(plan,'monthly'))+' · ':''}Paid billing paused</p></div>${btn('member:choose','Change plan','dark')}</section>
  <section class="panel partnerEntry"><div><h3>Partner code</h3><small>Link the partner who introduced your shop. This is separate from coupons.</small></div><div id="shopReferralBox" aria-live="polite">Checking code…</div></section>
  <div class="memberPanels"><section class="panel"><h3>Billing</h3>${row('Cycle and renewal','Not scheduled')+row('Next payment','None scheduled')+row('Payment method','Not linked')+row('AutoPay','Inactive')}<div class="actions">${btn('member:billing','Manage billing')}${btn('member:coupon','Apply coupon')}</div></section>
- <section class="panel"><h3>Plan benefits</h3>${row('Printing pages',plan?.entitlements.unlimitedPages?'Unlimited':'Pilot limits')+row('QR and web orders',plan?.entitlements.unlimitedOrders?'Unlimited':'Pilot limits')+row('Staff accounts',plan?memberCap(plan,'Employees'):'Invites paused')+row('WhatsApp usage','Coming soon')}<div class="actions">${link('/plans','Compare benefits','outline')}${link('/merchant/wholesale','Member savings','outline')}</div></section></div>
+ <section class="panel"><h3>Plan benefits</h3>${row('Printing pages',plan?.entitlements.unlimitedPages?'Unlimited':'Pilot limits')+row('QR and web orders',plan?.entitlements.unlimitedOrders?'Unlimited':'Pilot limits')+row('Staff accounts',trialLimit('Employees',plan)??'Invites paused')+row('WhatsApp usage','Coming soon')}<div class="actions">${link('/plans','Compare benefits','outline')}${link('/merchant/wholesale','Member savings','outline')}</div></section></div>
  <section class="panel stack"><h3>Usage and limits</h3><div id="deviceLimits" class="memberPanels"></div><details><summary>Device usage</summary>${pc}</details></section>
  <section class="panel"><h3>Billing history</h3><p>No paid subscription schedule. Invoice downloads, payment retries and refunds are unavailable in the pilot.</p>${btn('member:cancel','Cancel subscription','outline')}</section>`
 }
@@ -133,7 +139,7 @@ async function membershipAction(type,id){
  if(type==='activate'){
   const m=data.membership,plan=planList().find(p=>p.id===id)
   if(!plan||m?.state!=='eligible'||m.version!==data.publishedCatalog?.version)return
-  if(!confirm('Start your one-time 30-day '+plan.name.en+' trial? No card, payment or automatic debit.'))return
+  if(!confirm('Start your one-time '+(data.membership?.trialDays??30)+'-day '+plan.name.en+' trial? No card, payment or automatic debit.'))return
   data.membership=await api('activateTrial',{plan:id,cycle:'monthly',version:m.version,confirm:true})
   return render()
  }
@@ -156,7 +162,7 @@ async function membershipAction(type,id){
  modal(tr('Review')+' '+esc(planName(p)),`<div class="quoteReview ink${planList().findIndex(item=>item.id===p.id)}"><div class="reviewPrice"><div><small>${tr(period)} · ${tr('List price')}</small><strong>${rate?money(rate):tr('Pending')}</strong></div><b>Billing paused</b></div><div class="reviewBody"><div id="planCheck" role="status">Checking the published price…</div>${row('Current access',esc(old?planName(old):data.shop?.plan||'No active membership'))+row('Taxes and gateway fees','Pending')+row('Discount','None')+row('Due today','₹0 · Preview only')}
  ${!pass&&exceeds?'<b>Your device usage exceeds this allowance. No devices will be removed.</b>':''}
  ${pass?'<p>24 hours of queue and printing access. Device limits pending. No recurring WhatsApp allowance or trial.</p>':`<details><summary>${old?'Changes from '+esc(planName(old)):'Included benefits and limits'}</summary>${changes.map(([label,get])=>row(label,(old?benefitIcon(get(old))+' → ':'')+benefitIcon(get(p)))).join('')||'No change'}</details>
- <details><summary>Billing and verification</summary><p>${period==='Lifetime'?'No recurring allowance or trial.':'Eligible shops can explicitly start 30 days free. No card, UPI mandate or automatic debit. Renewal is manual.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
+ <details><summary>Billing and verification</summary><p>${period==='Lifetime'?'No recurring allowance or trial.':'Eligible shops can explicitly start '+(data.publishedCatalog?.trialDays??30)+' days of Key free. No card, UPI mandate or automatic debit. Renewal is manual.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
  <small>KYC is separate from membership and eligible Pay at Shop orders. Online settlements may require verification.</small>${pass?'':'</details>'}</div>
  <div class="actions">${btn('member:coupon','Coupon')}${link('/subscription-policy','Terms','outline')}${data.shop?link('/contact','Ask about this plan','dark'):link('/register','Register shop','dark')}</div></div>`)
  const check=$('#planCheck')

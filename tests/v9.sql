@@ -1,0 +1,68 @@
+begin;
+insert into auth.users values('30000000-0000-0000-0000-000000000001','founder@example.org',now()),('30000000-0000-0000-0000-000000000002','sales@example.org',now());
+insert into printflix.relay_trust(digest) values(encode(sha256(convert_to(repeat('c',64),'UTF8')),'hex'));
+create or replace function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('aal',current_setting('test.aal',true),'amr',jsonb_build_array(jsonb_build_object('method','otp','timestamp',floor(extract(epoch from now())))))$$;
+create or replace function public.pf_staff_verified() returns boolean language sql as $$select auth.uid()='30000000-0000-0000-0000-000000000001'$$;
+insert into public.pf_shops(id,owner_id,name,address,pin) values('30000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000002','Sample','Test road','123456');
+set local role authenticated;
+do $$
+declare boss text:='30000000-0000-0000-0000-000000000001';owner text:='30000000-0000-0000-0000-000000000002';sid text:='30000000-0000-0000-0000-000000000003';p text:=repeat('c',64);a jsonb:=jsonb_build_object('shop',sid,'version','A1','confirm','A1','reason','Review fixture');u jsonb;
+begin
+ perform set_config('request.jwt.claim.sub',boss,true);
+ perform set_config('test.aal','aal2',true);
+ perform public.pf_team(p,'accept');
+
+ u:=public.pf_plan_admin(p,'{"action":"preview","version":"K1"}');
+ assert u->'tiers'->3->>'orders'='1400' and public.pf_offers() is null;
+ a:=a||'{"confirm":"K1","version":"K1","action":"draft","draft":"K2","pass":2900}';
+ u:=jsonb_set(u,'{tiers}',(select jsonb_agg(x||jsonb_build_object('name',x->>'id','description','Sample plan') order by n) from jsonb_array_elements(u->'tiers') with ordinality t(x,n)));
+ a:=a||jsonb_build_object('tiers',jsonb_set(u->'tiers','{1,monthly}','40000'::jsonb));
+ begin perform public.pf_plan_admin(p,jsonb_set(a,'{tiers,3,visible}','false'));raise exception 'trial hidden';exception when raise_exception then if sqlerrm<>'Check plan details and features' then raise;end if;end;
+ perform public.pf_plan_admin(p,a);
+ assert public.pf_offers() is null;
+ perform public.pf_plan_admin(p,a||jsonb_build_object('action','schedule','version','K2','confirm','K2','starts',now()+interval '1 day'));
+ perform public.pf_plan_admin(p,a||'{"action":"invite"}');
+ perform set_config('request.jwt.claim.sub',owner,true);
+ begin perform public.pf_plan_admin(p,a||'{"draft":"K3"}');raise exception 'owner wrote catalog';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+update printflix.plan_revision set starts=now()-interval '1 day' where version='K2';
+set local role authenticated;
+do $$
+declare u jsonb;evt uuid:=gen_random_uuid();b jsonb:='{"lines":[{"service":"xerox","ink":"mono","paper":"A4","pages":3,"copies":2,"rate":200,"sides":"double"},{"service":"computer","ink":"colour","paper":"A4","pages":1,"copies":1,"rate":1000,"sides":"single"}],"method":"unpaid","confirm":"yes","discount":0}';
+begin
+ assert public.pf_offers()->'tiers'->1->>'monthly'='40000';
+ begin perform public.pf_membership('activate','magenta','monthly','K2');raise exception 'non-Key trial';exception when insufficient_privilege then null;end;
+ u:=public.pf_membership('activate','key','monthly','K2');
+ assert u->>'available'='1400' and u->>'reset'=u->>'ends' and u->>'autoDebit'='false';
+ perform set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',true);
+ u:='{"shop":"30000000-0000-0000-0000-000000000003","version":"K2","confirm":"K2","reason":"Test override"}';
+ perform public.pf_plan_admin(repeat('c',64),u||jsonb_build_object('action','allowance','cap',20,'until',now()+interval '1 day'));
+ perform set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000002',true);
+ assert public.pf_membership()->>'available'='20';
+ perform set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',true);
+ perform public.pf_plan_admin(repeat('c',64),u||'{"action":"restore"}');
+ perform set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000002',true);
+ assert public.pf_membership()->>'available'='1400';
+ perform public.pf_move_stock('Test paper',12,gen_random_uuid());
+ b:=jsonb_set(b,'{lines,0,stock}','"Test paper"'::jsonb);
+ perform public.pf_walk_sale(evt,b);
+ perform public.pf_walk_sale(evt,b);
+ u:=public.pf_owner_report()->'daily'->-1;
+ assert u->>'walkins'='1' and u->>'unpaid_paise'='2200' and u->>'xerox_sheets'='4' and u->>'xerox_sides'='6' and u->>'pc_sides'='1' and u->>'walk_cash'='0';
+ perform public.pf_walk_sale(gen_random_uuid(),b||'{"method":"upi","discount":100,"reason":"Fixture"}');
+ assert public.pf_owner_report()->'daily'->-1->>'walk_upi'='2100';
+ begin perform public.pf_walk_sale(evt,b||'{"method":"cash"}');raise exception 'replay';exception when raise_exception then if sqlerrm<>'Entry conflict' then raise;end if;end;
+ begin perform public.pf_walk_sale(gen_random_uuid(),b||'{"discount":100}');raise exception 'discount';exception when raise_exception then if sqlerrm<>'Check discount and reason' then raise;end if;end;
+ assert (select units from public.pf_stock() where sku='Test paper')=4;
+ perform public.pf_walk_adjust(evt,'cash','Cash collected');
+ perform public.pf_walk_adjust(evt,'cash','Cash collected');
+ u:=public.pf_owner_report()->'daily'->-1;
+ assert u->>'walk_cash'='2200' and u->>'walkins'='2' and u->>'unpaid_paise'='0';
+ perform public.pf_walk_adjust(evt,'void','Entered twice');
+ perform public.pf_walk_adjust(evt,'void','Entered twice');
+ u:=public.pf_owner_report()->'daily'->-1;
+ assert u->>'walk_cash'='0' and u->>'walkins'='1' and u->>'walk_upi'='2100';
+ assert (select units from public.pf_stock() where sku='Test paper')=8;
+end $$;
+rollback;

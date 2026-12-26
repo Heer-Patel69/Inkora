@@ -209,7 +209,7 @@ function renderHomeBody(shops){
  }).join('')+'</ul></section>'
 }
 
-function renderPlansBody(){
+function renderPlansBody(planCatalog){
  const all=planCatalog?.plans||[]
  const day=all.find(p=>p.id==='daypass')
  const list=all.filter(p=>p.id!=='daypass')
@@ -234,17 +234,17 @@ function renderPlansBody(){
    +(p.excluded?.en?.length?'<h3>Not included</h3><ul>'+p.excluded.en.map(h=>'<li>'+escHtml(h)+'</li>').join('')+'</ul>':'')
    +'</article>'
  }).join('')
- return '<p><strong>Billing paused · Trial not started.</strong> Eligible shops can activate 30 days free, without a card, UPI mandate or automatic debit. WhatsApp is coming soon. Print automation requires approved equipment.</p>'
+ return '<p><strong>Billing paused · Trial not started.</strong> Eligible shops can activate '+(planCatalog?.trialDays??30)+' days free on Key, without a card, UPI mandate or automatic debit. WhatsApp is coming soon. Print automation requires approved equipment.</p>'
   +dayHtml+'<section aria-label="Shop membership plans">'+cards+'</section>'
   +'<section aria-label="Add-ons and charges"><h2>Device add-ons &amp; transaction charges</h2><ul>'
-  +'<li>Extra printer: '+formatInr(cat.extraPrinter)+' / month · Extra Windows PC: '+formatInr(cat.extraAgent)+' / month on Cyan and Magenta. Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</li>'
+  +'<li>Extra printer: '+formatInr(cat.extraPrinter)+' / month · Extra Windows PC: '+formatInr(cat.extraAgent)+' / month beyond the selected plan allowance.</li>'
   +'<li>Transaction charges: PrintFlix charges 0% platform commission on printing orders. Online payments may attract payment gateway processing fees and applicable taxes. These charges are not PrintFlix commission. Online payments and settlements are pending verification and approval.</li>'
   +'<li>Member benefits: Wholesale supplies and selected product discounts are planned. No discounts are included in these estimates.</li>'
   +'</ul></section>'
   +'<p><a href="/for-shops">Explore shop automation</a> · <a href="/register">Register your shop</a> · <a href="/subscription-policy">Subscription policy</a></p>'
 }
 
-function renderForShopsBody(){
+function renderForShopsBody(planCatalog){
  const ownerFaq=[
   ['What is PrintFlix?','A print ordering and counter management platform for stationery stores, Xerox shops and print centres.'],
   ['How does automatic printing work?','An approved shop pairs a Windows PC. Accepted uploads go to an available enrolled printer with matching capabilities.'],
@@ -412,7 +412,7 @@ function staticSiteChrome(html,intro){
   .replace(/<footer><\/footer>/,()=>footer)
 }
 
-function planOffersSchema(){
+function planOffersSchema(planCatalog){
  const all=planCatalog?.plans||[]
  return all.map(p=>{
   const isDay=p.id==='daypass'
@@ -449,7 +449,7 @@ function buildCrumbs(path,heading,shop,shops){
  return crumbs
 }
 
-function publicHtml(html,path,shops){
+function publicHtml(html,path,shops,prices=planCatalog){
  const list=Array.isArray(shops)?shops:[]
  const shop=list.find(s=>path==='/s/'+s.id)
  const citySlug=path.startsWith('/print-shops/')?path.slice('/print-shops/'.length):''
@@ -534,7 +534,7 @@ function publicHtml(html,path,shops){
    applicationCategory:'BusinessApplication',
    operatingSystem:'Web, Windows',
    url,
-   offers:planOffersSchema()
+   offers:planOffersSchema(prices)
   })
  }
  let detailHtml=''
@@ -543,8 +543,8 @@ function publicHtml(html,path,shops){
  else if(guide)detailHtml=renderGuideBody(guide)
  else if(cmp)detailHtml=renderCompareBody(cmp)
  else if(path==='/')detailHtml=renderHomeBody(list)
- else if(path==='/plans')detailHtml=renderPlansBody()
- else if(path==='/for-shops')detailHtml=renderForShopsBody()
+ else if(path==='/plans')detailHtml=renderPlansBody(prices)
+ else if(path==='/for-shops')detailHtml=renderForShopsBody(prices)
  else if(path==='/about')detailHtml=renderAboutBody()
  else if(path==='/help'){
   Object.assign(graph[2],{'@type':'FAQPage',mainEntity:hostedFaq.map(([name,text])=>({'@type':'Question',name,acceptedAnswer:{'@type':'Answer',text}}))})
@@ -557,6 +557,11 @@ function publicHtml(html,path,shops){
  if(path==='/')for(const s of list)links.unshift('<a href="/s/'+s.id+'">'+escHtml(s.name+' · '+s.pin)+'</a>')
  const intro='<article class="searchIntro">'+crumbNav+'<h1>'+escHtml(heading)+'</h1><p>'+escHtml(answer)+'</p>'+detailHtml+'<nav aria-label="Explore PrintFlix">'+links.join('')+'</nav></article>'
  const updated=html.replace(/<title>.*?<\/title>/,()=>'<title>'+escHtml(title)+'</title>').replace(/<meta name="description" content="[^"]*">/,()=>'<meta name="description" content="'+escHtml(metaDesc)+'">'+meta)
+ if(path==='/'&&updated.includes('class="bootShop"')){
+  const shell='<section class="hero networkHero initialHero" data-shell="bootShop"><div class="copy"><div class="eyebrow"><i></i> PrintFlix · Local print network</div><h1><em>Print from your phone.</em><br><span>Pick up nearby.</span></h1><p>Find a print shop, upload your file and see the price before you order.</p><div role="status">Loading print options… <a class="outline" href="/">Retry</a></div></div>'
+  const brand='<div class="wrap bar"><a class="logo" href="/"><img alt="" width="36" height="36" src="/logo.svg">PrintFlix</a></div>'
+  return updated.replace('<header></header>','<header>'+brand+'</header>').replace(/<div class="bootShop"[\s\S]*?<\/div><\/main>/,()=>shell+firstGraphic+'</section>'+intro.replace('<h1>','<h2>').replace('</h1>','</h2>')+'</main>')
+ }
  return isSeoOnlyPath(path)?staticSiteChrome(updated,intro):updated.replace('</main>',()=>intro+'</main>')
 }
 

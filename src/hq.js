@@ -64,25 +64,46 @@ function partner(a){
  (a.code?check('enabled','Allow new referrals','yes',a.enabled)+input('expires','Expires at (UTC)',a.expires?new Date(a.expires).toISOString().slice(0,16):'','type="datetime-local"'):''))
  )
 }
+function offerEditor(r,change){
+ if(!r.history)return ''
+ const num='required type="number" min="0" max="999999999"'
+ const history='<label>Version history<select id="revisionHistory">'+r.history.map(v=>'<option '+(r.version===v.version?'selected':'')+' value="'+esc(v.version)+'">'+esc(v.version)+' · '+(v.starts?date(v.starts):'Draft')+'</option>').join('')+'</select></label>'
+ const features=[...new Set(r.availableFeatures||r.tiers.flatMap(t=>t.features))]
+ const fields=input('trialDays','Key trial · days',r.trialDays??30,'required type="number" min="1" max="365"')+input('draft','New revision ID','','required pattern="[A-Za-z][A-Za-z0-9]{1,15}"')+input('pass','Day pass · paise',r.pass,num)+r.tiers.map(p=>{
+  const id=p.id+'-'
+  return '<fieldset><legend>'+esc(p.id)+'</legend>'+select(id+'position','Display position',[1,2,3,4].map(i=>[String(i),String(i)]),String(r.tiers.indexOf(p)+1))+(p.id==='key'?'<small>Visible for the Key trial</small>':check(id+'visible','Show offer','yes',p.visible!==false))+input(id+'name','Name',p.name||p.id[0].toUpperCase()+p.id.slice(1),'required maxlength="36"')+input(id+'description','Description',p.description||p.id+' plan','required maxlength="160"')+
+   ['monthly','yearly','lifetime','rewardMonthly','rewardYearly','orders','pcs','printers','staff'].map((k,i)=>input(id+k,k+(i<5?' · paise':i===5?' · WhatsApp':' · blank = unlimited'),p[k]??'',i>5?num.replace('required',''):num)).join('')+
+   '<small>First paid activation rewards · payouts paused. Retail limit 5.</small>'+
+   features.map(k=>'<label><input type="checkbox" name="'+id+'features" value="'+esc(k)+'" '+(p.features.includes(k)?'checked':'')+'>'+esc(k.replaceAll('_',' '))+'</label>').join('')+'</fieldset>'
+ }).join('')
+ return history+'<details><summary>Create revision from '+esc(r.version)+'</summary>'+change('draft',fields,'Save as a new draft')+'</details>'
+}
 async function subscriptionReview(){
  const target=main.querySelector('#planRevision')
  if(!target)return
  const shop=main.querySelector('#planShop').value
+ const selected=main.querySelector('#revisionHistory')?.value||''
  target.textContent='Checking the catalog…'
  try{
-  const r=await api('membership',{action:'preview',version:'A1',shop})
+  const r=await api('membership',{action:'preview',version:shop?'':selected,shop})
   if(!target.isConnected||main.querySelector('#planShop').value!==shop)return
   const change=(action,fields,label)=>form('membership',hidden('action',action)+hidden('shop',shop)+hidden('version',r.version)+fields+
    input('reason','Reason','','required minlength="5" maxlength="180"')+input('confirm','Type '+r.version+' to confirm','','required'),label)
   target.innerHTML='<h2>Revision '+esc(r.version)+'</h2><p>Existing trials · '+r.existingTrials+' · Automatic migrations · '+r.migrations+'</p>'+
    r.tiers.map(p=>'<div class="row">'+esc(p.id[0].toUpperCase()+p.id.slice(1))+'<b>'+money(p.monthly)+'/mo · '+p.orders+' WhatsApp orders (planned)</b></div>').join('')+
-   '<p>30 days free with explicit activation. No auto-debit. 0% PrintFlix commission on new printing orders after the start date. Payments remain paused.</p>'+
-   (!shop?(r.starts?'Effective from '+date(r.starts):change('schedule',input('starts','Future start · IST','','required type="datetime-local"'),'Schedule for eligible shops')):
+   '<details><summary>Compare offers and referral rewards</summary>'+r.tiers.map(p=>'<article><h3>'+esc(p.name||p.id)+'</h3><p>'+esc(p.description)+'</p><strong>'+money(p.monthly)+' / month · '+money(p.yearly)+' / year · '+money(p.lifetime)+' lifetime</strong><p>'+[p.pcs??'Unlimited','PCs',p.printers??'Unlimited','printers',p.staff??'Unlimited','staff'].join(' ')+'</p><small>'+esc(p.features.join(' · '))+'</small><p>First monthly / yearly payment · '+money(p.rewardMonthly)+' / '+money(p.rewardYearly)+'</p></article>').join('')+'</details>'+
+   '<p>'+(r.trialDays??30)+' days free with explicit activation. No auto-debit. 0% PrintFlix commission on new printing orders after the start date. Payments remain paused.</p>'+
+   (!shop?offerEditor(r,change)+(r.starts?'Effective from '+date(r.starts):change('schedule',input('starts','Future start · IST','','required type="datetime-local"'),'Schedule for eligible shops')):
     !r.trial?(r.invited?'Eligible once this revision starts.':change('invite','','Allow one trial')):
     'Trial · '+esc(r.trial.tier)+' · '+date(r.trial.started)+' – '+date(r.trial.ends)+
-    (r.trial.revoked?' · Revoked':Date.parse(r.trial.ends)<=Date.now()?' · Expired':'<p>Monthly message budget · '+(r.trial.budget_paise==null?'Unset':money(r.trial.budget_paise))+' · No automatic spend</p>'+change('budget',input('paise','Budget in paise','','required type="number" min="0" max="2147483647"'),'Save budget')+change('extend',input('days','Extra days','','required type="number" min="1" max="30"'),'Extend')+change('revoke','','End trial')))
+    (r.trial.revoked?' · Revoked':Date.parse(r.trial.ends)<=Date.now()?' · Expired':'<p>Monthly message budget · '+(r.trial.budget_paise==null?'Unset':money(r.trial.budget_paise))+' · No automatic spend</p>'+(r.trial.override_until?'<p>Order limit '+r.trial.order_override+' until '+date(r.trial.override_until)+'</p>'+change('restore','','Restore plan limit'):'')+
+    change('allowance',input('cap','Trial order limit · usage is retained','','type="number" min="0" max="1000000" required')+input('until','Override expires · IST','','type="datetime-local" required'),'Set order limit')+change('budget',input('paise','Budget in paise','','required type="number" min="0" max="2147483647"'),'Save budget')+change('extend',input('days','Extra days','','required type="number" min="1" max="30"'),'Extend')+change('revoke','','End trial')))
+  const versions=target.querySelector('#revisionHistory');if(versions)versions.onchange=subscriptionReview
  }catch(e){target.textContent=e.message}
 }
+if(typeof ResizeObserver==='function')new ResizeObserver(([entry])=>{
+ document.documentElement.style.setProperty('--bar',Math.ceil(entry.target.getBoundingClientRect().height)+'px')
+}).observe(document.querySelector('body>header'))
 function show(){
  const op=user.operations
  const tabs={}
@@ -92,7 +113,7 @@ function show(){
   tabs.Security=()=>'<article id="securityPanel" aria-live="polite">Checking activity…</article>'
   tabs['Service controls']=()=>'<article><h2>Global settings</h2><p>Disabled global services take precedence over shop switches. Provider activation and dispatch cannot be changed here.</p>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
   tabs.Subscriptions=()=>'<article><label>Scope<select id="planShop"><option value="">Catalog schedule</option>'+op.shops.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</select></label><div class="flow" id="planRevision"></div></article>'
-  tabs.Catalog=()=>detail('Add product',product())+list(op.products,i=>detail(i.title+' · '+money(i.price)+(i.visible?' · Published':' · Hidden'),product(i)))
+  tabs.Catalog=()=>'<label>Find wholesale products<input type="search" id="productFilter" placeholder="Product, pack or status"></label>'+detail('Add product',product())+'<div id="catalogList">'+list(op.products,i=>detail(i.title+' · '+i.unit+' · '+money(i.price)+(i.visible?' · Published':' · Hidden'),product(i)))+'</div>'
   tabs['Team & access']=()=>'<p>After creating an invitation, share https://hq.printflix.in/login with the employee. Only the invited email can sign in.</p>'+detail('Invite employee',employee())+detail('Role templates',cTemplates())+list(user.team,t=>detail(t.name+' · '+t.state,employee(t)))
  }
  if(can('leads.view'))tabs.Leads=()=>cPanel('leads')
@@ -112,9 +133,18 @@ function show(){
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
  clearTimeout(reportTimer);document.querySelector('dialog')?.close()
+ const oldMenu=main.querySelector("aside")
  main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Subscriptions','Shops','Shop review','Print operations','Wholesale orders','Catalog','Shop products','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Security','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
+ const filter=main.querySelector('#productFilter')
+ if(filter)filter.oninput=()=>main.querySelectorAll('#catalogList details').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()))
  const panel=main.querySelector('.cpanel')
- main.querySelector('nav .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ const menu=main.querySelector('aside'),active=menu.querySelector('.selected')
+ menu.scrollTop=oldMenu?.scrollTop||0;menu.scrollLeft=oldMenu?.scrollLeft||0
+ if(active){
+  const box=menu.getBoundingClientRect(),a=active.getBoundingClientRect()
+  menu.scrollTop+=Math.min(0,a.top-box.top)+Math.max(0,a.bottom-box.bottom)
+  menu.scrollLeft+=Math.min(0,a.left-box.left)+Math.max(0,a.right-box.right)
+ }
  if(section==='Shop products')retailReview(main.querySelector('#retailReview'))
  if(section==='Security')securityPanel(main.querySelector('#securityPanel'))
  else if(panel)cInit(panel)
@@ -127,6 +157,7 @@ async function refresh(){
  show()
  await loadTrade()
 }
+const hqOffsets=new Map()
 document.addEventListener('click',async e=>{
  const btn=e.target.closest('button')
  if(!btn)return
@@ -134,7 +165,18 @@ document.addEventListener('click',async e=>{
  try{
   if(btn.hasAttribute('data-reset')){await api('end');login()}
   if(btn.hasAttribute('data-refresh'))await refresh()
-  if(btn.dataset.tab){if(!btn.hasAttribute('data-drill'))filters={from:filters.from,to:filters.to};section=btn.dataset.tab;show();window.scrollTo(0,0);await loadTrade()}
+  if(btn.dataset.tab&&btn.dataset.tab!==section){
+   hqOffsets.set(section,{top:window.scrollY,filters})
+   const next=btn.dataset.tab,previous=hqOffsets.get(next)
+   if(!btn.hasAttribute('data-drill'))filters=previous?.filters||{from:filters.from,to:filters.to}
+   section=next;show();await loadTrade()
+   if(section===next){
+    const heading=main.querySelector('h1')
+    heading.tabIndex=-1;heading.focus({preventScroll:true})
+    if(previous)window.scrollTo({top:previous.top,behavior:'instant'})
+    else heading.scrollIntoView({block:'start'})
+   }
+  }
   if(btn.hasAttribute('data-menu'))main.querySelector('.shell').classList.toggle('slim')
   if(btn.hasAttribute('data-template')){
    const roles=new FormData(btn.form).getAll('roles')
@@ -150,6 +192,18 @@ document.addEventListener('submit',async e=>{
  for(const key of ['rights','roles'])b[key]=d.getAll(key)
  for(const key of ['visible','enabled','suspended'])if(f.querySelector('input[name='+key+']'))b[key]=d.has(key)
  if(b.expires)b.expires+='Z'
+ if(op==='membership'&&b.action==='draft'){
+  b.tiers=['cyan','magenta','yellow','key'].map(id=>{
+   const val=k=>d.get(id+'-'+k)
+   const t={id,visible:id==='key'||d.has(id+'-visible'),name:val('name'),description:val('description'),features:d.getAll(id+'-features'),products:5}
+   for(const k of ['monthly','yearly','lifetime','rewardMonthly','rewardYearly','orders','pcs','printers','staff'])t[k]=val(k)===''?null:Number(val(k))
+   return t
+  })
+  const position=t=>Number(d.get(t.id+'-position'))
+  if(new Set(b.tiers.map(position)).size!==4){alert('Choose a different display position for each plan.');return}
+  b.tiers.sort((a,b)=>position(a)-position(b))
+  for(const key of Object.keys(b))if(key.includes('-'))delete b[key]
+ }
  if(op==='membership'&&!confirm('Confirm '+b.action+' for '+(b.shop||b.version)+'?'))return
  e.submitter.disabled=true
  try{
@@ -157,6 +211,15 @@ document.addEventListener('submit',async e=>{
   if(trading){
    if(!confirm(e.submitter.textContent+'?'))return
    prepareTrade(f,b)
+   if(op==='trade-rule'){
+    const file=f.elements.supplyPhoto.files[0]
+    if(file){
+     const response=await pfCheckedFetch('/api/supplyPhoto',{method:'POST',headers:{'X-InkOra':'1'},body:file})
+     if(!response.ok)throw Error('Photo unavailable. Check access, file size and image format.')
+     b.specs.photo=(await response.json()).asset
+    }else if(b.existingPhoto)b.specs.photo=b.existingPhoto
+    delete b.existingPhoto;delete b.supplyPhoto
+   }
   }
   if(op.startsWith('desk-')&&!confirm(e.submitter.textContent+'?'))return
   const result=['triage','shop_note'].includes(op)?await api('insights',{...b,tab:op}):op==='control'?await api('insights',{...b,tab:'setting'}):op.startsWith('desk-')?await api('desk',{action:op.slice(5),fields:b}):trading?await api('trade',{action:op.slice(6),fields:b}):await api(op,b)
@@ -167,6 +230,17 @@ document.addEventListener('submit',async e=>{
   else{tell('Saved');await refresh()}
  }catch(err){tell(err.message)}
  finally{e.submitter.disabled=false}
+})
+main.addEventListener('change',e=>{
+ const input=e.target
+ if(input.name!=='supplyPhoto')return
+ const img=input.form.querySelector('img[alt="New product preview"]'),file=input.files[0]
+ img.hidden=true;input.setCustomValidity('')
+ if(!file)return
+ if(file.size>2097152||!['image/jpeg','image/png','image/webp'].includes(file.type)){input.setCustomValidity('Use a JPEG, PNG or WebP up to 2 MB.');input.reportValidity();return}
+ const reader=new FileReader()
+ reader.onload=()=>{if(input.files[0]===file){img.src=reader.result;img.hidden=false}}
+ reader.readAsDataURL(file)
 })
 function startHQ(){refresh().then(()=>timeout=setTimeout(login,900000)).catch(err=>{login();if(!err.message.includes('sign in again'))tell(err.message)})}
 async function loadTrade(){
@@ -194,7 +268,9 @@ function ruleForm(item){
  if(!trade.vendors.length)return '<p>Add a distributor first.</p>'
  const x=item.rule||{}
  const amounts={moq:'Minimum units',purchase:'Cost per unit',floor_price:'Lowest unit price',margin:'Minimum margin per unit',packing:'Packing per unit',processing:'Processing per unit',freight:'Supplier freight per line',delivery:'Delivery charged per line',tax:'Tax in basis points',reward:'Referral commission per unit'}
- return form('trade-rule',hidden('id',item.id)+input('sku','SKU',x.sku,'required')+select('vendor','Distributor',trade.vendors.map(v=>[v.id,v.name]),x.vendor)+fields(specFields,x.specs)+
+ const history=Array.isArray(item.priceHistory)?'<h4>Latest price and listing changes</h4>'+list(item.priceHistory,e=>'<div class="row"><small>'+date(e.at)+'</small><b>'+(e.previous==null?'':money(e.previous)+' → ')+money(e.price)+' · '+(e.published?'Published':'Hidden')+'</b></div>','No changes recorded since tracking began.') : ''
+ return history+form('trade-rule',hidden('id',item.id)+input('sku','SKU',x.sku,'required')+select('vendor','Distributor',trade.vendors.map(v=>[v.id,v.name]),x.vendor)+fields(specFields,x.specs)+
+ hidden('existingPhoto',x.specs?.photo||'')+'<label>Product photo · JPEG, PNG or WebP, up to 2 MB<input type="file" name="supplyPhoto" accept="image/png,image/jpeg,image/webp"></label><img alt="New product preview" width="128" hidden>'+
  input('pins','Delivery PINs separated by commas',x.pins?.join(', '),'required')+
  '<p>Amounts in paise. Enter 0 for costs that do not apply. The lowest eligible price wins. Discounts do not stack.</p><div class="grid">'+Object.entries(amounts).map(([k,v])=>input(k,v,x[k],'required type="number" min="0"')).join('')+'</div>'+
  detail('Plan, quantity and promotional prices',Array.from({length:(x.prices||[]).length+1},(_,i)=>{

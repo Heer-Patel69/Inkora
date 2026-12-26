@@ -133,6 +133,7 @@ function shopTour(i){
 }
 const planList=()=>(data.publishedCatalog||window.pfBoot?.publishedCatalog)?.plans?.filter(p=>p.id!=='daypass')||[]
 function planPrice(p,period){return p.prices.find(x=>x.visible!==false&&x.cycle===period)?.amountPaise}
+const planInk=p=>['cyan','magenta','yellow','key'].indexOf(p?.id)
 const planName=p=>p.name[lang]||p.name.en
 function shopExamples(){
  return `<section class="ownerSection" id="business"><span class="labelInk">Owner dashboard · Demo data</span><h2>Your entire print business, in one place.</h2>
@@ -182,7 +183,7 @@ function ownerGuide(){
  <div class="timeTool"><h3>How much time could you save?</h3><div class="two">${['Orders per day','Working days / month','Manual minutes / order','Automated minutes / order'].map((v,i)=>field(v,'minutes'+i,[20,26,3,1][i],'type="number" required min="0" step="'+(i<2?'1':'0.1')+'" max="'+[10000,31,1440,1440][i]+'"')).join('')}</div><output aria-live="polite">40 ${tr('min / day')} · 17.3 ${tr('hours / month')}</output><small>Estimated from your inputs. Actual handling time varies.</small></div></section>
  <section class="ownerSection setupDesk" id="compatibility"><div><span class="labelInk">Compatibility guide</span><h2>Connect your existing setup.</h2><p>Use a 64-bit Windows PC, an installed printer driver, a reachable IPP printer with A4 loaded and a stable internet connection. Keep the agent and tray running. Test each additional printer before enabling it.</p><p>If all compatible printers disconnect, new orders pause. The shop can still record walk-ins once online.</p>${link('/download','Download Windows Agent '+icon('Download'),'dark')}</div>
  <ol>${['Register your shop','Add your address, hours and rates','Install and pair the Windows Agent','Check and approve compatible printers','Publish your QR poster','Enable Pay at Shop and take orders'].map(v=>'<li>'+v+'</li>').join('')}</ol></section>
- <section class="ownerSection shopPrices"><span class="labelInk">Plans · Preview</span><h2>Choose a plan for your counter.</h2>${dayStrip(dayOffer())}<div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b><small>'+tr('Per month')+'</small><strong>'+tr(['Single counter','Growing print shop','Multi-counter centre','High-volume centre'][i])+'</strong>','ink'+i)).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
+ <section class="ownerSection shopPrices"><span class="labelInk">Plans · Preview</span><h2>Choose a plan for your counter.</h2>${dayStrip(dayOffer())}<div class="miniPlans">${planList().map((p,i)=>link('/plans','<span>'+esc(planName(p))+'</span><b>'+money(planPrice(p,'monthly'))+'</b><small>'+tr('Per month')+'</small><strong>'+tr(['Single counter','Growing print shop','Multi-counter centre','High-volume centre'][planInk(p)])+'</strong>','ink'+planInk(p))).join('')}</div>${link('/plans','Compare all plans '+icon('ArrowRight'),'dark')}</section>
  <section class="ownerSection faqDesk"><h2>Shop owner FAQ</h2><div tabindex="0" role="region" aria-label="Shop questions">${faq.map(([q,a])=>'<details><summary>'+q+'</summary><p>'+a+'</p></details>').join('')}</div></section>
  <section class="ownerLead endDesk"><div><h2>Make your print shop ready for what’s next.</h2><p>Connect your printers and give customers a simpler way to print.</p><div class="actions">${link('/register','Register your shop','dark')}${link('/contact','Talk to PrintFlix','outline')}</div></div><div class="pressMark" aria-hidden="true">${logoMark(140)}</div></section></div>`
 }
@@ -204,7 +205,7 @@ function shopPlans(){
  ${dayStrip(day)}
  <div class="planRow">${list.map((p,i)=>{
  const price=rates[i],base=planPrice(p,'monthly'),saving=12*base-price
- return `<article class="ink${i}" tabindex="0"><h2>${esc(planName(p))}${currentMember()?.id===p.id?' · Current':''}</h2><p>${names[i]}</p>
+ return `<article class="ink${planInk(p)}" tabindex="0"><h2>${esc(planName(p))}${currentMember()?.id===p.id?' · Current':''}</h2><p>${esc(p.description?.en||names[planInk(p)])}</p>
  <strong data-plan-amount="${price||''}">${price?money(price):'Unavailable'}</strong>
  <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?tr('Per year · Save')+' '+money(saving):saving<0?'Per year · '+money(-saving)+' more than 12 monthly payments':'Per year'}</small>
  ${btn('member:plan:'+p.id,tr('Review')+' '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}
@@ -220,7 +221,7 @@ function shopPlans(){
  ${savingsTool()}
  ${messageTool()}
  <section class="ownerSection planTerms">
- <article><h3>Trial and Day Pass</h3><p>${tr('Eligible shops get 30 days free after activation. No card, UPI mandate or automatic debit.')} ${day?tr('Day Pass')+' · '+money(planPrice(day,'day_pass'))+'. '+tr('Device limits pending.'):''}</p></article>
+ <article><h3>Trial and Day Pass</h3><p>${tr('Eligible shops get 30 days free after activation. No card, UPI mandate or automatic debit.').replace('30',data.publishedCatalog?.trialDays??30)} ${day?tr('Day Pass')+' · '+money(planPrice(day,'day_pass'))+'. '+tr('Device limits pending.'):''}</p></article>
  <article><h3>Transaction charges</h3><p>PrintFlix charges 0% platform commission on printing orders. Online payments may attract payment gateway processing fees and applicable taxes. These charges are not PrintFlix commission. Online payments are paused.</p></article>
  <article><h3>Member benefits</h3><p>Wholesale supplies and selected product discounts are planned. No discounts are included in these estimates.</p></article></section>
  <div class="actions">${link('/for-shops','Explore shop automation','outline')}${link('/contact','Talk to PrintFlix','dark')}</div></div>`

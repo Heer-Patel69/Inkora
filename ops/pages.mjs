@@ -72,6 +72,14 @@ async function pageRoute(request,env,ctx){
  }
  if(request.method==='POST'&&['/api/ownerDesk','/api/partnerDesk'].includes(p))return storeRoute(request,env,p==='/api/partnerDesk',true).catch(()=>fileError('Support temporarily unavailable.'))
  if(request.method==='POST'&&(p==='/api/store'||p==='/api/partnerSales'))return storeRoute(request,env,p==='/api/partnerSales').catch(()=>fileError('Store unavailable.'))
+ if(p==='/api/supplyPhoto'&&request.method==='GET'){
+  const id=url.searchParams.get('id')
+  if(env.PF_SUPPLY_PHOTOS!=='yes'||!env.RETAIL_IMAGES||!/^[a-f0-9-]{36}$/.test(id))return fileError('Unavailable',404)
+  const published=await portalCall(env)('rest/v1/rpc/pf_catalog_photo',{asset:id})
+  if(!published.ok||await published.json()!==true)return fileError('Unavailable',404)
+  const image=await env.RETAIL_IMAGES.get('wholesale/'+id)
+  return image?new Response(image.body,{headers:{'Content-Type':'image/webp','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}}):fileError('Unavailable',404)
+ }
  if(p==='/api/catalog'&&request.method==='GET'){
   const result=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_catalog',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(8500)}).catch(()=>null)
   return result?.ok?Response.json(await result.json(),{headers:{'Cache-Control':'no-store'}}):Response.json([],{status:503})
@@ -150,7 +158,7 @@ async function pageRoute(request,env,ctx){
   if(!passthrough&&!Object.hasOwn(assets,key))return partner?new Response(null,{status:404}):notFoundResponse(p)
   if(!/^\/(shop|s)\/shop-[a-f0-9]{32}\/?$/.test(p)&&Object.hasOwn(assets,key)){
    const content={'mp4':'video/mp4','webp':'image/webp','xml':'application/xml','txt':'text/plain','json':'application/json','html':'text/html','mjs':'text/javascript','js':'text/javascript','webmanifest':'application/manifest+json','ico':'image/x-icon','png':'image/png','svg':'image/svg+xml','css':'text/css'}[key.split('.').pop()]
-   const headers={'Content-Type':content+'; charset=utf-8','Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; connect-src 'self' wss://printflix.in wss://printflix.pages.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
+   const headers={'Content-Type':content+'; charset=utf-8','Cache-Control':'public, max-age=0, must-revalidate, no-transform','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; connect-src 'self' wss://printflix.in wss://printflix.pages.dev; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
    if(/^\/(?:icon-\d+\.png|printflix-share\.png|favicon\.ico|logo\.svg|press\.svg|printer\.webp|referral\.svg|manifest\.webmanifest)$/.test(key)){
     headers['Content-Type']=content
     headers['Cache-Control']='public, max-age=86400'
@@ -158,6 +166,20 @@ async function pageRoute(request,env,ctx){
    }
    const bytes=Uint8Array.from(atob(assets[key]),c=>c.charCodeAt(0))
    let body=request.method==='HEAD'?null:new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
+   let prices=planCatalog
+   if(body&&env.PF_OFFERS==='yes'&&(key.endsWith('/icons.js')||(html&&['/plans','/for-shops','/partners'].includes(path)))){
+    headers['Cache-Control']='private, no-store, no-transform'
+    try{
+     const response=await portalCall(env)('rest/v1/rpc/pf_offers',{})
+     if(!response.ok)throw Error()
+     const boot=applyOffers(baseBoot,await response.json())
+     prices={trialDays:boot.publishedCatalog.trialDays,catalog:boot.catalog,plans:boot.publishedCatalog.plans}
+     if(key.endsWith('/icons.js'))body=(await new Response(body).text()).split('window.pfBoot=')[0]+'window.pfBoot='+JSON.stringify(boot)+';'
+    }catch{
+     if(!key.endsWith('/icons.js'))return new Response('Catalog unavailable. Retry shortly.',{status:503,headers:{'Cache-Control':'no-store'}})
+     body=(await new Response(body).text()).split('window.pfBoot=')[0]+'window.pfBoot={catalog:{plans:[]},publishedCatalog:{plans:[],unavailable:true}};'
+    }
+   }
    if(key==='/counter-setup.mp4'){
     const video=await new Response(new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
     headers['Accept-Ranges']='bytes'
@@ -170,7 +192,7 @@ async function pageRoute(request,env,ctx){
     return new Response(request.method==='HEAD'?null:video.slice(start,end+1),{status:parts?206:200,headers})
    }
    if(!partner&&html&&(publicSeo||(detail&&shops))){
-    if(body)body=publicHtml(await new Response(body).text(),path,shops)
+    if(body)body=publicHtml(await new Response(body).text(),path,shops,prices)
     delete headers['X-Robots-Tag']
     if(env.PF_PAGE_COUNTS==='yes'&&url.origin===primary&&request.method==='GET'&&env.PF_RELAY&&env.PF_PUBLIC_KEY&&ctx?.waitUntil&&
        request.headers.get('Sec-Fetch-Dest')==='document'&&request.headers.get('Sec-GPC')!=='1'&&request.headers.get('DNT')!=='1'&&!request.headers.has('Sec-Purpose')){

@@ -93,12 +93,12 @@ function seekStage(i){
  window.scrollTo({top,behavior:'smooth'})
 }
 function benefits(compact=false){
- const rw=data.publishedCatalog?.commissionRule?.rewards||{magenta:{monthlyPaise:20000,yearlyPaise:200000},yellow:{monthlyPaise:40000,yearlyPaise:400000},key:{monthlyPaise:90000,yearlyPaise:900000},cyan:{monthlyPaise:5000,yearlyPaise:50000}}
+ const rw=data.publishedCatalog?.commissionRule?.rewards||{}
  const t1=data.publishedCatalog?.commissionRule?.tier1Pct||10
  const t2=data.publishedCatalog?.commissionRule?.tier2Pct||15
  const ranges=`<div class="rewards">${[
- [`${money(rw.cyan?.monthlyPaise||5000)}–${money(rw.key?.monthlyPaise||90000)}`,'Monthly shop activation reward',`Earn Cyan ${money(rw.cyan?.monthlyPaise||5000)}, Magenta ${money(rw.magenta?.monthlyPaise||20000)}, Yellow ${money(rw.yellow?.monthlyPaise||40000)}, or Key ${money(rw.key?.monthlyPaise||90000)} on first verified paid monthly activation.`],
- [`${money(rw.cyan?.yearlyPaise||50000)}–${money(rw.key?.yearlyPaise||900000)}`,'Yearly shop activation reward',`Yearly verified conversion awards Cyan ${money(rw.cyan?.yearlyPaise||50000)}, Magenta ${money(rw.magenta?.yearlyPaise||200000)}, Yellow ${money(rw.yellow?.yearlyPaise||400000)}, or Key ${money(rw.key?.yearlyPaise||900000)}.`],
+ [`${money(rw.cyan?.monthlyPaise??0)}–${money(rw.key?.monthlyPaise??0)}`,'Monthly shop activation reward',`Earn Cyan ${money(rw.cyan?.monthlyPaise??0)}, Magenta ${money(rw.magenta?.monthlyPaise??0)}, Yellow ${money(rw.yellow?.monthlyPaise??0)}, or Key ${money(rw.key?.monthlyPaise??0)} on first verified paid monthly activation.`],
+ [`${money(rw.cyan?.yearlyPaise??0)}–${money(rw.key?.yearlyPaise??0)}`,'Yearly shop activation reward',`Yearly verified conversion awards Cyan ${money(rw.cyan?.yearlyPaise??0)}, Magenta ${money(rw.magenta?.yearlyPaise??0)}, Yellow ${money(rw.yellow?.yearlyPaise??0)}, or Key ${money(rw.key?.yearlyPaise??0)}.`],
  [`${t1}% / ${t2}%`,'Proposed commission rates',`Shops #1–10 earn ${t1}% and shops #11+ earn ${t2}% (first 10 stay ${t1}%, no retroactive uplift; commercial base subject to final release sign-off).`]
  ].map(([n,t,d])=>'<article><strong>'+n+'</strong><h3>'+tr(t)+'</h3><p>'+tr(d)+'</p></article>').join('')}</div>`
  return (compact?'':ranges)+`<section class="earnCalc"><div><h3>Estimate your rewards</h3><p>Example only based on ₹499 Magenta plan · Verified paid conversions required.</p></div>${field('New Magenta activations','activations',1,'id="activations" type="number" min="0" max="100000" step="1"')}${field('Renewal base estimate (₹)','renewals',499,'id="renewals" type="number" min="0" max="100000000" step=".01"')}<output id="rewardTotal" aria-live="polite">₹249.90</output></section>`

@@ -1,7 +1,7 @@
 // Hosted pilot. No local database, simulation endpoints or provider credentials.
 const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto')
 const qr=require('qrcode'),lucide=require('lucide')
-const {catalog,publishedCatalog}=require('./plan-catalog.cjs')
+const offers=require('./plan-catalog.cjs')
 const db=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY
 if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(db)||!key)throw Error('Configure Supabase')
 const release=require('./windows.json')
@@ -117,10 +117,14 @@ async function handle(req,res){
   return send(fs.readFileSync('public/index.html'),'text/html; charset=utf-8')
  }
  if(req.method!=='POST'||req.headers['x-inkora']!=='1'||(req.headers.origin&&!origins.includes(req.headers.origin)))fail(403,'Request denied.')
- if(p==='/api/retailClean'){
+ if(p==='/api/retailClean'||p==='/api/supplyClean'){
   if(!token||!secret)fail(403,'Owner required.')
-  const [shop]=await api(shops+'?select=id&limit=1',{token})
-  if(!shop)fail(403,'Owner required.')
+  if(p==='/api/supplyClean'){
+   if(await api('/rest/v1/rpc/pf_staff_verified',{method:'POST',body:{},token})!==true)fail(403,'Staff verification required.')
+  }else{
+   const [shop]=await api(shops+'?select=id&limit=1',{token})
+   if(!shop)fail(403,'Owner required.')
+  }
   const bytes=[]
   let size=0
   for await(const part of req){if((size+=part.length)>2097152)fail(413,'Photo too large.');bytes.push(part)}
@@ -134,6 +138,14 @@ async function handle(req,res){
  try{b=JSON.parse(Buffer.concat(chunks))}catch{fail(400,'Invalid request.')}
 
  const rpc=(name,body={},authToken)=>api('/rest/v1/rpc/'+name,{method:'POST',body,token:authToken})
+ let {catalog,publishedCatalog}=offers
+ if(process.env.PF_OFFERS==='yes'&&['/api/state','/api/planQuote','/api/activateTrial'].includes(p)){
+  try{({catalog,publishedCatalog}=offers.applyOffers({catalog,publishedCatalog},await rpc('pf_offers')))}
+  catch{
+   if(p!=='/api/state')fail(503,'Catalog unavailable. Retry shortly.')
+   catalog={plans:[]};publishedCatalog={plans:[],unavailable:true}
+  }
+ }
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
  if(p==='/api/activateTrial'){
   if(!token)fail(401,'Sign in as the shop owner.')
@@ -196,6 +208,14 @@ async function handle(req,res){
  }
  if(p==='/api/counterWalkin'){
   if(!token)fail(401,'Sign in first.')
+  if(b.adjust){
+   if(process.env.PF_WALKIN!=='yes'||!uuid(b.event)||!['void','cash','upi'].includes(b.adjust)||b.confirm!=='yes')fail(400,'Confirm the adjustment.')
+   return send(await rpc('pf_walk_adjust',{evt:b.event,op:b.adjust,reason:b.reason},token))
+  }
+  if(b.lines){
+   if(process.env.PF_WALKIN!=='yes'||!uuid(b.event)||!Array.isArray(b.lines)||b.confirm!=='yes')fail(400,'Check receipt and confirmation.')
+   return send(await rpc('pf_walk_sale',{evt:b.event,b:{lines:b.lines,method:b.method,discount:b.discount,reason:b.reason,confirm:b.confirm}},token))
+  }
   const mono=Number(b.mono),colour=Number(b.colour),amount=Math.round(Number(b.amount)*100)
   if(!uuid(b.event)||![mono,colour].every(n=>Number.isInteger(n)&&n>=0&&n<=100000)||mono+colour<1||
    !/^\d{1,7}(\.\d{1,2})?$/.test(String(b.amount))||amount<1||amount>100000000||
@@ -280,7 +300,7 @@ async function handle(req,res){
    rpc('pf_owner_report',{},token).catch(()=>null),
    rpc('pf_membership',{},token).catch(()=>null)
   ]):[null,[],null]
-  return send({cloud:true,membership,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,s?.published?(list.find(item=>item.id===s.handle)?.ordering||await rpc('pf_order_availability',{p_slug:s.handle})):null),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
+  return send({cloud:true,walkSales:process.env.PF_WALKIN==='yes',membership,shop,shopRole:s?'owner':null,stock,stockHistory:history,counter,shops:list,orders:[],counterOrders,orderSettings:liveSettings(orderSettings,s?.published?(list.find(item=>item.id===s.handle)?.ordering||await rpc('pf_order_availability',{p_slug:s.handle})):null),report,tickets:[],queue:[],reviews:[],catalog,publishedCatalog,checkoutEnabled:false,integrations:{},experience:true})
  }
  const push=id=>require('./push.cjs').channel(secret,api,token,id)
  const changedShop=id=>{

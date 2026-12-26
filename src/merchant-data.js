@@ -74,11 +74,11 @@ function reportBody(view){
  <small>${days[0].day} – ${days.at(-1).day} · IST</small>
  <div class="pfChart" ${days.some(value)?'':'hidden'}>${days.map(d=>`<div title="${d.day} · ${money(value(d))}"><i style="height:${100*value(d)/peak}%"></i></div>`).join('')}</div>
  ${!days.some(value)?'<small>No receipts recorded in this period.</small>':''}
- <details><summary>Daily breakdown</summary>${days.slice().reverse().map(d=>row(d.day,money(value(d)))).join('')}</details>
+ <details><summary>Daily breakdown</summary>${days.slice().reverse().map(d=>row(d.day,money(value(d)))+workSummary([d])).join('')}</details>
  </section><section class="panel stack"><h3>Receipts</h3>
  ${walk?'':row('QR cash · '+t.paid+' paid',money(t.qr))}${row('Walk-in cash',money(t.cash))}${row('Walk-in UPI',money(t.upi))}
  ${row('Total received',money(walk?t.cash+t.upi:t.total))}
- <small>Receipts use payment dates. Sides count completed walk-ins${walk?'':' and QR orders marked ready'}. Printer meters are separate.</small></section></div>
+ ${workSummary(days)}<small>Receipts use payment dates. Sides count completed walk-ins${walk?'':' and QR orders marked ready'}. Printer meters are separate.</small></section></div>
  ${view==='overview'?requestTrends(days):''}`
 }
 function requestTrends(days){
@@ -89,12 +89,23 @@ function requestTrends(days){
  ${days.some(d=>d.requests)?'<div class="pfChart">'+bars+'</div><details><summary>Daily request counts</summary>'+days.map(d=>row(d.day,d.requests||0)).join('')+'</details>':'<p>No QR requests for this period.</p>'+link('/merchant/qr','Open shop QR','outline')}
  </section><section class="panel stack pfMix"><h3>Requested print sides</h3><small>Latest 100 requests · all dates</small>${Array.isArray(data.counterOrders)?counterMix(counterData()):'Requests unavailable'}</section></div>`
 }
+function workSummary(days){
+ if(!days.every(d=>d.xerox_sides!=null))return ''
+ const total=k=>days.reduce((sum,d)=>sum+Number(d[k]),0)
+ const observed=days.filter(d=>d.copy_delta!=null),printed=days.filter(d=>d.print_delta!=null)
+ const delta=(rows,k)=>rows.reduce((sum,d)=>sum+Number(d[k]),0)
+ const meters=row('Copy meter',observed.length?delta(observed,'copy_delta')+' observed · '+delta(observed,'xerox_sides')+' recorded on those days':'No comparable readings')+
+ row('Print meter',printed.length?delta(printed,'print_delta')+' observed · includes QR':'No comparable readings')+
+ '<small>Changes between readings within each day only. Missing or reset counters are excluded. Meters never add sales or stock usage.</small>'
+ return meters+row('Xerox',total('xerox_sides')+' sides · '+total('xerox_sheets')+' sheets')+
+ row('Computer',total('pc_sides')+' sides · '+total('pc_sheets')+' sheets')+row('Unpaid',money(total('unpaid_paise')))
+}
 function reportPanel(view){
  return data.report?.daily?.length?'<section id="pfReport" class="stack" data-view="'+view+'">'+reportBody(view)+'</section>':
   '<div class="row">Daily totals unavailable. '+btn('refreshState','Retry','outline')+'</div>'+(view==='analytics'?'':counterSummary())
 }
 function exportReport(view,excel=false){
- const fields=['day','walkins','walk_bw','walk_colour','walk_cash','walk_upi']
+ const fields=['day','walkins','walk_bw','walk_colour','walk_cash','walk_upi','xerox_sides','xerox_sheets','pc_sides','pc_sheets','unpaid_paise','copy_delta','print_delta']
  if(view!=='analytics')fields.push('requests','collected','lost','paid','received','bw','colour')
  const days=data.report.daily.slice(-ledgerDays)
  if(excel)return pfSaveWorkbook(view+'-'+ledgerDays+'d',days.map(d=>Object.fromEntries(fields.map(k=>[['received','walk_cash','walk_upi'].includes(k)?k+'_paise':k,d[k]]))))
@@ -104,7 +115,51 @@ function exportReport(view,excel=false){
  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
  a.download='PrintFlix-'+view+'-'+ledgerDays+'d.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
+function saleLine(){
+ const count='type="number" min="1" step="1" required'
+ return '<fieldset class="two saleLine"><legend>Completed work</legend><label>Service<select name="service"><option value="xerox">Xerox / Photocopy</option><option value="computer">Computer print</option></select></label>'+
+ '<label>Ink<select name="ink"><option value="mono">B&W</option><option value="colour">Colour</option></select></label>'+
+ '<label>Paper<select name="paper"><option>A4</option><option>A3</option><option>A5</option><option>Legal</option></select></label>'+
+ '<label>Output<select name="sides"><option value="single">One side</option><option value="double">Both sides</option></select></label>'+
+ field('Original sides','pages',1,count+' max="10000"')+field('Copies','copies',1,count+' max="1000"')+
+ field('Rate per side (₹)','rate',data.shop.bw/100,'type="number" min="0.01" step="0.01" max="1000" required')+
+ '<label>Deduct paper · sheet units only<select name="stock"><option value="">No stock change</option>'+data.stock.map(x=>'<option value="'+esc(x.sku)+'">'+esc(x.sku)+' · '+x.units+'</option>').join('')+'</select></label>'+
+ '<button type="button" class="outline" data-remove-line>Remove</button></fieldset>'
+}
+function saleTotals(f,b={}){
+ let total=0,sheets=0,sides=0,override=false
+ b.lines=[...f.querySelectorAll('.saleLine')].map(el=>{
+  const line=Object.fromEntries([...el.querySelectorAll('input,select')].map(x=>[x.name,x.value]))
+  line.rate=Math.round(100*Number(line.rate))
+  override||=line.rate!==Number(line.ink==='mono'?data.shop.bw:data.shop.color)||line.paper!=='A4'
+  total+=line.rate*line.pages*line.copies
+  sides+=line.pages*line.copies
+  sheets+=Math.ceil(line.pages/(line.sides==='double'?2:1))*line.copies
+  return line
+ })
+ b.discount=Math.round(100*Number(f.elements.discount.value))
+ f.elements.reason.required=override||b.discount>0
+ f.querySelector('output').textContent=sides+' sides · '+sheets+' sheets · '+money(total-b.discount)
+ f.querySelector('[data-add-line]').disabled=b.lines.length>=8
+ for(const button of f.querySelectorAll('[data-remove-line]'))button.disabled=b.lines.length===1
+}
+function editSale(e){
+ const f=e.target.closest('#counterWalkin')
+ if(!f?.querySelector('.saleLine'))return
+ if(e.target.matches('[data-add-line]'))e.target.insertAdjacentHTML('beforebegin',saleLine())
+ if(e.target.matches('[data-remove-line]'))e.target.closest('.saleLine').remove()
+ if(e.target.name==='ink')e.target.closest('.saleLine').querySelector('[name=rate]').value=(e.target.value==='mono'?data.shop.bw:data.shop.color)/100
+ saleTotals(f)
+}
+document.addEventListener?.('click',e=>{if(e.target.matches('[data-add-line],[data-remove-line]'))editSale(e)})
+document.addEventListener?.('input',editSale)
 function walkinForm(){
+ if(data.walkSales)return '<details class="panel walkDrawer"><summary>'+icon('Plus',18)+' Add walk-in · Xerox or print</summary><small>Manual sale only. Meter readings are separate. No document is sent to a printer.</small>'+form('counterWalkin','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+saleLine()+
+ '<button type="button" class="outline" data-add-line>Add service</button><div class="two">'+field('Discount (₹)','discount',0,'type="number" min="0" step="0.01" required')+
+ '<label>Payment<select name="method" required><option value="">Select</option><option value="cash">Cash</option><option value="upi">UPI</option><option value="unpaid">Unpaid</option></select></label></div>'+
+ field('Reason for discount, non-A4 or custom rate','reason','','minlength="4" maxlength="150"')+
+ '<output aria-live="polite">1 side · 1 sheet · '+money(data.shop.bw)+'</output><label class="check"><input type="checkbox" name="confirm" value="yes" required>I confirm this completed work and payment status.</label>','Record sale')+'</details>'
+
  const count='type="number" min="0" max="100000" step="1" required'
  return '<details class="panel walkDrawer"><summary>'+icon('Plus',18)+' Record a walk-in</summary>'+form('counterWalkin','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+
   '<div class="two">'+field('B&W sides','mono',0,count)+field('Colour sides','colour',0,count)+'</div>'+
@@ -112,9 +167,17 @@ function walkinForm(){
   '<label>Received by<select name="method"><option value="cash">Cash</option><option value="upi">UPI</option></select></label>'+
   '<label class="check"><input type="checkbox" name="confirm" value="yes" required>I received payment for this completed walk-in. It is separate from QR orders.</label>','Save walk-in')+'</details>'
 }
+function adjustWalkin(w){
+ if(!data.walkSales||!w.sale)return ''
+ if(w.voided_at)return '<strong>Voided · '+esc(date(w.voided_at))+'</strong>'
+ return '<details><summary>Receipt and corrections</summary>'+w.sale.lines.map(l=>row(esc(l.service)+' · '+esc(l.paper)+' · '+esc(l.ink),esc(l.pages)+' × '+esc(l.copies)+' · '+money(l.rate)+'/side')).join('')+
+ '<form class="stack" data-operation="counterWalkin"><input type="hidden" name="event" value="'+esc(w.event_id)+'"><label>Record change<select required name="adjust"><option value="">Choose</option>'+
+ (w.method==='unpaid'?'<option value="cash">Full cash received</option><option value="upi">Full UPI received</option>':'')+'<option value="void">Void mistaken entry and restore linked sheets</option></select></label>'+
+ field('Reason','reason','','required minlength="4" maxlength="150"')+'<label class="check"><input type="checkbox" name="confirm" value="yes" required>Confirm correction. No refund is sent.</label><button class="outline">Save change</button></form></details>'
+}
 function walkinHistory(){
  const list=data.report?.walkins
- return box('Recent walk-ins',!list?'Records unavailable. '+btn('refreshState','Retry','outline'):!list.length?'<p>No walk-ins recorded yet.</p>':list.map(w=>'<article>'+row(esc(date(w.created_at)),money(w.amount_paise))+'<small>'+w.mono+' B&W · '+w.colour+' colour · '+esc(w.method.toUpperCase())+'</small></article>').join('')+'<small>Latest 100 entries, all dates.</small>'||'')
+ return box('Recent walk-ins',!list?'Records unavailable. '+btn('refreshState','Retry','outline'):!list.length?'<p>No walk-ins recorded yet.</p>':list.map(w=>'<article>'+row(esc(date(w.created_at)),money(w.amount_paise||w.due_paise))+'<small>'+esc(w.service||'Walk-in')+' · '+(w.sheets?w.sheets+' sheets · ':'')+w.mono+' B&W · '+w.colour+' colour · '+esc(w.method.toUpperCase())+'</small>'+adjustWalkin(w)+'</article>').join('')+'<small>Latest 100 entries, all dates.</small>'||'')
 }
 function marginPeriod(t){
  return box('Estimate earnings for this period',`<div class="pfCalc" data-receipts="${t.total}">${field('Costs incurred in this period (₹)','expenses','','type="number" min="0" step="0.01" required')}<output aria-live="polite">Enter paper, ink and other costs.</output></div><small>Recorded receipts minus costs. Payments and print completion can fall on different dates.</small>`)

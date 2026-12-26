@@ -12,18 +12,18 @@ function partnerQrSvg(code) {
   return `<svg width="72" height="72" viewBox="0 0 72 72" aria-label="Referral QR for ${esc(txt)}" style="background:#fff;border:1px solid #d7dde5;border-radius:10px;flex-shrink:0">${cells}</svg>`
 }
 
+function partnerRewards(){
+ const rw=data.publishedCatalog?.commissionRule?.rewards||{}
+ const rows=planList().map(p=>{
+  const r=rw[p.id]
+  if(!r)return ''
+  return '<tr><th scope="row">'+esc(planName(p))+'</th><td>'+money(r.monthlyPaise)+'</td><td>'+money(r.yearlyPaise)+'</td></tr>'
+ }).join('')
+ if(!rows)return '<p>Referral offers unavailable.</p>'
+ return '<div class="pfTable"><table class="rewardTable"><thead><tr><th scope="col">Plan</th><th scope="col">Monthly plan</th><th scope="col">Yearly plan</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
+}
 function partnerPage() {
-  const rw = data.publishedCatalog?.commissionRule?.rewards || {
-    cyan: { monthlyPaise: 5000, yearlyPaise: 50000 },
-    magenta: { monthlyPaise: 20000, yearlyPaise: 200000 },
-    yellow: { monthlyPaise: 40000, yearlyPaise: 400000 },
-    key: { monthlyPaise: 90000, yearlyPaise: 900000 }
-  }
-  const cr = data.publishedCatalog?.commissionRule || { tier1Pct: 10, tier2Pct: 15, pctBaseApproved: false }
-   const rows=['Cyan','Magenta','Yellow','Key'].map(n=>{
-    const r=rw[n.toLowerCase()]
-    return '<tr><th scope="row">'+n+'</th><td>'+money(r.monthlyPaise)+'</td><td>'+money(r.yearlyPaise)+'</td></tr>'
-   }).join('')
+  const cr=data.publishedCatalog?.commissionRule||{}
   const portalBanner = data.cloud ? '<div class="panel row"><div><strong>PrintFlix Partner Program</strong><br><small>Applications are open. Payouts are paused during the pilot.</small></div>'+link('/plans','Compare plans','outline')+'</div>' : data.partner
     ? `<div class="saBanner"><strong>${tr('Signed in as Partner')}: ${esc(data.partner.partner.name)}</strong> · ${tr('Available')}: ${money(data.partner.wallet.availablePaise)} · ${link('/partner', tr('Open Partner Portal'), 'dark')}</div>`
     : `<div class="panel row"><div><strong>${tr('Already a PrintFlix partner?')}</strong><br><small>${tr('Track referrals, 7-day hold wallet, KYC status, service tasks, and withdrawals.')}</small></div><div class="actions">${link('/partner', tr('Open Partner Portal'), 'outline')}</div></div>`
@@ -44,9 +44,7 @@ function partnerPage() {
    <div><span class="pfKicker"><i></i> ${tr('Commission & payout rules')}</span>
    <h2>Reward per referred shop</h2><p>Check the plan and billing cycle your shop chooses. Only the first verified payment qualifies. Free trials and day passes earn no reward.</p>
    ${link('/plans','Compare plans '+icon('ArrowRight',17),'pfTextLink')}</div>
-   <div class="pfTable">
-
-   <table class="rewardTable"><thead><tr><th scope="col">Plan</th><th scope="col">Monthly plan</th><th scope="col">Yearly plan</th></tr></thead><tbody>${rows}</tbody></table></div>
+   ${partnerRewards()}
   </section>
   ${benefits(true)}
   <section class="pfRules">

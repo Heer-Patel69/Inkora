@@ -15,7 +15,7 @@ module.exports=function planQuote(published,rates,request){
  const features=e.features.filter(f=>!f.startsWith('whatsapp_')||waOrders>0)
  return {version:published.version,printCommissionBps:0,autoDebit:false,plan:plan.id,cycle,base:price.amountPaise,extraMonthly,
   total:price.amountPaise+(recurring?extraMonthly*(cycle==='yearly'?12:1):0),
-  durationHours:pass?24:null,trialDays:recurring?30:0,
+  durationHours:pass?24:null,trialDays:recurring?published.trialDays:0,trialTier:recurring?published.trialTier||plan.id:null,
   limits:{printers:e.deviceCapPending?'pending':e.unlimitedPrinters?null:e.maxPrinters,computers:e.deviceCapPending?'pending':e.unlimitedAgents?null:e.maxAgents,staff:e.deviceCapPending?'pending':e.unlimitedEmployees?null:e.maxEmployees,
    unlimitedOrders:e.unlimitedOrders,unlimitedPages:e.unlimitedPages,products:e.productCapacity,waOrders},
   features,whatsappAvailable:waOrders>0&&published.integrationsAvailable?.whatsapp===true,

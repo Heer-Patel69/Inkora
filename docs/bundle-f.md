@@ -2,6 +2,8 @@
 
 **HOLD. No approval for a new pilot, canary or deployment.** Local results only. Trace IDs identify reproducible fixture runs, never customers. No production change, live Auth request, payment, message, print, hosted restore, load or installer execution. No customer files inspected. The earlier release record identifies 98cb8e0 as the B+C+D+E baseline. Current hosted drift and flags were not rechecked in this run.
 
+See [v9 corrections and later evidence](v9.md) for the next candidate. The original F baseline follows.
+
 ## Open release gates
 
 | ID | Severity and state | Evidence required to close |

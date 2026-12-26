@@ -32,7 +32,7 @@ for(const width of [320,375,430,768,1024,1440]){
    if(b.tab==='order')return r.fulfill({json:{order:{shop:'Test counter',code:'0042',phase:'review'}}})
    return r.fulfill({json:{asOf,count:1,rows:[{id:'1',name:'Sample',code:'0042',shop:'Test counter',quoted:375,status:'READY'}]}})
   }
-  if(p==='/api/hq'&&r.request().postDataJSON().op==='membership')return r.fulfill({json:{version:'A1',tiers:require('../ops/plan-catalog.cjs').snapshot,existingTrials:0,migrations:0}})
+  if(p==='/api/hq'&&r.request().postDataJSON().op==='membership')return r.fulfill({json:{version:'K1',history:[{version:'K1'}],pass:2900,tiers:require('../ops/plan-catalog.cjs').snapshot.map(p=>({...p,rewardMonthly:500,rewardYearly:1000})),existingTrials:0,migrations:0}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='desk')return r.fulfill({json:{shops:[{name:'Sample shop',printers:[]}],cases:[{topic:'Plan',message:'Help'}],earnings:[{shop:'Sample',partner:'Tester',amount:200,state:'Pending'}]}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='trade')return r.fulfill({json:{vendors:[{id:'supplier',name:'Supplier One'}],products:[{id:'sample',title:'A4',price:1500}],orders:[{id:'example',shop:'Demo',quote:{items:[],total:1000,tax:100},payment:'Verified',delivery:'Delivered',state:'Completed',history:[],shipping:{},notes:[{note:'Question'}],costs:{estimate:200},ledger:[{kind:'Receipt',amount:1000},{kind:'Stock',amount:500},{kind:'Commission',amount:150}]}]}})
   if(p==='/api/hq')return r.fulfill({json:{founder:true,name:'Tester',operations:{shops:[],flags:[],products:[]},team:[{name:'Founder',founder:true,state:'active'}],templates:[{label:'Sales',rights:[]}],leads:[]}})
@@ -53,7 +53,8 @@ for(const width of [320,375,430,768,1024,1440]){
   }
   if(t==='Subscriptions'){
    await page.getByText(/100 WhatsApp orders/).first().waitFor()
-   assert.equal(await page.locator('input[name=reason]').count(),1)
+   assert.equal(await page.locator('#planRevision input[name=reason]').count(),2)
+   assert.equal(await page.locator('input[name=magenta-monthly]').inputValue(),'39900')
    if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/a-hq-'+width+'.png'})
   }
   if(t==='Security'){
@@ -125,8 +126,10 @@ for(const width of [320,375,430,768,1024,1440]){
  }
  if(process.env.PF_RECOVERY==='yes'){
   await page.goto('https://partner.printflix.in/login')
-  await page.getByText('Forgot password?').click()
-  await page.waitForURL('https://partner.printflix.in/recover')
+  assert.equal(await page.getByText('Forgot password?').count(),0)
+  assert.ok(await page.locator('.partnerWelcome img').evaluate(i=>i.complete&&i.naturalWidth>0))
+  if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/partner-login-'+width+'.png'})
+  await page.goto('https://partner.printflix.in/recover')
   await page.locator('input[name=email]').fill('test@example.org')
   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/recovery-'+width+'.png'})
   await page.getByText('Email a reset link').click()
@@ -134,8 +137,11 @@ for(const width of [320,375,430,768,1024,1440]){
  }
  signedIn=true
  await page.goto('https://partner.printflix.in/dashboard')
+ await page.getByText('First paid plan rewards').click()
+ assert.equal(await page.locator('.rewardTable tbody tr').count(),4)
  await page.locator('#linkedFilter').fill('Second')
- await page.locator('#partnerDesk').getByText('Payable').waitFor()
+ await page.locator('#partnerDesk').getByRole('cell',{name:'Payable'}).waitFor()
+  assert.match(await page.locator('.commissionStrip').textContent(),/Payable.*3/)
  assert.equal(await page.locator('#linkedRows tbody tr:visible').count(),1)
  assert.ok(!(await page.locator('#partnerSession').textContent()).includes('Invalid Date'))
  await page.locator('#partnerDesk').getByText(/26 Dec 2026.*IST/).waitFor()

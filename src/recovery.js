@@ -93,6 +93,17 @@ async function lookupOrder(value){
  }
  setTimeout(refresh,12000)
 }
+function fileRetention(files,key){
+ if(!files)return ''
+ if(files.unavailable)return '<p role="alert">Could not confirm file removal. Refresh the private receipt to retry.</p>'
+ const stamp=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
+ if(files.removed)return '<p role="status">PrintFlix cloud files removed · '+esc(stamp(files.removed))+'</p>'
+ const left=Date.parse(files.expires)-Date.now()
+ return '<section class="stack"><small>File access ends '+esc(stamp(files.expires))+'</small>'+
+ (files.pending?'<strong>Cloud removal pending. Check again shortly.</strong>':left<=0?'<strong>File access expired.</strong>':left<3600000?'<strong>Less than an hour of file access remains.</strong>':'')+
+ (files.canDelete?form('counterTrack','<input type="hidden" name="tracking" value="'+esc(key)+'"><input type="hidden" name="erase" value="confirm">','Delete my files now'):
+ left<=0?'<p>Check the output with the shop before uploading again. Do not repeat an uncertain print.</p>':'')+'</section>'
+}
 function counterTracking(o,key,store,number){
  number=o.number||number
  const q=o.quote||{},token=packTrack(key)
@@ -100,7 +111,7 @@ function counterTracking(o,key,store,number){
  const ref=esc(o.reference||'PF-'+o.id.replaceAll('-','').slice(0,10).toUpperCase())
  return orderBanner(o)+box('Order details',
   (number?'<div class="pressNumber"><div><small>Order number</small><b>'+formatNumber(number)+'</b>'+link('/orders','printflix.in/orders')+'</div>'+btn('copyNumber:'+number,'Copy','outline')+'</div>':'')+
-  row(numbered?'Sorting number':'Shop reference','<b class="pfRef">'+ref+'</b>')+
+  fileRetention(o.files,key)+row(numbered?'Pickup code':'Shop reference','<b class="pfRef">'+ref+'</b>')+
   sortingNote(o)+
   (store?'<div class="pressLocation"><b>'+esc(store.name)+'</b><p>'+esc([store.address,store.pin].filter(Boolean).join(', '))+'</p>'+externalMap(store)+'</div>':'')+
   (q.documents&&typeof q.duplex==='boolean'?row('A4',q.duplex?'Double-sided':'Single-sided')+row('Print colour',q.color?'Colour':'Black & white'):'')+
@@ -220,10 +231,12 @@ function counterSummary(){
 
 }
 async function recoveryForm(key,b,f){
+ if(key==='counterWalkin'&&f.querySelector('.saleLine'))saleTotals(f,b)
+ if(key==='counterTrack'&&b.erase&&!confirm('Permanently delete the cloud print files? You cannot reprint them. Your receipt and pickup code will remain.'))return
  if(key==='counterTrack')b.tracking=unpackTrack(b.tracking.trim())
  const result=await api(key,b)
  if(!f.isConnected)return
- if(key==='counterTrack'&&b.present&&f.closest('.pfTracking')){
+ if(key==='counterTrack'&&(b.present||b.erase)&&f.closest('.pfTracking')){
   f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking,null,f.closest('.pfTracking > section').orderNumber)+'<small role="status"></small>';return
  }
  if(key==='counterTrack'&&b.cancel&&f.closest('.pfTracking')){f.closest('.pfTracking > section').innerHTML=counterTracking(result,b.tracking,null,f.closest('.pfTracking > section').orderNumber)+'<small role="status"></small>';return}

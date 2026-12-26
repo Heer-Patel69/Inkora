@@ -13,7 +13,7 @@ begin
  perform public.pf_team(p,'accept');
  assert public.pf_plan_admin(p,a||'{"action":"preview"}')->>'migrations'='0';
  begin perform public.pf_plan_admin(p,a||jsonb_build_object('action','schedule','starts',now()));raise exception 'backdate';exception when raise_exception then if sqlerrm<>'Prospective start required' then raise;end if;end;
- perform public.pf_plan_admin(p,a||jsonb_build_object('action','schedule','starts',now()+interval '1 day'));
+ begin perform public.pf_plan_admin(p,a||jsonb_build_object('action','schedule','starts',now()+interval '1 day'));raise exception 'legacy republished';exception when raise_exception then if sqlerrm<>'Prospective start required' then raise;end if;end;
  perform public.pf_plan_admin(p,a||'{"action":"invite"}');
  perform set_config('request.jwt.claim.sub',owner,true);
  assert public.pf_membership()->>'state'='pilot';
@@ -22,7 +22,7 @@ begin
  assert not has_schema_privilege('authenticated','printflix','usage');
 end $$;
 reset role;
-update printflix.plan_revision set starts=now()-interval '1 hour';
+update printflix.plan_revision set approved_by=(select id from printflix.team where founder limit 1),starts=now()-interval '1 hour' where version='A1';
 do $$
 declare sid uuid:='30000000-0000-0000-0000-000000000003'; u jsonb; k uuid; n uuid; rec record;
 begin

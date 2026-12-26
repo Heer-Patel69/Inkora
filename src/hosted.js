@@ -53,6 +53,9 @@ function hostedPage(route,id){
   main.innerHTML='<div class="pfPartnerForm"><section class="pfStory pfGsapItem" data-stagger="0"><div><img class="pfMegaphone" src="/referral.svg" alt=""><span class="pfKicker"><i></i>Partner Program</span><h1>Introduce a local shop</h1><p>PrintFlix routes customer files to a local shop’s printer. Help owners set up their QR, prices and printer. Approved partners can refer shops for eligible plans and wholesale purchases. A referral alone earns no commission. Payouts are paused.</p><div class="actions">'+link('/partner/login','Partner sign in','dark')+link('/partners','See rewards by plan','outline')+'</div></div>'+box('Apply as a partner',form('joinProgram',partnerFields()+field('Your name','applicant','','required minlength="2" maxlength="65"')+field('City','place','','required minlength="2" maxlength="65"')+field('Email','email','','required type="email" maxlength="120"')+'<label class="check"><input type="checkbox" required name="agreed"> I agree to the '+link('/partner-terms','partner terms')+' and '+link('/privacy','privacy policy')+'</label>','Submit application'))+'</section>'+partnerHeroBenefitsVisual()+'</div>'
   document.title='PrintFlix · Partner application';setupGsapMotion?.();return true
  }
+ if(data.publishedCatalog?.unavailable&&['plans','partners','for-shops'].includes(route)){
+  main.innerHTML=box('Plan information unavailable','Please refresh to check current offers.');return true
+ }
  if(route==='plans'){
   document.title='Print shop plans and pricing · PrintFlix'
   main.innerHTML=shopPlans()
@@ -448,13 +451,13 @@ async function partnerSignIn(){
  const result=await api('partnerMe').catch(()=>null)
  if(!root?.isConnected)return
  if(result?.signedIn)return partnerDetails(root,result)
- root.innerHTML='<p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+(pfRecoveryLinkEnabled?'<a href="https://partner.printflix.in/recover">Forgot password?</a>':'')+link('/partner','Apply as a partner','outline')
+ root.innerHTML='<div class="partnerWelcome"><strong>Grow your print network</strong><img width="360" height="240" alt="" src="/referral.svg"></div><div class="stack"><p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')+link('/contact','No access to your email? Contact support','plain')+'</div>'
 }
 function partnerDetails(root,result){
  document.title='PrintFlix · Partner workspace'
  const code=result.status==='Suspended'?null:result.code
  root.innerHTML='<div class="row"><strong>'+esc(result.status)+'</strong>'+form('partnerEnd','','Sign out')+'</div>'+
-  (code?'<div class="partnerColumns"><section class="stack"><div class="refCode"><small>Your partner code</small><h2>'+esc(code.replaceAll('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result)+'</section></div>':'<p>'+(result.status==='Suspended'?'Referrals are suspended. Contact partner support for a review.':'Codes become available once your application is shortlisted.')+'</p>')
+  (code?'<div class="partnerColumns"><section class="stack"><div class="refCode"><small>Your partner code</small><h2>'+esc(code.replaceAll('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result)+'<details><summary>First paid plan rewards</summary><p>Free trials and day passes do not qualify. Paid subscriptions are paused.</p>'+partnerRewards()+'</details>'+'</section></div>':'<p>'+(result.status==='Suspended'?'Referrals are suspended. Contact partner support for a review.':'Codes become available once your application is shortlisted.')+'</p>')
  if(root.insertAdjacentHTML&&result.status!=='Suspended'){
   const columns=root.querySelector('.partnerColumns')||root
   columns.insertAdjacentHTML('beforeend','<section class="stack" id="partnerDesk"></section>')
@@ -498,7 +501,16 @@ async function partnerSubmit(key,b,f){
  if(key==='partnerEnd')return partnerSignIn()
  const root=$('#partnerSession')
  if(key==='partnerStart'){
-  root.innerHTML='<p>If this email matches an application, check your inbox for the code.</p>'+form('partnerVerify','<input type="hidden" name="email" value="'+esc(b.email)+'">'+field('One-time code','code','','required inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="10"'),'Verify code')+link('/partner/login','Start again','plain')
+  root.innerHTML='<p>If this email matches an application, check your inbox for the code.</p>'+form('partnerVerify','<input type="hidden" name="email" value="'+esc(b.email)+'">'+field('One-time code','code','','required inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="10"'),'Verify code')+form('partnerStart','<input type="hidden" name="email" value="'+esc(b.email)+'">','Resend code')+link('/partner/login','Change email','plain')
+  const button=root.querySelector('#partnerStart button'),until=Date.now()+60000
+  const tick=()=>{
+   if(!button?.isConnected)return
+   const left=Math.ceil((until-Date.now())/1000)
+   button.disabled=left>0
+   button.textContent=left>0?'Resend in '+left+' s':'Resend code'
+   if(left>0)setTimeout(tick,1000)
+  }
+  tick()
  }else partnerDetails(root,result)
 }
 
@@ -531,6 +543,9 @@ function opsBoard(x,review,compliance,mail){
   try{const {campaigns}=await api('staffDelivery');panel.innerHTML=campaigns.map(v=>row(esc(v.subject),esc(v.status)+' · '+(v.delivered??'—')+' delivered / '+(v.sent??'—')+' sent')).join('')||'No recent PrintFlix campaigns.'}catch(err){panel.textContent=err.message}
  }
 }
+function supplyPhoto(id){
+ return /^[a-f0-9-]{36}$/.test(id)?'<img alt="" loading="lazy" width="128" height="128" src="/api/supplyPhoto?id='+id+'">':''
+}
 async function loadPublishedItems(){
  const el=$('#liveCatalog')
  if(!el||!data.cloud)return
@@ -538,7 +553,7 @@ async function loadPublishedItems(){
   const r=await fetch('/api/catalog')
   if(!r.ok)return
   const items=await r.json()
-  if(items.length)el.innerHTML=box('Wholesale price list',items.map(i=>row(esc(i.title)+' · '+esc(i.unit),'₹'+(i.price/100).toLocaleString('en-IN'))).join('')+'<small>Price preview only. Ordering is paused.</small>')
+  if(items.length)el.innerHTML=box('Wholesale price list',items.map(i=>supplyPhoto(i.photo)+row(esc(i.title)+' · '+esc(i.unit),'₹'+(i.price/100).toLocaleString('en-IN'))).join('')+'<small>Price preview only. Ordering is paused.</small>')
  }catch{}
 }
 
@@ -563,7 +578,7 @@ function referredShopList(result){
  return '<section class="stack"><h3>Share your referral</h3>'+(result.notice?'<p>'+esc(result.notice)+'</p>':
  '<input aria-label="Referral link" readonly value="'+esc(url)+'"><div class="actions"><a class="outline" href="/api/referral-qr?code='+code+'" download>Download QR</a><a class="dark" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent('Register your print shop on PrintFlix '+url)+'">Share via WhatsApp</a></div>')+
  '<h3>Your shops</h3>'+row('Published',shops.filter(s=>s.activated).length+' of '+shops.length)+
- '<label>Find a referred shop<input type="search" id="linkedFilter" placeholder="Shop or status"></label><div id="linkedRows">'+partnerTable(['Shop','Registered','Listing'],shops.map(s=>[s.name,partnerDate(s.registered),s.activated?'Published':'Registered']),'Shops appear here after registration.')+'</div><small id="linkedCount" aria-live="polite"></small>'+
+ row('Paid plan conversions','Unavailable while billing is paused')+'<label>Find a referred shop<input type="search" id="linkedFilter" placeholder="Shop or status"></label><div id="linkedRows">'+partnerTable(['Shop','Registered','Listing','Trial'],shops.map(s=>[s.name,partnerDate(s.registered),s.activated?'Published':'Registered',s.trial??'Unknown']),'Shops appear here after registration.')+'</div><small id="linkedCount" aria-live="polite"></small>'+
  '<div id="partnerSales"></div><small>Commission requires a qualifying event. Payouts are paused.</small>'+link('/contact','Partner support','outline')+'</section>'
 }
 async function supplyShop(s,section='Store'){
@@ -582,10 +597,10 @@ async function supplyShop(s,section='Store'){
  const unit=(v)=>'<b>'+money(v.price)+' / '+esc(v.unit)+'</b>'
  const qty=(item,value)=>`<label>Quantity<input type="number" min="${item.moq}" max="9999" value="${value}" data-qty="${item.id}"></label>`
  const preview=o=>o.items.map(i=>row(esc(i.title)+' × '+i.qty,money(i.qty*i.price))).join('')+row('Items',money(o.subtotal))+row('Savings included',money(o.saving))+row('Delivery',money(o.delivery))+row('Tax',money(o.tax))+row('Total',money(o.total))
- const product=i=>`<article class="panel stack"><small>${esc(i.specs.category)} · ${esc(i.sku)}</small><h3>${esc(i.title)}</h3>${unit(i)}
+ const product=i=>`<article class="panel stack" data-category="${esc(i.specs.category||'Other')}">${supplyPhoto(i.specs.photo)}<small>${esc(i.specs.category)} · ${esc(i.sku)}</small><h3>${esc(i.title)}</h3>${unit(i)}
  <p>${esc([i.specs.brand,i.specs.variant,i.specs.gsm&&i.specs.gsm+' GSM',i.specs.size].filter(Boolean).join(' · '))}</p>
  <small>Procurement on request · Min ${i.moq} · ${i.pins.includes(state.pin)?'Delivers to shop PIN':'Check another PIN at checkout'}</small>
- <details><summary>Product and prices</summary>${Object.entries(i.specs).filter(([,v])=>v).map(([k,v])=>row(esc(k),esc(v))).join('')}
+ <details><summary>Product and prices</summary>${Object.entries(i.specs).filter(([k,v])=>k!=='photo'&&v).map(([k,v])=>row(esc(k),esc(v))).join('')}
  ${i.prices.map(t=>row(esc([t.plan,t.min&&'Min '+t.min,t.pin,t.start,t.until&&'Until '+t.until].filter(Boolean).join(' · ')||'Offer'),money(t.price))).join('')}
  ${row('Delivery per line',money(i.delivery))}<small>Tax ${i.tax/100}% · Best eligible price at review</small></details>
  ${qty(i,cart.get(i.id)||i.moq)}<div class="actions">${action('Add to cart','add',i.id)}${action('Review now','buy',i.id,'dark')}</div></article>`
@@ -607,7 +622,7 @@ async function supplyShop(s,section='Store'){
   const tabs=['Store','Cart','My purchases','Track delivery','Invoices','My savings']
   const completed=orders.filter(o=>o.state==='Completed'&&o.payment==='Verified')
   let body=''
-  if(section==='Store')body=items.length?'<label>Search supplies<input type="search" id="supplySearch" placeholder="Paper, ink, brand or SKU"></label><div class="supplyItems">'+items.map(product).join('')+'</div>':'<div id="liveCatalog"></div><p>There are no supplies available to order yet.</p>'
+  if(section==='Store')body=items.length?'<label>Search supplies<input type="search" id="supplySearch" placeholder="Paper, ink, brand or SKU"></label><label>Category<select id="supplyCategory"><option value="">All categories</option>'+[...new Set(items.map(i=>i.specs.category||'Other'))].map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><div class="supplyItems">'+items.map(product).join('')+'</div>':'<div id="liveCatalog"></div><p>There are no supplies available to order yet.</p>'
   if(section==='Cart')body=checkout()
   if(section==='My purchases'||section==='Track delivery'){
    const shown=section==='My purchases'?orders:orders.filter(o=>o.state==='Confirmed')
@@ -621,8 +636,11 @@ async function supplyShop(s,section='Store'){
  function message(text){root.querySelector('[role=status]').textContent=text}
  root.oninput=e=>{
   const el=e.target
-  if(el.id==='supplySearch'){
-   root.querySelectorAll('.supplyItems article').forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(el.value.trim().toLowerCase()))
+  if(el.id==='supplySearch'||el.id==='supplyCategory'){
+   const category=root.querySelector('#supplyCategory').value,q=root.querySelector('#supplySearch').value.trim().toLowerCase()
+   const cards=[...root.querySelectorAll('.supplyItems article')]
+   cards.forEach(card=>card.hidden=!!((category&&card.dataset.category!==category)||!card.textContent.toLowerCase().includes(q)))
+   message(cards.every(card=>card.hidden)?'No supplies match these filters.':'')
    return
   }
   if(el.dataset.address)address[el.dataset.address]=el.value
@@ -670,6 +688,12 @@ async function supplyShop(s,section='Store'){
  }
  draw()
 }
+function commissionSummary(entries){
+ if(!Array.isArray(entries))return '<p>Commission totals unavailable</p>'
+ const totals=new Map()
+ for(const e of entries)totals.set(e.state,(totals.get(e.state)||0)+e.amount)
+ return '<div class="commissionStrip">'+[...totals].map(([state,total])=>'<div>'+esc(state)+'<b>'+money(total)+'</b></div>').join('')+'</div>'
+}
 async function caseDesk(el,endpoint){
  if(!el)return
  try{
@@ -677,7 +701,7 @@ async function caseDesk(el,endpoint){
   if(!el.isConnected)return
   const partner=endpoint==='partnerDesk'
   el.innerHTML=(partner?'<details><summary>My profile</summary>'+row('Name',esc(result.name))+row('City',esc(result.city))+Object.entries(result.profile||{}).map(([k,v])=>row(esc(k),esc(v))).join('')+link('/partner-terms','Partner terms','outline')+'</details>'+
-   '<h3>Commission review</h3>'+partnerTable(['Shop','Recorded','Review','Amount'],(result.earnings||[]).map(e=>[e.shop,partnerDate(e.date),e.state,money(e.amount)]),'No commission to review yet.')+'<small>Payouts are paused. Approval does not transfer funds.</small>':'')+
+   '<h3>Commission review</h3>'+commissionSummary(result.earnings)+partnerTable(['Shop','Recorded','Review','Amount'],(result.earnings||[]).map(e=>[e.shop,partnerDate(e.date),e.state,money(e.amount)]),'No commission to review yet.')+'<small>Payouts are paused. Approval does not transfer funds.</small>':'')+
   '<h3>Support requests</h3>'+result.cases.map(c=>'<details><summary>'+esc(c.topic)+' · '+date(c.updated)+' · '+(c.answer?'Answered':'Open')+'</summary><p>'+esc(c.message)+'</p><strong>'+esc(c.answer||'Awaiting response')+'</strong></details>').join('')+
   '<label>Topic</label>'+
   select('topic',['Print','Plan','Partner','Wholesale','Delivery','Payment','Return'],partner?'Partner':'Print')+

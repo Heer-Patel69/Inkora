@@ -19,6 +19,20 @@ async function hqRoute(request,env,path,ctx){
   if(path==='/robots.txt')return new Response('User-agent: *\nDisallow: /',{headers:internalHeaders})
   return out({error:'Unavailable'},404)
  }
+ if(path==='/api/supplyPhoto'&&request.method==='POST'&&env.PF_SECURITY==='enforce'&&env.PF_SUPPLY_PHOTOS==='yes'&&env.RETAIL_IMAGES){
+  const token=request.headers.get('cookie')?.match(/(?:^|; *)__Host-pfHQ=([\w.-]+)/)?.[1]
+  if(!token||request.headers.get('Origin')!==hqOrigin||request.headers.get('X-InkOra')!=='1')return out({error:'Verify access.'},403)
+  const n=Number(request.headers.get('Content-Length'))
+  if(!(n>0&&n<=2097152))return out({error:'Choose a photo under 2 MB.'},413)
+  const gate=await portalCall(env)('rest/v1/rpc/pf_trade',{proof:env.PF_RELAY,op:'view',b:{}},token)
+  if(!gate.ok||!Array.isArray((await gate.json()).products))return out({error:'Founder required.'},403)
+  const clean=await env.PRINTFLIX.fetch(new Request(upstream+'/api/supplyClean',{method:'POST',
+   headers:{Origin:upstream,'X-InkOra':'1',Cookie:'__Host-pf='+token},body:await request.arrayBuffer()}))
+  if(!clean.ok||clean.headers.get('Content-Type')!=='image/webp')return out({error:'Check the image format.'},400)
+  const asset=crypto.randomUUID()
+  await env.RETAIL_IMAGES.put('wholesale/'+asset,await clean.arrayBuffer(),{httpMetadata:{contentType:'image/webp'}})
+  return out({asset})
+ }
  if(request.method!=='POST'||path!=='/api/hq'||request.headers.get('Origin')!==hqOrigin||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>48000)return out({error:'Access denied.'},403)
  const {op,b={}}=await request.json(),call=portalCall(env),proof=env.PF_RELAY
  if(!['prepare','download'].includes(op)&&JSON.stringify(b).length>16000)return out({error:'Invalid request.'},400)

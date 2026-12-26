@@ -33,6 +33,7 @@ begin
  perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000002',true);
  r:=public.pf_partner_portal();
  assert r->>'shops'='1' and r->'referrals'->0->>'name'='Test shop';
+ assert r->'referrals'->0->>'trial'='Not started';
  assert not (r->'referrals'->0?'owner_id');
 end $$;
 rollback;
