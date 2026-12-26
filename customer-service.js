@@ -222,8 +222,7 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
 
   const orderId = crypto.randomBytes(5).toString('hex').toUpperCase()
   const trackToken = 'trk_' + crypto.randomBytes(24).toString('hex')
-  const source = payload?.source === 'WhatsApp' || payload?.waToken ? 'WhatsApp' : payload?.source === 'QR' ? 'QR' : 'Web'
-  check(!(source === 'WhatsApp' && String(payload?.paymentMethod || '').toLowerCase() === 'cash'), 'WhatsApp print orders require online payment only (Cash is disabled).')
+  const source = require('./qr-wa-service').consumeHandoff(db, state, m.id, groups, payload, t)
   const lHash = layoutHash(groups)
   for (const g of groups) for (const f of g.files) state.assets[f.id].order = orderId
 
@@ -299,10 +298,6 @@ function createOrderFromQuote(db, state, user, sid, payload, quoteFn, openFn, co
     })
   }
   db.prepare("UPDATE order_quotes SET status='Used' WHERE id=?").run(q.id)
-  if (payload?.waToken) {
-    db.prepare('UPDATE whatsapp_checkout_tokens SET used_at=? WHERE token_hash=? AND shop_id=?')
-      .run(t, hash(payload.waToken), m.id)
-  }
   db.prepare('INSERT INTO policy_acceptances(id,sid,order_id,policy_version,accepted_at) VALUES(?,?,?,?,?)')
     .run('pol_' + crypto.randomBytes(8).toString('hex'), sid, orderId, q.policy_version, t)
 
@@ -361,7 +356,8 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
   const attemptId = 'pay_' + crypto.randomBytes(8).toString('hex')
   const merchantFeePaise = o.merchantFeePaise ?? Math.round((o.subtotal || o.amount) * 400 / 10000)
   const merchantPayablePaise = o.merchantPayablePaise ?? Math.max(0, o.amount - merchantFeePaise)
-  const providerFeeEstPaise = Math.round(o.amount * 0.02 * 1.18)
+  const estimate = commerce.gatewayIllustration(o.amount)
+  const providerFeeEstPaise = estimate.fee + estimate.gst
   const routeEstPaise = Math.round(merchantPayablePaise * 0.0025 * 1.18)
 
   if (payload?.simulateFailure === true) {
@@ -403,12 +399,12 @@ function recordOrderPayment(db, state, user, sid, orderId, payload, openFn, comp
     db.prepare(`
       INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-    `).run('ldg_' + attemptId + '_gross', 'order_capture', 'credit', o.shop, o.id, null, merchantPayablePaise, 'INR', 'checkout', `order_payable:${o.id}`, 'Net merchant payable after 4% pending online fee', t)
+    `).run('ldg_' + attemptId + '_gross', 'order_capture', 'credit', o.shop, o.id, null, merchantPayablePaise, 'INR', 'checkout', `order_payable:${o.id}`, 'Merchant payable at recorded quote terms', t)
     if (merchantFeePaise > 0) {
       db.prepare(`
         INSERT OR IGNORE INTO ledger_entries(id,kind,direction,shop_id,order_id,partner_id,amount_paise,currency,source,external_ref,note,created_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-      `).run('ldg_' + attemptId + '_fee', 'platform_fee', 'credit', o.shop, o.id, null, merchantFeePaise, 'INR', 'checkout', `platform_fee:${o.id}`, 'PrintFlix 4% online merchant fee (pending approval)', t)
+      `).run('ldg_' + attemptId + '_fee', 'platform_fee', 'credit', o.shop, o.id, null, merchantFeePaise, 'INR', 'checkout', `platform_fee:${o.id}`, 'Historical commission at recorded quote terms', t)
     }
 
     emitEvent(db, {

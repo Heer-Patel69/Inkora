@@ -1,5 +1,5 @@
 const memberCap=(p,k)=>p.entitlements['unlimited'+k]?'Unlimited':p.entitlements['max'+k]??'Pending'
-const currentMember=()=>planList().find(p=>p.id===String(data.shop?.plan||'').toLowerCase()||p.name.en===data.shop?.plan)
+const currentMember=()=>data.membership?.state==='trialing'?planList().find(p=>p.id===data.membership.tier):planList().find(p=>p.id===String(data.shop?.plan||'').toLowerCase()||p.name.en===data.shop?.plan)
 const benefitIcon=v=>typeof v!=='boolean'?esc(String(v)):`<i class="${v?'memberYes':'memberNo'}" role="img" aria-label="${v?'Included':'Excluded'}">${v?'✓':'✕'}</i>`
 function benefitGroups(life){
  const has=k=>p=>p.entitlements.features.includes(k)
@@ -12,10 +12,10 @@ function benefitGroups(life){
  ['Printer routing',has('smart_multi_printer'),'Route orders to compatible printers',1],
  ['Printers',cap('Printers'),'Included printer allowance'],['Windows PCs',cap('Agents'),'Agent installations per shop']]],
  ['QR and website orders',[['QR and web queue',has('online_queue'),'Customers use your QR or shop link',1],['Unlimited orders',p=>p.entitlements.unlimitedOrders,'No plan quota on QR and website orders'],['Order tracking',has('online_queue'),'Customers can check order status']]],
- ['WhatsApp · Planned',[['WhatsApp ordering (planned)',wa,'Coming soon. Message limits are separate from orders'],['Messages per month',p=>wa(p)?p.entitlements.waMonthlyQuota:0,'No rollover or overage terms have been announced'],['WhatsApp analytics',p=>wa(p)&&has('whatsapp_analytics')(p),'Usage reports once available']]],
+ ['WhatsApp · Planned',[['WhatsApp ordering (planned)',wa,'Coming soon. One authorized order counts once, regardless of files or messages'],['Orders per month',p=>wa(p)?p.entitlements.waMonthlyQuota:0,'QR and web orders stay separate. No automatic overage charges.'],['WhatsApp analytics',p=>wa(p)&&has('whatsapp_analytics')(p),'Usage reports once available']]],
  ['Payments and payouts',[['Pay at Shop',has('online_queue'),'Eligible shops can take cash at the counter'],['Online settlements',()=> 'Planned','Separate verification and fees may apply']]],
  ['Business management',[['Walk-in tracking',has('walkin_tracking'),'Manual counter sales'],['Remote management',has('remote_management'),'Manage your shop from another device',1]]],
- ['Inventory',[['Stock register',()=> 'Pilot','Manual shop stock entries. Paid allowances pending']]],
+ ['Inventory',[['Stock register',()=> 'Live','Manual shop stock entries'],['Product capacity',p=>p.entitlements.productCapacity??5,'Listings subject to storefront availability'],['Business hours and QR',()=> 'Live','Publish your hours, pricing and QR code'],['Coupons',()=> 'Planned','Redemption unavailable during pilot'],['Account security and support',()=> 'Live','Sign-in and support requests']]],
  ['Reports',[['Sales reports',has('analytics_reports'),'Business analytics and sales reporting',1]]],
  ['Staff and permissions',[['Staff accounts',cap('Employees'),'Included accounts. Invitations are paused'],['Team roles (planned)',has('team_staff'),'Role controls depend on rollout',1]]],
  ['Wholesale supplies',[['Supplier catalogue',()=> 'Planned','No live wholesale purchasing yet']]],
@@ -30,22 +30,21 @@ function compareBenefits(list,groups){
  return `<tr class="${new Set(values).size===1?'commonFeature':'differentFeature'}"><th scope="row"><details><summary title="${esc(tr(hint))}">${label}</summary><small>${hint}</small></details></th>${values.map(v=>'<td>'+benefitIcon(v)+'</td>').join('')}</tr>`
  }).join('')}</tbody>`).join('')}</table></div></section>`
 }
-const sampleReams={cyan:150,magenta:145,yellow:140,key:135}
 const memberInput=(txt,key,v)=>`<label>${txt}<input name="${key}" type="number" required min="0" max="1000000" step="${key==='units'||key==='orders'||key==='perOrder'?1:0.01}" value="${v}"></label>`
 function savingsTool(){
  const list=planList().filter(p=>planPrice(p,'monthly'))
  if(!list.length)return ''
  return `<section class="ownerSection benefitCalc" data-benefit-tool="paper"><div><span class="labelInk">Illustration · Wholesale coming soon</span><h2>Your membership can help reduce your monthly supply costs.</h2>
- <p>Example per ream without membership ₹160. ${list.map(p=>esc(planName(p))+' ₹'+sampleReams[p.id]).join(' · ')}. Supplier rates, minimum orders, GST, delivery and discount limits are pending.</p>
+ <p>Compare plans using your own estimate. Supplier rates, minimum orders, GST, delivery and discount limits are pending.</p>
  <div class="benefitInputs"><label>Plan<select name="tier">${list.map(p=>`<option value="${esc(p.id)}">${esc(planName(p))}</option>`).join('')}</select></label>
- ${memberInput('Reams per month','units',40)}${memberInput('Current ₹ / ream','before',160)}${memberInput('Member ₹ / ream','after',sampleReams[list[0].id])}
+ ${memberInput('Reams per month','units',40)}${memberInput('Current ₹ / ream','before',160)}${memberInput('Member ₹ / ream','after',160)}
  ${memberInput('Delivery ₹ / month','delivery',0)}${memberInput('Other eligible spend ₹','other',0)}${memberInput('Expected discount %','percent',0).replace('max="1000000"','max="100"')}</div></div>
- <output aria-live="polite">${savingsResult({tier:list[0].id,units:40,before:160,after:sampleReams[list[0].id],delivery:0,other:0,percent:0})}</output></section>`
+ <output aria-live="polite">${savingsResult({tier:list[0].id,units:40,before:160,after:160,delivery:0,other:0,percent:0})}</output></section>`
 }
 function savingsResult({tier,units,before,after,delivery,other,percent}){
  const extra=Math.round(other*percent),list=planList().filter(p=>planPrice(p,'monthly'))
  const estimates=list.map(p=>{
-  const delta=Math.round(before*100)-Math.round(100*(p.id===tier?after:sampleReams[p.id]))
+  const delta=Math.round(before*100)-Math.round(100*after)
   const gross=delta*units+extra,fee=planPrice(p,'monthly'),cost=fee+Math.round(delivery*100)
   return {p,fee,gross,net:gross-cost,min:extra>=cost?0:delta>0?Math.ceil((cost-extra)/delta):'Not reached'}
  })
@@ -55,26 +54,26 @@ function savingsResult({tier,units,before,after,delivery,other,percent}){
  const peak=Math.max(1,...estimates.map(x=>Math.abs(x.net)))
  return `<h3>Estimated net per month</h3><strong>${cash(a.net)}</strong>${row('Product savings',cash(a.gross))+row('Monthly membership',cash(a.fee))+row('12 months at this rate',cash(a.net*12))+row('Break-even reams',a.min)}
  ${estimates.map(({p,net},i)=>`<div class="savingBar ink${i}">${esc(planName(p))}<i style="width:${Math.abs(net)*100/peak}%"></i><b>${cash(net)}</b></div>`).join('')}
- <small>Monthly plan, before taxes. Negative amounts mean added cost. Other plans use sample ream prices. No guaranteed savings.</small>`
+ <small>Monthly plan, before taxes. Negative amounts mean added cost. All plans use the same estimated ream price. No guaranteed savings.</small>`
 }
 function messageTool(){
  return `<section class="ownerSection benefitCalc" data-benefit-tool="messages"><div><span class="labelInk">WhatsApp · Coming soon</span><h2>One order can use several messages.</h2><p>Document → settings → price → payment choice → confirmation → pickup alert</p>
- <div class="benefitInputs">${memberInput('Orders / month','orders',100)}${memberInput('Outgoing messages / order','perOrder',3)}</div></div><output aria-live="polite">${messageResult(300)}</output></section>`
+ <div class="benefitInputs">${memberInput('Orders / month','orders',100)}${memberInput('Outgoing messages / order','perOrder',5)}</div></div><output aria-live="polite">${messageResult(100,5)}</output></section>`
 }
-function messageResult(count){
+function messageResult(orders,messages){
+ const count=orders*messages
  return `<h3>${count.toLocaleString('en-IN')} ${tr('outgoing messages')}</h3>${planList().map(p=>{
  const quota=cycle==='Lifetime'?0:p.entitlements.waMonthlyQuota
- return row(esc(planName(p)),quota?Math.abs(quota-count)+' '+tr(count>quota?'over':'left'):'Excluded')
- }).join('')}<small>Order confirmations and pickup updates are separate messages. Marketing eligibility, reset date and extra charges are pending. QR orders stay separate.</small>`
+ return row(esc(planName(p)),quota?Math.abs(quota-orders)+' orders '+tr(orders>quota?'over':'left'):'Excluded')
+ }).join('')}<small>Estimated message volume only. The allowance counts authorized orders. Web and QR orders stay separate.</small>`
 }
 document.addEventListener?.('input',({target:t})=>{
  const el=t.closest?.('[data-benefit-tool]')
  if(!el)return
- if(t.name==='tier')el.querySelector('[name=after]').value=sampleReams[t.value]
  const out=el.querySelector('output'),fields=[...el.querySelectorAll('input,select')]
  if(fields.some(f=>!f.validity.valid)){out.textContent='Enter valid amounts and quantities.';return}
  const values=Object.fromEntries(fields.map(f=>[f.name,f.name==='tier'?f.value:Number(f.value)]))
- out.innerHTML=el.dataset.benefitTool==='paper'?savingsResult(values):messageResult(values.orders*values.perOrder)
+ out.innerHTML=el.dataset.benefitTool==='paper'?savingsResult(values):messageResult(values.orders,values.perOrder)
 })
 document.addEventListener?.('click',({target})=>{
  const toggle=target.closest?.('[data-benefits]')
@@ -108,9 +107,22 @@ function showDeviceLimits(devices,printers){
  return `<div data-used="${used??''}" data-limit="${key}"><b>${label}</b><strong>${used??'Unknown'}${limit!=null?' / '+limit:''}</strong>${known?`<progress value="${used}" max="${limit}"></progress><small>${used>=limit?'Allowance reached':(limit-used)+' remaining'}</small>`:''}</div>`
  }).join('')
 }
+function trialPanel(){
+ const m=data.membership
+ if(!m)return '<p role="status">Membership status unavailable. Refresh to check before activating.</p>'
+ const ist=d=>new Date(d).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
+ if(m.state==='pilot')return box('Pilot access','No trial active. '+link('/contact','Ask about eligibility','outline'))
+ if(m.state==='eligible')return box('Start 30 days free','<p>One trial per verified shop. Pick a plan for this location. No payment method, mandate or auto-renewal.</p>'+
+  (m.version===data.publishedCatalog?.version?'<div class="actions">'+planList().map(p=>btn('member:activate:'+p.id,esc(planName(p))+' · '+money(planPrice(p,'monthly'))+'/mo list price','outline')).join('')+'</div>':'Refresh to load the approved price version.'))
+ if(m.state!=='trialing')return box('Trial '+esc(m.state),'<p>Ended '+ist(m.revoked||m.ends)+'. No debit. Records and accepted jobs are preserved. Paid renewal is unavailable.</p>'+link('/contact','Contact support','outline'))
+ return box(esc(m.tier)+' · '+m.remaining+' days left',row('Trial ends',ist(m.ends))+row('Automatic debit','Off')+
+  row('WhatsApp orders · planned',m.used+' used · '+m.reserved+' held · '+m.available+' left')+
+  row('Period ends',ist(m.reset))+row('Message budget',m.budgetPaise==null?'Not set':money(m.budgetPaise))+row('Verified Meta costs',m.chargesPaise==null?'Awaiting a verified bill':money(m.chargesPaise))+(m.threshold?'<strong role="status">'+m.threshold+'% used. QR and web remain available.</strong>':'')+
+  (m.remaining<=7?'<p role="status">Your trial ends soon. No automatic charge. Contact support for renewal options.</p>':''))
+}
 function membershipDesk(s,pc){
  const plan=currentMember()
- return `<section class="deskBanner ink${planList().indexOf(plan)}"><div><small>${tr('My subscription')} · ${esc(s.name)}</small><h2>${esc(plan?planName(plan):s.plan||'Pilot access')}</h2><p>${plan&&planPrice(plan,'monthly')?'Monthly list price '+money(planPrice(plan,'monthly'))+' · ':''}Paid billing paused · Trial not started</p></div>${btn('member:choose','Change plan','dark')}</section>
+ return trialPanel()+`<section class="deskBanner ink${planList().indexOf(plan)}"><div><small>${tr('My subscription')} · ${esc(s.name)}</small><h2>${esc(plan?planName(plan):s.plan||'Pilot access')}</h2><p>${plan&&planPrice(plan,'monthly')?'Monthly list price '+money(planPrice(plan,'monthly'))+' · ':''}Paid billing paused</p></div>${btn('member:choose','Change plan','dark')}</section>
  <section class="panel partnerEntry"><div><h3>Partner code</h3><small>Link the partner who introduced your shop. This is separate from coupons.</small></div><div id="shopReferralBox" aria-live="polite">Checking code…</div></section>
  <div class="memberPanels"><section class="panel"><h3>Billing</h3>${row('Cycle and renewal','Not scheduled')+row('Next payment','None scheduled')+row('Payment method','Not linked')+row('AutoPay','Inactive')}<div class="actions">${btn('member:billing','Manage billing')}${btn('member:coupon','Apply coupon')}</div></section>
  <section class="panel"><h3>Plan benefits</h3>${row('Printing pages',plan?.entitlements.unlimitedPages?'Unlimited':'Pilot limits')+row('QR and web orders',plan?.entitlements.unlimitedOrders?'Unlimited':'Pilot limits')+row('Staff accounts',plan?memberCap(plan,'Employees'):'Invites paused')+row('WhatsApp usage','Coming soon')}<div class="actions">${link('/plans','Compare benefits','outline')}${link('/merchant/wholesale','Member savings','outline')}</div></section></div>
@@ -118,6 +130,13 @@ function membershipDesk(s,pc){
  <section class="panel"><h3>Billing history</h3><p>No paid subscription schedule. Invoice downloads, payment retries and refunds are unavailable in the pilot.</p>${btn('member:cancel','Cancel subscription','outline')}</section>`
 }
 async function membershipAction(type,id){
+ if(type==='activate'){
+  const m=data.membership,plan=planList().find(p=>p.id===id)
+  if(!plan||m?.state!=='eligible'||m.version!==data.publishedCatalog?.version)return
+  if(!confirm('Start your one-time 30-day '+plan.name.en+' trial? No card, payment or automatic debit.'))return
+  data.membership=await api('activateTrial',{plan:id,cycle:'monthly',version:m.version,confirm:true})
+  return render()
+ }
  if(type==='supply'){
   $('#supplyGallery').innerHTML=supplyGallery(+id)
   for(const b of $$('.supplyFilters button'))b.setAttribute('aria-pressed',String(b.dataset.act==='member:supply:'+id))
@@ -126,7 +145,7 @@ async function membershipAction(type,id){
  if(type==='choose')return modal('Change plan','<div class="stack">'+planList().map(p=>btn('member:plan:'+p.id,esc(planName(p))+' · '+money(planPrice(p,'monthly'))+'/mo')).join('')+'</div>')
  if(type==='coupon')return modal('Apply coupon','<p>No launch or referral offers are active. Coupon verification and discounts will be available with billing.</p><label>Coupon code<input disabled placeholder="No active offers"></label>')
  if(type==='cancel')return modal('Cancel subscription','<p>No paid subscription to cancel. Pilot access, pending orders and shop records stay unchanged. Contact support for account closure or outstanding payments.</p>'+link('/contact','Contact support','dark'))
- if(type==='billing')return modal('Manage billing','<p>No active trial, renewal, payment method or recurring charge. Billing changes and invoice exports are paused.</p>'+link('/subscription-policy','Subscription terms','outline'))
+ if(type==='billing')return modal('Manage billing','<p>No scheduled renewal, payment method or recurring charge. Billing changes and invoice exports are paused.</p>'+link('/subscription-policy','Subscription terms','outline'))
  const p=id==='daypass'?dayOffer():planList().find(x=>x.id===id)
  if(!p)return
  const pass=id==='daypass',period=pass?'Day Pass':location.pathname==='/plans'?cycle:'Monthly',old=currentMember()
@@ -137,7 +156,7 @@ async function membershipAction(type,id){
  modal(tr('Review')+' '+esc(planName(p)),`<div class="quoteReview ink${planList().findIndex(item=>item.id===p.id)}"><div class="reviewPrice"><div><small>${tr(period)} · ${tr('List price')}</small><strong>${rate?money(rate):tr('Pending')}</strong></div><b>Billing paused</b></div><div class="reviewBody"><div id="planCheck" role="status">Checking the published price…</div>${row('Current access',esc(old?planName(old):data.shop?.plan||'No active membership'))+row('Taxes and gateway fees','Pending')+row('Discount','None')+row('Due today','₹0 · Preview only')}
  ${!pass&&exceeds?'<b>Your device usage exceeds this allowance. No devices will be removed.</b>':''}
  ${pass?'<p>24 hours of queue and printing access. Device limits pending. No recurring WhatsApp allowance or trial.</p>':`<details><summary>${old?'Changes from '+esc(planName(old)):'Included benefits and limits'}</summary>${changes.map(([label,get])=>row(label,(old?benefitIcon(get(old))+' → ':'')+benefitIcon(get(p)))).join('')||'No change'}</details>
- <details><summary>Billing and verification</summary><p>${period==='Lifetime'?'No recurring allowance or trial.':'A 30-day trial is planned before recurring charges. No start date, first billing date or AutoPay mandate is scheduled.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
+ <details><summary>Billing and verification</summary><p>${period==='Lifetime'?'No recurring allowance or trial.':'Eligible shops can explicitly start 30 days free. No card, UPI mandate or automatic debit. Renewal is manual.'} Proration, verification charges and taxes are pending. No change takes effect here.</p>`}
  <small>KYC is separate from membership and eligible Pay at Shop orders. Online settlements may require verification.</small>${pass?'':'</details>'}</div>
  <div class="actions">${btn('member:coupon','Coupon')}${link('/subscription-policy','Terms','outline')}${data.shop?link('/contact','Ask about this plan','dark'):link('/register','Register shop','dark')}</div></div>`)
  const check=$('#planCheck')
@@ -147,6 +166,6 @@ async function membershipAction(type,id){
  try{
   const quote=await api('planQuote',{plan:id,cycle:selected,printers,computers})
   if(quote.plan!==id||quote.cycle!==selected||quote.base!==rate||quote.checkoutEnabled!==false)throw Error()
-  check.textContent=pass?tr('Confirmed for 24 hours')+' · '+money(quote.total):printers+' '+tr(printers===1?'printer':'printers')+' · '+computers+' PC'+(computers===1?'':'s')+' · '+money(quote.total)+(quote.extraMonthly?' · '+money(quote.extraMonthly)+'/mo for extra devices '+(selected==='lifetime'?'billed separately':'included in total'):'')+' · '+(quote.limits.messages?quote.limits.messages.toLocaleString('en-IN')+' '+tr('planned messages/month'):tr('No WhatsApp allowance'))
+  check.textContent=pass?tr('Confirmed for 24 hours')+' · '+money(quote.total):printers+' '+tr(printers===1?'printer':'printers')+' · '+computers+' PC'+(computers===1?'':'s')+' · '+money(quote.total)+(quote.extraMonthly?' · '+money(quote.extraMonthly)+'/mo for extra devices '+(selected==='lifetime'?'billed separately':'included in total'):'')+' · '+(quote.limits.waOrders?quote.limits.waOrders.toLocaleString('en-IN')+' '+tr('planned WhatsApp orders/month'):tr('No WhatsApp allowance'))
  }catch{check.textContent='Could not confirm this estimate. Check device counts and reopen the plan.'}
 }

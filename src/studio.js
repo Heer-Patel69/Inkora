@@ -12,7 +12,7 @@ function homeBottom(){
   ? pubList.map(p=>{
      const m=p.prices.find(x=>x.cycle==='monthly')?.amountPaise||0
      const e=p.entitlements||{}
-     const note=e.unlimitedPrinters?(e.waMonthlyQuota?'Unlimited · '+(e.waMonthlyQuota/1000)+'k WA':'Unlimited printers'):(e.maxPrinters+' '+(e.maxPrinters===1?'printer':'printers'))
+     const note=e.unlimitedPrinters?(e.waMonthlyQuota?'Unlimited · '+e.waMonthlyQuota.toLocaleString('en-IN')+' WA / month':'Unlimited printers'):(e.maxPrinters+' '+(e.maxPrinters===1?'printer':'printers'))
      return {id:p.id,name:p.name[lang]||p.name.en,monthly:m,note}
     })
   : data.catalog.plans.map(p=>({id:p.name.toLowerCase(),name:p.name,monthly:p.Monthly,note:p.printers===null?'Unlimited printers':(p.printers+' '+(p.printers===1?'printer':'printers'))}))

@@ -72,7 +72,7 @@ function hostedPage(route,id){
   main.innerHTML=shopRegistration((typeof URLSearchParams==='undefined'?'':new URLSearchParams(location.search||'').get('ref')||'').trim().slice(0,64))
   main.querySelectorAll('.signupExtras,[name="ownerName"],[name="ownerPhone"]').forEach(el=>(el.closest('label')||el).remove())
   main.querySelector('[name="termsAccepted"]').checked=false
-  main.querySelector('#signupTitle').insertAdjacentHTML('afterend','<p>Your shop stays private until you publish your rates.</p>')
+  main.querySelector('#signupTitle').insertAdjacentHTML('afterend','<p>Your shop stays private until you publish your rates. Registration never starts billing. Eligible shops can activate a free 30-day trial under Subscription. No card or automatic debit.</p>'+link('/plans','Compare plans','outline'))
  }else if(route==='login'||route==='merchant'&&!s){
   if(route==='merchant'&&id)afterLogin=()=>go('/merchant/'+encodeURIComponent(id))
   main.innerHTML=access(true,false,false)

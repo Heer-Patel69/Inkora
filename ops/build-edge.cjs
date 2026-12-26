@@ -3,9 +3,9 @@ const app=fs.readFileSync('public/app.js','utf8')
 const release=require('./windows.json')
 require('./verify-release.cjs')(release,fs.readFileSync('agent/PrintFlixSetup.exe'))
 if(!app.includes('PrintFlix for Windows · v'+release.version+"'"))throw Error('Rebuild the web app for the signed Windows release')
-const catalog=fs.readFileSync('ops/hosted.cjs','utf8').split('const catalog=')[1].split('const db=')[0].trim()
-const initialPlans=require('../migrations').INITIAL_PLANS
-const boot='window.pfBoot={catalog:'+catalog+',publishedCatalog:{plans:'+JSON.stringify(initialPlans)+'}};'
+const {catalog:rates,publishedCatalog}=require('./plan-catalog.cjs')
+const catalog=JSON.stringify(rates),initialPlans=publishedCatalog.plans
+const boot='window.pfBoot='+JSON.stringify({catalog:rates,publishedCatalog})+';'
 const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray(v)&&app.includes("'"+k+"'")))
 const contents={'/gsap.min.js':fs.readFileSync(require.resolve('gsap/dist/gsap.min.js')),'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
 contents['/v1/agents/update-manifest']=contents['/updates/windows.json']

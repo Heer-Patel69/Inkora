@@ -32,6 +32,7 @@ for(const width of [320,375,430,768,1024,1440]){
    if(b.tab==='order')return r.fulfill({json:{order:{shop:'Test counter',code:'0042',phase:'review'}}})
    return r.fulfill({json:{asOf,count:1,rows:[{id:'1',name:'Sample',code:'0042',shop:'Test counter',quoted:375,status:'READY'}]}})
   }
+  if(p==='/api/hq'&&r.request().postDataJSON().op==='membership')return r.fulfill({json:{version:'A1',tiers:require('../ops/plan-catalog.cjs').snapshot,existingTrials:0,migrations:0}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='desk')return r.fulfill({json:{shops:[{name:'Sample shop',printers:[]}],cases:[{topic:'Plan',message:'Help'}],earnings:[{shop:'Sample',partner:'Tester',amount:200,state:'Pending'}]}})
   if(p==='/api/hq'&&r.request().postDataJSON().op==='trade')return r.fulfill({json:{vendors:[{id:'supplier',name:'Supplier One'}],products:[{id:'sample',title:'A4',price:1500}],orders:[{id:'example',shop:'Demo',quote:{items:[],total:1000,tax:100},payment:'Verified',delivery:'Delivered',state:'Completed',history:[],shipping:{},notes:[{note:'Question'}],costs:{estimate:200},ledger:[{kind:'Receipt',amount:1000},{kind:'Stock',amount:500},{kind:'Commission',amount:150}]}]}})
   if(p==='/api/hq')return r.fulfill({json:{founder:true,name:'Tester',operations:{shops:[],flags:[],products:[]},team:[{name:'Founder',founder:true,state:'active'}],templates:[{label:'Sales',rights:[]}],leads:[]}})
@@ -43,12 +44,17 @@ for(const width of [320,375,430,768,1024,1440]){
   return r.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})
  })
  await page.goto('https://hq.printflix.in/login')
- for(const t of ['Overview','Team & access','Shops','Shop review','Commissions',...(process.env.PF_RETAIL==='yes'?['Shop products']:[]),'Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support','Website activity','Activity','Security','Service controls']){
+ for(const t of ['Overview','Subscriptions','Team & access','Shops','Shop review','Commissions',...(process.env.PF_RETAIL==='yes'?['Shop products']:[]),'Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support','Website activity','Activity','Security','Service controls']){
   await page.getByRole('button',{name:t,exact:true}).click()
   assert.equal(await page.locator('h1').textContent(),t)
   if(t==='Shop products'){
    await page.getByText('Pen · Blue').waitFor()
    await page.locator('[data-visibility]').waitFor()
+  }
+  if(t==='Subscriptions'){
+   await page.getByText(/100 WhatsApp orders/).first().waitFor()
+   assert.equal(await page.locator('input[name=reason]').count(),1)
+   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/a-hq-'+width+'.png'})
   }
   if(t==='Security'){
    await page.getByText('No alerts to review.').waitFor()

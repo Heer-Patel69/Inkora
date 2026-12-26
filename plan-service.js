@@ -50,6 +50,7 @@ function hydrateVersion(db, v) {
       unlimitedOrders: !!ent.unlimited_orders,
       deviceCapPending: !!ent.device_cap_pending,
       waMonthlyQuota: Number(ent.wa_monthly_quota || 0),
+      waUnit: v.published_by === 'system_seed_A1' ? 'authorized_order' : 'legacy_message',
       features: parseJson(ent.features_json, [])
     } : null
   }
@@ -123,8 +124,8 @@ function getPublishedCatalog(db, integrations) {
       referralRewards: rewardMap[p.id] || { monthlyPaise: 0, yearlyPaise: 0 },
       waIntegrationAvailable,
       waCapacityNote: Number(v.entitlements?.waMonthlyQuota || 0) > 0
-        ? `Includes ${Number(v.entitlements.waMonthlyQuota).toLocaleString('en-IN')} WhatsApp alerts/month (~${Math.round(Number(v.entitlements.waMonthlyQuota) / 3).toLocaleString('en-IN')} est. orders at 3 updates/order — illustrative capacity, not a guaranteed order count; outgoing alerts are initiated by your shop account).`
-        : 'No WhatsApp alerts included (₹0 alerts/month).',
+        ? Number(v.entitlements.waMonthlyQuota).toLocaleString('en-IN')+' per month. See your plan version for the allowance unit.'
+        : 'No WhatsApp orders included.',
       entitlements: v.entitlements
     })
   }
@@ -881,17 +882,17 @@ function getPublishedPlans(db) {
     graceDays: 3,
     billingRules: {
       oneLocationPerSubscription: true,
-      merchantOnlineFeeBps: 400,
-      merchantOnlineFeePendingApproval: true,
+      merchantOnlineFeeBps: 0,
+      merchantOnlineFeePendingApproval: false,
       merchantOfflineFeeBps: 0,
       customerFeePaise: 0,
-      noPlatformCommissionOnPrintGmv: false,
+      noPlatformCommissionOnPrintGmv: true,
       offlinePlatformCommissionZero: true,
       dayPassCommissionPaise: 0,
       yellowExtraDeviceFeePaise: 0,
-      waAllowances: { cyan: 0, magenta: 0, yellow: 1500, key: 6000 },
-      annualMultiplier: 10,
-      lifetimeMultiplier: 20,
+      waAllowances: Object.fromEntries(cat.plans.map(p=>[p.id,p.entitlements.waMonthlyQuota])),
+      annualMultiplier: null,
+      lifetimeMultiplier: null,
       lifetimePurchaseDisabled: true,
       lifetimeTermsPending: true
     }
@@ -1289,16 +1290,10 @@ function startPlanSelectedTrial(db, state, shop, payload, actorCtx, integrations
   check(ver, 'Selected plan version is not published.', 404)
 
   const cycle = String(payload?.cycle || 'monthly').toLowerCase()
-  check(['monthly', 'yearly'].includes(cycle), 'Free trial AutoPay mandate applies to monthly or yearly billing only.')
+  check(['monthly', 'yearly'].includes(cycle), 'Free trial applies to monthly or yearly billing only.')
   const cyclePrice = ver.prices.find(p => p.cycle === cycle && p.visible)
   check(cyclePrice, `Selected billing cycle "${cycle}" is not available for ${ver.name.en}.`)
-  check(payload?.mandateConsent === true, 'Explicit AutoPay mandate and billing terms consent is required before starting a 30-day trial.')
-
-  const isProd = String(process.env.INKORA_ENV || '').toLowerCase() === 'production'
-  if (isProd && !integrations?.switches?.razorpay) {
-    throw err('Subscription mandate provider unavailable in production.', 503)
-  }
-
+  check(payload?.activateTrial === true, 'Confirm trial activation.')
   const activeSnap = db.prepare("SELECT * FROM subscription_entitlement_snapshots WHERE shop_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").get(shop.id)
   const priorSnaps = db.prepare('SELECT COUNT(*) AS n FROM subscription_entitlement_snapshots WHERE shop_id=?').get(shop.id).n
   const hasPaidHistory = (shop.billing || []).some(b => Number(b.amount || 0) > 0)
@@ -1310,9 +1305,7 @@ function startPlanSelectedTrial(db, state, shop, payload, actorCtx, integrations
 
   const trialDays = Number(ver.trialDays || 30)
   const trialExpiresAt = switchDuringTrial ? activeSnap.expires_at : t + trialDays * DAY_MS
-  const mandateId = String(payload?.mandateReference || ('mand_trial_' + crypto.randomBytes(6).toString('hex')))
-  const providerSubId = 'sub_trial_' + crypto.randomBytes(8).toString('hex')
-  const mandateStatus = 'authorized_trial'
+  const mandateId = null, providerSubId = null, mandateStatus = 'none'
 
   return withTx(db, () => {
     shop.plan = ver.name.en
@@ -1329,7 +1322,7 @@ function startPlanSelectedTrial(db, state, shop, payload, actorCtx, integrations
       planId: ver.planId,
       planVersionId: ver.id,
       cycle: 'trial',
-      amountPaise: cyclePrice.amountPaise,
+      amountPaise: 0,
       extraPrinters: 0,
       extraAgents: 0,
       entitlements: ver.entitlements,
@@ -1338,7 +1331,7 @@ function startPlanSelectedTrial(db, state, shop, payload, actorCtx, integrations
       providerRef: providerSubId,
       mandateStatus,
       mandateId,
-      nextChargeAt: trialExpiresAt
+      nextChargeAt: null
     })
 
     recordSubEvent(db, shop.id, switchDuringTrial ? 'trial_plan_switched' : 'trial_started', 'trial:' + snapId, {
@@ -1371,7 +1364,7 @@ function startPlanSelectedTrial(db, state, shop, payload, actorCtx, integrations
       renewalAmountPaise: cyclePrice.amountPaise,
       trialDaysRemaining: Math.max(0, Math.ceil((trialExpiresAt - t) / DAY_MS)),
       expiresAt: trialExpiresAt,
-      nextChargeAt: trialExpiresAt,
+      nextChargeAt: null,
       mandateStatus,
       mandateId,
       entitlements: getShopEntitlements(db, state, shop.id, () => t)

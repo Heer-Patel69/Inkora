@@ -96,8 +96,8 @@ test('Login & Auth PRD acceptance suite (trial, consent, RBAC, session revoke, g
   const shopId = oState.shop.id
   assert.equal(oState.shop.plan, 'Unactivated')
   assert.equal(oState.shop.until, 0)
-  // Plan-selected 30-day free trial starts only after explicit plan + cycle + mandate consent
-  const trialRes = await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'magenta', cycle: 'monthly', mandateConsent: true, mandateReference: 'mand_auth_1' })
+  // Plan-selected 30-day free trial starts only after explicit plan and cycle confirmation
+  const trialRes = await owner.v1('/v1/subscriptions/trial', 'POST', { planId: 'magenta', cycle: 'monthly', activateTrial: true })
   assert.equal(trialRes.planId, 'magenta')
   assert.ok(trialRes.expiresAt > clock)
 

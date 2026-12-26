@@ -90,7 +90,7 @@ async function hqRoute(request,env,path,ctx){
  }
  if(op==='insights'&&b.export!=null)return out({error:'Prepare an export first.'},403)
  if(op==='control')return out({error:'Use the audited settings form.'},400)
- const response=op==='insights'?await call('rest/v1/rpc/pf_insights',{proof,b},token):op==='desk'?await call('rest/v1/rpc/pf_desk',{portal:'hq',proof,op:b.action,b:b.fields||{}},token):op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
+ const response=op==='membership'?await call('rest/v1/rpc/pf_plan_admin',{proof,b},token):op==='insights'?await call('rest/v1/rpc/pf_insights',{proof,b},token):op==='desk'?await call('rest/v1/rpc/pf_desk',{portal:'hq',proof,op:b.action,b:b.fields||{}},token):op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
  if(!response.ok){
   if(response.status===401)return denied()
   if(response.status===403)return out({error:'Access restricted. Check your invitation, role or session.'},403)

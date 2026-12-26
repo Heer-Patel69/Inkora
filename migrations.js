@@ -1597,14 +1597,14 @@ function seedCatalog(db, nowFn = Date.now) {
     const insPrice = db.prepare('INSERT INTO plan_prices(id,plan_version_id,cycle,amount_paise,visible,effective_at) VALUES(?,?,?,?,?,?)')
     const insEnt = db.prepare('INSERT INTO plan_entitlements(plan_version_id,max_agents,max_printers,max_employees,unlimited_agents,unlimited_printers,unlimited_employees,unlimited_pages,unlimited_orders,device_cap_pending,wa_monthly_quota,features_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
 
-    for (const p of INITIAL_PLANS) {
+    for (const p of require('./ops/plan-catalog.cjs').publishedCatalog.plans) {
       insPlan.run(p.id, p.slug, p.legacyKey, p.displayOrder, 'active', t, t)
       const vid = p.id + '_v1'
       insVer.run(
         vid, p.id, 1, 'published', p.badge,
         JSON.stringify(p.name), JSON.stringify(p.description),
         JSON.stringify(p.highlights), JSON.stringify(p.excluded),
-        30, 3, t, t, 'system_seed', t, t
+        30, 3, t, t, 'system_seed_A1', t, t
       )
       for (const pr of p.prices) {
         insPrice.run(vid + '_' + pr.cycle, vid, pr.cycle, pr.amountPaise, pr.visible ? 1 : 0, t)

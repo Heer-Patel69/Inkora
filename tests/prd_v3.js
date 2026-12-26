@@ -246,7 +246,7 @@ test('AG-01 / TEL-01 / TEL-02 / TEL-03: Same-PC re-pair preserves slot, telemetr
   })
   const ro = makeClient()
   await ro.v1('/v1/auth/shop/login', 'POST', { email: 'repair@test.local', password: 'Password1!' })
-  await ro.v1('/v1/subscriptions/trial', 'POST', { planId: 'cyan', cycle: 'monthly', mandateConsent: true })
+  await ro.v1('/v1/subscriptions/trial', 'POST', { planId: 'cyan', cycle: 'monthly', activateTrial: true })
 
   // Pair PC-ONE
   const c1 = await ro.api('pairAgent')
@@ -382,7 +382,7 @@ test('NOT-01 / NOT-02 / QR-01 / UX-01 / WC-01: Notifications SSE+cursor, unique 
   assert.ok(wbHtml.includes('toggleAutomation'))
 
   const homeCta = vm.runInContext("customerHome()", ctx)
-  assert.ok(homeCta.includes('Know a print shop? Earn by referring it.'))
+  assert.ok(homeCta.includes('Earn rewards for eligible referrals.'))
 
   const hiLabel = vm.runInContext("lang='hi';tr('Automatic printing')", ctx)
   const guLabel = vm.runInContext("lang='gu';tr('Automatic printing')", ctx)

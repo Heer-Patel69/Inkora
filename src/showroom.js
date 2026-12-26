@@ -193,7 +193,6 @@ function shopPlans(){
  const caps=memberCap
  const names=['Single counter','Growing print shop','Multi-counter centre','High-volume centre']
  const rates=list.map(p=>planPrice(p,period))
- const fee=data.publishedPlans?.billingRules
  const benefits=benefitGroups(life)
  return `<div class="plans showroom planShop">
  <div class="planIntro"><div><span class="pfKicker"><i></i>PrintFlix membership</span>
@@ -201,28 +200,28 @@ function shopPlans(){
  <p>Compare one shop’s printers, computers and team. Choose automation for busy hours or start with QR orders and a manual queue.</p></div>
  <div class="billArea"><b>Billing cycle</b>
  <div class="billSwitch">${['Monthly','Yearly','Lifetime'].map(c=>btn('cycle:'+c,tr(c),'plain','aria-pressed="'+(cycle===c)+'"')).join('')}</div>
- <small aria-live="polite">${tr(life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Full yearly price · Savings compared with 12 monthly payments':'Monthly prices per shop')} · ${tr('Billing paused')}</small></div></div>
+ <small aria-live="polite">${tr(life?'Proposed one-time licence · No recurring WhatsApp allowance':period==='yearly'?'Yearly list price · Compare with 12 monthly payments':'Monthly prices per shop')} · ${tr('Billing paused')}</small></div></div>
  ${dayStrip(day)}
  <div class="planRow">${list.map((p,i)=>{
  const price=rates[i],base=planPrice(p,'monthly'),saving=12*base-price
  return `<article class="ink${i}" tabindex="0"><h2>${esc(planName(p))}${currentMember()?.id===p.id?' · Current':''}</h2><p>${names[i]}</p>
  <strong data-plan-amount="${price||''}">${price?money(price):'Unavailable'}</strong>
- <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?tr('Per year · Save')+' '+money(saving):'Per year'}</small>
+ <small>${life?'One time · Terms pending':period==='monthly'?'Per month':saving>0?tr('Per year · Save')+' '+money(saving):saving<0?'Per year · '+money(-saving)+' more than 12 monthly payments':'Per year'}</small>
  ${btn('member:plan:'+p.id,tr('Review')+' '+esc(planName(p))+' '+icon('ArrowRight',16),'dark')}
  <div class="waBand">${messageAllowance(p,life)}</div>
  <dl>${[['PCs','Agents'],['Printers','Printers'],['Staff','Employees']].map(([l,k])=>'<div><dt>'+l+'</dt><dd>'+caps(p,k)+'</dd></div>').join('')}</dl>
  <ul class="memberList">${benefits.flatMap(g=>g[1]).filter(r=>r[3]).map(([title,get])=>'<li>'+benefitIcon(get(p))+' '+title+'</li>').join('')}</ul>
 </article>`
  }).join('')}</div>
- <p class="pricingNote"><b>WhatsApp is coming soon.</b> One order can use several outgoing messages. Yearly plans have a monthly message allowance. Lifetime excludes WhatsApp. Print automation requires approved equipment.</p>
+ <p class="pricingNote"><b>WhatsApp is coming soon.</b> Each authorized order counts once, even with multiple files. Annual plans have monthly order allowances. Lifetime excludes WhatsApp. Print automation requires approved equipment.</p>
  <section class="quoteTool"><div><h2>Price your setup</h2><p>${tr('Extra printer')} ${money(data.catalog.extraPrinter)} ${tr('/ month')} · ${tr('Extra PC')} ${money(data.catalog.extraAgent)} ${tr('/ month')} ${tr('on Cyan and Magenta.')}</p><small>Yellow and Key include unlimited devices at one location. Add-ons are priced monthly, separate from a lifetime licence.</small></div>
  <div><div class="two">${field('Printers','shopPrinters',1,'min="1" max="500" type="number" required')}${field('Windows PCs','shopPCs',1,'min="1" max="500" type="number" required')}</div><output aria-live="polite">${setupPrice(1,1)}</output></div></section>
  ${compareBenefits(list,benefits)}
  ${savingsTool()}
  ${messageTool()}
  <section class="ownerSection planTerms">
- <article><h3>Trial and Day Pass</h3><p>${tr('A 30-day trial is planned for monthly and annual plans with mandate consent.')} ${day?tr('Day Pass')+' · '+money(planPrice(day,'day_pass'))+'. '+tr('Device limits pending.'):''}</p></article>
- <article><h3>Transaction charges</h3><p>${(fee?.merchantOfflineFeeBps??0)/100}% ${tr('walk-in commission. Proposed online merchant fee')} ${(fee?.merchantOnlineFeeBps??400)/100}%. ${tr('Online payments and settlements are pending verification and approval.')}</p></article>
+ <article><h3>Trial and Day Pass</h3><p>${tr('Eligible shops get 30 days free after activation. No card, UPI mandate or automatic debit.')} ${day?tr('Day Pass')+' · '+money(planPrice(day,'day_pass'))+'. '+tr('Device limits pending.'):''}</p></article>
+ <article><h3>Transaction charges</h3><p>PrintFlix charges 0% platform commission on printing orders. Online payments may attract payment gateway processing fees and applicable taxes. These charges are not PrintFlix commission. Online payments are paused.</p></article>
  <article><h3>Member benefits</h3><p>Wholesale supplies and selected product discounts are planned. No discounts are included in these estimates.</p></article></section>
  <div class="actions">${link('/for-shops','Explore shop automation','outline')}${link('/contact','Talk to PrintFlix','dark')}</div></div>`
 }

@@ -64,6 +64,25 @@ function partner(a){
  (a.code?check('enabled','Allow new referrals','yes',a.enabled)+input('expires','Expires at (UTC)',a.expires?new Date(a.expires).toISOString().slice(0,16):'','type="datetime-local"'):''))
  )
 }
+async function subscriptionReview(){
+ const target=main.querySelector('#planRevision')
+ if(!target)return
+ const shop=main.querySelector('#planShop').value
+ target.textContent='Checking the catalog…'
+ try{
+  const r=await api('membership',{action:'preview',version:'A1',shop})
+  if(!target.isConnected||main.querySelector('#planShop').value!==shop)return
+  const change=(action,fields,label)=>form('membership',hidden('action',action)+hidden('shop',shop)+hidden('version',r.version)+fields+
+   input('reason','Reason','','required minlength="5" maxlength="180"')+input('confirm','Type '+r.version+' to confirm','','required'),label)
+  target.innerHTML='<h2>Revision '+esc(r.version)+'</h2><p>Existing trials · '+r.existingTrials+' · Automatic migrations · '+r.migrations+'</p>'+
+   r.tiers.map(p=>'<div class="row">'+esc(p.id[0].toUpperCase()+p.id.slice(1))+'<b>'+money(p.monthly)+'/mo · '+p.orders+' WhatsApp orders (planned)</b></div>').join('')+
+   '<p>30 days free with explicit activation. No auto-debit. 0% PrintFlix commission on new printing orders after the start date. Payments remain paused.</p>'+
+   (!shop?(r.starts?'Effective from '+date(r.starts):change('schedule',input('starts','Future start · IST','','required type="datetime-local"'),'Schedule for eligible shops')):
+    !r.trial?(r.invited?'Eligible once this revision starts.':change('invite','','Allow one trial')):
+    'Trial · '+esc(r.trial.tier)+' · '+date(r.trial.started)+' – '+date(r.trial.ends)+
+    (r.trial.revoked?' · Revoked':Date.parse(r.trial.ends)<=Date.now()?' · Expired':'<p>Monthly message budget · '+(r.trial.budget_paise==null?'Unset':money(r.trial.budget_paise))+' · No automatic spend</p>'+change('budget',input('paise','Budget in paise','','required type="number" min="0" max="2147483647"'),'Save budget')+change('extend',input('days','Extra days','','required type="number" min="1" max="30"'),'Extend')+change('revoke','','End trial')))
+ }catch(e){target.textContent=e.message}
+}
 function show(){
  const op=user.operations
  const tabs={}
@@ -72,6 +91,7 @@ function show(){
   if(pfRetailEnabled)tabs['Shop products']=()=>'<article id="retailReview"></article>'
   tabs.Security=()=>'<article id="securityPanel" aria-live="polite">Checking activity…</article>'
   tabs['Service controls']=()=>'<article><h2>Global settings</h2><p>Disabled global services take precedence over shop switches. Provider activation and dispatch cannot be changed here.</p>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
+  tabs.Subscriptions=()=>'<article><label>Scope<select id="planShop"><option value="">Catalog schedule</option>'+op.shops.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</select></label><div class="flow" id="planRevision"></div></article>'
   tabs.Catalog=()=>detail('Add product',product())+list(op.products,i=>detail(i.title+' · '+money(i.price)+(i.visible?' · Published':' · Hidden'),product(i)))
   tabs['Team & access']=()=>'<p>After creating an invitation, share https://hq.printflix.in/login with the employee. Only the invited email can sign in.</p>'+detail('Invite employee',employee())+detail('Role templates',cTemplates())+list(user.team,t=>detail(t.name+' · '+t.state,employee(t)))
  }
@@ -92,13 +112,14 @@ function show(){
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
  clearTimeout(reportTimer);document.querySelector('dialog')?.close()
- main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Shop products','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Security','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
+ main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Subscriptions','Shops','Shop review','Print operations','Wholesale orders','Catalog','Shop products','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Security','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
  const panel=main.querySelector('.cpanel')
  main.querySelector('nav .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
  if(section==='Shop products')retailReview(main.querySelector('#retailReview'))
  if(section==='Security')securityPanel(main.querySelector('#securityPanel'))
  else if(panel)cInit(panel)
  else cEditors(main.querySelector('.flow'))
+ if(section==='Subscriptions'){main.querySelector('#planShop').onchange=subscriptionReview;subscriptionReview()}
 }
 async function refresh(){
  user=await api('insights',{tab:'shell'})
@@ -129,6 +150,7 @@ document.addEventListener('submit',async e=>{
  for(const key of ['rights','roles'])b[key]=d.getAll(key)
  for(const key of ['visible','enabled','suspended'])if(f.querySelector('input[name='+key+']'))b[key]=d.has(key)
  if(b.expires)b.expires+='Z'
+ if(op==='membership'&&!confirm('Confirm '+b.action+' for '+(b.shop||b.version)+'?'))return
  e.submitter.disabled=true
  try{
   const trading=op.startsWith('trade-')

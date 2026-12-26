@@ -56,7 +56,7 @@ assert(staticSitemap.includes('<loc>https://printflix.in/</loc>')&&!staticSitema
 
 // Server-rendered content checks (/plans, /for-shops, /about, /s/<shop>).
 const plansHtml=await (await get('/plans')).text()
-for(const expected of ['Day Pass','₹29','Cyan','₹99','Magenta','₹499','Yellow','₹1,199','Key (Black)','₹1,999','1,500','6,000','₹149','₹99','Billing paused']){
+for(const expected of ['Day Pass','₹29','Cyan','₹99','Magenta','₹399','Yellow','₹999','Key (Black)','₹1,599','750','1,400','₹149','₹99','Billing paused']){
  assert(plansHtml.includes(expected),'Missing on /plans: '+expected)
 }
 const forShopsHtml=await (await get('/for-shops')).text()
@@ -179,7 +179,7 @@ assert.match(await fallback.text(),/bootShop/)
   const g=parseGraph(await (await get(appPath)).text())
   const sw=g.find(n=>n['@type']==='SoftwareApplication')
   assert(sw&&Array.isArray(sw.offers)&&sw.offers.length===5,'Missing SoftwareApplication offers on '+appPath)
-  assert.deepEqual(sw.offers.map(o=>o.price),['99','499','1199','1999','29'])
+  assert.deepEqual(sw.offers.map(o=>o.price),['99','399','999','1599','29'])
  }
 
  const shopGraph=parseGraph(shopHtml)

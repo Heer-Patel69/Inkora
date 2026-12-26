@@ -172,7 +172,7 @@ function shell(){
    <div class="footerCol"><h4>Partners</h4>${link('/partners','Partner Program')}${link('/partner',data.cloud?'Apply as a partner':'Partner Portal')}${link('/partner-agreement','Partner Terms')}${link('/about','About')}</div>
    <div class="footerCol"><h4>Policies</h4>${link('/legal','All policies')}${link('/privacy','Privacy')}${link('/refund-policy','Refunds')}${link('/grievance','Grievance')}</div>
   </div>
-  <div class="footerMeta"><small>${data.cloud?'PrintFlix · Pilot':'PrintFlix · Local demo'} · Customer checkout paused</small><small>0% walk-in fee · 4% online fee (pending approval)</small></div>
+  <div class="footerMeta"><small>${data.cloud?'PrintFlix · Pilot':'PrintFlix · Local demo'} · Customer checkout paused</small><small>0% PrintFlix print commission · Gateway fees separate</small></div>
   <div class="footerWordmark" aria-hidden="true">PrintFlix</div>
  </div>`
  if(data.cloud){
@@ -484,10 +484,10 @@ function renderMerchant(){
  if(tab==='Offline analytics')dash.innerHTML+=analytics(s,sum)
  if(tab==='Payments'){
   const op=ownerPaymentsCache?.shopId===s.id?ownerPaymentsCache:null
-  const grossP=op?op.totals.grossOnlinePaise:sum(list),feeP=op?op.totals.merchantFeePaise:Math.round(grossP*400/10000),refP=op?op.totals.refundedPaise:(sum(list)-sum(sales)),netP=op?op.totals.netMerchantPayablePaise:Math.max(0,grossP-feeP-refP)
-  dash.innerHTML+=financeCards(s,list)+box('Online payments & 4% merchant fee ledger',
+  const grossP=op?op.totals.grossOnlinePaise:sum(list),feeP=op?op.totals.merchantFeePaise:list.reduce((n,o)=>n+(o.merchantFeePaise||0),0),refP=op?op.totals.refundedPaise:(sum(list)-sum(sales)),netP=op?op.totals.netMerchantPayablePaise:Math.max(0,grossP-feeP-refP)
+  dash.innerHTML+=financeCards(s,list)+box('Online payments & fees',
    row('Gross online sales',money(grossP))+
-   row('4% online merchant fee (pending approval)',money(feeP))+
+   row('Recorded print commission',money(feeP))+
    row('Refunds processed',money(refP))+
    row('Estimated provider costs (2%+GST / 0.25%+GST)',op?money(op.totals.estimatedProviderGatewayCostPaise+op.totals.estimatedProviderRouteCostPaise):money(Math.round(grossP*0.0236)))+
    row('Net merchant payable (est.)',money(netP))+
@@ -508,8 +508,8 @@ function renderMerchant(){
    const invRows=shopSubCache?.shopId===s.id?(shopSubCache.invoices||[]).map(v=>row(v.id+' · '+v.cycle,money(v.amount_paise)+' ('+v.status+')')).join(''):''
    const pendRows=shopSubCache?.shopId===s.id?[...(shopSubCache.pendingAddons||[]).map(a=>row('Scheduled '+a.code+' ×'+a.quantity,'Next renewal')),...(shopSubCache.pendingChanges||[]).map(c=>row('Scheduled change: '+c.target_plan_id,c.status))].join(''):''
    const subEnt=data.entitlements||{}
-   const trialControls=subEnt.cycle==='trial'&&subEnt.mandateStatus!=='cancelled'?row('AutoPay mandate ('+(subEnt.trialSelectedCycle||'monthly')+')',status(subEnt.mandateStatus||'authorized_trial',true))+'<div class="actions">'+btn('cancelTrial','Cancel AutoPay before first debit','outline')+'</div>':''
-   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Unactivated'))+(s.until?row('Valid / trial until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+row('WhatsApp monthly quota',ent.waMonthlyQuota?ent.waMonthlyQuota+' msgs/mo':'0 (Excluded)')+trialControls+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
+   const trialControls=subEnt.cycle==='trial'&&subEnt.mandateStatus==='authorized_trial'?row('AutoPay mandate ('+(subEnt.trialSelectedCycle||'monthly')+')',status(subEnt.mandateStatus||'authorized_trial',true))+'<div class="actions">'+btn('cancelTrial','Cancel AutoPay before first debit','outline')+'</div>':''
+   dash.innerHTML+=box('Subscription & entitlements',row('Current plan & status',esc(s.plan)+' · '+esc(lc.status||'Unactivated'))+(s.until?row('Valid / trial until',date(s.until)):'')+row('Active printers',activeP+' / '+(ent.effectiveMaxPrinters??'Unlimited'))+row('Paired Windows agents',pairedA+' / '+(ent.effectiveMaxAgents??'Unlimited'))+row('WhatsApp monthly quota',ent.waMonthlyQuota?ent.waMonthlyQuota+' per month':'0 (Excluded)')+trialControls+refStatus+pendRows+(invRows?'<h3>Invoices</h3>'+invRows:'')+s.billing.map(x=>row(date(x.time)+' ('+(x.cycle||'')+')',money(x.amount))).join(''))+box('Extra printer (₹149/mo) & agent (₹99/mo) add-ons',addonBox)+plans(true)
   }
  }
  if(tab==='Settings'){
@@ -1045,7 +1045,7 @@ async function submit(f){
  if(await handleAdminSubmit(key,b,f))return
  if(await handlePartnerSubmit(key,b,f))return
  if(key==='planTrialForm'){
-  const res=await v1Send('/v1/subscriptions/trial','POST',{planId:b.planId,cycle:b.cycle,mandateConsent:!!b.mandateConsent,mandateReference:'mand_ui_'+Date.now()})
+  const res=await v1Send('/v1/subscriptions/trial','POST',{planId:b.planId,cycle:b.cycle,activateTrial:!!b.activateTrial})
   dialog.close();await sync();tab='Subscription';go('/merchant');toast('30-day free trial activated for '+res.planId)
   return
  }

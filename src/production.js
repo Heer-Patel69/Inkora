@@ -203,7 +203,7 @@ function payoutPanel(s,list){
    <div class="saKpi"><small>Reserved / Processing</small><strong>${money(ws.reservedPaise||0)}</strong></div>
    <div class="saKpi"><small>Completed / Failed</small><strong>${money(ws.completedPaise||0)} / ${money(ws.failedPaise||0)}</strong></div>
   </div>`+
-  row('Online merchant fee (pending approval)','4% of online print subtotal')+row('PrintFlix withdrawal minimum','₹0 (No PrintFlix minimum balance lock)')+row('PrintFlix withdrawal fee','₹0 (Provider processing fee & GST shown upfront before submit)')+
+  row('PrintFlix commission','0% · Gateway charges separate')+row('PrintFlix withdrawal minimum','₹0 (No PrintFlix minimum balance lock)')+row('PrintFlix withdrawal fee','₹0 (Provider processing fee & GST shown upfront before submit)')+
   '<p><small>Verified KYC is required before requesting withdrawals. Request time is immediate; bank credit settles as per provider IMPS/NEFT schedule.</small></p>'+
   (isOwner?form('reqVerifiedWithdraw',
    field('Withdrawal amount (₹ · no PrintFlix min)','rupees',Math.max(1,Math.floor((ws.availablePaise||10000)/100)),'id="ownerWithdrawRupees" type="number" min="1" step="1" required')+
