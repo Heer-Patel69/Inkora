@@ -22,6 +22,7 @@ async function api(route,{token,method='GET',body,headers={}}={}){
  const data=await res.json()
  if(res.status===429)fail(429,'Too many attempts. Please wait before trying again.')
  if(!res.ok){
+  if(route.endsWith('grant_type=password'))fail(400,'Check your email and password.')
   if(res.status===403)fail(403,'Access denied. Check your shop account and permissions.')
   if(res.status===401)fail(401,'Session expired. Sign in again.')
   if(route.includes('/auth/'))fail(400,data.error_code==='email_not_confirmed'?'Confirm your email first.':data.error_code==='invalid_credentials'?'Check your email and password.':'Account unavailable. Check your details or sign in.')
@@ -60,6 +61,7 @@ async function handle(req,res){
  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.openstreetmap.org; font-src 'self' https://rsms.me; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
  const origin=origins.includes(req.headers.origin)?req.headers.origin:origins[0]
  const secret=process.env.PRINTFLIX_ORIGIN_SECRET
+ if(!secret&&process.env.RENDER==='true'&&p!=='/healthz')fail(503,'Service unavailable.')
  if(secret&&p!=='/healthz'){
   const candidate=Buffer.from(req.headers['x-printflix-origin']||'')
   const expected=Buffer.from(secret)

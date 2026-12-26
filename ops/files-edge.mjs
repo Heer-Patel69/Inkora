@@ -192,7 +192,7 @@ async function orderStatusRoute(request,env,path){
  return Response.json({state,phase,quote:{automation:!!quote?.automation}},{headers})
 }
 
-async function partnerRoute(request,env,p){
+async function partnerRoute(request,env,p,ctx){
  if(request.headers.get('Origin')!==upstream||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>1024)return fileError('Invalid request.',400)
  const b=await request.json().catch(()=>null)
  if(!b||typeof b!=='object')return fileError('Invalid request.',400)
@@ -213,8 +213,8 @@ async function partnerRoute(request,env,p){
   const eligible=await allowed.json()
   if(p==='/api/partnerStart'){
    if(eligible===true){
-    const r=await call('auth/v1/otp',{email,create_user:true})
-    if(!r.ok)return fileError('Could not send a code. Wait a minute and try again.',429)
+    const work=call('auth/v1/otp',{email,create_user:true}).catch(()=>{})
+    if(ctx?.waitUntil)ctx.waitUntil(work);else await work
    }
    return send({sent:true})
   }

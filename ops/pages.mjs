@@ -16,9 +16,10 @@ function checkShopsRate(request){
  cur.count++
  return {limited:false,remaining:Math.max(0,60-cur.count)}
 }
-export default {async fetch(request,env,ctx){
+export default {fetch:(request,env,ctx)=>secureFetch(request,env,ctx,pageRoute)}
+async function pageRoute(request,env,ctx){
  const url=new URL(request.url),p=url.pathname,partner=url.origin===partnerOrigin
- if(url.origin===hqOrigin)return hqRoute(request,env,p).catch(()=>new Response('HQ temporarily unavailable',{headers:internalHeaders,status:503}))
+ if(url.origin===hqOrigin)return hqRoute(request,env,p,ctx).catch(()=>new Response('HQ temporarily unavailable',{headers:internalHeaders,status:503}))
  if(p.startsWith('/hq.')||p==='/api/hq')return new Response(null,{status:404})
  if(env.HQ_CUTOVER==='yes'){
   if(/^\/admin(?:\/|$)/i.test(p))return Response.redirect(primary+'/',302)
@@ -73,7 +74,7 @@ export default {async fetch(request,env,ctx){
   const result=await fetch('https://jubnhtoicvrstekwvuyx.supabase.co/rest/v1/rpc/pf_catalog',{method:'POST',redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(8500)}).catch(()=>null)
   return result?.ok?Response.json(await result.json(),{headers:{'Cache-Control':'no-store'}}):Response.json([],{status:503})
  }
- if(request.method==='POST'&&['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/shopReferral'].includes(p))return partnerRoute(request,env,p).catch(()=>fileError('Please try again in a moment.'))
+ if(request.method==='POST'&&['/api/partnerStart','/api/partnerVerify','/api/partnerMe','/api/partnerEnd','/api/shopReferral'].includes(p))return partnerRoute(request,env,p,ctx).catch(()=>fileError('Please try again in a moment.'))
  if(['GET','HEAD'].includes(request.method)&&p==='/download/PrintFlixSetup.exe'&&env.ASSETS){
   const file=await env.ASSETS.fetch(new Request(url.origin+'/PrintFlixSetup.exe',{method:request.method}))
   if(!file.ok)return env.PRINTFLIX.fetch(request)
@@ -179,4 +180,4 @@ export default {async fetch(request,env,ctx){
   }
  }
  return partner?new Response(null,{status:404}):env.PRINTFLIX.fetch(request)
-}}
+}

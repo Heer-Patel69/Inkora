@@ -10,7 +10,7 @@ function tell(text){
  flash=setTimeout(()=>notice.textContent='',6000)
 }
 async function api(op,b={}){
- const res=await fetch('/api/hq',{method:'POST',headers:{'Content-Type':'application/json','X-InkOra':'1'},body:JSON.stringify({op,b})})
+ const res=await pfCheckedFetch('/api/hq',{method:'POST',headers:{'Content-Type':'application/json','X-InkOra':'1'},body:JSON.stringify({op,b})})
  const result=await res.json().catch(()=>null)
  if(res.status===401||res.status===403&&(op==='view'||b.tab==='shell'))login()
  if(!res.ok||!result)throw Error(result?.error||'HQ unavailable. Try again.')
@@ -33,7 +33,7 @@ function login(step='start',info={}){
  const message=step==='start'?'Use your invited work email.':step==='verify'?'If invited, enter the code from your email.':'Enter the six digits from your authenticator.'
  const setup=info.secret?`<p>Scan in your authenticator app or use this setup key.</p><img alt="Authenticator setup" width="185" src="${esc(qr)}"><code>${esc(info.secret)}</code>`:''
  const fields=step==='start'?input('email','Work email','','type="email" autocomplete="username" required'):hidden('email',info.email)+hidden('factor',info.factor)+setup+input('code','Verification code','','inputmode="numeric" autocomplete="one-time-code" required maxlength="10"')
- main.innerHTML=`<section class="login"><article><h1>Team sign in</h1><p>${message}</p>${form(step,fields,step==='start'?'Send code':'Verify')}${step==='start'?'':'<button data-reset>Start over</button>'}</article></section>`
+ main.innerHTML=`<section class="login"><article><h1>Team sign in</h1><p>${message}</p>${form(step,fields,step==='start'?'Send code':'Verify')}${step==='start'?(pfRecoveryLinkEnabled?'<a href="/recover">Forgot password?</a>':''):'<button data-reset>Start over</button>'}</article></section>`
  main.querySelector('input:not([type=hidden])').focus()
 }
 function rights(record){return cMatrix(record)}
@@ -69,6 +69,7 @@ function show(){
  const tabs={}
  if(user.founder){
   for(const [name,key] of Object.entries(Ctabs))tabs[name]=()=>cPanel(key)
+  tabs.Security=()=>'<article id="securityPanel" aria-live="polite">Checking activity…</article>'
   tabs['Service controls']=()=>'<article><h2>Global settings</h2><p>Disabled global services take precedence over shop switches. Provider activation and dispatch cannot be changed here.</p>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
   tabs.Catalog=()=>detail('Add product',product())+list(op.products,i=>detail(i.title+' · '+money(i.price)+(i.visible?' · Published':' · Hidden'),product(i)))
   tabs['Team & access']=()=>'<p>After creating an invitation, share https://hq.printflix.in/login with the employee. Only the invited email can sign in.</p>'+detail('Invite employee',employee())+detail('Role templates',cTemplates())+list(user.team,t=>detail(t.name+' · '+t.state,employee(t)))
@@ -90,10 +91,11 @@ function show(){
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
  clearTimeout(reportTimer);document.querySelector('dialog')?.close()
- main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
+ main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Security','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
  const panel=main.querySelector('.cpanel')
  main.querySelector('nav .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
- if(panel)cInit(panel)
+ if(section==='Security')securityPanel(main.querySelector('#securityPanel'))
+ else if(panel)cInit(panel)
  else cEditors(main.querySelector('.flow'))
 }
 async function refresh(){
@@ -217,7 +219,7 @@ function wholesale(){
  ${(o.notes||[]).map(n=>'<p>'+date(n.at)+' · '+esc(n.note)+'</p>').join('')}
  ${o.costs?detail('Finance and purchase orders','Expected contribution '+money(o.costs.estimate)+' · Recorded balance after costs and tax '+money(net)+'<p>Only includes entered expenses.</p>'+(o.ledger||[]).map(l=>'<p>'+esc(l.kind)+' · '+money(l.amount)+' · '+esc(l.reference)+'</p>').join('')+(o.pos||[]).map(po=>detail('PO '+po.id,esc(trade.vendors?.find(v=>v.id===po.vendor)?.name||po.vendor)+'<br>'+po.items.map(i=>esc(i.sku)+' × '+i.qty+' · '+money(i.purchase)).join('<br>'))).join('')):''}
  <div class="grid">${tools}</div>${o.history.map(e=>date(e.at)+' · '+esc(e.event)).join('<br>')}</div>` )+'</div>'
- },support?'No buyer support messages yet.':'No wholesale requests yet.')
+ },'No wholesale requests yet.')
 }
 function financials(o){
  const sum=(...keys)=>(o.ledger||[]).reduce((n,e)=>keys.includes(e.kind)?n+e.amount:n,0)

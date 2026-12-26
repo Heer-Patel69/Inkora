@@ -38,7 +38,7 @@ const saveShopDraft=()=>{
 }
 const shop=id=>shops.find(s=>s.id===id)
 async function appFetch(url,options){
- try{return await fetch(url,options)}
+ try{return await pfCheckedFetch(url,options)}
  catch(e){
   if(e.name!=='TypeError')throw e
   const local=['localhost','127.0.0.1'].includes(location.hostname)
@@ -975,6 +975,11 @@ async function submit(f){
  // Named controls such as <input name="id"> shadow HTMLFormElement.id.
  const key=f.dataset?.operation||f.getAttribute('id'),b=Object.fromEntries(new FormData(f))
  if(data.cloud&&['partnerStart','partnerVerify','partnerEnd','shopReferral'].includes(key))return partnerSubmit(key,b,f)
+ if(data.cloud&&key==='contactEmail'){
+  await api('contactEmail',b)
+  f.reset()
+  return toast('If eligible, check both inboxes to confirm your new sign-in email.')
+ }
  if(data.cloud&&key==='routePrinter'){
   await api('routing',{device:b.device,printer:b.printer,mono:!!b.mono,colour:!!b.colour,duplex:!!b.duplex})
   f.reset()
@@ -1101,7 +1106,7 @@ async function run(fn){
 }
 document.onclick=e=>{
  const a=e.target.closest('a,button[data-act]')
- if(!a||/^(tel:|mailto:)/i.test(a.getAttribute?.('href')||'')||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
+ if(!a||a.pathname==='/recover'||/^(tel:|mailto:)/i.test(a.getAttribute?.('href')||'')||a.hasAttribute('download')||a.target==='_blank'||e.metaKey||e.ctrlKey)return
  if(a.tagName==='A'&&/^https?:/i.test(a.getAttribute?.('href')||'')&&a.origin!==location.origin)return
  e.preventDefault()
  if(a.tagName==='A'&&['#partnerRewards','#partnerApply'].includes(a.getAttribute('href')))return $(a.getAttribute('href'))?.scrollIntoView({block:'start',behavior:'smooth'})

@@ -9,7 +9,7 @@ function portalCall(env){
   method,redirect:'manual',headers:{apikey:env.PF_PUBLIC_KEY,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
   body:method==='GET'?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
 }
-async function hqRoute(request,env,path){
+async function hqRoute(request,env,path,ctx){
  const out=(obj,status=200,token)=>Response.json(obj,{status,headers:{...internalHeaders,...(token===undefined?{}:{'Set-Cookie':'__Host-pfHQ='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(token?900:0)})}})
  if(request.method==='GET'){
   if(path==='/logo.svg')return portalAsset(path,'image/svg+xml')
@@ -21,7 +21,7 @@ async function hqRoute(request,env,path){
  }
  if(request.method!=='POST'||path!=='/api/hq'||request.headers.get('Origin')!==hqOrigin||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>48000)return out({error:'Access denied.'},403)
  const {op,b={}}=await request.json(),call=portalCall(env),proof=env.PF_RELAY
- if(!(op==='insights'&&b?.export===true)&&JSON.stringify(b).length>16000)return out({error:'Invalid request.'},400)
+ if(!['prepare','download'].includes(op)&&JSON.stringify(b).length>16000)return out({error:'Invalid request.'},400)
  const token=request.headers.get('cookie')?.match(/(?:^|; *)__Host-pfHQ=([\w.-]+)/)?.[1]
  const email=String(b.email||'').trim().toLowerCase()
  const denied=()=>out({error:'Please sign in again.'},401,'')
@@ -38,8 +38,8 @@ async function hqRoute(request,env,path){
   const eligible=(await ok.json())===true||hash===founderDigest
   if(op==='start'){
    if(eligible){
-    const r=await call('auth/v1/otp',{email,create_user:true})
-    if(!r.ok&&r.status!==429)return out({error:'Sign-in service unavailable.'},503)
+    const work=call('auth/v1/otp',{email,create_user:true}).catch(()=>{})
+    if(ctx?.waitUntil)ctx.waitUntil(work);else await work
    }
    return out({sent:true})
   }
@@ -74,6 +74,16 @@ async function hqRoute(request,env,path){
   }
   return out(identity,200,session)
  }
+ if(['prepare','download','overview','alerts'].includes(op)){
+  if(env.PF_SECURITY!=='enforce')return out({error:'Security service awaiting activation.'},503)
+  const res=await call('rest/v1/rpc/pf_security_admin',{proof,op,b},token)
+  if(!res.ok)return out({error:'Verify your session, selection and reason.'},403)
+  const data=await res.json()
+  if(op!=='download')return out(data)
+  if(data.expired||data.failed)return out({error:'Refresh the selection and try again.'},data.expired?410:409)
+  return securedWorkbook(b.tab,data.rows)
+ }
+ if(op==='insights'&&b.export!=null)return out({error:'Prepare an export first.'},403)
  if(op==='control')return out({error:'Use the audited settings form.'},400)
  const response=op==='insights'?await call('rest/v1/rpc/pf_insights',{proof,b},token):op==='desk'?await call('rest/v1/rpc/pf_desk',{portal:'hq',proof,op:b.action,b:b.fields||{}},token):op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
  if(!response.ok){

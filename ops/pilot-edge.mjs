@@ -113,6 +113,8 @@ const upstream='https://printflix-pilot.onrender.com'
 export default {
  async fetch(request,env,ctx){
   const source=new URL(request.url)
+  if(env.PF_BINDING_ONLY==='yes'&&(!env.ORIGIN_KEY||!env.PF_BINDING_KEY))return new Response('Service unavailable',{status:503})
+  if(env.PF_BINDING_ONLY==='yes'&&request.headers.get('X-PF-Binding')!==env.PF_BINDING_KEY)return new Response(null,{status:403})
   if(!['GET','POST','HEAD'].includes(request.method))return new Response('Method not supported',{status:405})
   if(request.headers.has('Origin')&&request.headers.get('Origin')!==source.origin)return new Response('Origin denied',{status:403})
   if(source.pathname==='/v1/agents/update-manifest'&&request.method==='GET')source.pathname='/updates/windows.json'
@@ -123,6 +125,7 @@ export default {
   const isStatic=request.method==='GET'&&['/app.js','/style.css','/icons.js','/logo.svg','/press.svg','/printer.webp','/jsqr.js'].includes(url.pathname)
   const headers=new Headers(request.headers)
   headers.delete('Host')
+  headers.delete('X-PF-Binding')
   headers.set('X-PrintFlix-Origin',env.ORIGIN_KEY)
   if(source.pathname==='/live'){
    if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket'||request.headers.get('Origin')!==source.origin)return new Response(null,{status:403})

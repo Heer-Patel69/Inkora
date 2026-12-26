@@ -70,7 +70,7 @@ function hostedPage(route,id){
   if(route==='merchant'&&id)afterLogin=()=>go('/merchant/'+encodeURIComponent(id))
   main.innerHTML=access(true,false,false)
   main.querySelectorAll('.accessForm details,.accessForm small,.accessForm .actions').forEach(el=>el.remove())
-  main.querySelector('.accessForm').insertAdjacentHTML('beforeend',link('/register','Register a new shop','outline'))
+  main.querySelector('.accessForm').insertAdjacentHTML('beforeend',(pfRecoveryLinkEnabled?'<a href="/recover">Forgot password?</a>':'')+link('/register','Register a new shop','outline'))
 
  }else if(route==='download')main.innerHTML=downloadPC()+partnerInvite()
  else if(route==='merchant'){
@@ -97,7 +97,9 @@ function hostedPage(route,id){
    form('stock','<input type="hidden" name="event" value="'+crypto.randomUUID()+'">'+field('Item','item','','maxlength="60" required placeholder="A4 paper"')+field('Units added (+) or used (-)','delta','','type="number" min="-1000000" max="1000000" step="1" required')+'<small>Manual counts only. No automatic purchases.</small>','Record change'))+box('Recent movements',data.stockHistory.map(x=>row(esc(x.sku)+' / '+date(x.created_at),esc(x.units))).join('')||'No changes yet.');break
   case 'products':content=shopTools(id,s,products)+box('Products',products.map((p,i)=>row(esc(p.name),money(p.price)+' '+btn('removeProduct:'+i,'Remove','plain'))).join('')+form('addProduct',field('Product name','name','','maxlength="60" required')+field('Price (INR)','price','','type="number" min="0.01" step="0.01" required'),'Add product'));break
   case 'devices':case 'printers':content=(id==='devices'?deviceGuide():'<div class="printerGrid">')+box(id==='devices'?'Connect Windows':'Printer readings','<p>'+(id==='devices'?'Install the agent, generate a pairing code and enter it on your shop PC.':'Readings come from Windows. Unsupported counters stay blank. Pairing alone does not enable automatic dispatch.')+'</p><div class="stack" id="pcList">Checking connection...</div>'+btn('cloudPair','Pair a Windows PC','dark'))+(id==='devices'?downloadPC():box('A4 prices',row('Black & white',money(s.bw))+row('Colour',money(s.color))+link('/merchant/pricing','Edit rates','outline')+link('/merchant/devices','Download and set up agent','outline'))+'</div>');break
-  case 'settings':content=mapSettings(s)+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
+  case 'settings':content=mapSettings(s)+(pfContactEnabled?box('Change owner email',
+   '<p>Sign in again first. Verify both addresses to change your login. For shared partner or HQ accounts, contact support.</p>'+
+   form('contactEmail',field('New email','email','','type="email" maxlength="120" required')+'<label class="check"><input type="checkbox" name="confirm" value="yes" required>I have access to both inboxes.</label>','Request verification')):'')+box('Notifications',btn('push:menu','Manage push notifications','outline'))+box('Shop profile',row('Name',esc(s.name))+row('Address',esc(s.address))+row('PIN',esc(s.pin))+link('/merchant/hours','Change opening hours','outline')+btn('cookies:open','Cookie settings','outline'))+settings;break
   case 'analytics':content=reportPanel('analytics')+'<div class="pfDeskGrid counterBoard">'+walkinForm()+'<div class="stack">'+deviceSummary('Printer counters')+walkinHistory()+'</div></div>';break
   case 'profit':content=reportPanel('profit')+box('Profit report','<p>Estimate the margin on one A4 job using your listed rates.</p>'+form('margin',field('Black and white pages','bw',0,'type="number" min="0" required')+field('Colour pages','color',0,'type="number" min="0" required')+field('Total job cost (INR)','cost',0,'type="number" step="0.01" min="0" required')+'<output id="marginResult"></output>','Calculate margin'));break
   case 'coupons':content=couponPreview(s);break
@@ -438,7 +440,7 @@ async function partnerSignIn(){
  const result=await api('partnerMe').catch(()=>null)
  if(!root?.isConnected)return
  if(result?.signedIn)return partnerDetails(root,result)
- root.innerHTML='<p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')
+ root.innerHTML='<p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+(pfRecoveryLinkEnabled?'<a href="https://partner.printflix.in/recover">Forgot password?</a>':'')+link('/partner','Apply as a partner','outline')
 }
 function partnerDetails(root,result){
  document.title='PrintFlix · Partner workspace'

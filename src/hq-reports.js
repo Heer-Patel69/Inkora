@@ -263,8 +263,15 @@ function cInit(panel){
    if(reason.length<5||reason.length>160)return tell('Enter a reason of 5–160 characters.')
    b.disabled=true;b.textContent='Preparing…'
    try{
-    const r=await api('insights',{...used,tab,export:true,reason,expected:n,ids:chosen.size?[...chosen]:undefined})
-    if(panel.isConnected)pfSaveWorkbook(tab,r.rows.map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>['quoted','amount'].includes(k)?[k+'_paise',v]:[k,v]))))
+    const selection={...used,tab,reason,expected:n,ids:chosen.size?[...chosen]:undefined,confirmed:true}
+    const {ticket}=await api('prepare',selection)
+    if(!ticket||!panel.isConnected)return
+    b.textContent='Downloading…'
+    const res=await fetch('/api/hq',{method:'POST',headers:{'X-InkOra':'1','Content-Type':'application/json'},body:JSON.stringify({op:'download',b:{...selection,ticket}})})
+    if(!res.ok||!res.headers.get('Content-Type')?.includes('spreadsheetml'))throw Error('Export stopped')
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(await res.blob());a.download='PrintFlix-'+tab+'.xlsx';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000)
    }catch(err){tell('Export stopped. Check filters, sign in with fresh MFA and retry.')}
    finally{b.disabled=false;b.textContent='Export XLSX'}
   }
@@ -332,4 +339,36 @@ function cEditors(root){
 function cTemplates(){
  return '<div class="roleTabs"><div class="row">'+user.templates.map((r,i)=>'<button data-role="'+esc(r.label)+'" aria-pressed="'+(!i)+'">'+esc(r.label)+'</button>').join('')+'</div>'+
  user.templates.map((r,i)=>form('template',hidden('label',r.label)+rights(r),'Save '+esc(r.label)).replace('<form ',i?'<form hidden ':'<form ')).join('')+'</div>'
+}
+
+async function securityPanel(root){
+ try{
+  const {alerts,trend}=await api('overview')
+  if(!root.isConnected)return
+  const counts=new Map()
+  for(const t of trend)if(['limited','denied','failed','challenge'].includes(t.outcome)){
+   const key=t.day+' · '+t.route
+   counts.set(key,(counts.get(key)||0)+t.total)
+  }
+  const max=Math.max(1,...counts.values())
+  root.innerHTML='<h2>Security activity · 7 days</h2><p>Limited, challenged or unsuccessful requests · IST</p>'+
+   ([...counts].map(([k,n])=>'<div class="row"><span>'+esc(k)+'</span><meter max="'+max+'" value="'+n+'"></meter><b>'+n+'</b></div>').join('')||'<p>No flagged requests recorded this week.</p>')+
+   '<h2>Recent alerts</h2><p>Latest 50 events. Source labels group related networks.</p>'+
+   (alerts.length?'<div class="actions"><button data-close-alert>Resolve selected</button> <button data-reopen-alert>Reopen selected</button></div>':'<p>No alerts to review.</p>')+
+   alerts.map(a=>'<label class="row"><input type="checkbox" value="'+esc(a.id)+'"><b>'+esc(a.route)+' · '+esc(a.outcome)+'</b><span>'+esc(a.scope)+' · '+esc(a.severity)+' · '+(a.resolved?'Resolved':'Open')+'</span><small>'+date(a.at)+' · '+esc(a.source)+'</small></label>').join('')
+  root.onclick=async e=>{
+   const btn=e.target.closest('[data-close-alert],[data-reopen-alert]')
+   if(!btn)return
+   const ids=[...root.querySelectorAll('input:checked')].map(i=>i.value),resolved=btn.hasAttribute('data-close-alert')
+   if(!ids.length)return tell('Select at least one alert.')
+   const reason=prompt('Reason for review. Leave out personal details.')
+   if(!reason||!confirm((resolved?'Resolve ':'Reopen ')+ids.length+' selected alerts?'))return
+   btn.disabled=true
+   try{
+    const {results}=await api('alerts',{ids,reason,resolved,confirm:true})
+    tell(results.filter(r=>r.changed).length+' changed out of '+results.length+'.')
+    await securityPanel(root)
+   }catch(err){tell(err.message)}finally{btn.disabled=false}
+  }
+ }catch(err){root.textContent=err.message}
 }

@@ -6,11 +6,21 @@ try{
 for(const width of [390,1380]){
  const page=await browser.newPage({viewport:{width,height:840}})
  page.setDefaultTimeout(3400)
- let signedIn=false
+ let signedIn=false,showAlert=false
  const errors=[];page.on('pageerror',e=>errors.push(e.message))
  await page.route('**/*',async r=>{
   const url=new URL(r.request().url()),p=url.pathname
   if(!url.host.endsWith('.printflix.in'))return r.abort()
+  if(p==='/api/hq'){
+   const op=r.request().postDataJSON().op
+   if(op==='overview')return r.fulfill({json:showAlert?{
+    alerts:[{id:'fixture',at:'2026-12-26T05:00:00Z',scope:'site',route:'login',outcome:'limited',source:'network-demo',severity:'high',resolved:false}],
+    trend:[{day:'2026-12-26',route:'login',outcome:'limited',total:1}]
+   }:{alerts:[],trend:[]}})
+   if(op==='alerts'){showAlert=false;return r.fulfill({json:{results:[{id:'fixture',changed:true}]}})}
+   if(op==='prepare')return r.fulfill({json:{ticket:'fixture'}})
+   if(op==='download')return r.fulfill({contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'fixture'})
+  }
   if(p==='/api/hq'&&r.request().postDataJSON().op==='insights'){
    const b=r.request().postDataJSON().b,asOf=new Date().toISOString()
    if(b.tab==='shell')return r.fulfill({json:{founder:true,name:'Tester',operations:{shops:[],flags:[],products:[]},team:[{name:'Founder',founder:true,state:'active'}],templates:[{label:'Sales',rights:[]}],leads:[]}})
@@ -27,13 +37,27 @@ for(const width of [390,1380]){
   if(p==='/api/partnerMe')return r.fulfill({json:signedIn?{signedIn,status:'Shortlisted',code:'SHOP-12345',shops:2,referrals:[{name:'First shop',activated:true},{name:'Second shop',activated:false}]}:{signedIn}})
   if(p==='/api/partnerDesk')return r.fulfill({json:{name:'Sample',city:'Test',earnings:[{shop:'First shop',state:'Payable',date:'2026-12-25T21:00:00Z',amount:300}],cases:[]}})
   if(p==='/api/partnerSales')return r.fulfill({json:[]})
-  const response=await edge.fetch(new Request(url),{},{})
+  if(p==='/api/recover')return r.fulfill({json:{requested:true}})
+  const response=await edge.fetch(new Request(url),{PF_SECURITY:'enforce',PF_RECOVERY:'yes'},{})
   return r.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})
  })
  await page.goto('https://hq.printflix.in/login')
- for(const t of ['Overview','Team & access','Shops','Shop review','Commissions','Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support','Website activity','Activity','Service controls']){
+ for(const t of ['Overview','Team & access','Shops','Shop review','Commissions','Catalog','Leads','Partners','Print operations','Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support','Website activity','Activity','Security','Service controls']){
   await page.getByRole('button',{name:t,exact:true}).click()
   assert.equal(await page.locator('h1').textContent(),t)
+  if(t==='Security'){
+   await page.getByText('No alerts to review.').waitFor()
+   assert.doesNotMatch(await page.locator('#notice').textContent(),/undefined|not defined|not a function/)
+   showAlert=true
+   await page.getByRole('button',{name:'Refresh',exact:true}).click()
+   const alert=page.getByText('login · limited',{exact:true})
+   await alert.waitFor()
+   if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/security-'+width+'.png'})
+   await page.locator('#securityPanel input').check()
+   page.once('dialog',async d=>{page.once('dialog',ok=>ok.accept());await d.accept('Inspected activity')})
+   await page.locator('[data-close-alert]').click()
+   await page.getByText('No alerts to review.').waitFor()
+  }
   if(t==='Overview'){
    await page.locator('.cring').waitFor()
    await page.locator('#cunit').selectOption('sides')
@@ -87,6 +111,15 @@ for(const width of [390,1380]){
   await page.locator(path==='/register'?'#joinProgram':'#partnerStart').waitFor({state:'attached'})
   console.log(width,path,await page.evaluate(()=>[document.documentElement.scrollWidth,document.querySelector('main')?.innerText.slice(0,40)]))
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ }
+ if(process.env.PF_RECOVERY==='yes'){
+  await page.goto('https://partner.printflix.in/login')
+  await page.getByText('Forgot password?').click()
+  await page.waitForURL('https://partner.printflix.in/recover')
+  await page.locator('input[name=email]').fill('test@example.org')
+  if(process.env.PF_CAPTURE)await page.screenshot({path:process.env.PF_CAPTURE+'/recovery-'+width+'.png'})
+  await page.getByText('Email a reset link').click()
+  await page.getByText(/If eligible/).waitFor()
  }
  signedIn=true
  await page.goto('https://partner.printflix.in/dashboard')

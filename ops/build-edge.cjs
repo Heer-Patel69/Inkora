@@ -10,10 +10,17 @@ const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray
 const contents={'/gsap.min.js':fs.readFileSync(require.resolve('gsap/dist/gsap.min.js')),'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
 contents['/v1/agents/update-manifest']=contents['/updates/windows.json']
 for(const ext of ['html','css','js'])contents['/hq.'+ext]=fs.readFileSync('src/hq.'+ext,'utf8')
-contents['/hq.js']+='\n'+fs.readFileSync('src/workbook.js','utf8')+'\n'+fs.readFileSync('src/hq-reports.js','utf8')+'\nstartHQ()'
+const verification=fs.readFileSync('src/verification.js','utf8')+'\n'
+contents['/recover.js']=verification+fs.readFileSync('src/recover.js','utf8')
+contents['/hq.js']=verification+contents['/hq.js']
+contents['/hq.js']+='\n'+fs.readFileSync('src/hq-reports.js','utf8')+'\nstartHQ()'
 contents['/counter-setup.mp4']=fs.readFileSync('public/counter-setup.mp4')
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','printer.webp','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,name==='printer.webp'?null:'utf8')
+}
+if(process.env.PF_CONTACT_EMAIL==='yes')contents['/app.js']=contents['/app.js'].replace('const pfContactEnabled=false','const pfContactEnabled=true')
+if(process.env.PF_RECOVERY==='yes'){
+ for(const path of ['/app.js','/hq.js'])contents[path]=contents[path].replace('const pfRecoveryLinkEnabled=false','const pfRecoveryLinkEnabled=true')
 }
 for(const name of ['favicon.ico','icon-48.png','icon-96.png','icon-180.png','icon-192.png','icon-512.png','printflix-share.png'])contents['/'+name]=fs.readFileSync('public/'+name)
 contents['/manifest.webmanifest']=fs.readFileSync('public/manifest.webmanifest','utf8')
@@ -76,8 +83,9 @@ const search='const hostedFaq='+JSON.stringify(require('../src/hosted-faq.json')
  'const planCatalog={catalog:'+catalog+',plans:'+JSON.stringify(initialPlans)+'};\n'+
  'const pageLastMod='+JSON.stringify(pageLastMod)+';\n'+
  'const notices='+notices+'\n'+seoPagesSrc+'\n'+fs.readFileSync('ops/search.mjs','utf8')
+const guards=['ops/security.mjs','ops/recovery.mjs','src/workbook.js'].map(k=>fs.readFileSync(k,'utf8')).join('\n')
 const portals="const founderDigest="+JSON.stringify(fs.readFileSync('ops/staff.cjs','utf8').match(/==='([0-9a-f]{64})'/)[1])+";\n"+fs.readFileSync('ops/portals.mjs','utf8')
-fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+portals+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
+fs.writeFileSync('pages-release.mjs','const assets='+JSON.stringify(packed)+';\n'+Object.entries(aliasesByPath).map(([name,path])=>"assets['"+name+"']=assets['"+path+"'];").join('\n')+'\n'+fs.readFileSync('ops/files-edge.mjs','utf8')+'\n'+search+'\n'+portals+'\n'+guards+'\n'+fs.readFileSync('ops/pages.mjs','utf8'))
 
 // Publish the signed installer and its manifest atomically, independent of the API host.
 if(process.argv[2]){
