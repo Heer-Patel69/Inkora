@@ -18,6 +18,15 @@ assert.equal((await get(partners+'/api/staffStart')).status,404)
 assert.equal((await post('view',{},'__Host-pfPartner=other; __Host-pf=owner')).status,401)
 assert.equal((await post('view',{},'__Host-pfHQ=abc',main)).status,403)
 let sent=0
+const counters=[]
+globalThis.fetch=async(url,o)=>{assert.ok(url.endsWith('/pf_page_count'));counters.push(JSON.parse(o.body));return new Response(null,{status:204})}
+for(const headers of [{},{DNT:'1'},{'Sec-GPC':'1'},{'Sec-Fetch-Dest':'image'}]){
+ const pending=[]
+ const result=await edge.fetch(new Request(main+'/plans?secret=private',{headers:{'Sec-Fetch-Dest':'document',...headers}}),{...env,PF_PAGE_COUNTS:'yes'},{waitUntil:p=>pending.push(p)})
+ assert.equal(result.status,200)
+ await Promise.all(pending)
+}
+assert.deepEqual(counters,[{proof:env.PF_RELAY,category:'Pricing'}])
 const factor='10000000-0000-0000-0000-000000000001',email='invited@example.org'
 globalThis.fetch=async(url,o)=>{
  const data=JSON.parse(o.body)
@@ -26,6 +35,12 @@ globalThis.fetch=async(url,o)=>{
  if(url.endsWith('/factors'))return Response.json({id:factor,totp:{qr_code:'data:image/svg+xml,x',secret:'fixture'}})
  if(url.endsWith('/challenge'))return Response.json({id:'c'})
  if(url.endsWith('/verify'))return Response.json({access_token:data.challenge_id?'second':'first',user:{}})
+ if(url.endsWith('/pf_insights')){
+  assert.equal(o.headers.Authorization,'Bearer second')
+  assert.equal(data.proof,env.PF_RELAY)
+  assert.equal(data.b.tab,'summary')
+  return Response.json({days:[]})
+ }
  assert.ok(url.endsWith('/pf_team'))
  assert.equal(data.proof,env.PF_RELAY)
  return o.headers.Authorization==='Bearer second'?Response.json({founder:false}):Response.json({},{status:403})
@@ -42,6 +57,8 @@ assert.equal((await post('view',{},cookie)).status,403)
 const result=await post('accept',{factor,code:'123456'},cookie)
 assert.deepEqual(await result.json(),{founder:false})
 assert.ok(result.headers.get('set-cookie').startsWith('__Host-pfHQ=second;'))
+assert.equal((await post('insights',{tab:'summary'},'__Host-pfHQ=second')).status,200)
+assert.equal((await post('insights',{tab:'summary'},'__Host-pfPartner=second')).status,401)
 console.log('Portal separation, MFA and cutover checks passed')
 const store=(site,name,cookie,origin=site)=>edge.fetch(new Request(site+'/api/'+name,{method:'POST',headers:{Origin:origin,Cookie:cookie,'X-InkOra':'1'},body:'{"op":"view"}'}),env,{})
 assert.equal((await store(main,'store','__Host-pfPartner=affiliate')).status,401)

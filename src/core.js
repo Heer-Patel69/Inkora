@@ -853,7 +853,7 @@ async function action(a){
   ledgerDays=Number(i);el.innerHTML=reportBody(el.dataset.view)
   el.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});return
  }
- if(key==='exportReport')return exportReport(i)
+ if(key==='exportReport'||key==='xlsxReport')return exportReport(i,key==='xlsxReport')
  if(key==='refreshState')return bootPublic()
  if(key==='push')return pushAction(i)
  if(key==='scan')return void startScanner().catch(e=>toast(e.message))

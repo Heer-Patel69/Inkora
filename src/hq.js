@@ -2,17 +2,17 @@
 const main=document.querySelector('main'),session=document.querySelector('#session'),notice=document.querySelector('#notice')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const money=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(v/100)
-const date=v=>v?new Date(v).toLocaleString('en-IN'):'—'
+const date=v=>v?new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—'
 let user,desk,trade,section='',timeout,flash
 function tell(text){
  clearTimeout(flash)
- notice.textContent=text
+ ;(document.querySelector('dialog')||document.body).append(notice);notice.textContent=text
  flash=setTimeout(()=>notice.textContent='',6000)
 }
 async function api(op,b={}){
  const res=await fetch('/api/hq',{method:'POST',headers:{'Content-Type':'application/json','X-InkOra':'1'},body:JSON.stringify({op,b})})
  const result=await res.json().catch(()=>null)
- if(res.status===401||res.status===403&&op==='view')login()
+ if(res.status===401||res.status===403&&(op==='view'||b.tab==='shell'))login()
  if(!res.ok||!result)throw Error(result?.error||'HQ unavailable. Try again.')
  return result
 }
@@ -25,7 +25,7 @@ const list=(items,render,empty='No records yet.')=>items?.length?items.map(rende
 const detail=(name,body)=>`<details><summary>${esc(name)}</summary>${body}</details>`
 const can=right=>user.founder||user.rights.includes(right)
 function login(step='start',info={}){
- clearTimeout(timeout)
+ clearTimeout(timeout);clearTimeout(reportTimer);filters={};document.querySelector('dialog')?.close()
  desk=null;trade=null;user=null
  section=''
  session.innerHTML=''
@@ -36,10 +36,7 @@ function login(step='start',info={}){
  main.innerHTML=`<section class="login"><article><h1>Team sign in</h1><p>${message}</p>${form(step,fields,step==='start'?'Send code':'Verify')}${step==='start'?'':'<button data-reset>Start over</button>'}</article></section>`
  main.querySelector('input:not([type=hidden])').focus()
 }
-function rights(record){
- return ['leads','orders','catalog','finance','support','procurement','delivery','commissions'].map(module=>detail(module.toUpperCase(),'<div class="rules">'+
- 'view create edit delete approve reject export assign payments pricing refunds sensitive'.split(' ').map(key=>check('rights',key,module+'.'+key,record.rights?.includes(module+'.'+key))).join('')+'</div>')).join('')
-}
+function rights(record){return cMatrix(record)}
 function employee(t={}){
  if(t.founder)return '<article>Founder · Full access</article>'
  return form(t.id?'permissions':'invite',hidden('id',t.id)+(t.id?`<p>${esc(t.email)} · Last login ${date(t.last_login)}</p>`:input('name','Full name','','required minlength="2"')+input('email','Work email','','required type="email"')+input('mobile','Mobile','','type="tel"'))+
@@ -55,7 +52,7 @@ function lead(l={}){
  (user.founder?select('assigned','Assigned to',user.team.map(t=>[t.id,t.name]),l.assigned||user.id):'')+'</div>')
 }
 function controls(scope){
- return form('control',hidden('scope',scope)+select('feature','Setting',scope==='global'?['customer_orders','pay_at_shop','publishing','registration']:['customer_orders','pay_at_shop','fraud_suspended'])+select('enabled','Change to',[['false','Off'],['true','On']]),'Apply setting')
+ return form('control',hidden('scope',scope)+select('feature','Setting',scope==='global'?['customer_orders','pay_at_shop','publishing','registration']:['customer_orders','pay_at_shop','fraud_suspended'])+select('enabled','Change to',[['false','Off'],['true','On']])+input('reason','Reason for change','','required minlength="5" maxlength="160"'),'Apply setting')
 }
 function product(i={}){
  return form('product',hidden('id',i.id)+input('title','Product',i.title,'required maxlength="80"')+input('unit','Pack',i.unit,'required maxlength="36"')+input('price','Price in paise',i.price,'type="number" required min="1" max="100000000"')+check('visible','Publish publicly','yes',i.visible))
@@ -68,18 +65,15 @@ function partner(a){
  )
 }
 function show(){
- const op=user.operations,shops=op?.shops||[],apps=user.applications||[]
- const stats=[['Shops',shops.length],['Online printers',shops.reduce((n,s)=>n+s.online,0)],['Referred shops',shops.filter(s=>s.partner).length],['Print orders',shops.reduce((n,s)=>n+s.orders,0)]]
+ const op=user.operations
  const tabs={}
  if(user.founder){
-  tabs.Overview=()=>'<div class="tiles">'+stats.map(([k,v])=>`<article>${k}<b>${v}</b></article>`).join('')+'</div><article><h2>Service controls</h2>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
-  tabs.Shops=()=>list(shops,s=>detail(s.name+' · '+s.orders+' orders · '+(s.available?'Open':'Paused'),`<article><p>${esc(s.slug)} · ${s.published?'Published':'Draft'} · ${s.listed?'Listed':'QR only'}</p><b>${s.online} online printers · ${s.sides} printed sides · ${s.collected} collected</b><p>Counter ${money(s.cash)} · Walk-ins ${money(s.walkCash)} · ${s.walkPages} sides</p><p>Partner ${esc(s.partner||'—')} · Suspended ${s.suspended?'Yes':'No'}</p>${controls(s.id)}</article>`))
-  tabs.Partners=()=>list(apps,partner,'No partner applications yet.')
+  for(const [name,key] of Object.entries(Ctabs))tabs[name]=()=>cPanel(key)
+  tabs['Service controls']=()=>'<article><h2>Global settings</h2><p>Disabled global services take precedence over shop switches. Provider activation and dispatch cannot be changed here.</p>'+list(op.flags?.filter(f=>f.scope==='global'),f=>'<div class="row">'+esc(f.feature)+'<b>'+(f.enabled?'On':'Off')+'</b></div>')+detail('Change global settings',controls('global'))+'</article>'
   tabs.Catalog=()=>detail('Add product',product())+list(op.products,i=>detail(i.title+' · '+money(i.price)+(i.visible?' · Published':' · Hidden'),product(i)))
-  tabs['Team & access']=()=>'<p>After creating an invitation, share https://hq.printflix.in/login with the employee. Only the invited email can sign in.</p>'+detail('Invite employee',employee())+detail('Role templates',user.templates.map(r=>detail(r.label,form('template',hidden('label',r.label)+rights(r)))).join(''))+list(user.team,t=>detail(t.name+' · '+t.state,employee(t)))
-  tabs.Activity=()=>list(user.activity,a=>`<article class="row"><b>${esc(a.action)}</b><span>${esc(a.name||'System')} · ${date(a.at)}</span><small>${esc(a.subject)}</small></article>`)
+  tabs['Team & access']=()=>'<p>After creating an invitation, share https://hq.printflix.in/login with the employee. Only the invited email can sign in.</p>'+detail('Invite employee',employee())+detail('Role templates',cTemplates())+list(user.team,t=>detail(t.name+' · '+t.state,employee(t)))
  }
- if(can('leads.view'))tabs.Leads=()=>(can('leads.create')?detail('Add lead',lead()):'')+list(user.leads,l=>detail([l.shop,l.status,l.follow_up].filter(Boolean).join(' · '),lead(l)),'No leads assigned yet.')
+ if(can('leads.view'))tabs.Leads=()=>cPanel('leads')
  if(can('orders.view')||user.founder){
   tabs['Wholesale orders']=()=>trade?wholesale():'<p class="loading">Loading orders…</p>'
   if(user.founder){
@@ -90,17 +84,20 @@ function show(){
  if(user.founder){
   tabs['Shop review']=()=>desk?reviewShops():'<p class="loading">Loading profiles…</p>'
   tabs.Commissions=()=>desk?reviewEarnings():'<p class="loading">Loading earnings…</p>'
-  tabs['Print operations']=()=>shopStats(shops)
-  tabs['Finance & reports']=()=>trade?tradeReport(trade.orders):'<p class="loading">Loading reports…</p>'
  }
- if(can('support.view'))tabs.Support=()=>desk?supportDesk()+(trade?'<h2>Wholesale requests</h2>'+wholesale(true):''):'<p class="loading">Loading requests…</p>'
+ if(can('support.view'))tabs.Support=()=>cPanel('support')
  if(!Object.keys(tabs).length)tabs.Access=()=>'<article>Ask the founder to assign dashboard access.</article>'
  if(!tabs[section])section=Object.keys(tabs)[0]
  session.innerHTML='<button data-menu>Menu</button><b>'+esc(user.name)+'</b><button data-reset>Sign out</button>'
- main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1><button data-refresh>Refresh</button></div>${tabs[section]()}</section></div>`
+ clearTimeout(reportTimer);document.querySelector('dialog')?.close()
+ main.innerHTML=`<div class="shell"><aside><nav>${['Overview','Shops','Shop review','Print operations','Wholesale orders','Catalog','Pricing & supply','Distributors','Finance & reports','Partners','Commissions','Leads','Support','Team & access','Service controls','Website activity','Activity','Access'].filter(k=>tabs[k]).map(k=>`<button data-tab="${esc(k)}" class="${section===k?'selected':''}">${esc(k)}</button>`).join('')}</nav></aside><section class="flow"><div class="row"><h1>${esc(section)}</h1>${Ctabs[section]?'':'<button data-refresh>Refresh</button>'}</div>${tabs[section]()}</section></div>`
+ const panel=main.querySelector('.cpanel')
+ main.querySelector('nav .selected')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ if(panel)cInit(panel)
+ else cEditors(main.querySelector('.flow'))
 }
 async function refresh(){
- user=await api('view')
+ user=await api('insights',{tab:'shell'})
  desk=null;trade=null
  show()
  await loadTrade()
@@ -108,11 +105,11 @@ async function refresh(){
 document.addEventListener('click',async e=>{
  const btn=e.target.closest('button')
  if(!btn)return
+ if(btn.dataset.role){const area=btn.closest('.roleTabs');for(const t of area.querySelectorAll('[data-role]'))t.setAttribute('aria-pressed',t===btn);for(const f of area.querySelectorAll('form'))f.hidden=f.elements.label.value!==btn.dataset.role}
  try{
   if(btn.hasAttribute('data-reset')){await api('end');login()}
   if(btn.hasAttribute('data-refresh'))await refresh()
-  if(btn.hasAttribute('data-export')&&user.founder)exportTrade()
-  if(btn.dataset.tab){section=btn.dataset.tab;show();window.scrollTo(0,0);await loadTrade()}
+  if(btn.dataset.tab){if(!btn.hasAttribute('data-drill'))filters={from:filters.from,to:filters.to};section=btn.dataset.tab;show();window.scrollTo(0,0);await loadTrade()}
   if(btn.hasAttribute('data-menu'))main.querySelector('.shell').classList.toggle('slim')
   if(btn.hasAttribute('data-template')){
    const roles=new FormData(btn.form).getAll('roles')
@@ -124,7 +121,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',async e=>{
  e.preventDefault()
  const f=e.target,op=f.dataset.op,d=new FormData(f),b=Object.fromEntries(d)
- if(['control','disable','enable','revoke','renew','partner','product','permissions','template'].includes(op)&&!confirm('Apply these changes to '+(b.scope||f.closest('details')?.querySelector('summary')?.textContent||'this record')+'?'))return
+ if(['control','disable','enable','revoke','renew','partner','product','permissions','template'].includes(op)&&!confirm('Apply '+(op==='control'?b.feature+' = '+b.enabled:'these changes')+' to '+(b.scope||f.closest('dialog')?.querySelector('h2')?.textContent||'this record')+'?'))return
  for(const key of ['rights','roles'])b[key]=d.getAll(key)
  for(const key of ['visible','enabled','suspended'])if(f.querySelector('input[name='+key+']'))b[key]=d.has(key)
  if(b.expires)b.expires+='Z'
@@ -136,27 +133,28 @@ document.addEventListener('submit',async e=>{
    prepareTrade(f,b)
   }
   if(op.startsWith('desk-')&&!confirm(e.submitter.textContent+'?'))return
-  const result=op.startsWith('desk-')?await api('desk',{action:op.slice(5),fields:b}):trading?await api('trade',{action:op.slice(6),fields:b}):await api(op,b)
+  const result=['triage','shop_note'].includes(op)?await api('insights',{...b,tab:op}):op==='control'?await api('insights',{...b,tab:'setting'}):op.startsWith('desk-')?await api('desk',{action:op.slice(5),fields:b}):trading?await api('trade',{action:op.slice(6),fields:b}):await api(op,b)
   if(op==='start')login('verify',b)
   else if(op==='verify')login('accept',result)
   else if(op==='accept'){user=result;show();timeout=setTimeout(login,900000);await loadTrade()}
+  else if(op==='shop_note'){f.closest('dialog').close();cDrill('shop',b.id).then(()=>document.querySelector('dialog[open] [data-pane=History]')?.click())}
   else{tell('Saved');await refresh()}
  }catch(err){tell(err.message)}
  finally{e.submitter.disabled=false}
 })
-refresh().then(()=>timeout=setTimeout(login,900000)).catch(err=>{login();if(!err.message.includes('sign in again'))tell(err.message)})
+function startHQ(){refresh().then(()=>timeout=setTimeout(login,900000)).catch(err=>{login();if(!err.message.includes('sign in again'))tell(err.message)})}
 async function loadTrade(){
- if(['Shop review','Commissions','Support'].includes(section)){
+ if(['Shop review','Commissions'].includes(section)){
   const current=user,tab=section
   const result=await api('desk',{action:'view'})
   if(user!==current||section!==tab)return
   desk=result
-  if(section!=='Support'||!can('orders.view')){show();return}
+  show();return
  }
- if(!['Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support'].includes(section))return
+ if(!['Wholesale orders','Distributors','Pricing & supply'].includes(section))return
  const owner=user
  const data=await api('trade',{action:'view'})
- if(user===owner&&['Wholesale orders','Distributors','Pricing & supply','Finance & reports','Support'].includes(section)){trade=data;show()}
+ if(user===owner&&['Wholesale orders','Distributors','Pricing & supply','Support'].includes(section)){trade=data;show()}
 }
 function fields(labels,record={}){
  return '<div class="grid">'+Object.entries(labels).map(([k,v])=>input(k,v,record[k],'maxlength="250"')).join('')+'</div>'
@@ -191,9 +189,9 @@ function prepareTrade(f,b){
   Object.assign(b,{specs:values(specFields),prices,pins:b.pins.split(',').map(p=>p.trim()),available:f.available.checked})
  }
 }
-function wholesale(support=false){
+function wholesale(){
  return '<p>'+(trade.manual?'Record verified external payments only.':'Quote requests only. Payment and fulfilment are paused.')+'</p><div class="row"><input aria-label="Filter purchases" placeholder="Find by shop, order or status" id="findPurchase"></div>'+
- list(trade.orders.filter(o=>!support||o.notes?.length),o=>{
+ list(trade.orders,o=>{
  const action=(op,label,body='')=>form('trade-'+op,hidden('id',o.id)+body,label)
  const ref=input('reference','Unique external reference','','required minlength="4"')
  const amount=input('amount','Amount in paise','','required type="number" min="1"')
@@ -221,32 +219,10 @@ function wholesale(support=false){
  <div class="grid">${tools}</div>${o.history.map(e=>date(e.at)+' · '+esc(e.event)).join('<br>')}</div>` )+'</div>'
  },support?'No buyer support messages yet.':'No wholesale requests yet.')
 }
-document.addEventListener('input',e=>{
- if(e.target.id==='findPurchase')for(const el of main.querySelectorAll('.purchase'))el.hidden=!el.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase())
-})
-function shopStats(shops){
- const totals=shops.reduce((a,s)=>[a[0]+s.sides,a[1]+s.walkPages,a[2]+s.collected,a[3]+Number(s.available)],[0,0,0,0])
- return '<div class="tiles">'+['Print sides','Walk-in sides','Collected orders','Accepting orders'].map((name,i)=>'<article>'+name+'<b>'+totals[i]+'</b></article>').join('')+'</div><p>Reported totals by shop. Walk-ins include entries in the shop’s sales book.</p>'+
- list(shops,s=>`<article><div class="row"><b>${esc(s.name)}</b><span>${s.online} online printers · ${s.available?'Accepting orders':'Paused'}</span></div><div class="bar"><meter max="${Math.max(s.orders,1)}" value="${s.collected}" aria-label="Collected orders"></meter> ${s.collected} of ${s.orders} collected</div><small>${s.sides} print sides · ${s.walkPages} walk-in sides · Shop receipts ${money(s.cash+s.walkCash)}</small></article>`)
-}
 function financials(o){
  const sum=(...keys)=>(o.ledger||[]).reduce((n,e)=>keys.includes(e.kind)?n+e.amount:n,0)
  const receipts=sum('Receipt'),refunds=sum('Refund'),tax=o.payment==='Verified'?o.quote.tax:0,commission=sum('Commission')-sum('Reversal'),expenses=sum('Stock','Other','Packing','Processing','Freight')
  return {receipts,refunds,tax,expenses,commission,balance:receipts-refunds-tax-expenses-commission}
-}
-function tradeReport(orders){
- const rows=orders.map(financials)
- const total=k=>money(rows.reduce((a,r)=>a+r[k],0))
- return '<div class="tiles">'+['receipts','refunds','expenses','balance'].map(k=>'<article>'+k[0].toUpperCase()+k.slice(1)+'<b>'+total(k)+'</b></article>').join('')+
- '</div><article><h2>Wholesale only</h2><div class="row"><span>Accrued commission</span><b>'+total('commission')+'</b></div><div class="row"><span>Tax on verified orders</span><b>'+total('tax')+'</b></div><p>Balance deducts recorded costs, refunds, tax and commission. It can overstate profit until every supplier and delivery cost is recorded.</p>'+(orders.length?'<button data-export>Download ledger CSV</button>':'')+'</article>'+
- list(orders,(o,i)=>detail(o.shop+' · '+o.state+' · '+money(rows[i].balance),Object.entries(rows[i]).map(([key,value])=>'<div class="row">'+esc(key)+'<b>'+money(value)+'</b></div>').join('')+'<p>Expected contribution '+money(o.costs.estimate)+'</p>'),'No wholesale activity to report.')
-}
-function exportTrade(){
- const rows=trade.orders.flatMap(o=>(o.ledger||[]).map(e=>[o.id,e.id,e.created,e.kind,e.amount].join(',')))
- const file=new Blob([['order_id,entry_id,created,category,amount_paise',...rows].join('\r\n')],{type:'text/csv'})
- const a=document.createElement('a')
- a.download='printflix-wholesale-ledger.csv';a.href=URL.createObjectURL(file);a.click()
- setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 function reviewShops(){
  return list(desk.shops,s=>detail(s.name+' · '+(s.review?.decision||'Pending')+' · '+(s.published?'Published':'Private'),
@@ -271,9 +247,11 @@ function reviewEarnings(){
    (next?form('desk-earning',hidden('id',e.id)+select('state','Decision',next)+input('reason','Reason','','required minlength="3" maxlength="300"'),'Record decision'):''))
  },'No qualifying wholesale purchases yet.')
 }
-function supportDesk(){
- return list(desk.cases,c=>detail([c.topic,c.from,c.answer?'Answered':'Open',date(c.updated)].join(' · '),
+function supportDesk(c){
+ const notes=(c.notes||[]).map(n=>'<article><b>'+esc(n.author)+' · '+esc(n.priority)+'</b><small>'+date(n.at)+' · Follow-up '+esc(n.due||'not set')+'</small><p>'+esc(n.note)+'</p></article>').join('')
+ const triage=can('support.edit')&&!c.answer?form('triage',hidden('id',c.id)+select('priority','Priority',['Normal','High','Urgent'],c.priority)+input('due','Follow-up · IST',c.due,'type="date"')+'<label>Internal note<textarea name="note" required minlength="3" maxlength="400"></textarea></label><small>Keep documents, credentials and payment details out of notes.</small>','Save internal note'):''
+ return '<small>'+esc(c.id)+' · '+date(c.created)+'</small>'+
   '<p>'+esc(c.message)+'</p>'+(c.answer?'<b>'+esc(c.answer)+'</b>':
    (user.founder?form('desk-assign',hidden('id',c.id)+select('assigned','Assign support',user.team.filter(t=>t.state==='active'&&(t.founder||t.rights.includes('support.view'))).map(t=>[t.id,t.name]),c.assigned),'Assign'):'')+
-   (can('support.edit')?form('desk-answer',hidden('id',c.id)+'<label>Response<textarea name="answer" required minlength="2" maxlength="800"></textarea></label>','Send response'):''))), 'No support requests yet.')
+   (can('support.edit')?form('desk-answer',hidden('id',c.id)+'<label>Response<textarea name="answer" required minlength="2" maxlength="800"></textarea></label>','Send response'):''))+triage+notes
 }

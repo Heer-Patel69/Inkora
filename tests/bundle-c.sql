@@ -1,0 +1,81 @@
+begin;
+insert into auth.users values('30000000-0000-0000-0000-000000000001','founder@example.org',now()),('30000000-0000-0000-0000-000000000002','sales@example.org',now());
+insert into printflix.relay_trust(digest) values(encode(sha256(convert_to(repeat('c',64),'UTF8')),'hex'));
+create or replace function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('aal',current_setting('test.aal',true),'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch from now()))),jsonb_build_object('method','otp','timestamp',floor(extract(epoch from now())))))$$;
+create or replace function public.pf_staff_verified() returns boolean language sql as $$select auth.uid()='30000000-0000-0000-0000-000000000001'$$;
+insert into public.pf_shops(name,address,pin,owner_id) values ('Demo Office','Shop 10','123456','30000000-0000-0000-0000-000000000001');
+update printflix.operation_controls set enabled=true where scope='global' and feature='dispatch';
+insert into printflix.operation_controls select id::text,'dispatch',true from public.pf_shops where name='Demo Office';
+insert into printflix.dispatch_devices(shop_id,device,printer,secret_hash,enabled,can_colour,can_duplex,last_idle_poll,service_seen,summary_seen,reported_status)
+select id,repeat('b',24),repeat('c',32),repeat('a',64),true,true,true,now(),now(),now(),'Idle' from public.pf_shops where name='Demo Office';
+insert into printflix.orders(shop_id,channel,actor_hash,request_key,request_hash,tracking_hash,quote,state)
+select id,'QR','actor',gen_random_uuid(),'r',gen_random_uuid()::text,'{"totalPaise":375,"color":false,"totalPages":4,"duplex":true}', 'COUNTER_READY' from public.pf_shops cross join generate_series(1,27) where name='Demo Office';
+insert into printflix.counter_requests(order_id,expires_at,cash_received_at) select id,now()+interval '1 hour',now() from printflix.orders where actor_hash='actor';
+insert into printflix.walkin_book select id,gen_random_uuid(),now(),1,0,200,'upi' from public.pf_shops where name='Demo Office';
+insert into public.pf_partner_applications(name,city,email,profile,consent) values('Sample Partner','Test City','partner@example.org','{"mobile":"9988776611"}',true);
+insert into printflix.cases(shop,topic,message) select id,'Print','Test case' from public.pf_shops where name='Demo Office';
+set local role anon;
+do $$
+begin
+ begin perform public.pf_page_count(repeat('x',64),'Shop');raise exception 'Bad relay accepted';exception when insufficient_privilege then null;end;
+ begin perform public.pf_page_count(repeat('c',64),'/orders/private');raise exception 'Raw route accepted';exception when check_violation then null;end;
+ perform public.pf_page_count(repeat('c',64),'Shop');
+ perform public.pf_page_count(repeat('c',64),'Shop');
+end $$;
+set local role authenticated;
+do $$
+declare boss text:='30000000-0000-0000-0000-000000000001';rep text:='30000000-0000-0000-0000-000000000002';p text:=repeat('c',64);u jsonb;employee text;
+begin
+ perform set_config('request.jwt.claim.sub',boss,true);
+ begin perform public.pf_team(p,'accept');raise exception 'No MFA';exception when insufficient_privilege then null;end;
+ perform set_config('test.aal','aal2',true);
+ assert (public.pf_team(p,'accept')->>'founder')::boolean;
+ assert public.pf_insights(p,'{"tab":"traffic"}')->'days'->0->'routes'->>'Shop'='2';
+ u:=public.pf_insights(p,'{"tab":"directory"}')->'rows'->0;
+ assert public.pf_insights(p,jsonb_build_object('tab','shop_note','id',u->>'id','note','Check routing'))->>'saved'='true';
+ assert public.pf_insights(p,jsonb_build_object('tab','shop','id',u->>'id'))->'history' @> '[{"note":"Check routing"}]';
+
+ assert public.pf_insights(p,'{"tab":"shell"}')->'operations'->'shops'->0->>'name'='Demo Office';
+ u:=public.pf_insights(p,'{"tab":"support"}');
+ assert public.pf_insights(p,jsonb_build_object('tab','triage','id',u->'rows'->0->>'id','priority','Urgent','note','Check agent'))->>'saved'='true';
+ assert public.pf_insights(p,'{"tab":"support"}')->'rows'->0->>'priority'='Urgent';
+ assert public.pf_insights(p,'{"tab":"leads"}')->>'count'='0';
+ u:=public.pf_insights(p,'{"tab":"partners","q":"9988776611"}');
+ assert u->>'count'='1' and u::text not like '%9988776611%';
+ assert public.pf_insights(p,jsonb_build_object('tab','partner','id',u->'rows'->0->>'id'))->'partner'->>'email'='partner@example.org';
+ perform public.pf_insights(p,'{"tab":"setting","scope":"global","feature":"registration","enabled":"false","reason":"Fixture pause"}');
+ assert public.pf_insights(p,'{"tab":"audit","q":"setting.change"}')->'rows'->0->>'reason'='Fixture pause';
+ u:=public.pf_insights(p,'{"tab":"summary"}');
+ assert u->'days'->-1->>'orders'='27' and u->'days'->-1->>'received'='10125' and u->'days'->-1->>'upi'='200';
+ assert u->'days'->-1->>'sides' is null;
+ assert public.pf_insights(p,'{"tab":"directory","cohort":"With orders"}')->>'count'='1';
+ assert public.pf_insights(p,'{"tab":"directory","cohort":"With orders","status":"PENDING"}')->>'count'='0';
+ assert u->'days'->0->>'orders'='0';
+ assert u->'days'->-1->>'booked'='10125';
+ assert public.pf_insights(p,'{"tab":"orders","stage":"Review"}')->>'count'='0';
+ assert not has_function_privilege('anon','public.pf_insights(text,jsonb)','execute');
+ begin perform public.pf_insights(p,'{"tab":"summary","from":"2020-01-01"}');raise exception 'invalid dates accepted';exception when raise_exception then if sqlerrm<>'Invalid range' then raise;end if;end;
+ u:=public.pf_insights(p,'{"tab":"directory","q":"founder@"}');
+ assert u->>'count'='1' and u::text not like '%founder@%';
+ assert public.pf_insights(p,jsonb_build_object('tab','shop','id',u->'rows'->0->>'id'))->'shop'->>'owner_email'='founder@example.org';
+ u:=public.pf_insights(p,'{"tab":"orders","offset":25}');
+ assert jsonb_array_length(u->'rows')=2 and u::text not like '%tracking_hash%';
+ assert public.pf_insights(p,jsonb_build_object('tab','order','id',u->'rows'->0->>'id'))->'order'->>'requested'='4';
+ assert public.pf_insights(p,'{"tab":"orders","status":"PENDING"}')->>'count'='0';
+ assert public.pf_insights(p,'{"tab":"ledger"}')->>'count'='0';
+ u:=public.pf_insights(p,'{"tab":"orders","export":true,"reason":"Weekly check","expected":27}');
+ assert jsonb_array_length(u->'rows')=27;
+ assert public.pf_insights(p,'{"tab":"audit","q":"report.export"}')->>'count'='1';
+ u:=public.pf_insights(p,jsonb_build_object('tab','orders','export',true,'reason','Selected only','ids',jsonb_build_array(u->'rows'->0->>'id'),'expected',1));
+ assert jsonb_array_length(u->'rows')=1;
+ begin perform public.pf_insights(p,'{"tab":"orders","export":true,"reason":"short","expected":2}');raise exception 'wrong count';exception when raise_exception then if sqlerrm<>'Refresh selection' then raise;end if;end;
+ perform public.pf_team(p,'invite','{"name":"Sales team","roles":["Sales Executive"],"email":"sales@example.org","rights":["leads.view"]}');
+ perform set_config('request.jwt.claim.sub',rep,true);
+ perform public.pf_team(p,'accept');
+ assert public.pf_insights(p,'{"tab":"shell"}')->>'founder'='false';
+ begin perform public.pf_insights(p,'{"tab":"shop_note"}');raise exception 'unassigned note';exception when insufficient_privilege then null;end;
+ begin perform public.pf_insights(p,'{"tab":"traffic"}');raise exception 'unassigned activity';exception when insufficient_privilege then null;end;
+ begin perform public.pf_insights(p,'{"tab":"support"}');raise exception 'unassigned case leak';exception when insufficient_privilege then null;end;
+ begin perform public.pf_insights(p,'{"tab":"directory"}');raise exception 'leak';exception when insufficient_privilege then null;end;
+end $$;
+rollback;

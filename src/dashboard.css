@@ -127,3 +127,10 @@ main .dashboard{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items
 @media(max-width:840px){.posterStudio{grid-template-columns:1fr;padding:12px;gap:14px}.partnerInvite{padding:22px;gap:13px;flex-wrap:wrap}.partnerInvite img{width:92px;height:auto}.partnerInvite a.outline{margin-left:0}}
 
 .receiptPartner{display:flex;gap:14px;padding:16px;border:1px solid #b4dce5;background:#effcff;color:#101827;border-radius:15px;align-items:center;break-inside:avoid;font-size:14px}.receiptPartner strong{font-size:18px}.receiptPartner b{color:#006379}
+.refTable{min-width:0;max-width:100%;overflow:auto;border:1px solid #d5e2eb;border-radius:14px}.refTable table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}.refTable :is(th,td){padding:10px 13px;white-space:nowrap;border-bottom:1px solid #e2eaf2}.refTable th{background:#dbf8ff}.refTable [hidden]{display:none}
+.pfGate.partnerAccess:has(.partnerColumns){max-width:1160px}
+.partnerColumns{display:grid;gap:24px;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}
+.partnerColumns :is(section,.stack,#linkedRows,#partnerSales),.partnerAccess .panel,.partnerAccess #partnerSession{min-width:0;grid-template-columns:minmax(0,1fr)}
+.partnerColumns #partnerDesk{background:#f4f8fb;padding:18px;border-radius:18px}
+.partnerColumns .refTable{max-height:340px}.partnerColumns .refTable th{position:sticky;top:0}
+@media(max-width:850px){.partnerColumns{grid-template-columns:minmax(0,1fr)}.partnerColumns #partnerDesk{padding:12px}}

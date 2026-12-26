@@ -19,8 +19,9 @@ async function hqRoute(request,env,path){
   if(path==='/robots.txt')return new Response('User-agent: *\nDisallow: /',{headers:internalHeaders})
   return out({error:'Unavailable'},404)
  }
- if(request.method!=='POST'||path!=='/api/hq'||request.headers.get('Origin')!==hqOrigin||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>16000)return out({error:'Access denied.'},403)
+ if(request.method!=='POST'||path!=='/api/hq'||request.headers.get('Origin')!==hqOrigin||request.headers.get('X-InkOra')!=='1'||Number(request.headers.get('Content-Length'))>48000)return out({error:'Access denied.'},403)
  const {op,b={}}=await request.json(),call=portalCall(env),proof=env.PF_RELAY
+ if(!(op==='insights'&&b?.export===true)&&JSON.stringify(b).length>16000)return out({error:'Invalid request.'},400)
  const token=request.headers.get('cookie')?.match(/(?:^|; *)__Host-pfHQ=([\w.-]+)/)?.[1]
  const email=String(b.email||'').trim().toLowerCase()
  const denied=()=>out({error:'Please sign in again.'},401,'')
@@ -64,9 +65,17 @@ async function hqRoute(request,env,path){
   const session=(await r.json()).access_token
   if(!session)return denied()
   const res=await team('accept',{},session)
-  return res.ok?out(await res.json(),200,session):denied()
+  if(!res.ok)return denied()
+  const identity=await res.json()
+  // The legacy accept RPC also returns the directory. Fetch scoped grids separately.
+  if(identity.founder){
+   const shell=await call('rest/v1/rpc/pf_insights',{proof,b:{tab:'shell'}},session)
+   return shell.ok?out(await shell.json(),200,session):denied()
+  }
+  return out(identity,200,session)
  }
- const response=op==='desk'?await call('rest/v1/rpc/pf_desk',{portal:'hq',proof,op:b.action,b:b.fields||{}},token):op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
+ if(op==='control')return out({error:'Use the audited settings form.'},400)
+ const response=op==='insights'?await call('rest/v1/rpc/pf_insights',{proof,b},token):op==='desk'?await call('rest/v1/rpc/pf_desk',{portal:'hq',proof,op:b.action,b:b.fields||{}},token):op==='trade'?await call('rest/v1/rpc/pf_trade',{proof,op:b.action,b:b.fields||{}},token):await team(op,b)
  if(!response.ok){
   if(response.status===401)return denied()
   if(response.status===403)return out({error:'Access restricted. Check your invitation, role or session.'},403)

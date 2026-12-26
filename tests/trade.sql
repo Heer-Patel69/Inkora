@@ -59,6 +59,10 @@ begin
  perform public.pf_desk(p,'hq','earning',order_id||'{"state":"Approved","reason":"Approved test"}');
  perform public.pf_trade(p,'expense',order_id||'{"kind":"Stock","amount":19500,"reference":"fixture-bill"}');
  assert jsonb_array_length(public.pf_trade(p,'view')->'orders'->0->'pos')=1;
+ u:=public.pf_insights(p,'{"tab":"summary"}');
+ assert u->'ledger'->>'Receipt'='30200' and u->'ledger'->>'Stock'='19500' and u->>'liability'='0';
+ assert u->'postings'->0->>'receipts'='30200' and (u->'postings'->0->>'costs')::int>=19500;
+ begin perform public.pf_insights(p,'{"tab":"ledger","export":true,"reason":"No current TOTP","expected":3}');raise exception 'MFA required';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',other,true);
  assert public.pf_partner_sales(p)->0->>'commission'='600';
  assert public.pf_desk(p,'partner','view')->'earnings'->0->>'state'='Approved';
@@ -73,6 +77,8 @@ begin
  assert u->'earnings'->0->>'state'='On hold';
  perform public.pf_trade(p,'approve_return',order_id);
  perform public.pf_trade(p,'refund',order_id||'{"reference":"fixture-refund"}');
+ u:=public.pf_insights(p,'{"tab":"summary"}');
+ assert u->'ledger'->>'Refund'='30200' and u->'ledger'->>'Commission'=u->'ledger'->>'Reversal';
  perform set_config('request.jwt.claim.sub',other,true);
  assert public.pf_partner_sales(p)->0->>'commission'='0';
  assert public.pf_desk(p,'partner','view')->'cases'->0->>'answer'='Resolved';

@@ -441,18 +441,31 @@ async function partnerSignIn(){
  root.innerHTML='<p>Sign in with your application email to find your referral code and linked shops.</p>'+form('partnerStart',field('Application email','email','','type="email" autocomplete="email" maxlength="120" required'),'Send sign-in code')+link('/partner','Apply as a partner','outline')
 }
 function partnerDetails(root,result){
- root.innerHTML='<strong>'+esc(result.status)+'</strong>'+(result.code?'<div class="refCode"><small>Your partner code</small><h2>'+esc(result.code.replace('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result):'<p>Codes become available once your application is shortlisted.</p>')+form('partnerEnd','','Sign out')
+ document.title='PrintFlix · Partner workspace'
+ const code=result.status==='Suspended'?null:result.code
+ root.innerHTML='<div class="row"><strong>'+esc(result.status)+'</strong>'+form('partnerEnd','','Sign out')+'</div>'+
+  (code?'<div class="partnerColumns"><section class="stack"><div class="refCode"><small>Your partner code</small><h2>'+esc(code.replaceAll('-',''))+'</h2><button class="dark" id="copyPartner">Copy code</button><b>'+Number(result.shops)+' shops linked</b></div><p>Owners can also link your code under Subscription → Partner code.</p>'+referredShopList(result)+'</section></div>':'<p>'+(result.status==='Suspended'?'Referrals are suspended. Contact partner support for a review.':'Codes become available once your application is shortlisted.')+'</p>')
  if(root.insertAdjacentHTML&&result.status!=='Suspended'){
-  root.insertAdjacentHTML('beforeend','<div class="stack" id="partnerDesk"></div>')
+  const columns=root.querySelector('.partnerColumns')||root
+  columns.insertAdjacentHTML('beforeend','<section class="stack" id="partnerDesk"></section>')
   caseDesk(root.querySelector('#partnerDesk'),'partnerDesk')
  }
- if(result.code&&root.querySelector?.('#partnerSales')){
+ if(code&&root.querySelector?.('#partnerSales')){
+  const search=root.querySelector('#linkedFilter')
+  if(search)search.oninput=()=>{
+   let n=0
+   for(const tr of root.querySelectorAll('#linkedRows tbody tr')){
+    tr.hidden=!tr.textContent.toLowerCase().includes(search.value.trim().toLowerCase())
+    if(!tr.hidden)n++
+   }
+   root.querySelector('#linkedCount').textContent=n+' matching shops'
+  }
   const el=root.querySelector('#partnerSales')
   api('partnerSales').then(sales=>{
-   el.innerHTML='<h3>Wholesale referrals</h3>'+row('Net commission before review',money(sales.reduce((sum,x)=>sum+x.commission,0)))+(sales.map(x=>row(esc(x.shop)+' · '+esc(x.state),money(x.commission))).join('')||'<small>No linked wholesale purchases.</small>')
+   el.innerHTML='<h3>Wholesale referrals</h3>'+row('Net commission before review',money(sales.reduce((sum,x)=>sum+x.commission,0)))+partnerTable(['Shop','Requested','Status','Accrued'],sales.map(x=>[x.shop,partnerDate(x.date),x.state,money(x.commission)]),'No linked wholesale requests yet.')
   }).catch(()=>el.textContent='Commission details unavailable.')
  }
- if(result.code)$('#copyPartner').onclick=async e=>{
+ if(code)$('#copyPartner').onclick=async e=>{
   const b=e.currentTarget
   try{await navigator.clipboard.writeText(result.code.replaceAll('-',''));b.textContent='Copied'}catch{b.textContent='Select the code above'}
  }
@@ -526,12 +539,21 @@ function partnerFields(){
  field('Occupation','occupation','','required maxlength="100"')+'<label>Account type<select name="kind"><option>Individual</option><option>Business</option></select></label></div>'+
  field('Relevant experience','experience','','required maxlength="120"')+field('Website or social profile (optional)','website','','maxlength="150"')
 }
+function partnerDate(value){
+ if(!value||!Number.isFinite(Date.parse(value)))return '—'
+ return new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' IST'
+}
+function partnerTable(headers,rows,empty){
+ if(!rows.length)return '<small>'+esc(empty)+'</small>'
+ return '<div class="refTable" tabindex="0"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+}
 function referredShopList(result){
  const code=encodeURIComponent(result.code.replaceAll('-','')),url='https://printflix.in/register?ref='+code
  const shops=result.referrals||[]
  return '<section class="stack"><h3>Share your referral</h3>'+(result.notice?'<p>'+esc(result.notice)+'</p>':
  '<input aria-label="Referral link" readonly value="'+esc(url)+'"><div class="actions"><a class="outline" href="/api/referral-qr?code='+code+'" download>Download QR</a><a class="dark" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent('Register your print shop on PrintFlix '+url)+'">Share via WhatsApp</a></div>')+
- '<h3>Your shops</h3>'+row('Published',shops.filter(s=>s.activated).length)+(shops.map(s=>row(esc(s.name)+' · '+date(s.registered),s.activated?'Published':'Registered')).join('')||'<p>Shops will appear here after registration.</p>')+
+ '<h3>Your shops</h3>'+row('Published',shops.filter(s=>s.activated).length+' of '+shops.length)+
+ '<label>Find a referred shop<input type="search" id="linkedFilter" placeholder="Shop or status"></label><div id="linkedRows">'+partnerTable(['Shop','Registered','Listing'],shops.map(s=>[s.name,partnerDate(s.registered),s.activated?'Published':'Registered']),'Shops appear here after registration.')+'</div><small id="linkedCount" aria-live="polite"></small>'+
  '<div id="partnerSales"></div><small>Commission requires a qualifying event. Payouts are paused.</small>'+link('/contact','Partner support','outline')+'</section>'
 }
 async function supplyShop(s,section='Store'){
@@ -645,7 +667,7 @@ async function caseDesk(el,endpoint){
   if(!el.isConnected)return
   const partner=endpoint==='partnerDesk'
   el.innerHTML=(partner?'<details><summary>My profile</summary>'+row('Name',esc(result.name))+row('City',esc(result.city))+Object.entries(result.profile||{}).map(([k,v])=>row(esc(k),esc(v))).join('')+link('/partner-terms','Partner terms','outline')+'</details>'+
-   '<details><summary>Commission review</summary>'+((result.earnings||[]).map(e=>row(esc(e.shop)+' · '+esc(e.state),money(e.amount))).join('')||'<small>No commission to review yet.</small>')+'<p>Payouts are paused. No payment has been sent.</p></details>':'')+
+   '<h3>Commission review</h3>'+partnerTable(['Shop','Recorded','Review','Amount'],(result.earnings||[]).map(e=>[e.shop,partnerDate(e.date),e.state,money(e.amount)]),'No commission to review yet.')+'<small>Payouts are paused. Approval does not transfer funds.</small>':'')+
   '<h3>Support requests</h3>'+result.cases.map(c=>'<details><summary>'+esc(c.topic)+' · '+date(c.updated)+' · '+(c.answer?'Answered':'Open')+'</summary><p>'+esc(c.message)+'</p><strong>'+esc(c.answer||'Awaiting response')+'</strong></details>').join('')+
   '<label>Topic</label>'+
   select('topic',['Print','Plan','Partner','Wholesale','Delivery','Payment','Return'],partner?'Partner':'Print')+

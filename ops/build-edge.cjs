@@ -10,6 +10,7 @@ const svg=Object.fromEntries(Object.entries(icons).filter(([k,v])=>Array.isArray
 const contents={'/gsap.min.js':fs.readFileSync(require.resolve('gsap/dist/gsap.min.js')),'/updates/windows.json':fs.readFileSync('ops/windows.json','utf8'),'/icons.js':'window.icons='+JSON.stringify(svg)+';'+boot}
 contents['/v1/agents/update-manifest']=contents['/updates/windows.json']
 for(const ext of ['html','css','js'])contents['/hq.'+ext]=fs.readFileSync('src/hq.'+ext,'utf8')
+contents['/hq.js']+='\n'+fs.readFileSync('src/workbook.js','utf8')+'\n'+fs.readFileSync('src/hq-reports.js','utf8')+'\nstartHQ()'
 contents['/counter-setup.mp4']=fs.readFileSync('public/counter-setup.mp4')
 for(const name of ['index.html','app.js','style.css','jsqr.js','logo.svg','press.svg','printer.webp','referral.svg','push-sw.js']){
  contents['/'+name]=fs.readFileSync('public/'+name,name==='printer.webp'?null:'utf8')

@@ -42,7 +42,7 @@ function reportBody(view){
  const peak=Math.max(1,...days.map(value))
  if(['payments','profit','reports'].includes(view)){
   const title={payments:'Payment breakdown',profit:'Earnings estimate',reports:'Daily report'}[view]
-  const toolbar=`<div class="reportHead"><div><h3>${tr(title)}</h3><small>${days[0].day} – ${days.at(-1).day} · IST</small></div>${periodSelector()}${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>`
+  const toolbar=`<div class="reportHead"><div><h3>${tr(title)}</h3><small>${days[0].day} – ${days.at(-1).day} · IST</small></div>${periodSelector()}${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')+btn('xlsxReport:'+view,'XLSX','outline')}</div>`
   if(view==='profit')return toolbar+`<div class="pfDeskGrid"><div class="incomePaper"><small>Recorded receipts</small><strong>${money(t.total)}</strong>${row('QR cash',money(t.qr))+row('Walk-in sales',money(t.cash+t.upi))}</div>${marginPeriod(t)}</div>`
   if(view==='payments')return toolbar+`<div class="receiptBreakdown">${[['QR cash',t.qr,'QrCode'],['Walk-in cash',t.cash,'Wallet'],['Walk-in UPI',t.upi,'Smartphone'],['Total received',t.total,'IndianRupee']].map(([label,v,ic],index)=>`<article><h4>${icon(ic,17)}${tr(label)}</h4><strong>${money(v)}</strong>${index===3?'<div class="receiptMix" aria-hidden="true">'+[t.qr,t.cash,t.upi].map(value=>'<i style="flex-grow:'+value+'"></i>').join('')+'</div>':'<span aria-hidden="true"><i style="width:'+100*v/Math.max(1,t.total)+'%"></i></span>'}</article>`).join('')}</div><small>Cash and walk-in receipts are collected directly by the shop.</small>`
   const headers=['Date','QR requests','Walk-ins','B&W sides','Colour sides','Collected','Receipts'].map(tr)
@@ -52,7 +52,9 @@ function reportBody(view){
   const cells=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+esc(v)+'</'+tag+'>').join('')+'</tr>'
   const compact=values=>'<details><summary><b>'+esc(values[0])+'</b><strong>'+esc(values.at(-1))+'</strong></summary>'+
    values.slice(1,-1).map((v,i)=>row(headers[i+1],v)).join('')+'</details>'
-  return toolbar+`<div class="dailyLedger" tabindex="0"><table><thead>${cells(headers,'th')}</thead>
+  const prev=data.report.daily.slice(-2*ledgerDays,-ledgerDays)
+  const compare=prev.length===ledgerDays?row('Previous '+ledgerDays+' days',money(rangeTotals(prev).total)):'<small>Previous period unavailable.</small>'
+  return toolbar+box('Receipt reconciliation',row('Cash · counter and walk-ins',money(t.qr+t.cash))+row('UPI · walk-ins',money(t.upi))+row('Total received',money(t.total))+compare+'<small>Recorded collections only. Online settlements, discounts and gateway fees are unavailable.</small>')+`<div class="dailyLedger" tabindex="0"><table><thead>${cells(headers,'th')}</thead>
   <tbody>${rows.map(r=>cells(r,'td')).join('')}</tbody><tfoot>${cells(totals,'th')}</tfoot></table>
   <div class="compactLedger"><div><b>${headers[0]}</b><b>${headers.at(-1)}</b></div>${compact(totals)+rows.map(compact).join('')}</div></div><small>Receipts use payment dates. Sides count completed walk-ins and QR orders marked ready.</small>`
  }
@@ -68,7 +70,7 @@ function reportBody(view){
  return `<div class="row"><h3>${walk?'Walk-in activity':'Counter activity'}</h3>
  ${periodSelector()}</div>
  ${reportCards(cards)}
- <div class="pfDeskGrid"><section class="panel stack"><div class="row"><h3>${walk?'Walk-in sales':'Sales by day'}</h3>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')}</div>
+ <div class="pfDeskGrid"><section class="panel stack"><div class="row"><h3>${walk?'Walk-in sales':'Sales by day'}</h3>${btn('exportReport:'+view,icon('Download',15)+' CSV','outline')+btn('xlsxReport:'+view,'XLSX','outline')}</div>
  <small>${days[0].day} – ${days.at(-1).day} · IST</small>
  <div class="pfChart" ${days.some(value)?'':'hidden'}>${days.map(d=>`<div title="${d.day} · ${money(value(d))}"><i style="height:${100*value(d)/peak}%"></i></div>`).join('')}</div>
  ${!days.some(value)?'<small>No receipts recorded in this period.</small>':''}
@@ -91,10 +93,12 @@ function reportPanel(view){
  return data.report?.daily?.length?'<section id="pfReport" class="stack" data-view="'+view+'">'+reportBody(view)+'</section>':
   '<div class="row">Daily totals unavailable. '+btn('refreshState','Retry','outline')+'</div>'+(view==='analytics'?'':counterSummary())
 }
-function exportReport(view){
+function exportReport(view,excel=false){
  const fields=['day','walkins','walk_bw','walk_colour','walk_cash','walk_upi']
  if(view!=='analytics')fields.push('requests','collected','lost','paid','received','bw','colour')
- const rows=data.report.daily.slice(-ledgerDays).map(d=>fields.map(k=>d[k]).join(','))
+ const days=data.report.daily.slice(-ledgerDays)
+ if(excel)return pfSaveWorkbook(view+'-'+ledgerDays+'d',days.map(d=>Object.fromEntries(fields.map(k=>[['received','walk_cash','walk_upi'].includes(k)?k+'_paise':k,d[k]]))))
+ const rows=days.map(d=>fields.map(k=>d[k]).join(','))
  const csv=[fields.map(k=>['received','walk_cash','walk_upi'].includes(k)?k+'_paise':k).join(','),...rows].join('\r\n')
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
@@ -163,7 +167,8 @@ function shopTools(section,s,products){
  case 'support':return box('Shop support',row('Shop reference',esc(s.slug))+row('Listing',s.published?'Published':'Private')+link('/contact','Contact support','dark')+link('/help','Help centre','outline')+link('/merchant/devices','Check PC connection','outline')+link('/download','Download Windows setup','outline'))
  case 'products':case 'inventory':{
   const stock=data.stock||[],prices=products.map(p=>p.price)
-  return reportCards([['Stock items',stock.length,'Tracked supplies','inventory','Package'],['Out of stock',stock.filter(x=>x.units<=0).length,'At zero or below','inventory','Layers'],['Products',products.length,'On your price list','products','ShoppingBag'],['Lowest price',prices.length?money(Math.min(...prices)):'—','Products only','products','Tag']])
+  const empty=stock.filter(x=>x.units<=0)
+  return (empty.length?box('Restock needed',empty.map(x=>row(esc(x.sku),'Out of stock')).join('')+'<small>Based on recorded stock. Check physical units before reordering.</small>'):'')+reportCards([['Stock items',stock.length,'Tracked supplies','inventory','Package'],['Out of stock',stock.filter(x=>x.units<=0).length,'At zero or below','inventory','Layers'],['Products',products.length,'On your price list','products','ShoppingBag'],['Lowest price',prices.length?money(Math.min(...prices)):'—','Products only','products','Tag']])
  }
  }
  return ''

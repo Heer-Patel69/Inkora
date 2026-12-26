@@ -169,6 +169,11 @@ export default {async fetch(request,env,ctx){
    if(!partner&&html&&(publicSeo||(detail&&shops))){
     if(body)body=publicHtml(await new Response(body).text(),path,shops)
     delete headers['X-Robots-Tag']
+    if(env.PF_PAGE_COUNTS==='yes'&&url.origin===primary&&request.method==='GET'&&env.PF_RELAY&&env.PF_PUBLIC_KEY&&ctx?.waitUntil&&
+       request.headers.get('Sec-Fetch-Dest')==='document'&&request.headers.get('Sec-GPC')!=='1'&&request.headers.get('DNT')!=='1'&&!request.headers.has('Sec-Purpose')){
+     const category=detail?'Shop':isCityReq?'City':p==='/'?'Home':p==='/plans'?'Pricing':p==='/for-shops'?'For shops':'Other public'
+     ctx.waitUntil(portalCall(env)('rest/v1/rpc/pf_page_count',{proof:env.PF_RELAY,category}).then(r=>{if(!r.ok)console.warn('Page counter unavailable')}).catch(()=>console.warn('Page counter unavailable')))
+    }
    }
    return new Response(body,{headers})
   }
